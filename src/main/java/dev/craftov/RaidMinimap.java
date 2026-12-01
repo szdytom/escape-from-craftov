@@ -202,7 +202,7 @@ final class RaidMinimap {
         int z = (minZ + row) / RaidMap.BLOCKS_PER_PIXEL;
         return switch (map.terrain()[z * RaidMap.SIZE + x]) {
             case RaidMap.ROAD -> FastColor.ARGB32.lerp(0.18F, color, ROAD_TINT);
-            case RaidMap.BRIDGE -> FastColor.ARGB32.lerp(0.24F, color, BRIDGE_TINT);
+            case RaidMap.BRIDGE, RaidMap.FORTRESS -> FastColor.ARGB32.lerp(0.24F, color, BRIDGE_TINT);
             default -> color;
         };
     }

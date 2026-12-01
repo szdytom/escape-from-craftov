@@ -412,6 +412,289 @@ def module(role, name, w, d, design):
     return s, loot, posts
 
 
+CINDER_MODULES = {
+    "START": [("Ember Gate", 15, 13, "gate")],
+    "EXIT": [("Ash Lift", 15, 13, "lift"), ("Iron Sluice", 15, 13, "sluice")],
+    "SERVICE": [("Spore Station", 15, 17, "nursery"), ("Cinder Shrine", 17, 15, "shrine"),
+                ("Ash Watch", 15, 15, "watch"), ("Broken Ossuary", 15, 17, "ossuary"),
+                ("Ash Kilns", 17, 15, "kilns"), ("Basalt Survey", 13, 17, "survey")],
+    "FREIGHT": [("Magma Foundry", 19, 17, "forge"), ("Chain Exchange", 17, 19, "exchange"),
+                ("Quartz Works", 19, 17, "quartz"), ("Slag Sluice", 17, 19, "slag"),
+                ("Ember Reservoir", 19, 19, "reservoir"), ("Pilgrim Vault", 17, 19, "pilgrim"),
+                ("Obsidian Docks", 19, 17, "docks")],
+    "BONDED": [("Obsidian Battery", 19, 17, "battery"), ("Blackstone Bastion", 19, 19, "bastion"),
+               ("Soul Reliquary", 17, 19, "reliquary"), ("Cracked Belfry", 17, 19, "belfry"),
+               ("Iron Redoubt", 19, 17, "redoubt"), ("Ash Tribunal", 19, 19, "tribunal")],
+    "HIGH": [("Cinder Citadel", 21, 21, "citadel")],
+}
+
+
+def cinder_sign(s, name, x, y, z):
+    s.sign(x, y, z, {"translate": "map.craftov.site." + name.lower().replace(" ", "_"), "fallback": name},
+           facing="north")
+
+
+def cinder_annex(role, name, w, d, design):
+    s = Structure(w, 16, d)
+    c = w // 2
+    brick = "polished_blackstone_bricks"
+    trim = "cracked_nether_bricks"
+    for z in range(d):
+        for x in range(w):
+            material = brick if 1 <= x < w - 1 and 1 <= z < d - 1 else "blackstone"
+            if (x + 3 * z) % 13 == 0:
+                material = trim
+            s.block(x, 0, z, material)
+    s.box(c - 1, 0, 0, c + 1, 0, d - 2, "polished_blackstone")
+    for x in (c - 3, c + 3):
+        s.box(x, 1, 1, x, 3, 1, brick)
+        s.block(x, 4, 1, "soul_lantern")
+    cinder_sign(s, name, c - 3, 2, 0)
+
+    if design == "ossuary":
+        for z in (5, 9, 13):
+            for side in (-1, 1):
+                x = c + side * 5
+                s.box(x, 1, z, x, 3, z, "bone_block")
+                s.box(x - side, 4, z, x - side, 5, z, "bone_block")
+            s.box(c - 3, 6, z, c + 3, 6, z, "bone_block", axis="x")
+        s.box(2, 1, d - 3, 4, 2, d - 2, "chiseled_polished_blackstone")
+    elif design == "kilns":
+        for x in (3, w - 4):
+            for z in (6, 11):
+                s.box(x - 1, 1, z - 1, x + 1, 3, z + 1, "nether_bricks")
+                s.box(x, 4, z, x, 7 + (z % 2), z, "basalt")
+                inward = x + (1 if x < c else -1)
+                s.block(inward, 1, z, "blast_furnace", facing="east" if x < c else "west", lit="true")
+    elif design == "survey":
+        for x in (2, w - 3):
+            for z in (4, d - 5):
+                height = 5 + (x + z) % 4
+                s.box(x, 1, z, x, height, z, "polished_basalt")
+                s.block(x, height + 1, z, "amethyst_block")
+        s.box(c - 2, 0, d - 7, c + 2, 0, d - 3, "quartz_bricks")
+        for x in (c - 2, c + 2):
+            s.block(x, 1, d - 6, "soul_lantern")
+    elif design in ("slag", "reservoir"):
+        depth = d - 5
+        for x in (2, w - 5):
+            s.box(x, 0, 5, x + 2, 0, depth, "magma_block")
+            s.box(x, 1, 5, x + 2, 1, depth, "orange_stained_glass")
+            for z in (5, 9, depth):
+                s.box(x, 1, z, x + 2, 1, z, "nether_bricks")
+            if design == "reservoir":
+                for z in (6, depth - 1):
+                    s.box(x, 2, z, x + 2, 5, z + 1, brick)
+                s.box(x, 6, 5, x + 2, 6, depth, "red_nether_bricks")
+            else:
+                s.box(x, 2, depth, x + 2, 6, depth, "basalt")
+                s.block(x + 1, 5, depth - 1, "shroomlight")
+    elif design in ("pilgrim", "tribunal"):
+        for z in (4, 8, 12, d - 3):
+            for x in (2, w - 3):
+                s.box(x, 1, z, x, 5, z, "quartz_pillar" if design == "pilgrim" else "polished_basalt")
+                s.block(x, 6, z, "red_nether_bricks")
+            s.box(3, 6, z, w - 4, 6, z, "nether_bricks")
+            s.block(c, 5, z, "soul_lantern", hanging="true", waterlogged="false")
+        if design == "pilgrim":
+            s.box(4, 7, 3, w - 5, 7, d - 2, trim)
+            s.box(c - 1, 8, 3, c + 1, 8, d - 2, "red_nether_bricks")
+        else:
+            for x in (3, w - 5):
+                s.box(x, 1, 5, x + 1, 1, d - 5, brick)
+    elif design == "docks":
+        for z in (4, d - 4):
+            for x in (2, w - 3):
+                s.box(x, 1, z, x, 7, z, "obsidian")
+            s.box(2, 7, z, w - 3, 7, z, brick)
+            for x in (4, w - 5):
+                s.box(x, 3, z, x, 6, z, "chain")
+                s.block(x, 2, z, "lantern", hanging="true", waterlogged="false")
+        s.box(2, 7, 5, 5, 7, d - 5, "warped_planks")
+    elif design in ("belfry", "redoubt"):
+        for x in (2, w - 4):
+            s.box(x, 1, d - 6, x + 1, 7, d - 3, brick)
+            s.box(x, 1, 5, x + 1, 2, 7, "cracked_polished_blackstone_bricks")
+        s.box(2, 7, d - 6, w - 3, 7, d - 3, "nether_bricks")
+        if design == "belfry":
+            for x in (4, w - 5):
+                s.box(x, 8, d - 6, x, 12, d - 3, "chiseled_polished_blackstone")
+            s.box(4, 13, d - 7, w - 5, 13, d - 2, "red_nether_bricks")
+            s.box(c, 10, d - 5, c, 12, d - 5, "chain")
+            s.block(c, 9, d - 5, "gilded_blackstone")
+        else:
+            for x in range(2, w - 2, 2):
+                s.block(x, 8, d - 6, "nether_bricks")
+            for x in (2, w - 3):
+                s.box(x, 1, 4, x, 3, d - 6, brick)
+                s.block(x, 4, 5, "lantern")
+
+    loot = [(c - 2, 1, d // 2), (c + 2, 1, d - 4)]
+    return finish_cinder_module(s, name, role, c, w, d, loot)
+
+
+def cinder_module(role, name, w, d, design):
+    if design in ("ossuary", "kilns", "survey", "slag", "reservoir", "pilgrim", "docks", "belfry", "redoubt", "tribunal"):
+        return cinder_annex(role, name, w, d, design)
+    temple = design in ("shrine", "reliquary")
+    fortress = design in ("battery", "bastion", "citadel")
+    terminal_site = role in ("START", "EXIT")
+    wall = "nether_bricks" if fortress or temple else "polished_blackstone_bricks"
+    trim = "chiseled_polished_blackstone" if fortress else "polished_basalt"
+    stripe = "warped_planks" if design in ("nursery", "lift", "sluice", "reliquary") else "red_nether_bricks"
+    height = 7 if fortress else 6 if temple or terminal_site else 5
+    s = Structure(w, 16, d)
+    c = w // 2
+    s.box(0, 0, 0, w - 1, 0, d - 1, "blackstone")
+    s.box(1, 0, 1, w - 2, 0, d - 2, wall)
+    for x in (c - 2, c + 2):
+        s.box(x, 0, 0, x, 0, d - 1, stripe)
+    for x in (1, w - 2):
+        for z in range(2, d - 1, 4):
+            s.box(x, 1, z, x, height, z, trim)
+            s.block(x, height + 1, z, stripe)
+    if design not in ("nursery", "exchange", "battery"):
+        s.box(1, 1, 1, 1, height - 1, d - 2, wall)
+        s.box(w - 2, 1, 1, w - 2, height - 1, d - 2, wall)
+        for z in range(4, d - 3, 4):
+            for x in (1, w - 2):
+                s.box(x, 2, z, x, 3, z + 1, "air")
+        s.box(1, height, 1, w - 2, height, d - 2, wall)
+    else:
+        for x in (1, w - 5):
+            s.box(x, height, 1, x + 3, height, d - 2, stripe)
+    for z in (1, d - 2) if role == "HIGH" else (1,):
+        s.box(1, 1, z, w - 2, height - 1, z, wall)
+        s.box(c - 2, 1, z, c + 2, 3, z, "air")
+        s.box(c - 2, 4, z, c + 2, 4, z, stripe)
+        for x in (c - 3, c + 3):
+            s.box(x, 1, z, x, height, z, trim)
+            s.block(x, 4, 0 if z == 1 else d - 1, "shroomlight")
+    cinder_sign(s, name, c - 3, 2, 0)
+    if role != "HIGH":
+        s.box(1, 1, d - 2, w - 2, height - 1, d - 2, wall)
+    for x in (3, w - 4):
+        for z in (4, d - 5):
+            s.block(x, 0, z, "shroomlight" if design in ("forge", "nursery") else "glowstone")
+
+    if role == "START":
+        s.box(2, 1, 4, 4, 3, 4, trim)
+        s.box(w - 5, 1, 9, w - 3, 3, 9, trim)
+        loot = [(c + 3, 1, 6)]
+    elif role == "EXIT":
+        terminal(s, role, "cinder", c, w, d)
+        s.box(1, 0, 2, w - 2, 0, d - 2, "warped_planks")
+        s.box(1, 4, 3, w - 2, 4, d - 2, wall)
+        if design == "lift":
+            for x in (3, w - 4):
+                s.box(x, 1, 5, x, 9, 5, "chain")
+        else:
+            for x in (3, w - 4):
+                s.box(x, 1, 7, x, 3, 8, "crying_obsidian")
+        loot = []
+    else:
+        loot = [(c + 2, 1, d - 4), (c - 2, 1, d // 2)]
+        if design == "nursery":
+            for x, bed, plant in [(3, "crimson_nylium", "crimson_roots"), (w - 5, "warped_nylium", "warped_fungus")]:
+                s.box(x, 0, 5, x + 1, 0, d - 5, bed)
+                for z in range(5, d - 4, 2):
+                    s.block(x, 1, z, plant)
+        elif temple:
+            for x in (3, w - 4):
+                for z in (5, d - 5):
+                    s.box(x, 1, z, x, 3, z, "quartz_pillar")
+                    s.block(x, 4, z, "soul_lantern")
+            s.box(c - 3, 1, d - 4, c - 1, 1, d - 3, "crying_obsidian")
+        elif design in ("forge", "quartz", "exchange"):
+            material = {"forge": "blast_furnace", "quartz": "quartz_bricks", "exchange": "warped_hyphae"}[design]
+            for x in (3, w - 4):
+                s.box(x, 1, 5, x + 1, 2, 7, material)
+                s.box(x, 1, d - 6, x + 1, 3, d - 5, "chain" if design == "exchange" else trim)
+            if design == "forge":
+                s.box(3, 0, 8, 4, 0, d - 7, "magma_block")
+                s.box(3, 1, 8, 4, 1, d - 7, "orange_stained_glass")
+        else:
+            for x in (3, w - 6):
+                for z in (5, d - 6):
+                    s.box(x, 1, z, x + 2, 2, z + 1, "blackstone" if fortress else "polished_basalt")
+            if design in ("citadel", "watch", "bastion"):
+                for x in (1, w - 4):
+                    for z in (1, d - 4):
+                        s.box(x, height, z, x + 2, height + 3, z + 2, wall)
+                        s.block(x + 1, height + 4, z + 1, "shroomlight")
+            if role == "HIGH":
+                s.box(c - 3, 0, 7, c + 3, 0, d - 8, "gilded_blackstone")
+                loot = [(c, 1, d // 2), (c - 2, 1, d // 2 - 2), (c + 2, 1, d // 2 + 2)]
+
+    if temple:
+        s.box(3, height + 1, 3, w - 4, height + 1, d - 4, stripe)
+        s.box(5, height + 2, 5, w - 6, height + 2, d - 6, wall)
+        s.box(c - 1, height + 3, d // 2 - 1, c + 1, height + 4, d // 2 + 1, "crying_obsidian")
+        s.block(c, height + 5, d // 2, "shroomlight")
+    elif design == "forge":
+        for x in (4, w - 5):
+            for z in (6, d - 6):
+                s.box(x - 1, height, z - 1, x + 1, height + 2, z + 1, "blackstone")
+                s.box(x, height + 3, z, x, height + 5, z, "polished_basalt")
+                s.block(x, height + 6, z, "magma_block")
+    elif design == "exchange":
+        for z in (4, d - 5):
+            s.box(2, height + 2, z, w - 3, height + 2, z, "polished_basalt")
+            for x in (2, w - 3):
+                s.box(x, height + 1, z, x, height + 2, z, "red_nether_bricks")
+            s.box(c, height - 1, z, c, height + 1, z, "chain")
+            s.block(c, height - 2, z, "lantern", hanging="true", waterlogged="false")
+    elif design in ("bastion", "citadel"):
+        for x in range(5, w - 5, 2):
+            for z in (1, d - 2):
+                s.block(x, height + 1, z, stripe)
+        for z in range(5, d - 5, 2):
+            for x in (1, w - 2):
+                s.block(x, height + 1, z, stripe)
+        if design == "citadel":
+            s.box(c - 4, 8, 6, c + 4, 10, d - 7, "polished_blackstone_bricks")
+            s.box(c - 3, 11, 7, c + 3, 12, d - 8, "nether_bricks")
+            s.box(c - 2, 13, 8, c + 2, 13, d - 9, "red_nether_bricks")
+            s.box(c, 14, 9, c, 14, d - 10, "chiseled_polished_blackstone")
+            for z in (6, d - 7):
+                s.box(c - 1, 9, z, c + 1, 9, z, "gilded_blackstone")
+                s.block(c, 10, z, "shroomlight")
+            for z in (2, d - 4):
+                for x in (0, w - 2):
+                    s.box(x, 1, z, x + 1, 3, z + 1, "blackstone")
+                    s.box(x, 4, z, x + 1, 5, z, "chiseled_polished_blackstone")
+
+    if design in ("watch", "quartz", "forge", "bastion"):
+        door = d // 2 + 1
+        s.box(w - 2, 1, door - 1, w - 2, 3, door + 1, "air")
+        s.box(w - 2, 4, door - 1, w - 2, 4, door + 1, "red_nether_bricks")
+        s.block(w - 1, 0, door, "chiseled_polished_blackstone")
+    if not terminal_site:
+        for x in (2, w - 3):
+            for z in (3, d - 4):
+                s.block(x, 1, z, "chiseled_polished_blackstone")
+                s.block(x, 2, z, "soul_lantern" if temple else "lantern")
+
+    return finish_cinder_module(s, name, role, c, w, d, loot)
+
+
+def finish_cinder_module(s, name, role, c, w, d, loot):
+    for x, y, z in loot:
+        s.block(x, y, z, "searchable_crates:loot_crate")
+        s.block(x, y + 1, z, "air")
+    reached = check_access(s, name, role, c, w, d, loot)
+    if role == "START" and not all((x, z) in reached for x in (c, c + 1) for z in (6, 7)):
+        raise ValueError((name, "deployment slots cannot be reached"))
+    posts = []
+    if role not in ("START", "EXIT"):
+        for x, z in [(c, 4), (c + 3, d // 2), (c - 3, d - 5), (c, d - 3), (c - 3, 4), (c + 3, d - 4)]:
+            if (x, z) in reached and all(abs(x - px) + abs(z - pz) >= 4 for px, _, pz in posts):
+                posts.append((x, 1, z))
+        if len(posts) < 3:
+            raise ValueError((name, "missing enemy posts", posts))
+    return s, loot, posts
+
+
 def item(kind, name, count=1):
     return {"kind": kind, "id": name, "count": count}
 
@@ -552,7 +835,7 @@ def pack(name, description, files, destination):
             output.writestr(info, value if isinstance(value, bytes) else encode_json(value))
 
 
-def write_world_preset(path, yard):
+def write_world_preset(path, yard, cinder):
     dimensions = {}
     for name, settings, biome in [
         ("overworld", "overworld", {"type": "minecraft:multi_noise", "preset": "minecraft:overworld"}),
@@ -564,6 +847,7 @@ def write_world_preset(path, yard):
             "generator": {"type": "minecraft:noise", "settings": "minecraft:" + settings, "biome_source": biome},
         }
     dimensions["craftov:yard"] = yard
+    dimensions["craftov:cinder"] = cinder
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(encode_json({"dimensions": dimensions}))
 
@@ -580,6 +864,21 @@ def build(destination, world_preset=None):
             "features": False, "lakes": False, "structure_overrides": []}},
     }
     world["data/craftov/dimension/yard.json"] = yard
+    cinder = {
+        "type": "craftov:cinder",
+        "generator": {"type": "minecraft:flat", "settings": {"biome": "minecraft:nether_wastes",
+            "layers": [{"height": 1, "block": "minecraft:air"}],
+            "features": False, "lakes": False, "structure_overrides": []}},
+    }
+    world["data/craftov/dimension/cinder.json"] = cinder
+    world["data/craftov/dimension_type/cinder.json"] = {
+        "effects": "minecraft:the_nether", "infiniburn": "#minecraft:infiniburn_nether",
+        "fixed_time": 18000, "ultrawarm": True, "natural": False, "coordinate_scale": 1.0,
+        "bed_works": False, "respawn_anchor_works": False, "has_raids": False,
+        "has_skylight": False, "has_ceiling": False, "piglin_safe": True, "ambient_light": 0.24,
+        "min_y": 0, "height": 192, "logical_height": 192, "monster_spawn_light_level": 0,
+        "monster_spawn_block_light_limit": 0,
+    }
     modules = []
     for role, names in MODULES.items():
         for name, width, depth, design in names:
@@ -597,11 +896,38 @@ def build(destination, world_preset=None):
     block_values = ["oak_planks", "spruce_planks", "birch_planks", "glass", "bricks",
                     "yellow_concrete", "blue_concrete", "green_concrete", "gray_concrete",
                     "orange_concrete", "brown_concrete", "red_concrete", "white_concrete", "stripped_spruce_wood",
-                    "cyan_concrete", "light_blue_concrete", "black_concrete", "bookshelf"]
+                    "cyan_concrete", "light_blue_concrete", "black_concrete", "bookshelf",
+                    "crimson_planks", "warped_planks"]
     gameplay["data/craftov/tags/block/breachable.json"] = {
         "values": ["minecraft:" + block for block in block_values]
     }
     pistol_sights = ("tacz:sight_rmr_dot", "tacz:sight_sro_dot")
+    fire_resistance = item("POTION", "minecraft:fire_resistance")
+    cinder_modules = []
+    for role, entries in CINDER_MODULES.items():
+        for name, width, depth, design in entries:
+            key = name.lower().replace(" ", "_")
+            template, loot, posts = cinder_module(role, name, width, depth, design)
+            world[f"data/craftov/structure/cinder/{key}.nbt"] = template.encode()
+            cinder_modules.append({"id": f"craftov:cinder/{key}", "role": role, "size": template.size,
+                                   "loot": loot, "posts": posts})
+    cinder_loot = {}
+    for role, rolls, chance, bonus, entries in [
+        ("START", 1, 100, [fire_resistance], [("quartz", 3, 2), ("gold_nugget", 2, 3)]),
+        ("SERVICE", 2, 66, [fire_resistance, ammo("9mm", 18), item("POTION", HEALING_POTION)],
+         [("quartz", 5, 4), ("gold_nugget", 4, 6), ("gold_ingot", 1, 2)]),
+        ("FREIGHT", 3, 75, [fire_resistance, ammo("762x39", 18), ammo("556x45", 18), gun("hk_mp5a5")],
+         [("quartz", 5, 5), ("gold_ingot", 4, 3), ("gold_nugget", 3, 8), ("netherite_scrap", 1, 1)]),
+        ("BONDED", 3, 80, [ammo("762x39", 24), item("POTION", HEALING_POTION, 2), gun("sks_tactical")],
+         [("gold_ingot", 5, 3), ("quartz", 3, 6), ("diamond", 2, 1), ("netherite_scrap", 2, 1)]),
+        ("HIGH", 4, 100, [gun("ak47"), gun("m4a1"), ordinary("iron_chestplate")],
+         [("gold_ingot", 5, 4), ("netherite_scrap", 3, 2), ("diamond", 3, 1), ("quartz", 3, 6)]),
+    ]:
+        key = role.lower()
+        gameplay[f"data/craftov/loot_table/cinder/{key}.json"] = loot_table(entries, rolls, ())
+        cinder_loot[role] = {"table": f"craftov:cinder/{key}", "chance": chance, "bonus": bonus}
+    world["data/craftov/craftov/cinder_layout.json"] = {"modules": cinder_modules, "loot": cinder_loot}
+
     gameplay["data/craftov/craftov/district_rules.json"] = {
         "starter": [gun("glock_17"), ammo("9mm", 24)],
         "cargo": "minecraft:echo_shard",
@@ -683,10 +1009,10 @@ def build(destination, world_preset=None):
     }
 
     destination.mkdir(parents=True, exist_ok=True)
-    pack("craftov_world.zip", "Craftov - Cargo Yard and base", world, destination)
+    pack("craftov_world.zip", "Craftov - Cargo Yard, Cinder Reach and base", world, destination)
     pack("craftov_gameplay.zip", "Craftov - Contracts and loot", gameplay, destination)
     if world_preset is not None:
-        write_world_preset(world_preset, yard)
+        write_world_preset(world_preset, yard, cinder)
 
 
 if __name__ == "__main__":

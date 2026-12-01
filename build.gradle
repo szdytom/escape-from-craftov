@@ -72,7 +72,7 @@ def embedDatapacks = tasks.register('embedDatapacks', Sync) {
     dependsOn buildDatapacks
     from { zipTree(datapacks.get().file('craftov_world.zip')) }
     from { zipTree(datapacks.get().file('craftov_gameplay.zip')) }
-    exclude 'pack.mcmeta', 'data/craftov/dimension/yard.json'
+    exclude 'pack.mcmeta', 'data/craftov/dimension/yard.json', 'data/craftov/dimension/cinder.json'
     into layout.buildDirectory.dir('generated/embeddedDatapacks')
 }
 

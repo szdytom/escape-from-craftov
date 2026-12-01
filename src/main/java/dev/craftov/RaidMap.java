@@ -10,34 +10,42 @@ import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
-record RaidMap(byte[] terrain, List<RaidMap.Site> sites) implements CustomPacketPayload {
+record RaidMap(byte[] terrain, List<RaidMap.Site> sites, RaidDestination destination) implements CustomPacketPayload {
     static final Type<RaidMap> TYPE = new Type<>(Craftov.id("raid_map"));
     static final StreamCodec<FriendlyByteBuf, RaidMap> CODEC = StreamCodec.ofMember(RaidMap::write, RaidMap::read);
-    static final RaidMap EMPTY = new RaidMap(new byte[0], List.of());
+    static final RaidMap EMPTY = new RaidMap(new byte[0], List.of(), RaidDestination.YARD);
     static final int BLOCKS_PER_PIXEL = 2;
     static final int SIZE = RaidLayout.EDGE / BLOCKS_PER_PIXEL;
     static final int LAND_SHADES = 7;
     static final int WATER = LAND_SHADES * 3;
     static final int ROAD = WATER + 1;
     static final int BRIDGE = ROAD + 1;
+    static final int CINDER_LAND = BRIDGE + 1;
+    static final int LAVA = CINDER_LAND + 5 * LAND_SHADES;
+    static final int FORTRESS = LAVA + 1;
 
     enum Kind {
         BUILDING, DEPLOYMENT, ARMORY, WEST_EXIT, EAST_EXIT,
-        SERVICE_ROW, MOTOR_POOL, ALLOTMENTS, DISTRIBUTION, RAIL_TERMINAL, TANK_FARM, SECURITY_YARD, UTILITIES;
+        SERVICE_ROW, MOTOR_POOL, ALLOTMENTS, DISTRIBUTION, RAIL_TERMINAL, TANK_FARM, SECURITY_YARD, UTILITIES,
+        CITADEL, FORTRESS_BRIDGE;
 
         boolean extraction() {
             return this == WEST_EXIT || this == EAST_EXIT;
         }
 
         boolean landmark() {
-            return extraction() || this == ARMORY || this == DEPLOYMENT;
+            return extraction() || highValue() || this == DEPLOYMENT;
+        }
+
+        boolean highValue() {
+            return this == ARMORY || this == CITADEL;
         }
     }
 
-    record Site(Kind kind, RaidLayout.Rect bounds, RaidLayout.Point anchor) {}
+    record Site(Kind kind, RaidLayout.Rect bounds, RaidLayout.Point anchor, String name) {}
 
     static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar("1").optional()
+        event.registrar("3").optional()
                 .playToClient(TYPE, CODEC, (map, context) -> RaidMapClient.receive(map))
                 .playToClient(RaidMapPlayers.TYPE, RaidMapPlayers.CODEC, (players, context) -> RaidMapClient.receive(players));
     }
@@ -46,7 +54,8 @@ record RaidMap(byte[] terrain, List<RaidMap.Site> sites) implements CustomPacket
         if (player.connection.hasChannel(TYPE)) PacketDistributor.sendToPlayer(player, this);
     }
 
-    static RaidMap create(RaidLayout.Layout layout, List<ArenaWorld.Exit> exits) {
+    static RaidMap create(RaidLayout.Layout layout, List<ArenaWorld.Exit> exits, RaidDestination destination,
+                          RaidConfig.District district) {
         var raster = new byte[SIZE * SIZE];
         for (int z = 0; z < SIZE; z++) {
             for (int x = 0; x < SIZE; x++) {
@@ -59,7 +68,7 @@ record RaidMap(byte[] terrain, List<RaidMap.Site> sites) implements CustomPacket
             var bounds = building.bounds();
             var kind = switch (building.role()) {
                 case START -> Kind.DEPLOYMENT;
-                case HIGH -> Kind.ARMORY;
+                case HIGH -> destination == RaidDestination.CINDER ? Kind.CITADEL : Kind.ARMORY;
                 default -> Kind.BUILDING;
             };
             var anchor = center(bounds);
@@ -69,12 +78,21 @@ record RaidMap(byte[] terrain, List<RaidMap.Site> sites) implements CustomPacket
                 anchor = new RaidLayout.Point(lever.getX(), lever.getZ());
                 kind = lever.getX() < RaidLayout.EDGE / 2 ? Kind.WEST_EXIT : Kind.EAST_EXIT;
             }
-            sites.add(new Site(kind, bounds, anchor));
+            String name = "";
+            if (destination == RaidDestination.CINDER && kind == Kind.BUILDING) {
+                String path = district.modules().get(building.role()).get(building.variant()).structure().getPath();
+                name = path.substring(path.lastIndexOf('/') + 1);
+            }
+            sites.add(new Site(kind, bounds, anchor, name));
         }
         for (var parcel : layout.parcels()) {
-            sites.add(new Site(Kind.valueOf(parcel.kind().name()), parcel.bounds(), center(parcel.bounds())));
+            sites.add(new Site(Kind.valueOf(parcel.kind().name()), parcel.bounds(), center(parcel.bounds()), ""));
         }
-        return new RaidMap(raster, List.copyOf(sites));
+        for (var fortress : CinderBridge.in(layout)) {
+            var bounds = fortress.bounds();
+            sites.add(new Site(Kind.FORTRESS_BRIDGE, bounds, center(bounds), ""));
+        }
+        return new RaidMap(raster, List.copyOf(sites), destination);
     }
 
     private static RaidLayout.Point center(RaidLayout.Rect rect) {
@@ -83,17 +101,34 @@ record RaidMap(byte[] terrain, List<RaidMap.Site> sites) implements CustomPacket
 
     private static byte tile(RaidTerrain terrain, int x, int z) {
         boolean road = false;
+        boolean bridge = false;
         int ground = 0;
         // Retain narrow trails and bridge decks when several blocks share a pixel.
         for (int dz = 0; dz < BLOCKS_PER_PIXEL; dz++) {
             for (int dx = 0; dx < BLOCKS_PER_PIXEL; dx++) {
-                if (terrain.bridge(x + dx, z + dz)) return BRIDGE;
+                if (terrain.bridge(x + dx, z + dz)) {
+                    if (terrain.bridgeKind(x + dx, z + dz) == RaidLayout.RoadKind.FORTRESS_BRIDGE) return FORTRESS;
+                    bridge = true;
+                }
                 road |= terrain.road(x + dx, z + dz);
                 ground += terrain.ground(x + dx, z + dz);
             }
         }
+        if (bridge) return BRIDGE;
         if (road) return ROAD;
         ground /= BLOCKS_PER_PIXEL * BLOCKS_PER_PIXEL;
+        if (terrain.cinder()) {
+            if (ground < RaidTerrain.WATER) return LAVA;
+            int cover = switch (terrain.surface(x, z)) {
+                case CRIMSON -> 1;
+                case WARPED -> 2;
+                case BASALT -> 3;
+                case SOUL -> 4;
+                default -> 0;
+            };
+            int shade = Math.min(LAND_SHADES - 1, (ground - RaidTerrain.WATER) / 7);
+            return (byte) (CINDER_LAND + cover * LAND_SHADES + shade);
+        }
         if (ground < RaidTerrain.WATER) return WATER;
         int region = x < terrain.river(z) ? 0 : x < terrain.ridge(z) ? 1 : 2;
         int shade = Math.min(LAND_SHADES - 1, (ground - RaidTerrain.WATER) / 7);
@@ -112,6 +147,7 @@ record RaidMap(byte[] terrain, List<RaidMap.Site> sites) implements CustomPacket
     private void write(FriendlyByteBuf buffer) {
         buffer.writeByteArray(terrain);
         if (isEmpty()) return;
+        buffer.writeEnum(destination);
         buffer.writeVarInt(sites.size());
         for (var site : sites) {
             buffer.writeEnum(site.kind);
@@ -121,6 +157,7 @@ record RaidMap(byte[] terrain, List<RaidMap.Site> sites) implements CustomPacket
             buffer.writeShort(site.bounds.maxZ());
             buffer.writeShort(site.anchor.x());
             buffer.writeShort(site.anchor.z());
+            buffer.writeUtf(site.name);
         }
     }
 
@@ -128,6 +165,7 @@ record RaidMap(byte[] terrain, List<RaidMap.Site> sites) implements CustomPacket
         var terrain = buffer.readByteArray(SIZE * SIZE);
         if (terrain.length == 0) return EMPTY;
         if (terrain.length != SIZE * SIZE) throw new DecoderException("Invalid Craftov map dimensions");
+        var destination = buffer.readEnum(RaidDestination.class);
         int count = buffer.readVarInt();
         if (count < 0 || count > 64) throw new DecoderException("Invalid Craftov map site count");
         var sites = new ArrayList<Site>(count);
@@ -136,8 +174,8 @@ record RaidMap(byte[] terrain, List<RaidMap.Site> sites) implements CustomPacket
             var bounds = new RaidLayout.Rect(buffer.readUnsignedShort(), buffer.readUnsignedShort(),
                     buffer.readUnsignedShort(), buffer.readUnsignedShort());
             var anchor = new RaidLayout.Point(buffer.readUnsignedShort(), buffer.readUnsignedShort());
-            sites.add(new Site(kind, bounds, anchor));
+            sites.add(new Site(kind, bounds, anchor, buffer.readUtf()));
         }
-        return new RaidMap(terrain, List.copyOf(sites));
+        return new RaidMap(terrain, List.copyOf(sites), destination);
     }
 }

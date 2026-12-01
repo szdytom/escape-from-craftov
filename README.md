@@ -7,7 +7,7 @@ Minecraft Java 1.21.1 的 NeoForge PvE 搜打撤整合项目，支持单人、�
 | `src/main/java/dev/craftov/` | Core 模组，包括行动流程、地图生成、敌人与基地 |
 | `src/main/resources/` | 模组元数据、客户端资源和世界类型标签 |
 | `searchable-crates/` | 独立的逐格搜索箱模组，含地图作者使用说明和许可 |
-| `src/test/java/` | 600×600 地图的道路坡度、独立跨河路线及撤离连通性检查 |
+| `src/test/java/` | 货运园区与烬火裂谷的道路坡度、独立跨河路线及撤离连通性检查 |
 | `tools/` | 数据包生成和完整安装包打包脚本 |
 | `gradle/wrapper/` | 固定版本的 Gradle 启动器 |
 

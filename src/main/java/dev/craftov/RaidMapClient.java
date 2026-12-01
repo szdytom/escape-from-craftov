@@ -3,6 +3,7 @@ package dev.craftov;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.math.Axis;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import net.minecraft.client.DeltaTracker;
@@ -11,12 +12,16 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.renderer.FogRenderer;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FastColor;
 import net.minecraft.util.Mth;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.material.FogType;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -26,6 +31,7 @@ import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.client.event.TextureAtlasStitchedEvent;
+import net.neoforged.neoforge.client.event.ViewportEvent;
 import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 import net.neoforged.neoforge.client.settings.KeyConflictContext;
 import org.lwjgl.glfw.GLFW;
@@ -35,7 +41,6 @@ final class RaidMapClient {
     private static final KeyMapping MAP_KEY = new KeyMapping("key.craftov.raid_map", KeyConflictContext.IN_GAME,
             InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_M, "key.categories.craftov");
     private static final ResourceLocation TEXTURE = Craftov.id("raid_map");
-    private static final Component TITLE = Component.translatable("map.craftov.title");
     private static final Component NORTH = Component.translatable("map.craftov.north");
     private static final Component[] HEADINGS = {
             NORTH, Component.translatable("map.craftov.northeast"), Component.translatable("map.craftov.east"),
@@ -50,6 +55,13 @@ final class RaidMapClient {
             Component.translatable("map.craftov.bonded")
     };
     private static final int[] REGION_COLORS = {0xFF384E43, 0xFF574B3C, 0xFF57414A};
+    private static final Component[] CINDER_REGIONS = {
+            Component.translatable("map.craftov.ashlands"), Component.translatable("map.craftov.straits"),
+            Component.translatable("map.craftov.heights")
+    };
+    private static final Component CINDER_SHORT = Component.translatable("map.craftov.cinder_short");
+    private static final int[] CINDER_REGION_COLORS = {0xFF673934, 0xFF3E5451, 0xFF4E4249};
+    private static final int[] CINDER_COVER_COLORS = {0xFF513130, 0xFF823D4B, 0xFF245B58, 0xFF393640, 0xFF554B45};
     private static final int PANEL = 0xFF172124;
     private static final int BORDER = 0xFF577075;
     private static final int TEXT = 0xFFE7EDE6;
@@ -103,6 +115,21 @@ final class RaidMapClient {
         if (available(client) && !client.options.hideGui) waypoint.renderBeam(client, event);
     }
 
+    @SubscribeEvent
+    public static void cinderFog(ViewportEvent.RenderFog event) {
+        var client = Minecraft.getInstance();
+        if (!available(client) || map.destination() != RaidDestination.CINDER
+                || event.getMode() != FogRenderer.FogMode.FOG_TERRAIN
+                || event.getType() != FogType.NONE) return;
+        if (event.getCamera().getEntity() instanceof LivingEntity viewer
+                && (viewer.hasEffect(MobEffects.BLINDNESS) || viewer.hasEffect(MobEffects.DARKNESS))) return;
+        float far = Math.min(150, client.options.getEffectiveRenderDistance() * 14.0F);
+        // Show the far bank through the haze so a bridge entrance can be read from the approach.
+        event.setNearPlaneDistance(far * 0.42F);
+        event.setFarPlaneDistance(far);
+        event.setCanceled(true);
+    }
+
     static void receive(RaidMap incoming) {
         var client = Minecraft.getInstance();
         var textures = client.getTextureManager();
@@ -131,12 +158,12 @@ final class RaidMapClient {
     }
 
     private static boolean available(Minecraft client) {
-        return !map.isEmpty() && client.player != null
-                && client.level != null && client.level.dimension().equals(Craftov.ARENA);
+        return !map.isEmpty() && client.player != null && client.level != null
+                && RaidDestination.isArena(client.level.dimension());
     }
 
     private static int[] palette() {
-        var colors = new int[RaidMap.BRIDGE + 1];
+        var colors = new int[RaidMap.FORTRESS + 1];
         for (int region = 0; region < REGION_COLORS.length; region++) {
             int base = REGION_COLORS[region];
             for (int shade = 0; shade < RaidMap.LAND_SHADES; shade++) {
@@ -147,6 +174,14 @@ final class RaidMapClient {
         colors[RaidMap.WATER] = FastColor.ABGR32.fromArgb32(0xFF314D64);
         colors[RaidMap.ROAD] = FastColor.ABGR32.fromArgb32(0xFFB6AD97);
         colors[RaidMap.BRIDGE] = FastColor.ABGR32.fromArgb32(0xFFE0BD86);
+        for (int cover = 0; cover < CINDER_COVER_COLORS.length; cover++) {
+            for (int shade = 0; shade < RaidMap.LAND_SHADES; shade++) {
+                colors[RaidMap.CINDER_LAND + cover * RaidMap.LAND_SHADES + shade] = FastColor.ABGR32.fromArgb32(
+                        FastColor.ARGB32.lerp(shade / 14.0F, CINDER_COVER_COLORS[cover], 0xFFAA9292));
+            }
+        }
+        colors[RaidMap.LAVA] = FastColor.ABGR32.fromArgb32(0xFFFF6B30);
+        colors[RaidMap.FORTRESS] = FastColor.ABGR32.fromArgb32(0xFFF6D5A2);
         return colors;
     }
 
@@ -165,8 +200,10 @@ final class RaidMapClient {
         graphics.renderOutline(6, 6, size + 6, size + 30, BORDER);
         var font = client.font;
         var heading = HEADINGS[Math.floorMod(Math.round(yaw / 45) + 4, HEADINGS.length)];
-        String title = font.plainSubstrByWidth(TITLE.getString(), size - font.width(heading) - 5);
-        graphics.drawString(font, title, view.left, 10, TEXT, false);
+        int titleWidth = size - font.width(heading) - 5;
+        var title = map.destination().title();
+        if (map.destination() == RaidDestination.CINDER && font.width(title) > titleWidth) title = CINDER_SHORT;
+        graphics.drawString(font, font.plainSubstrByWidth(title.getString(), titleWidth), view.left, 10, TEXT, false);
         graphics.drawString(font, heading, view.left + size - font.width(heading), 10, MUTED, false);
         graphics.enableScissor(view.left, view.top, view.left + size, bottom);
         var pose = graphics.pose();
@@ -240,6 +277,7 @@ final class RaidMapClient {
     private static void drawSites(GuiGraphics graphics, View view, boolean full) {
         double margin = full ? 0 : view.span * 0.21;
         for (var site : map.sites()) {
+            if (site.kind() == RaidMap.Kind.FORTRESS_BRIDGE) continue;
             var bounds = site.bounds();
             if (bounds.maxX() <= view.minX - margin || bounds.minX() >= view.minX + view.span + margin
                     || bounds.maxZ() <= view.minZ - margin || bounds.minZ() >= view.minZ + view.span + margin) continue;
@@ -258,13 +296,21 @@ final class RaidMapClient {
     }
 
     private static void drawLandmarks(GuiGraphics graphics, Font font, View view, boolean full) {
+        var occupied = full ? new ArrayList<RaidLayout.Rect>() : null;
+        if (occupied != null) {
+            for (var site : map.sites()) {
+                if (!site.kind().landmark()) continue;
+                var point = view.point(site.anchor().x() + 0.5, site.anchor().z() + 0.5);
+                occupied.add(new RaidLayout.Rect(point.x - 4, point.z - 4, point.x + 5, point.z + 5));
+            }
+        }
         for (var site : map.sites()) {
             if (!site.kind().landmark()) continue;
             var point = view.point(site.anchor().x() + 0.5, site.anchor().z() + 0.5);
             if (!view.contains(point)) continue;
-            int color = site.kind().extraction() ? EXTRACTION : site.kind() == RaidMap.Kind.ARMORY ? ARMORY : DEPLOYMENT;
+            int color = site.kind().extraction() ? EXTRACTION : site.kind().highValue() ? ARMORY : DEPLOYMENT;
             drawMarker(graphics, point.x, point.z, color, site.kind().extraction());
-            if (full) drawLabel(graphics, font, view, siteName(site), point.x, point.z, color);
+            if (occupied != null) drawLabel(graphics, font, view, siteName(site), point, color, occupied);
         }
     }
 
@@ -315,20 +361,33 @@ final class RaidMapClient {
         }
     }
 
-    private static void drawLabel(GuiGraphics graphics, Font font, View view, Component label, int x, int z, int color) {
+    private static void drawLabel(GuiGraphics graphics, Font font, View view, Component label, MapPoint anchor,
+                                  int color, List<RaidLayout.Rect> occupied) {
         int width = font.width(label);
-        if (width + 16 >= view.size) return;
         int minX = view.left + 2;
         int maxX = view.left + view.size - width - 2;
-        int textX = x + 7 <= maxX ? x + 7 : x - 6 - width;
-        int textY = textX >= minX ? z - 4 : z + 7;
-        textX = textX >= minX ? textX : Mth.clamp(x - width / 2, minX, maxX);
-        textY = Mth.clamp(textY, view.top + 2, view.top + view.size - 10);
-        graphics.fill(textX - 2, textY - 2, textX + width + 2, textY + 9, PANEL);
-        graphics.drawString(font, label, textX, textY, color, false);
+        if (maxX < minX) return;
+        int x = anchor.x;
+        int z = anchor.z;
+        int centerX = Mth.clamp(x - width / 2, minX, maxX);
+        for (var point : List.of(new MapPoint(x + 7, z - 4), new MapPoint(x - 6 - width, z - 4),
+                new MapPoint(centerX, z + 7), new MapPoint(centerX, z - 13))) {
+            if (point.x < minX || point.x > maxX || point.z < view.top + 2 || point.z > view.top + view.size - 9) {
+                continue;
+            }
+            var box = new RaidLayout.Rect(point.x - 2, point.z - 2, point.x + width + 2, point.z + 9);
+            if (occupied.stream().anyMatch(box::overlaps)) continue;
+            occupied.add(box);
+            graphics.fill(box.minX(), box.minZ(), box.maxX(), box.maxZ(), PANEL);
+            graphics.drawString(font, label, point.x, point.z, color, false);
+            return;
+        }
     }
 
     private static Component siteName(RaidMap.Site site) {
+        if (!site.name().isEmpty()) {
+            return Component.translatableWithFallback("map.craftov.site." + site.name(), site.name().replace('_', ' '));
+        }
         return Component.translatable("map.craftov." + site.kind().name().toLowerCase(Locale.ROOT));
     }
 
@@ -340,7 +399,7 @@ final class RaidMapClient {
         private static final Component WAYPOINT_CONTROLS = Component.translatable("map.craftov.waypoint_controls");
 
         MapScreen() {
-            super(TITLE);
+            super(map.destination().title());
         }
 
         private View mapView() {
@@ -361,13 +420,16 @@ final class RaidMapClient {
 
             graphics.fill(x - 8, y - HEADER, end + 8, bottom + FOOTER, PANEL);
             graphics.renderOutline(x - 8, y - HEADER, size + 16, size + HEADER + FOOTER, BORDER);
-            graphics.drawString(font, TITLE, x, y - 25, TEXT, false);
+            graphics.drawString(font, map.destination().title(), x, y - 25, TEXT, false);
             graphics.drawString(font, NORTH, end - font.width(NORTH), y - 25, TEXT, false);
-            for (int region = 0; region < REGIONS.length; region++) {
-                int left = x + size * region / REGIONS.length;
-                int right = x + size * (region + 1) / REGIONS.length - 1;
-                String name = font.plainSubstrByWidth(REGIONS[region].getString(), right - left - 4);
-                graphics.fill(left, y - 13, right, y - 2, REGION_COLORS[region]);
+            boolean cinder = map.destination() == RaidDestination.CINDER;
+            var regions = cinder ? CINDER_REGIONS : REGIONS;
+            var colors = cinder ? CINDER_REGION_COLORS : REGION_COLORS;
+            for (int region = 0; region < regions.length; region++) {
+                int left = x + size * region / regions.length;
+                int right = x + size * (region + 1) / regions.length - 1;
+                String name = font.plainSubstrByWidth(regions[region].getString(), right - left - 4);
+                graphics.fill(left, y - 13, right, y - 2, colors[region]);
                 graphics.drawString(font, name, left + (right - left - font.width(name)) / 2, y - 12, TEXT, false);
             }
             graphics.blit(TEXTURE, view.left, view.top, view.size, view.size,
@@ -414,7 +476,15 @@ final class RaidMapClient {
                 }
             }
             for (var site : map.sites()) {
-                if (site.kind() == RaidMap.Kind.BUILDING || site.kind().landmark()) continue;
+                if (site.kind().landmark()) {
+                    var marker = view.point(site.anchor().x() + 0.5, site.anchor().z() + 0.5);
+                    if (Math.abs(marker.x - mouseX) <= 5 && Math.abs(marker.z - mouseY) <= 5) {
+                        graphics.renderTooltip(font, siteName(site), mouseX, mouseY);
+                        break;
+                    }
+                    continue;
+                }
+                if (site.kind() == RaidMap.Kind.BUILDING && site.name().isEmpty()) continue;
                 var bounds = site.bounds();
                 if (mouseX >= view.x(bounds.minX()) && mouseX < view.x(bounds.maxX())
                         && mouseY >= view.z(bounds.minZ()) && mouseY < view.z(bounds.maxZ())) {

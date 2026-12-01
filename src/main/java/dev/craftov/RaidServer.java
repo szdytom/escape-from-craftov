@@ -87,6 +87,7 @@ final class RaidServer {
 
     private static final class Raid {
         final long seed;
+        final RaidDestination destination;
         final Map<UUID, Member> members = new LinkedHashMap<>();
         final Map<UUID, RaidEncounters.Encounter> enemies = new LinkedHashMap<>();
         final List<RaidEncounters.Encounter> pendingEncounters = new ArrayList<>();
@@ -102,8 +103,9 @@ final class RaidServer {
         int breaches;
         boolean visited;
 
-        Raid(long seed) {
+        Raid(long seed, RaidDestination destination) {
             this.seed = seed;
+            this.destination = destination;
         }
     }
 
@@ -118,14 +120,15 @@ final class RaidServer {
 
     void start(ServerStartedEvent event) {
         MinecraftServer starting = event.getServer();
-        ServerLevel actionLevel = starting.getLevel(Craftov.ARENA);
+        ServerLevel actionLevel = starting.getLevel(RaidDestination.YARD.dimension);
         if (actionLevel == null && !starting.isDedicatedServer()) return;
 
         server = starting;
         base = server.overworld();
-        arena = actionLevel;
         try {
-            if (arena == null) throw new IOException("Missing Craftov action dimension. Enable craftov_world.zip.");
+            if (actionLevel == null) {
+                throw new IOException("Missing Craftov action dimension. Enable craftov_world.zip.");
+            }
             config = RaidConfig.load(server);
         } catch (IOException | RuntimeException failure) {
             throw new IllegalStateException("Could not initialize Craftov: " + failure.getMessage(), failure);
@@ -139,26 +142,31 @@ final class RaidServer {
             team.basePlaced = true;
             restockStarter();
         }
-        if (team.arenaDirty || !team.inFlight.isEmpty()) {
+        boolean interrupted = team.arenaDirty || !team.inFlight.isEmpty();
+        if (interrupted) {
             team.clearOnLogin.addAll(team.inFlight);
             team.inFlight.clear();
-            ArenaWorld.discardEntities(arena);
-            team.arenaDirty = false;
             restockStarter();
             Craftov.LOG.info("Discarded an unfinished Craftov raid during startup");
         }
-        for (long forced : arena.getForcedChunks().toLongArray()) {
-            arena.setChunkForced(net.minecraft.world.level.ChunkPos.getX(forced),
-                    net.minecraft.world.level.ChunkPos.getZ(forced), false);
+        for (var level : server.getAllLevels()) {
+            if (!RaidDestination.isArena(level.dimension())) continue;
+            if (interrupted) ArenaWorld.discardEntities(level);
+            for (long forced : level.getForcedChunks().toLongArray()) {
+                level.setChunkForced(net.minecraft.world.level.ChunkPos.getX(forced),
+                        net.minecraft.world.level.ChunkPos.getZ(forced), false);
+            }
         }
+        team.arenaDirty = false;
         team.setDirty();
         server.getGameRules().getRule(GameRules.RULE_NATURAL_REGENERATION).set(false, server);
         server.getGameRules().getRule(GameRules.RULE_DOMOBSPAWNING).set(false, server);
         server.getGameRules().getRule(GameRules.RULE_MOBGRIEFING).set(false, server);
         server.getGameRules().getRule(GameRules.RULE_DO_PATROL_SPAWNING).set(false, server);
         server.getGameRules().getRule(GameRules.RULE_DOINSOMNIA).set(false, server);
-        Craftov.LOG.info("Craftov ready. Loaded {} cargo yard templates.",
-                config.modules().values().stream().mapToInt(List::size).sum());
+        Craftov.LOG.info("Craftov ready. Loaded {} cargo yard templates and {} Cinder Reach templates.",
+                config.yard().modules().values().stream().mapToInt(List::size).sum(),
+                config.cinder().modules().values().stream().mapToInt(List::size).sum());
     }
 
     void stop(ServerStoppingEvent event) {
@@ -244,7 +252,7 @@ final class RaidServer {
                 if (player.serverLevel() != arena || !ArenaWorld.inside(player.position())) {
                     eliminate(player, member, member.lastSafe);
                 } else {
-                    if (player.onGround()) member.lastSafe = player.position();
+                    if (player.onGround() && !player.isInLava()) member.lastSafe = player.position();
                     if (raid.site.highZone().contains(player.position())) raid.visited = true;
                 }
             }
@@ -454,8 +462,8 @@ final class RaidServer {
 
     void entityJoin(EntityJoinLevelEvent event) {
         if (event.getEntity() instanceof Player || event.getLevel().isClientSide()
-                || !event.getLevel().dimension().equals(Craftov.ARENA)) return;
-        if (raid == null || raid.site == null) {
+                || !RaidDestination.isArena(event.getLevel().dimension())) return;
+        if (raid == null || raid.site == null || event.getLevel() != arena) {
             event.setCanceled(true);
             return;
         }
@@ -481,7 +489,7 @@ final class RaidServer {
         member.waiting = List.of();
         member.status = Status.DEAD;
         cancelCountdown();
-        notifyRaid("A disconnected teammate did not return. Their gear is in the yard.");
+        notifyRaid("A disconnected teammate did not return. Their gear can be recovered.");
     }
 
     private void eliminate(ServerPlayer player, Member member, Vec3 position) {
@@ -624,6 +632,10 @@ final class RaidServer {
         return raid != null && raid.preparation != null;
     }
 
+    RaidDestination activeDestination() {
+        return raid == null ? null : raid.destination;
+    }
+
     boolean isReady(ServerPlayer player) {
         return ready.contains(player.getUUID());
     }
@@ -638,7 +650,11 @@ final class RaidServer {
         spectate(player);
     }
 
-    void launch(ServerPlayer initiator) {
+    void launch(ServerPlayer initiator, RaidDestination destination) {
+        if (destination == RaidDestination.CINDER && !team.cinderUnlocked) {
+            initiator.sendSystemMessage(Component.translatable("deployment.craftov.cinder_hint"));
+            return;
+        }
         if (raid != null || !isReady(initiator)) {
             message(initiator, "Mark yourself ready before deploying.");
             return;
@@ -650,15 +666,19 @@ final class RaidServer {
             return;
         }
 
-        var next = new Raid(base.getRandom().nextLong());
+        var next = new Raid(base.getRandom().nextLong(), destination);
         next.squad = squad.stream().map(ServerPlayer::getUUID).toList();
-        next.preparation = new ArenaPreparation(arena, config, next.seed);
+        arena = server.getLevel(destination.dimension);
+        // A saved world made with the original preset already has the reusable yard arena.
+        if (arena == null) arena = server.getLevel(RaidDestination.YARD.dimension);
+        next.preparation = new ArenaPreparation(arena, config.district(destination), destination, next.seed);
         raid = next;
         ready.clear();
         team.arenaDirty = true;
         team.setDirty();
         base.getDataStorage().save();
-        squad.forEach(player -> message(player, "Preparing the cargo yard. Stay at base until deployment."));
+        squad.forEach(player -> player.sendSystemMessage(Component.translatable("deployment.craftov.preparing_stay",
+                destination.title())));
     }
 
     private void tickPreparation() {
@@ -675,17 +695,19 @@ final class RaidServer {
                 int progress = next.preparation.percent();
                 if (progress >= next.progressNotice + 20) {
                     next.progressNotice = progress;
-                    squad.forEach(player -> message(player, "Preparing the cargo yard: " + progress + "%"));
+                    squad.forEach(player -> player.sendSystemMessage(Component.translatable("deployment.craftov.progress",
+                            next.destination.title(), progress)));
                 }
                 return;
             }
-            next.site = ArenaWorld.placeSites(arena, config, layout, next.seed, squad.size());
-            next.map = RaidMap.create(layout, next.site.exits());
+            next.site = ArenaWorld.placeSites(arena, config, next.destination, layout, next.seed, squad.size(),
+                    !team.cinderUnlocked);
+            next.map = RaidMap.create(layout, next.site.exits(), next.destination, config.district(next.destination));
             next.pendingEncounters.addAll(next.site.encounters());
         } catch (RuntimeException failure) {
-            Craftov.LOG.error("Could not assemble cargo yard for seed {}", next.seed, failure);
+            Craftov.LOG.error("Could not assemble {} for seed {}", next.destination, next.seed, failure);
             cancelPreparation();
-            squad.forEach(player -> message(player, "The yard could not be prepared. See the server log."));
+            squad.forEach(player -> player.sendSystemMessage(Component.translatable("deployment.craftov.failure")));
             return;
         }
 
@@ -705,8 +727,8 @@ final class RaidServer {
             restoreHealth(player);
             enterRaid(player, Vec3.atBottomCenterOf(next.site.spawns().get(index)));
         }
-        Craftov.LOG.info("Craftov raid {} started with {} participants and {} enemy positions",
-                next.seed, squad.size(), next.pendingEncounters.size());
+        Craftov.LOG.info("Craftov {} raid {} started with {} participants and {} enemy positions",
+                next.destination, next.seed, squad.size(), next.pendingEncounters.size());
     }
 
     private void cancelPreparation() {
@@ -715,6 +737,7 @@ final class RaidServer {
         team.arenaDirty = false;
         team.setDirty();
         ArenaWorld.discardEntities(arena);
+        arena = null;
     }
 
     private void activateEncounters() {
@@ -762,7 +785,10 @@ final class RaidServer {
                 }
                 inventory.setChanged();
             }
-            awardContract(completed, recovered);
+            if (completed.destination == RaidDestination.YARD) {
+                unlockCinder(recovered);
+                awardContract(completed, recovered);
+            }
         }
 
         for (UUID id : completed.members.keySet()) {
@@ -777,18 +803,32 @@ final class RaidServer {
                 ItemStack cursor = carriedOnCursor.get(id);
                 if (cursor != null && !cursor.isEmpty()) player.getInventory().placeItemBackInInventory(cursor);
                 message(player, success ? "Squad extracted. Store your carried supplies in your chests."
-                        : "Squad lost. The yard is closed.");
+                        : "Squad lost. The raid is closed.");
             }
         }
 
         raid = null;
         ArenaWorld.discardEntities(arena);
+        arena = null;
         team.arenaDirty = false;
         restockStarter();
         team.setDirty();
         server.getPlayerList().saveAll();
         base.getDataStorage().save();
         Craftov.LOG.info("Craftov raid {} ended: {}", completed.seed, success ? "extracted" : "squad lost");
+    }
+
+    private void unlockCinder(List<ItemStack> recovered) {
+        if (team.cinderUnlocked) return;
+        for (ItemStack stack : recovered) {
+            if (!stack.is(Craftov.CINDER_KEY.get())) continue;
+            stack.shrink(1);
+            team.cinderUnlocked = true;
+            team.setDirty();
+            server.getPlayerList().getPlayers().forEach(player -> player.sendSystemMessage(
+                    Component.translatable("deployment.craftov.cinder_unlocked", RaidDestination.CINDER.title())));
+            return;
+        }
     }
 
     private void awardContract(Raid completed, List<ItemStack> recovered) {
@@ -884,7 +924,7 @@ final class RaidServer {
     }
 
     private void move(ServerPlayer player, ServerLevel level, Vec3 pos, GameType mode) {
-        boolean leavingArena = player.serverLevel() == arena && level != arena;
+        boolean leavingArena = RaidDestination.isArena(player.serverLevel().dimension()) && level != arena;
         player.setCamera(player);
         player.setGameMode(mode);
         player.teleportTo(level, pos.x, pos.y, pos.z, player.getYRot(), 0);

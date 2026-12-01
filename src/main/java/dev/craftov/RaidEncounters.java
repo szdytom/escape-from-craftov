@@ -64,6 +64,7 @@ final class RaidEncounters {
                     if (parcel.district() == role) addParcelGroup(groups, level, parcel, parcelPosts.get(parcel),
                             layout.terrain(), deployment, exits, random);
                 }
+                bridgeGroups(level, layout, role, groups, deployment, exits);
                 streetGroups(level, layout, lots, role, role == RaidLayout.Role.SERVICE ? 5 : 7,
                         groups, deployment, exits, random);
             }
@@ -71,6 +72,33 @@ final class RaidEncounters {
             allocate(rules, role, groups, quota, occupied, deployment, result);
         }
         return List.copyOf(result);
+    }
+
+    private static void bridgeGroups(ServerLevel level, RaidLayout.Layout layout, RaidLayout.Role role,
+                                     List<Group> groups, BlockPos start, List<ArenaWorld.Exit> exits) {
+        for (var fortress : CinderBridge.in(layout)) {
+            for (var post : fortress.posts()) {
+                if (RaidLayout.district(post.x()) != role) continue;
+                var anchor = ArenaWorld.deckPosition(layout, post.x(), post.z());
+                if (!allowed(anchor, start, exits)) continue;
+                var positions = new ArrayList<BlockPos>();
+                var route = new ArrayList<BlockPos>();
+                for (int dx : new int[] {0, -4, 4, -7, 7}) {
+                    int x = post.x() + dx;
+                    if (RaidLayout.district(x) != role) continue;
+                    var center = ArenaWorld.deckPosition(layout, x, post.z());
+                    if (allowed(center, start, exits) && isWalkable(level, center)) {
+                        positions.add(center);
+                        route.add(center);
+                    }
+                    for (int dz : new int[] {-4, 4}) {
+                        var flank = ArenaWorld.deckPosition(layout, x, post.z() + dz);
+                        if (allowed(flank, start, exits) && isWalkable(level, flank)) positions.add(flank);
+                    }
+                }
+                if (!positions.isEmpty()) groups.add(new Group(anchor, positions, List.copyOf(route), anchor.getY()));
+            }
+        }
     }
 
     private static void buildingGroup(List<Group> groups, ServerLevel level, Post post, RaidLayout.Rect bounds,

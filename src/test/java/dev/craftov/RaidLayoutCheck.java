@@ -16,27 +16,41 @@ public final class RaidLayoutCheck {
 
     public static void main(String[] args) throws Exception {
         var pool = loadFootprints();
+        var cinderPool = loadFootprints("cinder_layout");
         var starts = new HashSet<Boolean>();
         var passages = new HashSet<List<Integer>>();
+        var cinderStarts = new HashSet<Boolean>();
         for (long index = 0; index < SEEDS; index++) {
             long seed = (index % 2 == 0 ? index : -index) * 0x9E3779B97F4A7C15L;
             var layout = RaidLayout.generate(seed, pool);
             check(layout, seed);
             starts.add(layout.start().door().z() < RaidLayout.EDGE / 2);
             passages.add(List.of(layout.bridgeZ(), layout.passZ()));
+            var cinder = CinderLayout.generate(seed, cinderPool);
+            checkCinder(cinder, seed);
+            cinderStarts.add(cinder.start().door().z() < RaidLayout.EDGE / 2);
             if (index % 16 == 0) {
                 var repeat = RaidLayout.generate(seed, pool);
                 require(layout.roads().equals(repeat.roads()) && layout.buildings().equals(repeat.buildings())
                         && layout.terrain().trees().equals(repeat.terrain().trees()), seed, "Non-reproducible layout");
+                var repeatCinder = CinderLayout.generate(seed, cinderPool);
+                require(cinder.buildings().equals(repeatCinder.buildings()) && cinder.roads().equals(repeatCinder.roads())
+                        && cinder.terrain().trees().equals(repeatCinder.terrain().trees()), seed, "Non-reproducible Cinder layout");
             }
         }
         require(starts.size() == 2 && passages.size() > SEEDS / 2, 0, "Too little variation in passages or spawn regions");
-        System.out.printf("Validated %d 600×600 layouts, including road grades, independent crossings and safe extraction.%n", SEEDS);
+        require(cinderStarts.size() == 2, 0, "Cinder layout never mirrors deployment");
+        System.out.printf("Validated %d seeds each for Cargo Yard and Cinder Reach, including road grades, "
+                + "independent crossings and safe extraction.%n", SEEDS);
     }
 
     static Map<RaidLayout.Role, List<RaidLayout.Footprint>> loadFootprints() throws Exception {
+        return loadFootprints("settlement_layout");
+    }
+
+    private static Map<RaidLayout.Role, List<RaidLayout.Footprint>> loadFootprints(String catalog) throws Exception {
         var pool = new EnumMap<RaidLayout.Role, List<RaidLayout.Footprint>>(RaidLayout.Role.class);
-        try (var stream = RaidLayoutCheck.class.getResourceAsStream("/data/craftov/craftov/settlement_layout.json");
+        try (var stream = RaidLayoutCheck.class.getResourceAsStream("/data/craftov/craftov/" + catalog + ".json");
              var reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
             var modules = JsonParser.parseReader(reader).getAsJsonObject().getAsJsonArray("modules");
             for (var entry : modules) {
@@ -48,6 +62,94 @@ public final class RaidLayoutCheck {
             }
         }
         return pool;
+    }
+
+    private static void checkCinder(RaidLayout.Layout layout, long seed) {
+        var terrain = layout.terrain();
+        int lava = 0;
+        int aroundAsh = 0;
+        int underCanopy = 0;
+        var cover = new HashSet<RaidTerrain.Surface>();
+        for (int z = 0; z < RaidLayout.EDGE; z++) {
+            require(terrain.ground(terrain.river(z), z) < RaidTerrain.WATER
+                    && terrain.ground(terrain.ridge(z), z) < RaidTerrain.WATER, seed, "Broken lava river");
+            for (int x = 0; x < RaidLayout.EDGE; x++) {
+                if (terrain.ground(x, z) < RaidTerrain.WATER) lava++;
+                var surface = terrain.surface(x, z);
+                cover.add(surface);
+                switch (surface) {
+                    case ASHFALL, SOUL, BASALT -> aroundAsh++;
+                    case CRIMSON, WARPED -> underCanopy++;
+                    default -> { }
+                }
+            }
+        }
+        require(lava >= RaidLayout.EDGE * RaidLayout.EDGE * 0.30
+                && cover.containsAll(List.of(RaidTerrain.Surface.CRIMSON, RaidTerrain.Surface.WARPED,
+                RaidTerrain.Surface.BASALT, RaidTerrain.Surface.SOUL)), seed, "Cinder terrain lacks lava or biomes");
+        require(aroundAsh > underCanopy * 1.9 && terrain.trees().size() < 650
+                && terrain.trees().stream().anyMatch(RaidTerrain.Tree::pine)
+                && terrain.trees().stream().anyMatch(tree -> !tree.pine()), seed, "Cinder fungal stands should be sparse");
+        for (var road : layout.roads()) {
+            for (int i = 1; i < road.points().size(); i++) {
+                var a = road.points().get(i - 1);
+                var b = road.points().get(i);
+                require(a.distanceSquared(b) == 1 && terrain.road(a.x(), a.z()) && terrain.road(b.x(), b.z())
+                        && Math.abs(terrain.walkingFloor(a.x(), a.z()) - terrain.walkingFloor(b.x(), b.z())) <= 1,
+                        seed, "Cinder road has a gap or impassable grade");
+            }
+        }
+        var spawn = layout.spawn();
+        var reached = flood(terrain, spawn, unused -> true);
+        require(layout.buildings().size() >= 23, seed, "Missing Cinder structures");
+        for (var building : layout.buildings()) {
+            require(contains(reached, building.door()), seed, "Cinder site is unreachable: " + building.role());
+            var lot = building.bounds();
+            for (int z = lot.minZ(); z < lot.maxZ(); z++) {
+                for (int x = lot.minX(); x < lot.maxX(); x++) {
+                    require(!terrain.lava(x, z) && terrain.walkingFloor(x, z) == building.y(), seed, "Unsafe Cinder pad");
+                }
+            }
+        }
+        var westExit = layout.exits().getFirst().door();
+        var eastExit = layout.exits().getLast().door();
+        require(spawn.distanceSquared(westExit) > 350 * 350, seed, "Cinder west extraction is too close");
+        var noBridges = flood(terrain, spawn, point -> !terrain.lava(point.x(), point.z()));
+        require(contains(noBridges, westExit) && !contains(noBridges, eastExit), seed, "Incorrect Cinder extraction routing");
+        var rear = flood(terrain, spawn, point -> !point.equals(layout.high().door()));
+        require(contains(rear, layout.high().rear()), seed, "Cinder citadel needs an independent rear approach");
+        var crossings = layout.crossings();
+        require(crossings.size() == 12 && crossings.stream()
+                .filter(crossing -> crossing.kind() == RaidLayout.RoadKind.FORTRESS_BRIDGE).count() == 4,
+                seed, "Expected twelve Cinder bridges including four fortress corridors");
+        for (var crossing : crossings) {
+            if (crossing.kind() != RaidLayout.RoadKind.FORTRESS_BRIDGE) continue;
+            int west = crossing.west().x();
+            int east = crossing.east().x();
+            int z = crossing.west().z();
+            require(east - west >= 90 && terrain.bridgeKind((west + east) / 2, z - 7) == crossing.kind()
+                    && terrain.bridgeKind((west + east) / 2, z + 7) == crossing.kind(), seed, "Fortress deck is too small");
+            int wetSpan = 0;
+            for (int x = west + 12; x <= east - 12; x++) {
+                if (terrain.lava(x, z)) wetSpan++;
+                require(terrain.walkingFloor(x, z) == terrain.walkingFloor(x, z + 4)
+                        && terrain.walkingFloor(x, z) == terrain.walkingFloor(x, z - 4), seed, "Unlevel fortress gallery");
+            }
+            require(wetSpan >= 40, seed, "Fortress should cross a broad lava channel");
+        }
+        for (int i = 0; i < 6; i++) {
+            var first = crossings.get(i * 2);
+            var second = crossings.get(((i + 1) % 6) * 2 + 1);
+            var pair = flood(terrain, spawn, point -> !terrain.lava(point.x(), point.z())
+                    || onBridge(first, point) || onBridge(second, point));
+            require(contains(pair, eastExit), seed, "Cinder crossing pair cannot reach east extraction");
+        }
+    }
+
+    private static boolean onBridge(RaidLayout.Crossing bridge, RaidLayout.Point point) {
+        int radius = bridge.kind().radius;
+        return Math.abs(bridge.west().z() - point.z()) <= radius
+                && point.x() >= bridge.west().x() - radius && point.x() <= bridge.east().x() + radius;
     }
 
     private static void check(RaidLayout.Layout layout, long seed) {

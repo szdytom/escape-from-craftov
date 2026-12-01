@@ -75,22 +75,22 @@ final class BaseMenu extends AbstractContainerMenu {
     }
 
     static Component title(RaidConfig.Station station) {
-        return Component.literal(switch (station) {
-            case STASH -> "Old Warehouse (withdraw only)";
-            case ARMORER -> "Yard Armory";
-            case QUARTERMASTER -> "Quartermaster";
-            case TASKS -> "Team Contracts";
-            case DEPARTURE -> "Cargo Yard Deployment";
-        });
+        return switch (station) {
+            case STASH -> Component.literal("Old Warehouse (withdraw only)");
+            case ARMORER -> Component.literal("Yard Armory");
+            case QUARTERMASTER -> Component.literal("Quartermaster");
+            case TASKS -> Component.literal("Team Contracts");
+            case DEPARTURE -> Component.translatable("deployment.craftov.title");
+        };
     }
 
     private record MenuState(long funds, int quest, int progress, int boughtChests, boolean running,
-                             boolean preparing, boolean ready) {}
+                             boolean preparing, boolean ready, boolean cinderUnlocked, RaidDestination destination) {}
 
     private void refresh() {
         TeamData team = game.team();
         var stateBeforeRefresh = new MenuState(team.funds, team.quest, team.progress, team.boughtChests,
-                game.running(), game.preparing(), game.isReady(viewer));
+                game.running(), game.preparing(), game.isReady(viewer), team.cinderUnlocked, game.activeDestination());
         if (stateBeforeRefresh.equals(displayed)) return;
         displayed = stateBeforeRefresh;
         if (isStash()) {
@@ -114,18 +114,27 @@ final class BaseMenu extends AbstractContainerMenu {
             }
         } else if (game.preparing()) {
             icons.setItem(20, ItemStack.EMPTY);
-            icons.setItem(22, label(Items.CLOCK, "Preparing the cargo yard"));
+            icons.setItem(22, label(Items.CLOCK,
+                    Component.translatable("deployment.craftov.preparing", game.activeDestination().title())));
             icons.setItem(24, ItemStack.EMPTY);
         } else if (game.running()) {
             icons.setItem(20, ItemStack.EMPTY);
-            icons.setItem(22, label(Items.SPYGLASS, "Observe the running raid", "Fly freely inside the yard."));
+            icons.setItem(22, label(Items.SPYGLASS,
+                    Component.translatable("deployment.craftov.observe", game.activeDestination().title())));
             icons.setItem(24, ItemStack.EMPTY);
         } else {
-            icons.setItem(20, label(game.isReady(viewer) ? Items.LIME_DYE : Items.GRAY_DYE,
-                    game.isReady(viewer) ? "Ready" : "Mark ready", "Click to change your deployment status."));
-            icons.setItem(22, ItemStack.EMPTY);
-            icons.setItem(24, label(Items.COMPASS, "Deploy ready players",
-                    "One to four players. Carry your supplies before deploying."));
+            boolean ready = game.isReady(viewer);
+            icons.setItem(20, label(ready ? Items.LIME_DYE : Items.GRAY_DYE,
+                    Component.translatable(ready ? "deployment.craftov.ready" : "deployment.craftov.mark_ready"),
+                    Component.translatable("deployment.craftov.squad")));
+            icons.setItem(22, label(Items.COMPASS, RaidDestination.YARD.title(),
+                    Component.translatable("deployment.craftov.launch_hint")));
+            icons.setItem(24, team.cinderUnlocked
+                    ? label(Items.NETHER_BRICKS, RaidDestination.CINDER.title(),
+                            Component.translatable("deployment.craftov.launch_hint"))
+                    : label(Craftov.CINDER_KEY.get(),
+                            Component.translatable("deployment.craftov.locked", RaidDestination.CINDER.title()),
+                            Component.translatable("deployment.craftov.cinder_hint")));
         }
     }
 
@@ -145,10 +154,14 @@ final class BaseMenu extends AbstractContainerMenu {
     }
 
     private static ItemStack label(net.minecraft.world.item.Item item, String title, String... lines) {
-        var stack = new ItemStack(item);
-        stack.set(DataComponents.CUSTOM_NAME, Component.literal(title).withStyle(style -> style.withItalic(false)));
-        decorate(stack, java.util.Arrays.stream(lines)
+        return label(item, Component.literal(title), java.util.Arrays.stream(lines)
                 .map(Component::literal).toArray(Component[]::new));
+    }
+
+    private static ItemStack label(net.minecraft.world.item.Item item, Component title, Component... lines) {
+        var stack = new ItemStack(item);
+        stack.set(DataComponents.CUSTOM_NAME, title.copy().withStyle(style -> style.withItalic(false)));
+        decorate(stack, lines);
         return stack;
     }
 
@@ -193,9 +206,13 @@ final class BaseMenu extends AbstractContainerMenu {
             int offerIndex = slot - FIRST_OFFER;
             if (offerIndex >= 0 && offerIndex < offers.size()) buy(offers.get(offerIndex));
         } else if (station == RaidConfig.Station.DEPARTURE) {
-            if (game.running() && slot == 22) game.observe(viewer);
-            if (!game.running() && slot == 20) game.toggleReady(viewer);
-            if (!game.running() && slot == 24) game.launch(viewer);
+            if (game.running()) {
+                if (slot == 22) game.observe(viewer);
+            } else if (slot == 20) {
+                game.toggleReady(viewer);
+            } else if (slot == 22 || slot == 24) {
+                game.launch(viewer, slot == 22 ? RaidDestination.YARD : RaidDestination.CINDER);
+            }
         }
     }
 

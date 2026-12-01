@@ -58,22 +58,24 @@ final class ArenaWorld {
         entities.forEach(Entity::discard);
     }
 
-    static Map<RaidLayout.Role, List<RaidLayout.Footprint>> footprints(RaidConfig config) {
+    static Map<RaidLayout.Role, List<RaidLayout.Footprint>> footprints(RaidConfig.District district) {
         var footprints = new EnumMap<RaidLayout.Role, List<RaidLayout.Footprint>>(RaidLayout.Role.class);
-        config.modules().forEach((role, modules) -> footprints.put(role,
+        district.modules().forEach((role, modules) -> footprints.put(role,
                 modules.stream().map(RaidConfig.Module::footprint).toList()));
         return footprints;
     }
 
-    static Site placeSites(ServerLevel level, RaidConfig config, RaidLayout.Layout layout, long seed, int squadSize) {
+    static Site placeSites(ServerLevel level, RaidConfig config, RaidDestination destination,
+                           RaidLayout.Layout layout, long seed, int squadSize, boolean includeKey) {
         var random = new Random(seed);
+        var district = config.district(destination);
         var placementRandom = RandomSource.create(seed);
         var exits = new ArrayList<Exit>();
         var posts = new ArrayList<RaidEncounters.Post>();
 
         for (var building : layout.buildings()) {
             var role = building.role();
-            var module = config.modules().get(role).get(building.variant());
+            var module = district.modules().get(role).get(building.variant());
             Rotation rotation = switch (building.front()) {
                 case NORTH -> Rotation.NONE;
                 case EAST -> Rotation.CLOCKWISE_90;
@@ -87,7 +89,8 @@ final class ArenaWorld {
             for (int i = 0; i < module.loot().size(); i++) {
                 boolean prize = role == RaidLayout.Role.HIGH && i == 0;
                 var lootRole = role == RaidLayout.Role.HIGH && !prize ? RaidLayout.Role.BONDED : role;
-                fill(level, config.rules(), lootRole, prize, at(building, module.loot().get(i)), random);
+                fill(level, config.rules(), district.loot().get(lootRole), prize, destination, includeKey,
+                        at(building, module.loot().get(i)), random);
             }
             int center = building.size().width() / 2;
             if (role == RaidLayout.Role.EXIT) {
@@ -115,9 +118,26 @@ final class ArenaWorld {
         for (var parcel : layout.parcels()) {
             var structures = ArenaDevelopments.place(level, parcel);
             for (BlockPos cache : structures.loot()) {
-                fill(level, config.rules(), parcel.district(), false, cache, random);
+                fill(level, config.rules(), district.loot().get(parcel.district()), false, destination, false, cache, random);
             }
             parcelPosts.put(parcel, structures.posts());
+        }
+        for (var fortress : CinderBridge.in(layout)) {
+            var bridge = fortress.crossing();
+            for (int x = bridge.west().x(); x <= bridge.east().x(); x++) {
+                int z = bridge.west().z();
+                verifyWalkway(level, deckPosition(layout, x, z));
+                if (x > bridge.west().x() + 8 && x < bridge.east().x() - 8) {
+                    verifyWalkway(level, deckPosition(layout, x, z - 4));
+                    verifyWalkway(level, deckPosition(layout, x, z + 4));
+                }
+            }
+            var point = fortress.cache();
+            var cache = deckPosition(layout, point.x(), point.z());
+            if (!level.isEmptyBlock(cache)) throw new IllegalStateException("Blocked bridge cache at " + cache);
+            level.setBlock(cache, SearchableCrates.LOOT_CRATE.get().defaultBlockState(), Block.UPDATE_CLIENTS);
+            var role = RaidLayout.district(point.x());
+            fill(level, config.rules(), district.loot().get(role), false, destination, false, cache, random);
         }
         var start = layout.start();
         int center = start.size().width() / 2;
@@ -143,6 +163,16 @@ final class ArenaWorld {
         }
     }
 
+    static BlockPos deckPosition(RaidLayout.Layout layout, int x, int z) {
+        return new BlockPos(x, layout.terrain().walkingFloor(x, z) + 1, z);
+    }
+
+    private static void verifyWalkway(ServerLevel level, BlockPos feet) {
+        if (!level.isEmptyBlock(feet) || !level.isEmptyBlock(feet.above()) || level.isEmptyBlock(feet.below())) {
+            throw new IllegalStateException("Blocked fortress walkway at " + feet);
+        }
+    }
+
     private static BlockPos at(RaidLayout.Building building, BlockPos local) {
         return at(building, local.getX(), local.getY(), local.getZ());
     }
@@ -152,8 +182,8 @@ final class ArenaWorld {
         return new BlockPos(point.x(), building.y() + y, point.z());
     }
 
-    private static void fill(ServerLevel level, RaidConfig.Rules rules, RaidLayout.Role role,
-                             boolean prize, BlockPos pos, Random random) {
+    private static void fill(ServerLevel level, RaidConfig.Rules rules, RaidConfig.DistrictLoot districtLoot,
+                             boolean prize, RaidDestination destination, boolean includeKey, BlockPos pos, Random random) {
         // Older standalone world packs used a barrel at the same catalog position.
         if (level.getBlockState(pos).is(Blocks.BARREL)) {
             level.setBlock(pos, SearchableCrates.LOOT_CRATE.get().defaultBlockState(), Block.UPDATE_CLIENTS);
@@ -162,12 +192,13 @@ final class ArenaWorld {
             throw new IllegalStateException("No loot container at " + pos);
         }
         var block = BuiltInRegistries.BLOCK.getKey(crate.getBlockState().getBlock());
-        var specification = rules.loot().get(role).forBlock(block);
+        var specification = districtLoot.forBlock(block);
         var loot = level.getServer().reloadableRegistries().getLootTable(specification.table());
         var context = new LootParams.Builder(level).withParameter(LootContextParams.ORIGIN, Vec3.atCenterOf(pos))
                 .create(LootContextParamSets.CHEST);
         var contents = new ArrayList<ItemStack>();
-        if (prize) {
+        if (prize && destination == RaidDestination.YARD) {
+            if (includeKey) contents.add(new ItemStack(Craftov.CINDER_KEY.get()));
             rules.addLoot(contents, new RaidConfig.Stack(RaidConfig.Kind.ITEM, rules.cargo(), 1).create());
         }
         long lootSeed = random.nextLong();
@@ -188,7 +219,8 @@ final class ArenaWorld {
         loot.getRandomItems(context, lootSeed).forEach(stack -> rules.addLoot(contents, stack));
         var slots = contents.subList(0, Math.min(contents.size(), LootCrate.CAPACITY));
         Collections.shuffle(slots, random);
-        crate.setLoot(slots, prize ? Component.translatable("container.craftov.armory_cache") : null);
+        crate.setLoot(slots, prize ? Component.translatable(destination == RaidDestination.CINDER
+                ? "container.craftov.cinder_cache" : "container.craftov.armory_cache") : null);
     }
 
     static void lamp(ServerLevel level, Exit exit, boolean lit) {

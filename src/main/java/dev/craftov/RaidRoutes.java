@@ -30,6 +30,16 @@ final class RaidRoutes {
 
     boolean onSide(int x, int z, Role role) {
         if (x < 12 || x > EDGE - 13 || z < 12 || z > EDGE - 13) return false;
+        if (terrain.cinder()) {
+            if (terrain.ground(x, z) <= RaidTerrain.WATER + 4) return false;
+            return switch (role) {
+                case SERVICE -> x < Math.min(FREIGHT_START, terrain.river(z) - 30);
+                case FREIGHT -> x > Math.max(FREIGHT_START - 1, terrain.river(z) + 30)
+                        && x < Math.min(BONDED_START, terrain.ridge(z) - 27);
+                case BONDED -> x > Math.max(BONDED_START - 1, terrain.ridge(z) + 27);
+                default -> false;
+            };
+        }
         return switch (role) {
             case SERVICE -> x < Math.min(FREIGHT_START, terrain.river(z) - 26);
             case FREIGHT -> x > Math.max(FREIGHT_START - 1, terrain.river(z) + 26)

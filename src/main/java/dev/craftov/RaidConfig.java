@@ -34,7 +34,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.level.storage.loot.LootTable;
 
-record RaidConfig(Base base, Map<RaidLayout.Role, List<Module>> modules, Rules rules) {
+record RaidConfig(Base base, District yard, District cinder, Rules rules) {
     static final List<Station> VENDOR_STATIONS = List.of(Station.ARMORER, Station.QUARTERMASTER);
     static final int MAX_TRADE_OFFERS = 27;
     static final int MAX_ATTACHMENT_PRICES = 4096;
@@ -48,6 +48,7 @@ record RaidConfig(Base base, Map<RaidLayout.Role, List<Module>> modules, Rules r
                 Map<Station, BlockPos> stations) {}
     record Module(ResourceLocation structure, RaidLayout.Footprint footprint,
                   List<BlockPos> loot, List<BlockPos> posts) {}
+    record District(Map<RaidLayout.Role, List<Module>> modules, Map<RaidLayout.Role, DistrictLoot> loot) {}
     private static final ResourceLocation CHEST = ResourceLocation.withDefaultNamespace("chest");
     private static final ResourceLocation HEALING_POTION = ResourceLocation.withDefaultNamespace("strong_healing");
 
@@ -87,7 +88,6 @@ record RaidConfig(Base base, Map<RaidLayout.Role, List<Module>> modules, Rules r
                  double bulletResistance,
                  Map<Station, List<Trade>> vendors, Map<ResourceLocation, Integer> sell,
                  Map<ResourceLocation, Integer> attachmentSell, Map<ResourceLocation, Integer> stackLimits,
-                 Map<RaidLayout.Role, DistrictLoot> loot,
                  Map<Threat, Enemy> enemies, List<Quest> quests) {
         void addLoot(List<ItemStack> contents, ItemStack stack) {
             Integer limit = stackLimits.get(BuiltInRegistries.ITEM.getKey(stack.getItem()));
@@ -149,6 +149,10 @@ record RaidConfig(Base base, Map<RaidLayout.Role, List<Module>> modules, Rules r
                 .setFireMode(FireMode.SEMI).setAmmoInBarrel(rounds > 0).build();
     }
 
+    District district(RaidDestination destination) {
+        return destination == RaidDestination.CINDER ? cinder : yard;
+    }
+
     static RaidConfig load(MinecraftServer server) throws IOException {
         JsonObject world = read(server, "settlement_layout");
         JsonObject baseJson = world.getAsJsonObject("base");
@@ -161,6 +165,16 @@ record RaidConfig(Base base, Map<RaidLayout.Role, List<Module>> modules, Rules r
         Base base = new Base(id(baseJson, "structure"), origin, origin.offset(pos(baseJson.get("spawn"))),
                 origin.offset(pos(baseJson.get("starter"))), stations);
         require(server.getStructureManager().get(base.structure).isPresent(), "Missing base structure");
+        var cinder = read(server, "cinder_layout");
+        var rules = read(server, "district_rules");
+        return new RaidConfig(base, new District(loadModules(server, world, ArenaWorld.HEIGHT),
+                loadLoot(server, rules.getAsJsonObject("loot"))),
+                new District(loadModules(server, cinder, 16), loadLoot(server, cinder.getAsJsonObject("loot"))),
+                loadRules(rules));
+    }
+
+    private static Map<RaidLayout.Role, List<Module>> loadModules(MinecraftServer server, JsonObject world,
+                                                                int maxHeight) {
         var modules = new EnumMap<RaidLayout.Role, List<Module>>(RaidLayout.Role.class);
         for (JsonElement value : world.getAsJsonArray("modules")) {
             JsonObject module = value.getAsJsonObject();
@@ -177,7 +191,7 @@ record RaidConfig(Base base, Map<RaidLayout.Role, List<Module>> modules, Rules r
                 default -> 19;
             };
             require(size.getX() >= 9 && size.getX() <= maxWidth && size.getZ() >= 9 && size.getZ() <= maxDepth
-                    && size.getY() > 3 && size.getY() <= ArenaWorld.HEIGHT, "Incorrect dimensions for " + structure);
+                    && size.getY() > 3 && size.getY() <= maxHeight, "Incorrect dimensions for " + structure);
             var loot = modulePoints(module, "loot", size, structure);
             var posts = modulePoints(module, "posts", size, structure);
             require(role == RaidLayout.Role.EXIT || !loot.isEmpty(), "Missing loot positions: " + structure);
@@ -193,7 +207,8 @@ record RaidConfig(Base base, Map<RaidLayout.Role, List<Module>> modules, Rules r
         for (RaidLayout.Role role : RaidLayout.Role.values()) {
             require(modules.containsKey(role), "Missing module role " + role);
         }
-        return new RaidConfig(base, modules, loadRules(server));
+        modules.replaceAll((role, choices) -> List.copyOf(choices));
+        return Map.copyOf(modules);
     }
 
     private static List<BlockPos> modulePoints(JsonObject module, String key, Vec3i size, ResourceLocation structure) {
@@ -210,8 +225,7 @@ record RaidConfig(Base base, Map<RaidLayout.Role, List<Module>> modules, Rules r
         return List.copyOf(points);
     }
 
-    private static Rules loadRules(MinecraftServer server) throws IOException {
-        JsonObject json = read(server, "district_rules");
+    private static Rules loadRules(JsonObject json) {
         int currencyScale = json.has("currency_scale") ? number(json, "currency_scale") : 1;
         long funds = json.get("funds").getAsLong();
         require(currencyScale > 0 && funds >= 0, "Invalid currency denomination or starting funds");
@@ -280,20 +294,6 @@ record RaidConfig(Base base, Map<RaidLayout.Role, List<Module>> modules, Rules r
                 stackLimits.put(identifier, limit);
             });
         }
-        var loot = new EnumMap<RaidLayout.Role, DistrictLoot>(RaidLayout.Role.class);
-        for (var role : RaidLayout.Role.values()) {
-            if (role == RaidLayout.Role.EXIT) continue;
-            JsonObject entry = json.getAsJsonObject("loot").getAsJsonObject(role.name());
-            var variants = new LinkedHashMap<ResourceLocation, Loot>();
-            if (entry.has("variants")) {
-                entry.getAsJsonObject("variants").entrySet().forEach(variant -> {
-                    var block = ResourceLocation.parse(variant.getKey());
-                    require(BuiltInRegistries.BLOCK.get(block) instanceof LootCrateBlock, "Unknown crate " + block);
-                    variants.put(block, loot(server, variant.getValue().getAsJsonObject()));
-                });
-            }
-            loot.put(role, new DistrictLoot(loot(server, entry), Map.copyOf(variants)));
-        }
         var enemies = new EnumMap<Threat, Enemy>(Threat.class);
         for (JsonElement value : json.getAsJsonArray("enemies")) {
             var enemy = enemy(value.getAsJsonObject());
@@ -313,7 +313,25 @@ record RaidConfig(Base base, Map<RaidLayout.Role, List<Module>> modules, Rules r
         var cargo = id(json, "cargo");
         new Stack(Kind.ITEM, cargo, 1).validate();
         return new Rules(stacks(json, "starter"), cargo, funds, currencyScale, chestPriceStep, bulletResistance, vendors,
-                sell, Map.copyOf(attachmentSell), stackLimits, loot, Map.copyOf(enemies), List.copyOf(quests));
+                sell, Map.copyOf(attachmentSell), stackLimits, Map.copyOf(enemies), List.copyOf(quests));
+    }
+
+    private static Map<RaidLayout.Role, DistrictLoot> loadLoot(MinecraftServer server, JsonObject json) {
+        var loot = new EnumMap<RaidLayout.Role, DistrictLoot>(RaidLayout.Role.class);
+        for (var role : RaidLayout.Role.values()) {
+            if (role == RaidLayout.Role.EXIT) continue;
+            JsonObject entry = json.getAsJsonObject(role.name());
+            var variants = new LinkedHashMap<ResourceLocation, Loot>();
+            if (entry.has("variants")) {
+                entry.getAsJsonObject("variants").entrySet().forEach(variant -> {
+                    var block = ResourceLocation.parse(variant.getKey());
+                    require(BuiltInRegistries.BLOCK.get(block) instanceof LootCrateBlock, "Unknown crate " + block);
+                    variants.put(block, loot(server, variant.getValue().getAsJsonObject()));
+                });
+            }
+            loot.put(role, new DistrictLoot(loot(server, entry), Map.copyOf(variants)));
+        }
+        return Map.copyOf(loot);
     }
 
     private static Loot loot(MinecraftServer server, JsonObject entry) {

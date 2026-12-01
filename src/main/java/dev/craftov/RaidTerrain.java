@@ -10,31 +10,54 @@ final class RaidTerrain {
     static final int BEDROCK = 48;
     static final int WATER = 62;
     static final int TOP = 159;
+    private static final int[][] CALDERAS = {
+            {30, 200, 40, 63}, {37, 399, 43, 58}, {304, 37, 54, 36}, {307, 566, 59, 35},
+            {549, 49, 50, 44}, {572, 550, 44, 48}, {584, 307, 29, 45}, {21, 562, 23, 30}
+    };
 
-    enum Surface { MEADOW, FOREST, SCRUB, ROCK, GRAVEL, SILT, TRACK, ROAD, DECK, YARD, ASPHALT, HARDSTAND, ALLOTMENT }
+    enum Surface {
+        MEADOW, FOREST, SCRUB, ROCK, GRAVEL, SILT, TRACK, ROAD, DECK, YARD, ASPHALT, HARDSTAND, ALLOTMENT,
+        ASHFALL, CRIMSON, WARPED, BASALT, SOUL, LAVA_SHORE
+    }
 
     record Tree(int x, int z, int height, boolean pine) {}
 
     private final long seed;
+    private final boolean cinder;
     private final short[] height = new short[EDGE * EDGE];
     private final short[] grade = new short[EDGE * EDGE];
     private final byte[] surfaces = new byte[EDGE * EDGE];
     private final byte[] roads = new byte[EDGE * EDGE];
     private final boolean[] highwayCenter = new boolean[EDGE * EDGE];
     private final boolean[] yards = new boolean[EDGE * EDGE];
+    private final boolean[] lava;
     private final int[] river = new int[EDGE];
     private final int[] ridge = new int[EDGE];
     private List<Tree> trees = List.of();
 
     RaidTerrain(long seed) {
+        this(seed, false, false);
+    }
+
+    RaidTerrain(long seed, boolean cinder, boolean mirrored) {
         this.seed = seed;
+        this.cinder = cinder;
+        lava = cinder ? new boolean[EDGE * EDGE] : null;
         Arrays.fill(grade, (short) -1);
         for (int z = 0; z < EDGE; z++) {
-            river[z] = RaidLayout.FREIGHT_START + (int) (25 * wave(11, z / 127.0) + 13 * wave(13, z / 54.0));
-            ridge[z] = RaidLayout.BONDED_START + (int) (29 * wave(17, z / 126.0) + 8 * wave(19, z / 51.0));
+            if (cinder) {
+                river[z] = RaidLayout.FREIGHT_START + (int) (22 * wave(11, z / 104.0) + 10 * wave(13, z / 48.0));
+                ridge[z] = RaidLayout.BONDED_START + (int) (20 * wave(17, z / 117.0) + 10 * wave(19, z / 50.0));
+            } else {
+                river[z] = RaidLayout.FREIGHT_START + (int) (25 * wave(11, z / 127.0) + 13 * wave(13, z / 54.0));
+                ridge[z] = RaidLayout.BONDED_START + (int) (29 * wave(17, z / 126.0) + 8 * wave(19, z / 51.0));
+            }
         }
         for (int z = 0; z < EDGE; z++) {
-            for (int x = 0; x < EDGE; x++) form(x, z);
+            for (int x = 0; x < EDGE; x++) {
+                if (cinder) formCinder(x, z, mirrored);
+                else form(x, z);
+            }
         }
     }
 
@@ -73,8 +96,46 @@ final class RaidTerrain {
         surfaces[cell] = (byte) surface.ordinal();
     }
 
+    private void formCinder(int x, int z, boolean mirrored) {
+        double region = noise(31, x, z, 118);
+        double ledge = noise(37, x, z, 64);
+        double detail = noise(41, x, z, 21);
+        double scree = noise(43, x, z, 8);
+        double easternHeights = smooth(Math.clamp((x - 400) / 65.0, 0, 1));
+        double earth = 81 + 8 * region + 11 * ledge + 4 * detail + 1.8 * scree + 5 * easternHeights;
+        double broadRavine = (Math.abs(x - river[z]) - 31 - 6 * wave(23, z / 62.0)) / 13;
+        double splitRavine = (Math.abs(x - ridge[z]) - 28 - 5 * wave(25, z / 77.0)) / 12;
+        double shore = Math.min(broadRavine, splitRavine) + 0.19 * detail + 0.09 * scree;
+        int localZ = mirrored ? EDGE - 1 - z : z;
+        for (var basin : CALDERAS) {
+            if (Math.abs(x - basin[0]) > basin[2] + 18 || Math.abs(localZ - basin[1]) > basin[3] + 18) continue;
+            double dx = (double) (x - basin[0]) / basin[2];
+            double dz = (double) (localZ - basin[1]) / basin[3];
+            shore = Math.min(shore, 3.4 * (Math.sqrt(dx * dx + dz * dz) - 1) + 0.50 * detail + 0.23 * scree);
+        }
+        earth += Math.max(0, ledge + detail * 0.6 - 0.56) * (16 + 8 * easternHeights);
+        int floor = (int) Math.round(mix(WATER - 1, Math.max(WATER + 9, earth), smooth(Math.clamp(shore, 0, 1))));
+        if (shore < 0) floor = Math.max(BEDROCK + 2, WATER - 2 + (int) (6 * Math.max(-1.7, shore) + scree));
+        int cell = index(x, z);
+        height[cell] = (short) floor;
+        lava[cell] = floor < WATER;
+        surfaces[cell] = (byte) cinderCover(x, z, floor, region, ledge, detail).ordinal();
+    }
+
+    private Surface cinderCover(int x, int z, int floor, double region, double ledge, double detail) {
+        if (floor <= WATER + 1) return Surface.LAVA_SHORE;
+        double spores = noise(49, x, z, 77) + 0.30 * noise(53, x, z, 29);
+        if (floor > 94 + 5 * detail || x > 315 && ledge + detail * 0.4 > 0.32) return Surface.BASALT;
+        if (x < 330 && spores > 0.46) return Surface.CRIMSON;
+        if (x >= 215 && spores < -0.48) return Surface.WARPED;
+        if (region + ledge * 0.35 < -0.23) return Surface.SOUL;
+        return Surface.ASHFALL;
+    }
+
     int river(int z) { return river[z]; }
     int ridge(int z) { return ridge[z]; }
+    boolean cinder() { return cinder; }
+    boolean lava(int x, int z) { return cinder && lava[index(x, z)]; }
     int ground(int x, int z) { return height[index(x, z)]; }
     Surface surface(int x, int z) { return TYPES[surfaces[index(x, z)]]; }
     boolean road(int x, int z) { return roads[index(x, z)] != 0; }
@@ -99,9 +160,9 @@ final class RaidTerrain {
         double steep = Math.abs(ground(x + 2, z) - ground(x - 2, z))
                 + Math.abs(ground(x, z + 2) - ground(x, z - 2));
         double obstruction = switch (surface) {
-            case SILT -> 30;
-            case ROCK -> 1.8;
-            case FOREST -> 0.6;
+            case SILT, LAVA_SHORE -> 30;
+            case ROCK, BASALT -> 1.8;
+            case FOREST, CRIMSON, WARPED -> 0.6;
             default -> 0.0;
         };
         return 1.0 + steep * steep * 0.17 + obstruction + 0.5 * noise(59, x, z, 33);
@@ -205,9 +266,14 @@ final class RaidTerrain {
         if (kind.bridge()) {
             var west = points.getFirst();
             var east = points.getLast();
-            int left = Math.min(WATER + 23, ground(west.x() - 2, west.z())) - i / 2;
-            int right = Math.min(WATER + 23, ground(east.x() + 2, east.z())) - (points.size() - 1 - i) / 2;
-            int clearance = kind == RaidLayout.RoadKind.FOOTBRIDGE ? 6 : 10;
+            int slope = kind == RaidLayout.RoadKind.FORTRESS_BRIDGE ? 1 : 2;
+            int left = Math.min(WATER + 23, ground(west.x() - 2, west.z())) - i / slope;
+            int right = Math.min(WATER + 23, ground(east.x() + 2, east.z())) - (points.size() - 1 - i) / slope;
+            int clearance = switch (kind) {
+                case FOOTBRIDGE -> 6;
+                case FORTRESS_BRIDGE -> 14;
+                default -> 10;
+            };
             return Math.max(WATER + clearance, Math.max(left, right));
         }
         int samples = 0;
@@ -218,6 +284,7 @@ final class RaidTerrain {
             samples++;
         }
         int elevation = Math.round((float) sum / samples);
+        if (cinder) return Math.max(WATER + 3, elevation);
         int distance = Math.abs(point.x() - ridge(point.z()));
         if (distance < 21 && Math.abs(point.z() - ridgePass) < 15) {
             elevation = Math.min(elevation, 86 + distance / 4);
@@ -281,10 +348,18 @@ final class RaidTerrain {
                 int px = x + (int) (5 * scatter(61, x, z));
                 int pz = z + (int) (5 * scatter(67, x, z));
                 var surface = surface(px, pz);
-                double chance = surface == Surface.FOREST ? (px < 200 ? 0.38 : 0.27) : surface == Surface.MEADOW ? 0.020 : 0.0;
+                double chance = switch (surface) {
+                    case FOREST -> px < 200 ? 0.38 : 0.27;
+                    case MEADOW -> 0.020;
+                    case CRIMSON -> 0.23;
+                    case WARPED -> 0.22;
+                    default -> 0.0;
+                };
                 if (scatter(71, px, pz) >= chance || nearClearing(px, pz)) continue;
-                boolean pine = ground(px, pz) > 82 || scatter(73, px, pz) < 0.49;
-                result.add(new Tree(px, pz, (pine ? 6 : 4) + (int) (3 * scatter(79, px, pz)), pine));
+                boolean tall = cinder ? surface == Surface.WARPED : ground(px, pz) > 82 || scatter(73, px, pz) < 0.49;
+                int height = cinder ? (tall ? 8 : 6) + (int) (5 * scatter(79, px, pz))
+                        : (tall ? 6 : 4) + (int) (3 * scatter(79, px, pz));
+                result.add(new Tree(px, pz, height, tall));
             }
         }
         return List.copyOf(result);
@@ -293,7 +368,7 @@ final class RaidTerrain {
     private boolean nearClearing(int x, int z) {
         for (int dz = -4; dz <= 4; dz++) {
             for (int dx = -4; dx <= 4; dx++) {
-                if (road(x + dx, z + dz) || yard(x + dx, z + dz)) return true;
+                if (road(x + dx, z + dz) || yard(x + dx, z + dz) || lava(x + dx, z + dz)) return true;
             }
         }
         return false;

@@ -30,6 +30,7 @@ final class TeamData extends SavedData {
     int progress;
     boolean basePlaced;
     boolean arenaDirty;
+    boolean cinderUnlocked;
 
     private TeamData() {
         newPage();
@@ -68,6 +69,7 @@ final class TeamData extends SavedData {
         state.progress = root.getInt("progress");
         state.basePlaced = root.getBoolean("basePlaced");
         state.arenaDirty = root.getBoolean("arenaDirty");
+        state.cinderUnlocked = root.getBoolean("cinderUnlocked");
         for (Tag entry : root.getList("inFlight", Tag.TAG_INT_ARRAY)) state.inFlight.add(NbtUtils.loadUUID(entry));
         for (Tag entry : root.getList("clearOnLogin", Tag.TAG_INT_ARRAY)) state.clearOnLogin.add(NbtUtils.loadUUID(entry));
 
@@ -94,6 +96,7 @@ final class TeamData extends SavedData {
         root.putInt("progress", progress);
         root.putBoolean("basePlaced", basePlaced);
         root.putBoolean("arenaDirty", arenaDirty);
+        root.putBoolean("cinderUnlocked", cinderUnlocked);
         ListTag active = new ListTag();
         inFlight.forEach(id -> active.add(NbtUtils.createUUID(id)));
         root.put("inFlight", active);

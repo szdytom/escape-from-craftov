@@ -14,7 +14,7 @@ final class RaidLayout {
     enum Role { START, EXIT, SERVICE, FREIGHT, BONDED, HIGH }
     enum RoadKind {
         TRAIL(0), TRACK(1), PAVED(1), DRIVE(1), HIGHWAY(3),
-        FOOTBRIDGE(1), SERVICE_BRIDGE(2), HIGHWAY_BRIDGE(3);
+        FOOTBRIDGE(1), SERVICE_BRIDGE(2), HIGHWAY_BRIDGE(3), FORTRESS_BRIDGE(7);
 
         final int radius;
 
@@ -23,11 +23,11 @@ final class RaidLayout {
         }
 
         boolean bridge() {
-            return this == FOOTBRIDGE || this == SERVICE_BRIDGE || this == HIGHWAY_BRIDGE;
+            return ordinal() >= FOOTBRIDGE.ordinal();
         }
 
         boolean highway() {
-            return this == HIGHWAY || this == HIGHWAY_BRIDGE;
+            return this == HIGHWAY || this == HIGHWAY_BRIDGE || this == FORTRESS_BRIDGE;
         }
     }
 

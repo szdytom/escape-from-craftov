@@ -38,10 +38,12 @@ final class ArenaSurface {
             .setValue(FenceBlock.EAST, true).setValue(FenceBlock.WEST, true);
 
     private final RaidTerrain terrain;
+    private final CinderSurface cinder;
     private final Map<Long, List<RaidTerrain.Tree>> treesByChunk = new HashMap<>();
 
-    ArenaSurface(RaidTerrain terrain) {
-        this.terrain = terrain;
+    ArenaSurface(RaidLayout.Layout layout) {
+        terrain = layout.terrain();
+        cinder = terrain.cinder() ? new CinderSurface(layout) : null;
         for (var tree : terrain.trees()) {
             for (int cz = (tree.z() - 3) >> 4; cz <= (tree.z() + 3) >> 4; cz++) {
                 for (int cx = (tree.x() - 3) >> 4; cx <= (tree.x() + 3) >> 4; cx++) {
@@ -81,15 +83,21 @@ final class ArenaSurface {
                     }
                 }
             }
-            sections[index] = new LevelChunkSection(biomes);
+            var fresh = new LevelChunkSection(biomes);
+            if (cinder != null) cinder.biomes(fresh, biomes, position, bottom);
+            sections[index] = fresh;
         }
 
         for (int z = position.getMinBlockZ(); z < Math.min(RaidLayout.EDGE, position.getMinBlockZ() + 16); z++) {
             for (int x = position.getMinBlockX(); x < Math.min(RaidLayout.EDGE, position.getMinBlockX() + 16); x++) {
-                column(chunk, x, z);
+                if (cinder == null) column(chunk, x, z);
+                else cinder.column(chunk, x, z);
             }
         }
-        for (var tree : treesByChunk.getOrDefault(position.toLong(), List.of())) tree(chunk, tree);
+        for (var tree : treesByChunk.getOrDefault(position.toLong(), List.of())) {
+            if (cinder == null) tree(chunk, tree);
+            else cinder.fungus(chunk, tree);
+        }
         Heightmap.primeHeightmaps(chunk, HEIGHTMAPS);
         chunk.initializeLightSources();
         chunk.setUnsaved(true);
@@ -98,6 +106,12 @@ final class ArenaSurface {
         for (int bottom = LOW; bottom <= HIGH; bottom += 16) {
             var section = SectionPos.of(position, bottom >> 4);
             lights.updateSectionStatus(section, chunk.getSection(chunk.getSectionIndex(bottom)).hasOnlyAir());
+        }
+        if (cinder != null) {
+            oldLights.removeIf(block -> chunk.getBlockState(block).getLightEmission() != 0);
+            oldLights.forEach(lights::checkBlock);
+            lights.propagateLightSources(position);
+            return;
         }
         oldLights.forEach(lights::checkBlock);
         var point = new BlockPos.MutableBlockPos();
@@ -130,6 +144,7 @@ final class ArenaSurface {
             case HARDSTAND -> grain < 0.82 ? Blocks.LIGHT_GRAY_CONCRETE.defaultBlockState()
                     : Blocks.POLISHED_ANDESITE.defaultBlockState();
             case ALLOTMENT -> Blocks.COARSE_DIRT.defaultBlockState();
+            default -> throw new IllegalStateException("Unexpected cargo yard surface " + surface);
         };
         set(chunk, x, LOW, z, Blocks.BEDROCK.defaultBlockState());
         for (int y = LOW + 1; y < top; y++) {
@@ -186,11 +201,11 @@ final class ArenaSurface {
         }
     }
 
-    private static boolean inChunk(LevelChunk chunk, int x, int z) {
+    static boolean inChunk(LevelChunk chunk, int x, int z) {
         return x >> 4 == chunk.getPos().x && z >> 4 == chunk.getPos().z;
     }
 
-    private static void set(LevelChunk chunk, int x, int y, int z, BlockState state) {
+    static void set(LevelChunk chunk, int x, int y, int z, BlockState state) {
         chunk.getSection(chunk.getSectionIndex(y)).setBlockState(x & 15, y & 15, z & 15, state, false);
     }
 }

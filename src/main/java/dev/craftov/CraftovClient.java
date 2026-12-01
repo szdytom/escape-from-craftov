@@ -9,6 +9,7 @@ import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.HumanoidMobRenderer;
 import net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
@@ -35,6 +36,10 @@ final class CraftovClient {
     @SubscribeEvent
     public static void itemTooltip(ItemTooltipEvent event) {
         var stack = event.getItemStack();
+        if (stack.is(Craftov.CINDER_KEY.get()) && !TradePrices.isMenuIcon(stack)) {
+            event.getToolTip().add(Component.translatable("tooltip.craftov.cinder_key").withStyle(ChatFormatting.GOLD));
+            return;
+        }
         if (tradePrices == null || stack.isEmpty() || TradePrices.isMenuIcon(stack)) return;
         event.getToolTip().add(tradePrices.saleTooltip(stack).copy().withStyle(ChatFormatting.GRAY));
         var offer = tradePrices.offerFor(stack);
