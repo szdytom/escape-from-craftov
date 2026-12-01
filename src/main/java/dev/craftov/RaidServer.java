@@ -19,7 +19,6 @@ import java.util.UUID;
 import net.minecraft.advancements.CriteriaTriggers;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -37,6 +36,7 @@ import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.entity.player.Player;
@@ -61,6 +61,7 @@ import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.player.ArrowLooseEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.neoforge.event.OnDatapackSyncEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.level.ExplosionEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
@@ -76,6 +77,8 @@ final class RaidServer {
     private static final long RECONNECT_MILLIS = 60_000;
     private static final TagKey<Block> BREACHABLE = TagKey.create(Registries.BLOCK, Craftov.id("breachable"));
     private static final ResourceLocation RAID_BULLET_RESISTANCE = Craftov.id("raid_bullet_resistance");
+    private static final ResourceLocation TRAINING_MOBILITY = Craftov.id("training_mobility");
+    private static final ResourceLocation TRAINING_FITNESS = Craftov.id("training_fitness");
 
     private enum Status { ALIVE, DISCONNECTED, DEAD }
 
@@ -110,11 +113,9 @@ final class RaidServer {
         RaidMap map;
         ArenaWorld.Exit extracting;
         int extractTicks;
-        int kills;
-        int breaches;
-        boolean visited;
         boolean wardenRetreat;
         boolean wardenCacheUnlocked;
+        FieldOperations operations;
 
         Raid(long seed, RaidDestination destination) {
             this.seed = seed;
@@ -148,6 +149,7 @@ final class RaidServer {
         }
         team = TeamData.get(base);
         team.initializeFunds(config.rules().funds(), config.rules().currencyScale());
+        QuestBook.install();
         prices = TradePrices.from(config.rules(), team.boughtChests);
         if (!team.basePlaced) {
             ArenaWorld.place(base, config.base().structure(), config.base().origin(), Rotation.NONE,
@@ -157,6 +159,7 @@ final class RaidServer {
         if (!team.baseRenovated && config.base().structure().equals(Craftov.id("base"))) {
             team.baseRenovated = BaseRenovation.apply(base, config.base());
         }
+        if (config.base().structure().equals(Craftov.id("base"))) BaseRenovation.renameTaskBoard(base, config.base());
         boolean interrupted = team.arenaDirty || !team.inFlight.isEmpty();
         if (interrupted) {
             team.clearOnLogin.addAll(team.inFlight);
@@ -190,6 +193,7 @@ final class RaidServer {
             for (ServerPlayer player : server.getPlayerList().getPlayers()) {
                 if (raid.members.containsKey(player.getUUID())) {
                     setRaidBulletResistance(player, 0);
+                    training(player, false);
                     takeInventory(player);
                 }
             }
@@ -208,6 +212,7 @@ final class RaidServer {
     void login(PlayerEvent.PlayerLoggedInEvent event) {
         if (config == null || !(event.getEntity() instanceof ServerPlayer player)) return;
         prices.sendTo(player);
+        QuestBook.sync(team, player, false);
         UUID id = player.getUUID();
         if (team.clearOnLogin.remove(id)) {
             takeInventory(player);
@@ -238,6 +243,7 @@ final class RaidServer {
     void logout(PlayerEvent.PlayerLoggedOutEvent event) {
         if (config == null || !(event.getEntity() instanceof ServerPlayer player)) return;
         setRaidBulletResistance(player, 0);
+        training(player, false);
         UUID id = player.getUUID();
         ready.remove(id);
         if (raid == null) return;
@@ -267,7 +273,6 @@ final class RaidServer {
                     eliminate(player, member, member.lastSafe);
                 } else {
                     if (player.onGround() && !player.isInLava()) member.lastSafe = player.position();
-                    if (raid.site.highZone().contains(player.position())) raid.visited = true;
                 }
             }
             if (raid.members.values().stream().allMatch(member -> member.status == Status.DEAD)) {
@@ -321,7 +326,9 @@ final class RaidServer {
                 for (var station : config.base().stations().entrySet()) {
                     if (station.getValue().equals(pos)) {
                         consume(event);
-                        if (station.getKey() != RaidConfig.Station.STASH || team.hasLegacyItems()) {
+                        if (station.getKey() == RaidConfig.Station.TASKS) {
+                            QuestBook.open(team, player);
+                        } else if (station.getKey() != RaidConfig.Station.STASH || team.hasLegacyItems()) {
                             menu(player, station.getKey(), 0);
                         } else {
                             message(player, "Place your own chests inside the base.");
@@ -345,6 +352,10 @@ final class RaidServer {
                 requestExtract(player, exit);
                 return;
             }
+        }
+        if (raid.operations.interact(pos, player)) {
+            consume(event);
+            return;
         }
         if (event.getItemStack().is(Items.TNT) && !SearchableCrates.isCrate(arena.getBlockState(pos))) {
             consume(event);
@@ -387,6 +398,8 @@ final class RaidServer {
                 || player.isCreative()) return;
         if (!atBase(player) || !insideBaseWalls(event.getPos()) || !event.getPlacedBlock().is(Blocks.CHEST)) {
             event.setCanceled(true);
+        } else if (advance(player, "base_chest", 1)) {
+            syncQuests();
         }
     }
 
@@ -452,6 +465,11 @@ final class RaidServer {
             }
             event.setAmount(Math.min(event.getAmount(), 14.0F));
         }
+        if (event.getEntity() instanceof YardGunner && event.getSource().getEntity() instanceof ServerPlayer player
+                && event.getSource().getDirectEntity() instanceof EntityKineticBullet && isActive(player)) {
+            int level = Operations.trainingLevel(team, player.getUUID(), "shooting");
+            event.setAmount(event.getAmount() * (1 + 0.05F * level));
+        }
         if (event.getEntity() instanceof YardGunner victim && event.getSource().getEntity() instanceof YardGunner shooter) {
             if (victim.isFromOtherFaction(shooter)) {
                 // Keep skirmishes local long enough for the squad to encounter them.
@@ -511,7 +529,6 @@ final class RaidServer {
         var encounter = raid.enemies.remove(gunner.getUUID());
         if (encounter == null) return;
         Entity killer = event.getSource().getEntity();
-        if (killer instanceof ServerPlayer player && raid.members.containsKey(player.getUUID())) raid.kills++;
         if (encounter.duty() == RaidEncounters.Duty.WARDEN_ESCORT && !raid.wardenRetreat) {
             raid.wardenRetreat = true;
             raid.enemies.forEach((uuid, planned) -> {
@@ -524,10 +541,16 @@ final class RaidServer {
         var loot = new ArrayList<ItemStack>();
         gunner.readyPrimaryWeapon();
         var weapon = gunner.getMainHandItem();
+        if (killer instanceof ServerPlayer player && isActive(player)
+                && event.getSource().getDirectEntity() instanceof EntityKineticBullet bullet) {
+            raid.operations.kill(encounter, gunner.blockPosition(), bullet.getGunId());
+        }
         var loadout = encounter.profile().weaponFor(weapon);
         if (loadout != null) {
             rules().addLoot(loot, loadout.spareAmmo(gunner.getRandom()).create());
         }
+        if (!weapon.isEmpty()) CustomData.update(DataComponents.CUSTOM_DATA, weapon,
+                tag -> tag.putBoolean("craftov_salvaged_weapon", true));
         loot.add(weapon);
         loot.add(gunner.getOffhandItem());
         if (encounter.duty() == RaidEncounters.Duty.BOMBER) loot.add(new ItemStack(Items.TNT, 2));
@@ -562,18 +585,19 @@ final class RaidServer {
             event.getAffectedEntities().removeIf(entity -> protectedFromExplosive(entity.position())
                     || entity.getUUID().equals(bomber));
         }
-        boolean damaged = false;
         var allowed = new ArrayList<BlockPos>();
         for (BlockPos pos : event.getAffectedBlocks()) {
             if (ArenaWorld.inside(Vec3.atCenterOf(pos)) && aboveFloor(pos)
                     && !ArenaWorld.protectedByExit(pos, raid.site.exits())
+                    && !raid.operations.isTarget(pos)
                     && !SearchableCrates.isCrate(arena.getBlockState(pos))
                     && arena.getBlockState(pos).is(BREACHABLE)) allowed.add(pos.immutable());
         }
         event.getAffectedBlocks().clear();
-        for (BlockPos pos : allowed) damaged |= arena.destroyBlock(pos, false);
-        if (damaged && event.getExplosion().getIndirectSourceEntity() instanceof ServerPlayer player
-                && raid.members.containsKey(player.getUUID())) raid.breaches++;
+        boolean fromSquad = event.getExplosion().getIndirectSourceEntity() instanceof ServerPlayer player && isActive(player);
+        for (BlockPos pos : allowed) {
+            if (arena.destroyBlock(pos, false) && fromSquad) raid.operations.breach(pos);
+        }
     }
 
     private static boolean raidExplosive(Entity entity) {
@@ -650,6 +674,7 @@ final class RaidServer {
     private void spectate(ServerPlayer player) {
         raid.spectators.add(player.getUUID());
         setRaidBulletResistance(player, 0);
+        training(player, false);
         if (player.serverLevel() == arena && ArenaWorld.inside(player.position())) {
             player.setGameMode(GameType.SPECTATOR);
             raid.map.sendTo(player);
@@ -834,7 +859,10 @@ final class RaidServer {
             }
             next.site = ArenaWorld.placeSites(arena, config, next.destination, layout, next.seed, squad.size(),
                     !team.cinderUnlocked);
-            next.map = RaidMap.create(layout, next.site.exits(), next.destination, config.district(next.destination));
+            var district = config.district(next.destination);
+            next.operations = new FieldOperations(arena, next.site, district, team, next.destination, next.seed);
+            next.map = RaidMap.create(layout, next.site.exits(), next.destination, district)
+                    .withObjectives(next.operations.markers());
             next.pendingEncounters.addAll(next.site.encounters());
         } catch (RuntimeException failure) {
             Craftov.LOG.error("Could not assemble {} for seed {}", next.destination, next.seed, failure);
@@ -856,8 +884,8 @@ final class RaidServer {
         for (int index = 0; index < squad.size(); index++) {
             var player = squad.get(index);
             player.closeContainer();
-            restoreHealth(player);
             enterRaid(player, Vec3.atBottomCenterOf(next.site.spawns().get(index)));
+            restoreHealth(player);
         }
         Craftov.LOG.info("Craftov {} raid {} started with {} participants and {} enemy positions",
                 next.destination, next.seed, squad.size(), next.pendingEncounters.size());
@@ -896,14 +924,18 @@ final class RaidServer {
 
     private void finish(boolean success) {
         Raid completed = raid;
+        boolean east = completed.extracting != null && completed.extracting.lever().getX() >= RaidLayout.EDGE / 2;
         cancelCountdown();
         var carriedOnCursor = new LinkedHashMap<UUID, ItemStack>();
+        var extracted = new ArrayList<ServerPlayer>();
+        Set<String> objectives = Set.of();
         if (success) {
             var recovered = new ArrayList<ItemStack>();
             for (var entry : completed.members.entrySet()) {
                 if (entry.getValue().status != Status.ALIVE) continue;
                 ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
                 if (player == null) continue;
+                extracted.add(player);
                 ItemStack cursor = player.containerMenu.getCarried();
                 if (!cursor.isEmpty()) {
                     carriedOnCursor.put(player.getUUID(), cursor);
@@ -918,9 +950,15 @@ final class RaidServer {
                 }
                 inventory.setChanged();
             }
-            if (completed.destination == RaidDestination.YARD) {
-                unlockCinder(recovered);
-                awardContract(completed, recovered);
+            objectives = completed.operations.extract(east, recovered);
+            if (!extracted.isEmpty() && completed.destination == RaidDestination.YARD
+                    && Operations.ready(team, Operations.order(Operations.CINDER), null) && !team.cinderUnlocked) {
+                for (ItemStack stack : recovered) {
+                    if (!stack.is(Craftov.CINDER_KEY.get())) continue;
+                    stack.shrink(1);
+                    objectives.add("cinder_key");
+                    break;
+                }
             }
         }
 
@@ -940,6 +978,17 @@ final class RaidServer {
             }
         }
 
+        if (!extracted.isEmpty()) {
+            ServerPlayer recipient = extracted.getFirst();
+            for (Operations.Order order : Operations.orders()) {
+                if (order.personal()) continue;
+                for (Operations.Objective objective : order.objectives()) {
+                    if (objectives.contains(objective.id())) advance(recipient, objective.id(), 1);
+                }
+            }
+            extracted.forEach(player -> advance(player, "personal_extract", 1));
+            syncQuests();
+        }
         raid = null;
         ArenaWorld.discardEntities(arena);
         arena = null;
@@ -950,48 +999,92 @@ final class RaidServer {
         Craftov.LOG.info("Craftov raid {} ended: {}", completed.seed, success ? "extracted" : "squad lost");
     }
 
-    private void unlockCinder(List<ItemStack> recovered) {
-        if (team.cinderUnlocked) return;
-        for (ItemStack stack : recovered) {
-            if (!stack.is(Craftov.CINDER_KEY.get())) continue;
-            stack.shrink(1);
-            team.cinderUnlocked = true;
-            team.setDirty();
-            server.getPlayerList().getPlayers().forEach(player -> player.sendSystemMessage(
-                    Component.translatable("deployment.craftov.cinder_unlocked", RaidDestination.CINDER.title())));
+    void syncDatapacks(OnDatapackSyncEvent event) {
+        if (team == null || event.getPlayer() != null || event.getPlayerList().getServer() != server) return;
+        QuestBook.install();
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) QuestBook.sync(team, player, false);
+    }
+
+    void submitObjective(ServerPlayer player, String id, int choice) {
+        if (team == null || player.isSpectator()) return;
+        var objective = Operations.objective(id);
+        if (objective == null || (!objective.submits() && !id.equals("stock_choice"))) return;
+        if (!atBase(player)) {
+            player.sendSystemMessage(Component.translatable("quest.craftov.submit_at_base"));
             return;
         }
+        var order = Operations.orderFor(id);
+        UUID uuid = player.getUUID();
+        if (!Operations.ready(team, order, uuid)) return;
+        int remaining = objective.target() - Operations.progress(team, order, objective, uuid);
+        if (remaining <= 0) return;
+        if (id.equals("stock_choice")) {
+            if (choice < 1 || choice > 2) return;
+            if (team.objective(null, "spare_stock") < 1 || team.objective(null, "spare_grip") < 1) {
+                player.sendSystemMessage(Component.translatable("quest.craftov.submit_parts_first"));
+                return;
+            }
+            var sight = ResourceLocation.fromNamespaceAndPath("tacz", choice == 1 ? "sight_rmr_dot" : "sight_sro_dot");
+            ItemStack reward = new RaidConfig.Stack(RaidConfig.Kind.ATTACHMENT, sight, 1).create();
+            if (advance(player, id, 1)) {
+                player.getInventory().placeItemBackInInventory(reward);
+                syncQuests();
+            }
+            return;
+        }
+        if (choice != 0) return;
+        var inventory = player.getInventory();
+        int submitted = 0;
+        for (int slot = 0; slot < inventory.getContainerSize() && submitted < remaining; slot++) {
+            ItemStack stack = inventory.getItem(slot);
+            if (stack.isEmpty()) continue;
+            boolean valid = id.equals("manifest")
+                    ? stack.is(net.minecraft.core.registries.BuiltInRegistries.ITEM.get(rules().cargo()))
+                    : objective.cost().test(stack);
+            if (!valid) continue;
+            int count = Math.min(remaining - submitted, stack.getCount());
+            stack.shrink(count);
+            submitted += count;
+        }
+        if (submitted == 0) {
+            player.sendSystemMessage(Component.translatable("quest.craftov.no_material"));
+            return;
+        }
+        inventory.setChanged();
+        player.containerMenu.broadcastChanges();
+        if (advance(player, id, submitted)) syncQuests();
     }
 
-    private void awardContract(Raid completed, List<ItemStack> recovered) {
-        if (team.quest >= rules().quests().size()) return;
-        RaidConfig.Quest quest = rules().quests().get(team.quest);
-        int earned = switch (quest.goal()) {
-            case EXTRACT -> 1;
-            case KILL -> completed.kills;
-            case VISIT -> completed.visited ? 1 : 0;
-            case CARGO -> deliverCargo(recovered, quest.amount() - team.progress);
-            case BREACH -> completed.breaches;
-        };
-        team.progress += earned;
-        if (team.progress >= quest.amount()) {
-            team.quest++;
-            team.progress = 0;
-            team.credit(quest.reward());
-            notifyRaid("Contract complete: " + quest.name());
+    private boolean advance(ServerPlayer player, String id, int amount) {
+        var objective = Operations.objective(id);
+        var order = Operations.orderFor(id);
+        UUID uuid = player.getUUID();
+        if (!Operations.ready(team, order, uuid)) return false;
+        int previous = Operations.progress(team, order, objective, uuid);
+        if (previous >= objective.target()) return false;
+        team.objective(order.personal() ? uuid : null, id, Math.min(objective.target(), previous + amount));
+        if (Operations.complete(team, order, uuid)) {
+            if (order.funds() > 0) team.credit(order.funds());
+            for (RaidConfig.Stack stack : order.supplies()) {
+                for (int remaining = stack.count(); remaining > 0;) {
+                    ItemStack supply = stack.create();
+                    int quantity = Math.min(remaining, supply.getMaxStackSize());
+                    supply.setCount(quantity);
+                    player.getInventory().placeItemBackInInventory(supply);
+                    remaining -= quantity;
+                }
+            }
+            if (order.id().equals(Operations.CINDER)) {
+                team.cinderUnlocked = true;
+                server.getPlayerList().getPlayers().forEach(member -> member.sendSystemMessage(
+                        Component.translatable("deployment.craftov.cinder_unlocked", RaidDestination.CINDER.title())));
+            }
         }
+        return true;
     }
 
-    private int deliverCargo(List<ItemStack> recovered, int limit) {
-        int delivered = 0;
-        for (ItemStack item : recovered) {
-            if (!rules().cargo().equals(BuiltInRegistries.ITEM.getKey(item.getItem()))) continue;
-            int take = Math.min(limit - delivered, item.getCount());
-            item.shrink(take);
-            delivered += take;
-            if (delivered == limit) break;
-        }
-        return delivered;
+    private void syncQuests() {
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) QuestBook.sync(team, player, true);
     }
 
     private static List<Carried> takeInventory(ServerPlayer player) {
@@ -1009,6 +1102,7 @@ final class RaidServer {
 
     private void returnToBase(ServerPlayer player) {
         setRaidBulletResistance(player, 0);
+        training(player, false);
         restoreHealth(player);
         player.getFoodData().setFoodLevel(20);
         player.getFoodData().setSaturation(5);
@@ -1018,7 +1112,26 @@ final class RaidServer {
 
     private void enterRaid(ServerPlayer player, Vec3 position) {
         move(player, arena, position, GameType.ADVENTURE);
-        if (isActive(player)) setRaidBulletResistance(player, rules().bulletResistance());
+        if (isActive(player)) {
+            setRaidBulletResistance(player, rules().bulletResistance());
+            training(player, true);
+        }
+    }
+
+    private void training(ServerPlayer player, boolean inRaid) {
+        var speed = player.getAttribute(Attributes.MOVEMENT_SPEED);
+        var health = player.getAttribute(Attributes.MAX_HEALTH);
+        speed.removeModifier(TRAINING_MOBILITY);
+        health.removeModifier(TRAINING_FITNESS);
+        if (inRaid) {
+            int mobility = Operations.trainingLevel(team, player.getUUID(), "mobility");
+            int fitness = Operations.trainingLevel(team, player.getUUID(), "fitness");
+            if (mobility > 0) speed.addTransientModifier(new AttributeModifier(
+                    TRAINING_MOBILITY, 0.05 * mobility, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+            if (fitness > 0) health.addTransientModifier(new AttributeModifier(
+                    TRAINING_FITNESS, 2.0 * fitness, AttributeModifier.Operation.ADD_VALUE));
+        }
+        if (player.getHealth() > player.getMaxHealth()) player.setHealth(player.getMaxHealth());
     }
 
     private static void setRaidBulletResistance(ServerPlayer player, double amount) {

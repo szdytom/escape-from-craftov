@@ -36,13 +36,16 @@ import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.level.storage.loot.LootTable;
 
 record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<CinderEnemy, Enemy> cinderEnemies) {
+    static final ResourceLocation IRON_NUGGET = ResourceLocation.withDefaultNamespace("iron_nugget");
+    static final int IRON_NUGGET_VALUE = 100;
+    static final Trade CURRENCY_TRADE = new Trade(new Stack(Kind.ITEM, IRON_NUGGET, 1),
+            IRON_NUGGET_VALUE, IRON_NUGGET_VALUE, 0);
     static final List<Station> VENDOR_STATIONS = List.of(Station.ARMORER, Station.QUARTERMASTER);
     static final int MAX_TRADE_OFFERS = 27;
     static final int MAX_ATTACHMENT_PRICES = 4096;
 
     enum Station { STASH, ARMORER, QUARTERMASTER, TASKS, DEPARTURE }
     enum Kind { ITEM, GUN, AMMO, POTION, ATTACHMENT }
-    enum Goal { EXTRACT, KILL, VISIT, CARGO, BREACH }
     enum Threat { LOOKOUT, PATROL, WARDEN, MARKSMAN }
     enum WeaponStyle { STANDARD, SHOTGUN, BOLT_ACTION, CROSSBOW, ROCKET }
     enum CinderEnemy { PATROL, BELL_SENTRY, BRIDGE_GUARD, FURNACE_WARDEN, BOMBER }
@@ -55,6 +58,10 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
     private static final ResourceLocation HEALING_POTION = ResourceLocation.withDefaultNamespace("strong_healing");
 
     record Trade(Stack stack, int buy, int sell, int unlock) {
+        boolean isCurrency() {
+            return stack.kind == Kind.ITEM && stack.id.equals(IRON_NUGGET);
+        }
+
         boolean isStorageChest() {
             return stack.kind == Kind.ITEM && stack.id.equals(CHEST);
         }
@@ -148,12 +155,11 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
             return new Stack(Kind.ITEM, ARROW, random.nextIntBetweenInclusive(8, 14));
         }
     }
-    record Quest(String id, String name, String description, Goal goal, int amount, int reward) {}
     record Rules(List<Stack> starter, ResourceLocation cargo, long funds, int currencyScale, int chestPriceStep,
                  double bulletResistance,
                  Map<Station, List<Trade>> vendors, Map<ResourceLocation, Integer> sell,
                  Map<ResourceLocation, Integer> attachmentSell, Map<ResourceLocation, Integer> stackLimits,
-                 Map<Threat, Enemy> enemies, List<Quest> quests) {
+                 Map<Threat, Enemy> enemies) {
         void addLoot(List<ItemStack> contents, ItemStack stack) {
             Integer limit = stackLimits.get(BuiltInRegistries.ITEM.getKey(stack.getItem()));
             if (limit != null && limit < stack.getMaxStackSize()) {
@@ -317,6 +323,7 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
                 int unlock = number(offer, "unlock");
                 require(buy > 0 && sell >= 0 && unlock >= 0, "Invalid trade prices");
                 Stack stack = stack(offer.getAsJsonObject("stack"));
+                if (stack.kind == Kind.ITEM && stack.id.equals(IRON_NUGGET)) continue;
                 require((long) sell * stack.count < buy, "Buy and resale form a profitable loop: " + stack.id);
                 var trade = new Trade(stack, buy, sell, unlock);
                 require(!trade.isStorageChest() || stack.count == 1, "Sell storage chests individually");
@@ -375,20 +382,10 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
             require(enemies.put(enemy.type, enemy) == null, "Duplicate enemy profile " + enemy.type);
         }
         require(enemies.size() == Threat.values().length, "Missing enemy profile");
-        var quests = new ArrayList<Quest>();
-        for (JsonElement value : json.getAsJsonArray("quests")) {
-            JsonObject entry = value.getAsJsonObject();
-            var quest = new Quest(str(entry, "id"), str(entry, "name"), str(entry, "description"),
-                    Goal.valueOf(str(entry, "goal")), number(entry, "amount"), number(entry, "reward"));
-            require(quest.amount > 0 && quest.reward >= 0, "Invalid contract " + quest.id);
-            require(quests.stream().noneMatch(existing -> existing.id.equals(quest.id)), "Duplicate contract " + quest.id);
-            quests.add(quest);
-        }
-        require(!quests.isEmpty() && quests.size() <= 27, "Invalid contract count");
         var cargo = id(json, "cargo");
         new Stack(Kind.ITEM, cargo, 1).validate();
         return new Rules(stacks(json, "starter"), cargo, funds, currencyScale, chestPriceStep, bulletResistance, vendors,
-                sell, Map.copyOf(attachmentSell), stackLimits, Map.copyOf(enemies), List.copyOf(quests));
+                sell, Map.copyOf(attachmentSell), stackLimits, Map.copyOf(enemies));
     }
 
     private static Map<RaidLayout.Role, DistrictLoot> loadLoot(MinecraftServer server, JsonObject json) {

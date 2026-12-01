@@ -2,8 +2,10 @@ package dev.craftov;
 
 import java.math.BigInteger;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.HolderLookup;
@@ -26,8 +28,9 @@ final class TeamData extends SavedData {
     long funds = -1;
     private int currencyScale = 1;
     int boughtChests;
-    int quest;
-    int progress;
+    int legacyVendorTier;
+    private final CompoundTag objectives = new CompoundTag();
+    private final Map<UUID, CompoundTag> training = new HashMap<>();
     boolean basePlaced;
     boolean baseRenovated;
     boolean arenaDirty;
@@ -61,17 +64,35 @@ final class TeamData extends SavedData {
         setDirty();
     }
 
+    int objective(UUID player, String id) {
+        var progress = player == null ? objectives : training.get(player);
+        return progress == null ? 0 : progress.getInt(id);
+    }
+
+    void objective(UUID player, String id, int value) {
+        var progress = player == null ? objectives : training.computeIfAbsent(player, ignored -> new CompoundTag());
+        progress.putInt(id, value);
+        setDirty();
+    }
+
     private static TeamData load(CompoundTag root, HolderLookup.Provider registries) {
         var state = new TeamData();
         state.funds = root.contains("funds", Tag.TAG_LONG) ? root.getLong("funds") : -1;
         state.currencyScale = Math.max(1, root.getInt("currencyScale"));
         state.boughtChests = Math.max(0, root.getInt("boughtChests"));
-        state.quest = root.getInt("quest");
-        state.progress = root.getInt("progress");
+        state.legacyVendorTier = root.getInt("legacyVendorTier");
+        var savedObjectives = root.getCompound("objectives");
+        savedObjectives.getAllKeys().forEach(id -> state.objectives.putInt(id, savedObjectives.getInt(id)));
+        var savedTraining = root.getList("training", Tag.TAG_COMPOUND);
+        for (Tag entry : savedTraining) {
+            var player = (CompoundTag) entry;
+            state.training.put(player.getUUID("player"), player.getCompound("objectives"));
+        }
         state.basePlaced = root.getBoolean("basePlaced");
         state.baseRenovated = root.getBoolean("baseRenovated");
         state.arenaDirty = root.getBoolean("arenaDirty");
         state.cinderUnlocked = root.getBoolean("cinderUnlocked");
+        if (!root.contains("objectives")) state.migrateContracts(root.getInt("quest"));
         for (Tag entry : root.getList("inFlight", Tag.TAG_INT_ARRAY)) state.inFlight.add(NbtUtils.loadUUID(entry));
         for (Tag entry : root.getList("clearOnLogin", Tag.TAG_INT_ARRAY)) state.clearOnLogin.add(NbtUtils.loadUUID(entry));
 
@@ -89,13 +110,33 @@ final class TeamData extends SavedData {
         return state;
     }
 
+    private void migrateContracts(int contracts) {
+        legacyVendorTier = Math.clamp(contracts, 0, Operations.VENDOR_MILESTONES.size());
+        if (contracts >= 1) objective(null, "yard_extract", 1);
+        if (contracts >= 3) {
+            for (String id : List.of("line_plan", "bridge_repair", "rail_survey", "inspection_record")) {
+                objective(null, id, 1);
+            }
+        }
+        if (contracts >= 4) objective(null, "manifest", 1);
+        if (cinderUnlocked) objective(null, "cinder_key", 1);
+    }
+
     @Override
     public CompoundTag save(CompoundTag root, HolderLookup.Provider registries) {
         root.putLong("funds", funds);
         root.putInt("currencyScale", currencyScale);
         root.putInt("boughtChests", boughtChests);
-        root.putInt("quest", quest);
-        root.putInt("progress", progress);
+        root.putInt("legacyVendorTier", legacyVendorTier);
+        root.put("objectives", objectives.copy());
+        var savedTraining = new ListTag();
+        training.forEach((id, objectives) -> {
+            var player = new CompoundTag();
+            player.putUUID("player", id);
+            player.put("objectives", objectives.copy());
+            savedTraining.add(player);
+        });
+        root.put("training", savedTraining);
         root.putBoolean("basePlaced", basePlaced);
         root.putBoolean("baseRenovated", baseRenovated);
         root.putBoolean("arenaDirty", arenaDirty);

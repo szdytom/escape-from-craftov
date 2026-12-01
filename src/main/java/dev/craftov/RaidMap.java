@@ -27,14 +27,14 @@ record RaidMap(byte[] terrain, List<RaidMap.Site> sites, RaidDestination destina
     enum Kind {
         BUILDING, DEPLOYMENT, ARMORY, WEST_EXIT, EAST_EXIT,
         SERVICE_ROW, MOTOR_POOL, ALLOTMENTS, DISTRIBUTION, RAIL_TERMINAL, TANK_FARM, SECURITY_YARD, UTILITIES,
-        CITADEL, FORTRESS_BRIDGE;
+        CITADEL, FORTRESS_BRIDGE, OBJECTIVE;
 
         boolean extraction() {
             return this == WEST_EXIT || this == EAST_EXIT;
         }
 
         boolean landmark() {
-            return extraction() || highValue() || this == DEPLOYMENT;
+            return extraction() || highValue() || this == DEPLOYMENT || this == OBJECTIVE;
         }
 
         boolean highValue() {
@@ -52,6 +52,12 @@ record RaidMap(byte[] terrain, List<RaidMap.Site> sites, RaidDestination destina
 
     void sendTo(ServerPlayer player) {
         if (player.connection.hasChannel(TYPE)) PacketDistributor.sendToPlayer(player, this);
+    }
+
+    RaidMap withObjectives(List<Site> objectives) {
+        var combined = new ArrayList<>(objectives);
+        combined.addAll(sites);
+        return new RaidMap(terrain, List.copyOf(combined), destination);
     }
 
     static RaidMap create(RaidLayout.Layout layout, List<ArenaWorld.Exit> exits, RaidDestination destination,

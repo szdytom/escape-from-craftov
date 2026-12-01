@@ -38,13 +38,20 @@ final class CraftovClient {
     @SubscribeEvent
     public static void itemTooltip(ItemTooltipEvent event) {
         var stack = event.getItemStack();
-        if (stack.is(Craftov.CINDER_KEY.get()) && !TradePrices.isMenuIcon(stack)) {
+        if (TradePrices.isMenuIcon(stack)) return;
+        if (stack.is(Craftov.CINDER_KEY.get())) {
             event.getToolTip().add(Component.translatable("tooltip.craftov.cinder_key").withStyle(ChatFormatting.GOLD));
+            return;
         }
-        if (stack.is(Items.CROSSBOW) && !TradePrices.isMenuIcon(stack)) {
+        if (FieldOperations.isDocument(stack)) {
+            event.getToolTip().add(Component.translatable("tooltip.craftov.field_document")
+                    .withStyle(ChatFormatting.GOLD));
+            return;
+        }
+        if (stack.is(Items.CROSSBOW)) {
             event.getToolTip().add(Component.translatable("tooltip.craftov.crossbow_tnt").withStyle(ChatFormatting.GRAY));
         }
-        if (tradePrices == null || stack.isEmpty() || TradePrices.isMenuIcon(stack)) return;
+        if (tradePrices == null || stack.isEmpty()) return;
         event.getToolTip().add(tradePrices.saleTooltip(stack).copy().withStyle(ChatFormatting.GRAY));
         var offer = tradePrices.offerFor(stack);
         if (offer != null) {

@@ -36,7 +36,7 @@ final class ArenaWorld {
     static final int EDGE = RaidLayout.EDGE;
     static final int LAST_CHUNK = (EDGE - 1) >> 4;
     record Exit(BlockPos lever, BlockPos lamp, AABB zone) {}
-    record Site(List<BlockPos> spawns, AABB highZone, List<Exit> exits, RaidLayout.Layout layout,
+    record Site(List<BlockPos> spawns, List<Exit> exits, RaidLayout.Layout layout,
                 List<RaidEncounters.Encounter> encounters, BlockPos wardenCache, Set<BlockPos> traps) {
         BlockPos spawn() { return spawns.getFirst(); }
     }
@@ -159,7 +159,7 @@ final class ArenaWorld {
         var encounters = RaidEncounters.plan(level, config, destination, layout, posts, parcelPosts,
                 spawns.getFirst(), exits, squadSize, random);
         var traps = RaidTraps.place(level, layout, seed, encounters);
-        return new Site(spawns, area(layout.high(), 2), List.copyOf(exits), layout, encounters, wardenCache, traps);
+        return new Site(spawns, List.copyOf(exits), layout, encounters, wardenCache, traps);
     }
 
     private static void verifyDoor(ServerLevel level, RaidLayout.Building building, int depth) {

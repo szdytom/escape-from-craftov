@@ -15,6 +15,7 @@ import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import org.slf4j.Logger;
@@ -29,6 +30,8 @@ public final class Craftov {
             () -> new Item(new Item.Properties().stacksTo(1).fireResistant()));
     static final DeferredHolder<Item, Item> WARDEN_KEY = ITEMS.register("warden_key",
             () -> new Item(new Item.Properties().stacksTo(1).fireResistant()));
+    static final DeferredHolder<Item, Item> FIELD_DOCUMENT = ITEMS.register("field_document",
+            () -> new Item(new Item.Properties().stacksTo(1)));
 
     public Craftov(IEventBus modBus) {
         ITEMS.register(modBus);
@@ -36,12 +39,15 @@ public final class Craftov {
         modBus.addListener(RaidMap::register);
         modBus.addListener(TradePrices::register);
         var game = GAME;
+        QuestBook.registerTypes();
+        modBus.addListener((RegisterPayloadHandlersEvent event) -> QuestBook.registerPayloads(event, game));
         var bus = NeoForge.EVENT_BUS;
         bus.addListener(game::start);
         bus.addListener(game::stop);
         bus.addListener((ServerTickEvent.Post event) -> game.tick());
         bus.addListener(game::login);
         bus.addListener(game::logout);
+        bus.addListener(game::syncDatapacks);
         bus.addListener(game::interact);
         bus.addListener(game::breakBlock);
         bus.addListener(Craftov::harvestTrap);

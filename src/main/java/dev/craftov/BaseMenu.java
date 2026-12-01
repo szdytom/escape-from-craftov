@@ -20,6 +20,7 @@ import net.minecraft.world.item.component.ItemLore;
 final class BaseMenu extends AbstractContainerMenu {
     private static final int TOP = 54;
     private static final int FIRST_OFFER = 9;
+    private static final int EXCHANGE = 6;
     private static final int BACK = 45;
     private static final int NEXT = 53;
 
@@ -79,17 +80,17 @@ final class BaseMenu extends AbstractContainerMenu {
             case STASH -> Component.literal("Old Warehouse (withdraw only)");
             case ARMORER -> Component.literal("Yard Armory");
             case QUARTERMASTER -> Component.literal("Quartermaster");
-            case TASKS -> Component.literal("Team Contracts");
+            case TASKS -> Component.translatable("quest.craftov.board");
             case DEPARTURE -> Component.translatable("deployment.craftov.title");
         };
     }
 
-    private record MenuState(long funds, int quest, int progress, int boughtChests, boolean running,
+    private record MenuState(long funds, int tier, int boughtChests, boolean running,
                              boolean preparing, boolean ready, boolean cinderUnlocked, RaidDestination destination) {}
 
     private void refresh() {
         TeamData team = game.team();
-        var stateBeforeRefresh = new MenuState(team.funds, team.quest, team.progress, team.boughtChests,
+        var stateBeforeRefresh = new MenuState(team.funds, Operations.vendorTier(team), team.boughtChests,
                 game.running(), game.preparing(), game.isReady(viewer), team.cinderUnlocked, game.activeDestination());
         if (stateBeforeRefresh.equals(displayed)) return;
         displayed = stateBeforeRefresh;
@@ -103,14 +104,10 @@ final class BaseMenu extends AbstractContainerMenu {
                     "Left-click an offer to buy it into your inventory.",
                     "Right-click a carried item here to sell one."));
             refreshOffers();
-        } else if (station == RaidConfig.Station.TASKS) {
-            var quests = game.rules().quests();
-            for (int index = 0; index < quests.size(); index++) {
-                var quest = quests.get(index);
-                String state = index < team.quest ? "Complete" : index == team.quest
-                        ? "In progress: " + team.progress + " / " + quest.amount() : "Locked";
-                icons.setItem(FIRST_OFFER + index, label(index < team.quest ? Items.WRITTEN_BOOK : Items.BOOK,
-                        quest.name(), quest.description(), state, "Team reward: " + quest.reward()));
+            if (station == RaidConfig.Station.QUARTERMASTER) {
+                icons.setItem(EXCHANGE, label(Items.IRON_NUGGET, Component.translatable("quest.craftov.currency"),
+                        Component.translatable("quest.craftov.currency_controls"),
+                        game.prices().buyTooltip(RaidConfig.CURRENCY_TRADE)));
             }
         } else if (game.preparing()) {
             icons.setItem(20, ItemStack.EMPTY);
@@ -146,10 +143,17 @@ final class BaseMenu extends AbstractContainerMenu {
             var icon = offer.stack().create();
             var sale = game.prices().saleTooltip(icon.copyWithCount(1));
             icon.limitSize(icon.getMaxStackSize());
-            var available = game.team().quest >= offer.unlock();
-            decorate(icon, game.prices().buyTooltip(offer), sale,
-                    Component.literal(available ? offer.isStorageChest() ? "Each team purchase raises the price."
-                            : "Delivered to your inventory" : "Unlocks after contract " + offer.unlock()));
+            boolean available = displayed.tier >= unlockTier(offer);
+            Component availability;
+            if (!available) {
+                availability = Component.translatable("quest.craftov.vendor_locked",
+                        QuestBook.title(Operations.VENDOR_MILESTONES.get(unlockTier(offer) - 1)));
+            } else if (offer.isStorageChest()) {
+                availability = Component.literal("Each team purchase raises the price.");
+            } else {
+                availability = Component.literal("Delivered to your inventory");
+            }
+            decorate(icon, game.prices().buyTooltip(offer), sale, availability);
             icons.setItem(FIRST_OFFER + index, icon);
         }
     }
@@ -187,12 +191,27 @@ final class BaseMenu extends AbstractContainerMenu {
     public void clicked(int slot, int button, ClickType click, Player player) {
         if (!stillValid(player)) return;
         if (slot >= 0 && slot < TOP && (!isStash() || slot >= TeamData.PAGE_SIZE)) {
-            if (click == ClickType.PICKUP && button == 0 && getCarried().isEmpty()) action(slot);
+            if (getCarried().isEmpty()) {
+                if (isVendor() && (click == ClickType.PICKUP || click == ClickType.QUICK_MOVE)) {
+                    if (station == RaidConfig.Station.QUARTERMASTER && slot == EXCHANGE) {
+                        buy(RaidConfig.CURRENCY_TRADE, click == ClickType.QUICK_MOVE ? 64 : button == 1 ? 16 : 1);
+                    } else if (click == ClickType.PICKUP && button == 0) {
+                        var offers = game.rules().vendors().get(station);
+                        int index = slot - FIRST_OFFER;
+                        if (index >= 0 && index < offers.size()) buy(offers.get(index), 1);
+                    }
+                } else if (click == ClickType.PICKUP && button == 0) {
+                    action(slot);
+                }
+            }
             return;
         }
         if (isVendor() && slot >= TOP && slot < slots.size() && button == 1
-                && click == ClickType.PICKUP && getCarried().isEmpty()) {
-            sell(slots.get(slot));
+                && (click == ClickType.PICKUP || click == ClickType.QUICK_MOVE) && getCarried().isEmpty()) {
+            Slot carried = slots.get(slot);
+            if (click == ClickType.PICKUP || carried.getItem().is(Items.IRON_NUGGET)) {
+                sell(carried, click == ClickType.QUICK_MOVE);
+            }
             return;
         }
         super.clicked(slot, button, click, player);
@@ -202,10 +221,6 @@ final class BaseMenu extends AbstractContainerMenu {
         if (isStash()) {
             if (slot == BACK && page > 0) game.menu(viewer, station, page - 1);
             if (slot == NEXT && page + 1 < game.team().pageCount()) game.menu(viewer, station, page + 1);
-        } else if (isVendor()) {
-            var offers = game.rules().vendors().get(station);
-            int offerIndex = slot - FIRST_OFFER;
-            if (offerIndex >= 0 && offerIndex < offers.size()) buy(offers.get(offerIndex));
         } else if (station == RaidConfig.Station.DEPARTURE) {
             if (game.running()) {
                 if (slot == 22) game.observe(viewer);
@@ -217,18 +232,24 @@ final class BaseMenu extends AbstractContainerMenu {
         }
     }
 
-    private void buy(RaidConfig.Trade offer) {
+    private static int unlockTier(RaidConfig.Trade offer) {
+        return Math.min(offer.unlock(), Operations.VENDOR_MILESTONES.size());
+    }
+
+    private void buy(RaidConfig.Trade offer, int quantity) {
         TeamData team = game.team();
-        if (team.quest < offer.unlock()) {
-            RaidServer.message(viewer, "Complete more contracts to buy this.");
+        if (Operations.vendorTier(team) < unlockTier(offer)) {
+            viewer.sendSystemMessage(Component.translatable("quest.craftov.vendor_locked",
+                    QuestBook.title(Operations.VENDOR_MILESTONES.get(unlockTier(offer) - 1))));
             return;
         }
-        long price = game.prices().buyPrice(offer);
+        long price = game.prices().buyPrice(offer) * quantity;
         if (team.funds < price) {
             RaidServer.message(viewer, "The team cannot afford this.");
             return;
         }
         ItemStack purchase = offer.stack().create();
+        if (offer.isCurrency()) purchase.setCount(quantity);
         Inventory inventory = viewer.getInventory();
         if (!fits(inventory, purchase)) {
             RaidServer.message(viewer, "Make room in your inventory before buying this.");
@@ -253,11 +274,12 @@ final class BaseMenu extends AbstractContainerMenu {
         return false;
     }
 
-    private void sell(Slot slot) {
+    private void sell(Slot slot, boolean entireStack) {
         var item = slot.getItem();
-        if (item.isEmpty()) return;
-        int price = game.prices().salePrice(item);
-        slot.remove(1);
+        if (item.isEmpty() || FieldOperations.isDocument(item) || item.is(Craftov.CINDER_KEY.get())) return;
+        int quantity = entireStack ? item.getCount() : 1;
+        long price = (long) game.prices().salePrice(item) * quantity;
+        slot.remove(quantity);
         slot.setChanged();
         if (price > 0) game.team().credit(price);
         RaidServer.message(viewer, price > 0 ? "Sold for " + price + "." : "Recycled.");

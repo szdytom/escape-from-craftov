@@ -1,14 +1,27 @@
 package dev.craftov;
 
 import java.util.List;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.SignBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.StructureBlockInfo;
 
 final class BaseRenovation {
+    static void renameTaskBoard(ServerLevel level, RaidConfig.Base base) {
+        var pos = base.stations().get(RaidConfig.Station.TASKS).above(2);
+        if (!(level.getBlockEntity(pos) instanceof SignBlockEntity sign)) return;
+        var text = sign.getFrontText();
+        if (!text.getMessage(1, false).getString().equals("CONTRACTS")) return;
+        var state = sign.getBlockState();
+        sign.setText(text.setMessage(1, Component.translatable("quest.craftov.board"))
+                .setMessage(2, Component.empty()), true);
+        level.sendBlockUpdated(pos, state, state, Block.UPDATE_CLIENTS);
+    }
+
     static boolean apply(ServerLevel level, RaidConfig.Base base) {
         var template = level.getStructureManager().get(base.structure()).orElseThrow();
         var placement = new StructurePlaceSettings();

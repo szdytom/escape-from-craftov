@@ -296,7 +296,7 @@ final class RaidMapClient {
     private static void drawSites(GuiGraphics graphics, View view, boolean full) {
         double margin = full ? 0 : view.span * 0.21;
         for (var site : map.sites()) {
-            if (site.kind() == RaidMap.Kind.FORTRESS_BRIDGE) continue;
+            if (site.kind() == RaidMap.Kind.FORTRESS_BRIDGE || site.kind() == RaidMap.Kind.OBJECTIVE) continue;
             var bounds = site.bounds();
             if (bounds.maxX() <= view.minX - margin || bounds.minX() >= view.minX + view.span + margin
                     || bounds.maxZ() <= view.minZ - margin || bounds.minZ() >= view.minZ + view.span + margin) continue;
@@ -327,9 +327,16 @@ final class RaidMapClient {
             if (!site.kind().landmark()) continue;
             var point = view.point(site.anchor().x() + 0.5, site.anchor().z() + 0.5);
             if (!view.contains(point)) continue;
-            int color = site.kind().extraction() ? EXTRACTION : site.kind().highValue() ? ARMORY : DEPLOYMENT;
+            int color = switch (site.kind()) {
+                case OBJECTIVE -> 0xFFF6C26B;
+                case WEST_EXIT, EAST_EXIT -> EXTRACTION;
+                case ARMORY, CITADEL -> ARMORY;
+                default -> DEPLOYMENT;
+            };
             drawMarker(graphics, point.x, point.z, color, site.kind().extraction());
-            if (occupied != null) drawLabel(graphics, font, view, siteName(site), point, color, occupied);
+            if (occupied != null && site.kind() != RaidMap.Kind.OBJECTIVE) {
+                drawLabel(graphics, font, view, siteName(site), point, color, occupied);
+            }
         }
     }
 
@@ -441,6 +448,7 @@ final class RaidMapClient {
     }
 
     private static Component siteName(RaidMap.Site site) {
+        if (site.kind() == RaidMap.Kind.OBJECTIVE) return QuestBook.objective(site.name());
         if (!site.name().isEmpty()) {
             return Component.translatableWithFallback("map.craftov.site." + site.name(), site.name().replace('_', ' '));
         }

@@ -14,6 +14,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.CustomData;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
@@ -51,6 +52,7 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
     }
 
     RaidConfig.Trade offerFor(ItemStack stack) {
+        if (stack.is(Items.IRON_NUGGET)) return RaidConfig.CURRENCY_TRADE;
         for (var offer : offers) {
             if (offer.stack().matches(stack)) return offer;
         }
@@ -59,6 +61,7 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
 
     int salePrice(ItemStack stack) {
         if (stack.isEmpty()) return 0;
+        if (stack.is(Items.IRON_NUGGET)) return RaidConfig.IRON_NUGGET_VALUE;
         int fallback = FALLBACK_SALE_PRICE;
         for (var offer : offers) {
             if (!offer.stack().matches(stack)) continue;

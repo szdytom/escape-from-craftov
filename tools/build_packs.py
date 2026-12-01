@@ -112,7 +112,7 @@ def lobby():
         ("stash", 4, "cyan_terracotta", "STORAGE", "Cyan floor"),
         ("armorer", 10, "smithing_table", "ARMORY", "Weapons"),
         ("quartermaster", 16, "cartography_table", "SUPPLY", "Tools and ammo"),
-        ("tasks", 22, "lectern", "CONTRACTS", "Team log"),
+        ("tasks", 22, "lectern", {"translate": "quest.craftov.board"}, ""),
         ("departure", 28, "lodestone", "DEPLOYMENT", "Squad ready"),
     ]
     for _, x, block, title, subtitle in stations:
@@ -772,7 +772,7 @@ def crate_loot(gameplay, pistol_sights):
     }
     for name, entries, rolls in [
         ("staging", [("iron_nugget", 5, 4), ("copper_ingot", 4, 3), ("redstone", 1, 2)], 1),
-        ("service", [("iron_nugget", 6, 4), ("copper_ingot", 6, 3), ("redstone", 3, 2),
+        ("service", [("iron_nugget", 6, 4), ("copper_ingot", 6, 3), ("redstone", 3, 2), ("paper", 4, 3),
                      ("leather", 2, 2)], 2),
         ("freight", [("iron_ingot", 5, 2), ("copper_ingot", 4, 3), ("redstone", 3, 4),
                      ("quartz", 3, 4), ("gold_ingot", 2, 2), ("amethyst_shard", 2, 3)], 3),
@@ -807,11 +807,11 @@ def crate_loot(gameplay, pistol_sights):
     attachments = {name: item("ATTACHMENT", "tacz:" + name) for name in (
         "sight_t2", "sight_552", "sight_okp7", "grip_magpul_afg_2", "grip_vertical_ranger",
         "light_extended_mag_1", "extended_mag_1", "muzzle_brake_cyclone_d2",
-        "muzzle_silencer_socom_rc1", "scope_acog_ta31", "scope_elcan_4x",
+        "muzzle_silencer_socom_rc1", "scope_acog_ta31", "scope_elcan_4x", "stock_moe",
     )}
     early = (*pistol, attachments["light_extended_mag_1"], attachments["sight_t2"])
     freight = (*early, *(attachments[name] for name in (
-        "sight_552", "sight_okp7", "grip_magpul_afg_2", "grip_vertical_ranger", "muzzle_brake_cyclone_d2",
+        "sight_552", "sight_okp7", "grip_magpul_afg_2", "grip_vertical_ranger", "muzzle_brake_cyclone_d2", "stock_moe",
     )))
     bonded = (*freight[len(pistol):], *(attachments[name] for name in (
         "extended_mag_1", "muzzle_silencer_socom_rc1", "scope_acog_ta31", "scope_elcan_4x",
@@ -1020,7 +1020,7 @@ def build(destination, world_preset=None):
         },
         "attachment_sell": {
             "tacz:sight_t2": 750, "tacz:sight_552": 750, "tacz:sight_okp7": 650,
-            "tacz:grip_magpul_afg_2": 650, "tacz:grip_vertical_ranger": 650,
+            "tacz:grip_magpul_afg_2": 650, "tacz:grip_vertical_ranger": 650, "tacz:stock_moe": 800,
             "tacz:light_extended_mag_1": 750, "tacz:extended_mag_1": 1000,
             "tacz:muzzle_brake_cyclone_d2": 800, "tacz:muzzle_silencer_socom_rc1": 1700,
             "tacz:scope_acog_ta31": 1500, "tacz:scope_elcan_4x": 1600,
@@ -1053,20 +1053,6 @@ def build(destination, world_preset=None):
                  {"gun": "tacz:m700", "weight": 35, "style": "BOLT_ACTION"},
              ]},
         ],
-        "quests": [
-            {"id": "first_run", "name": "First Shift", "description": "Extract from the cargo yard.",
-             "goal": "EXTRACT", "amount": 1, "reward": 2500},
-            {"id": "clear_lanes", "name": "Clear the Lanes", "description": "Defeat 3 gunners and extract.",
-             "goal": "KILL", "amount": 3, "reward": 4000},
-            {"id": "bonded", "name": "Bonded Storage", "description": "Visit the red vault in the bonded terminal and extract.",
-             "goal": "VISIT", "amount": 1, "reward": 4500},
-            {"id": "manifest", "name": "Missing Manifest", "description": "Extract with a cargo manifest (echo shard).",
-             "goal": "CARGO", "amount": 1, "reward": 6000},
-            {"id": "shortcut", "name": "Make an Entrance", "description": "Breach cargo-yard cover with TNT and extract.",
-             "goal": "BREACH", "amount": 1, "reward": 6000},
-            {"id": "commission", "name": "Recovery Commission", "description": "Recover 2 more manifests. Progress carries over.",
-             "goal": "CARGO", "amount": 2, "reward": 10000},
-        ],
     }
 
     cinder_red_dot = {"chance": 100, "items": [item("ATTACHMENT", "tacz:sight_t2")]}
@@ -1088,7 +1074,7 @@ def build(destination, world_preset=None):
 
     destination.mkdir(parents=True, exist_ok=True)
     pack("craftov_world.zip", "Craftov - Cargo Yard, Cinder Reach and base", world, destination)
-    pack("craftov_gameplay.zip", "Craftov - Contracts and loot", gameplay, destination)
+    pack("craftov_gameplay.zip", "Craftov - Trading and loot", gameplay, destination)
     if world_preset is not None:
         write_world_preset(world_preset, yard, cinder)
 

@@ -13,6 +13,15 @@ java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
 repositories {
     mavenCentral()
+    exclusiveContent {
+        forRepository {
+            maven { url = 'https://api.modrinth.com/maven' }
+        }
+        filter {
+            includeModule 'maven.modrinth', 'odyssey-quests'
+            includeModule 'maven.modrinth', 'resourceful-lib'
+        }
+    }
     maven {
         url = 'https://www.cursemaven.com'
         content { includeGroup 'curse.maven' }
@@ -40,6 +49,8 @@ dependencies {
     implementation project(':searchable-crates')
     implementation project(':craftov-weight')
     implementation 'curse.maven:timeless-and-classics-zero-1028108:9623169'
+    implementation 'maven.modrinth:odyssey-quests:DYaRmc9w'
+    implementation 'maven.modrinth:resourceful-lib:x99nCLTm'
     testImplementation 'com.google.code.gson:gson:2.10.1'
 }
 
