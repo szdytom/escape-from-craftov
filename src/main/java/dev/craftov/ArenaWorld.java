@@ -11,6 +11,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -36,7 +37,7 @@ final class ArenaWorld {
     static final int LAST_CHUNK = (EDGE - 1) >> 4;
     record Exit(BlockPos lever, BlockPos lamp, AABB zone) {}
     record Site(List<BlockPos> spawns, AABB highZone, List<Exit> exits, RaidLayout.Layout layout,
-                List<RaidEncounters.Encounter> encounters, BlockPos wardenCache) {
+                List<RaidEncounters.Encounter> encounters, BlockPos wardenCache, Set<BlockPos> traps) {
         BlockPos spawn() { return spawns.getFirst(); }
     }
 
@@ -157,7 +158,8 @@ final class ArenaWorld {
         }
         var encounters = RaidEncounters.plan(level, config, destination, layout, posts, parcelPosts,
                 spawns.getFirst(), exits, squadSize, random);
-        return new Site(spawns, area(layout.high(), 2), List.copyOf(exits), layout, encounters, wardenCache);
+        var traps = RaidTraps.place(level, layout, seed, encounters);
+        return new Site(spawns, area(layout.high(), 2), List.copyOf(exits), layout, encounters, wardenCache, traps);
     }
 
     private static void verifyDoor(ServerLevel level, RaidLayout.Building building, int depth) {

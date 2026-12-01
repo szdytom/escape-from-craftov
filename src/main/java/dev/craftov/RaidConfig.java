@@ -335,6 +335,9 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
                     "Invalid resale price: " + identifier);
             sell.put(identifier, entry.getValue().getAsInt());
         });
+        // Standalone gameplay packs from earlier releases can override the bundled rules.
+        sell.computeIfAbsent(BuiltInRegistries.ITEM.getKey(Items.HEAVY_WEIGHTED_PRESSURE_PLATE),
+                plate -> Math.multiplyExact(9, currencyScale));
         var attachmentSell = new LinkedHashMap<ResourceLocation, Integer>();
         if (json.has("attachment_sell")) {
             json.getAsJsonObject("attachment_sell").entrySet().forEach(entry -> {

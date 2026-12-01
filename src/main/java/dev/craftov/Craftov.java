@@ -3,12 +3,17 @@ package dev.craftov;
 import com.mojang.logging.LogUtils;
 import com.tacz.guns.api.event.common.GunFireEvent;
 import com.tacz.guns.api.event.common.GunShootEvent;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.level.block.Blocks;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -18,6 +23,7 @@ import org.slf4j.Logger;
 public final class Craftov {
     public static final String ID = "craftov";
     static final Logger LOG = LogUtils.getLogger();
+    private static final RaidServer GAME = new RaidServer();
     private static final DeferredRegister<Item> ITEMS = DeferredRegister.create(Registries.ITEM, ID);
     static final DeferredHolder<Item, Item> CINDER_KEY = ITEMS.register("cinder_key",
             () -> new Item(new Item.Properties().stacksTo(1).fireResistant()));
@@ -29,7 +35,7 @@ public final class Craftov {
         EnemySupport.register(modBus);
         modBus.addListener(RaidMap::register);
         modBus.addListener(TradePrices::register);
-        var game = new RaidServer();
+        var game = GAME;
         var bus = NeoForge.EVENT_BUS;
         bus.addListener(game::start);
         bus.addListener(game::stop);
@@ -38,6 +44,7 @@ public final class Craftov {
         bus.addListener(game::logout);
         bus.addListener(game::interact);
         bus.addListener(game::breakBlock);
+        bus.addListener(Craftov::harvestTrap);
         bus.addListener(game::placeBlock);
         bus.addListener(game::damage);
         bus.addListener(game::enemyHit);
@@ -50,6 +57,24 @@ public final class Craftov {
         bus.addListener(game::entityJoin);
         bus.addListener((GunShootEvent event) -> game.gunShot(event));
         bus.addListener((GunFireEvent event) -> game.gunFired(event));
+    }
+
+    public static boolean canMineTrap(Player player, BlockPos pos) {
+        var level = player.level();
+        if (!RaidDestination.isArena(level.dimension())) return false;
+        var block = level.getBlockState(pos).getBlock();
+        if (block != Blocks.TNT && block != Blocks.HEAVY_WEIGHTED_PRESSURE_PLATE) return false;
+        // The client predicts mining from the block type. The server checks the raid's generated positions.
+        return level.isClientSide() || player instanceof ServerPlayer serverPlayer && GAME.canMineTrap(serverPlayer, pos, block);
+    }
+
+    private static void harvestTrap(PlayerEvent.HarvestCheck event) {
+        var player = event.getEntity();
+        if (!player.mayBuild() && !player.isSpectator() && event.getLevel() == player.level()
+                && event.getTargetBlock().is(Blocks.HEAVY_WEIGHTED_PRESSURE_PLATE)
+                && canMineTrap(player, event.getPos())) {
+            event.setCanHarvest(true);
+        }
     }
 
     static ResourceLocation id(String path) {

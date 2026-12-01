@@ -1,0 +1,23 @@
+package dev.craftov.mixin;
+
+import dev.craftov.Craftov;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.Level;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+@Mixin(Player.class)
+abstract class PlayerMixin {
+    @Inject(method = "blockActionRestricted", at = @At("HEAD"), cancellable = true)
+    private void craftov$allowTrapMining(Level level, BlockPos pos, GameType mode,
+                                        CallbackInfoReturnable<Boolean> result) {
+        var player = (Player) (Object) this;
+        if (mode == GameType.ADVENTURE && level == player.level() && Craftov.canMineTrap(player, pos)) {
+            result.setReturnValue(false);
+        }
+    }
+}

@@ -6,6 +6,8 @@ modId="craftov"
 version="0.5.0"
 displayName="Craftov Core"
 description="A cooperative extraction mode for singleplayer, LAN, and dedicated NeoForge servers."
+[[mixins]]
+config="craftov.mixins.json"
 [[dependencies.craftov]]
 modId="neoforge"
 type="required"

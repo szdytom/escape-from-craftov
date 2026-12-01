@@ -378,6 +378,11 @@ final class RaidServer {
         }
     }
 
+    boolean canMineTrap(ServerPlayer player, BlockPos pos, Block trapBlock) {
+        if (!isActive(player) || raid.site == null) return false;
+        return raid.site.traps().contains(trapBlock == Blocks.TNT ? pos : pos.below());
+    }
+
     void placeBlock(BlockEvent.EntityPlaceEvent event) {
         if (config == null || event.getLevel() != base || !(event.getEntity() instanceof ServerPlayer player)
                 || player.isCreative()) return;
