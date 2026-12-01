@@ -3,8 +3,17 @@
   "minVersion": "0.8",
   "package": "dev.craftov.mixin",
   "compatibilityLevel": "JAVA_21",
-  "mixins": ["PlayerMixin"],
-  "client": ["PinnedQuestDecodeMixin"],
+  "mixins": [
+    "PlayerMixin",
+    "CraftingMenuMixin",
+    "ServerPlayerRecipesMixin",
+    "CrafterBlockMixin",
+    "BrewingStandMixin",
+    "GunSmithTableMixin"
+  ],
+  "client": [
+    "PinnedQuestDecodeMixin"
+  ],
   "injectors": {
     "defaultRequire": 1
   }

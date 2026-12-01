@@ -15,8 +15,8 @@ import net.minecraft.world.item.trading.MerchantOffers;
 
 final class TraderStock {
     private static final List<Offer> FIXED_OFFERS = List.of(
-            new Offer(stack(RaidConfig.Kind.ATTACHMENT, "tacz:ammo_mod_fmj", 1),
-                    new ItemCost(Items.IRON_INGOT, 9), Optional.of(new ItemCost(Items.IRON_NUGGET, 3)), 1400, 1),
+            new Offer(stack(RaidConfig.Kind.ITEM, "minecraft:blaze_rod", 2),
+                    new ItemCost(Items.IRON_INGOT, 1), 100, 1),
             new Offer(stack(RaidConfig.Kind.ATTACHMENT, "tacz:scope_reap_ir", 1),
                     new ItemCost(Items.IRON_INGOT, 18), 2500, 1),
             new Offer(stack(RaidConfig.Kind.ITEM, "minecraft:enchanted_golden_apple", 1),
@@ -37,13 +37,9 @@ final class TraderStock {
             attachment("scope_acog_ta31", 7),
             attachment("scope_elcan_4x", 8));
 
-    private record Offer(RaidConfig.Stack item, ItemCost cost, Optional<ItemCost> extraCost, int resale, int stock) {
-        Offer(RaidConfig.Stack item, ItemCost cost, int resale, int stock) {
-            this(item, cost, Optional.empty(), resale, stock);
-        }
-
+    private record Offer(RaidConfig.Stack item, ItemCost cost, int resale, int stock) {
         MerchantOffer create() {
-            return new MerchantOffer(cost, extraCost, item.create(), stock, 0, 0);
+            return new MerchantOffer(cost, Optional.empty(), item.create(), stock, 0, 0);
         }
     }
 
@@ -76,6 +72,29 @@ final class TraderStock {
             if (weapon.ammo.item.matches(stack)) return weapon.ammo.resale;
         }
         return fallback;
+    }
+
+    static void addManufacturing(MerchantOffers offers, Manufacturing manufacturing, TeamData team, long seed) {
+        var random = RandomSource.create(seed ^ 0x27e4d1235d792acbL);
+        if (!team.brewingInstalled && Operations.complete(team, Operations.WEST)) {
+            offers.add(ironOffer(new ItemStack(Items.BREWING_STAND), Manufacturing.BREWING_PRICE));
+        }
+        var supplies = manufacturing.fieldSupplies().stream()
+                .filter(supply -> Manufacturing.available(team, supply.requires())).toList();
+        if (!supplies.isEmpty()) {
+            var supply = supplies.get(random.nextInt(supplies.size()));
+            offers.add(ironOffer(supply.stack().create(), supply.iron()));
+        }
+        var books = manufacturing.recipes().stream().filter(recipe -> recipe.fieldPrice() > 0
+                && recipe.available(team) && !team.learnedRecipes.contains(recipe.id())).toList();
+        if (!books.isEmpty() && random.nextInt(4) == 0) {
+            var book = books.get(random.nextInt(books.size()));
+            offers.add(ironOffer(book.book(), book.fieldPrice()));
+        }
+    }
+
+    private static MerchantOffer ironOffer(ItemStack stack, int iron) {
+        return new MerchantOffer(new ItemCost(Items.IRON_INGOT, iron), Optional.empty(), stack, 1, 0, 0);
     }
 
     private static GunSupply gun(String gun, int price, int resale, String caliber, int rounds,

@@ -790,6 +790,16 @@ def crate_loot(gameplay, pistol_sights):
             gameplay[f"{path}_tactical.json"] = loot_table(entries, rolls - 1, extras + gear)
             gameplay[f"{path}_ammo.json"] = loot_table(entries, 1, extras)
 
+    common_material = ("minecraft:glass_bottle", "minecraft:coal", "minecraft:feather", "minecraft:flint",
+                       "minecraft:string", "minecraft:stick", "minecraft:gunpowder", "minecraft:sand")
+    for name in ("service", "freight", "security"):
+        supplies = common_material + {
+            "service": ("minecraft:glass", "minecraft:wheat", "minecraft:sugar", "minecraft:glistering_melon_slice"),
+            "freight": ("minecraft:glass", "minecraft:leather", "minecraft:gunpowder"),
+            "security": ("craftov:refined_alloy", "minecraft:leather", "minecraft:gunpowder"),
+        }[name]
+        add_manufacturing_loot(gameplay[f"data/craftov/loot_table/yard/{name}_material.json"], 0.75, supplies)
+
     def profile(table, *pools, bonus=None, chance=100, **variants):
         result = {"table": "craftov:yard/" + table}
         if pools:
@@ -857,6 +867,17 @@ def encode_json(value):
     return json.dumps(value, ensure_ascii=False, indent=2).encode("utf-8") + b"\n"
 
 
+def add_manufacturing_loot(table, chance, items):
+    table["pools"].append({
+        "rolls": 1,
+        "conditions": [{"condition": "minecraft:random_chance", "chance": chance}],
+        "entries": [
+            {"type": "minecraft:item", "name": name, "functions": [{"function": "minecraft:set_count",
+                "count": {"type": "minecraft:uniform", "min": 1, "max": 3}}]} for name in items
+        ],
+    })
+
+
 def pack(name, description, files, destination):
     files["pack.mcmeta"] = {"pack": {"pack_format": PACK_FORMAT, "description": description}}
     with zipfile.ZipFile(destination / name, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as output:
@@ -886,6 +907,13 @@ def write_world_preset(path, yard, cinder):
 def build(destination, world_preset=None):
     world = {}
     gameplay = {}
+    gameplay["data/craftov/craftov/manufacturing.json"] = json.loads(
+        Path(__file__).with_name("manufacturing.json").read_text(encoding="utf-8"))
+    gameplay["data/craftov/recipe/gunpowder.json"] = {
+        "type": "minecraft:crafting_shapeless", "category": "misc",
+        "ingredients": [{"item": "minecraft:coal"}, {"item": "minecraft:redstone"}],
+        "result": {"id": "minecraft:gunpowder", "count": 4},
+    }
     base, stations = lobby()
     world["data/craftov/structure/base.nbt"] = base.encode()
     yard = {
@@ -956,6 +984,11 @@ def build(destination, world_preset=None):
     ]:
         key = role.lower()
         gameplay[f"data/craftov/loot_table/cinder/{key}.json"] = loot_table(entries, rolls, ())
+        if role in ("SERVICE", "FREIGHT", "BONDED", "HIGH"):
+            supplies = ("minecraft:magma_cream", "minecraft:glowstone_dust", "minecraft:glass_bottle")
+            if role != "SERVICE":
+                supplies += ("craftov:heat_catalyst", "craftov:refined_alloy")
+            add_manufacturing_loot(gameplay[f"data/craftov/loot_table/cinder/{key}.json"], 0.55, supplies)
         cinder_loot[role] = {"table": f"craftov:cinder/{key}", "chance": chance, "bonus": bonus}
     world["data/craftov/craftov/cinder_layout.json"] = {"modules": cinder_modules, "loot": cinder_loot}
 
@@ -1012,9 +1045,12 @@ def build(destination, world_preset=None):
         },
         "sell": {
             "minecraft:iron_nugget": 100, "minecraft:copper_ingot": 400, "minecraft:iron_ingot": 900,
+            "minecraft:iron_block": 8100, "minecraft:gold_block": 10530,
             "minecraft:heavy_weighted_pressure_plate": 900,
-            "minecraft:redstone": 300, "minecraft:quartz": 500, "minecraft:gold_nugget": 100,
-            "minecraft:leather": 200, "minecraft:gold_ingot": 1200, "minecraft:amethyst_shard": 600,
+            "minecraft:redstone": 300, "minecraft:quartz": 500, "minecraft:gold_nugget": 130,
+            "minecraft:leather": 200, "minecraft:gold_ingot": 1170, "minecraft:amethyst_shard": 600,
+            "minecraft:blaze_powder": 50, "minecraft:gunpowder": 40, "minecraft:wheat": 45,
+            "craftov:refined_alloy": 300, "craftov:heat_catalyst": 350,
             "minecraft:emerald": 1600, "minecraft:echo_shard": 1200, "minecraft:diamond": 3000,
             "minecraft:netherite_scrap": 4800, "minecraft:heart_of_the_sea": 6500,
         },

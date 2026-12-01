@@ -12,6 +12,7 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtUtils;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.SimpleContainer;
@@ -35,6 +36,11 @@ final class TeamData extends SavedData {
     boolean baseRenovated;
     boolean arenaDirty;
     boolean cinderUnlocked;
+    final Set<String> learnedRecipes = new LinkedHashSet<>();
+    boolean starterRecipeClaimed;
+    boolean brewingInstalled;
+    boolean gunsmithInstalled;
+    int brewingFuel;
 
     private TeamData() {
         newPage();
@@ -92,6 +98,11 @@ final class TeamData extends SavedData {
         state.baseRenovated = root.getBoolean("baseRenovated");
         state.arenaDirty = root.getBoolean("arenaDirty");
         state.cinderUnlocked = root.getBoolean("cinderUnlocked");
+        for (Tag entry : root.getList("learnedRecipes", Tag.TAG_STRING)) state.learnedRecipes.add(entry.getAsString());
+        state.starterRecipeClaimed = root.getBoolean("starterRecipeClaimed");
+        state.brewingInstalled = root.getBoolean("brewingInstalled");
+        state.gunsmithInstalled = root.getBoolean("gunsmithInstalled");
+        state.brewingFuel = Math.clamp(root.getInt("brewingFuel"), 0, Manufacturing.FUEL_BATCHES);
         if (!root.contains("objectives")) state.migrateContracts(root.getInt("quest"));
         for (Tag entry : root.getList("inFlight", Tag.TAG_INT_ARRAY)) state.inFlight.add(NbtUtils.loadUUID(entry));
         for (Tag entry : root.getList("clearOnLogin", Tag.TAG_INT_ARRAY)) state.clearOnLogin.add(NbtUtils.loadUUID(entry));
@@ -141,6 +152,13 @@ final class TeamData extends SavedData {
         root.putBoolean("baseRenovated", baseRenovated);
         root.putBoolean("arenaDirty", arenaDirty);
         root.putBoolean("cinderUnlocked", cinderUnlocked);
+        var recipes = new ListTag();
+        learnedRecipes.forEach(id -> recipes.add(StringTag.valueOf(id)));
+        root.put("learnedRecipes", recipes);
+        root.putBoolean("starterRecipeClaimed", starterRecipeClaimed);
+        root.putBoolean("brewingInstalled", brewingInstalled);
+        root.putBoolean("gunsmithInstalled", gunsmithInstalled);
+        root.putInt("brewingFuel", brewingFuel);
         ListTag active = new ListTag();
         inFlight.forEach(id -> active.add(NbtUtils.createUUID(id)));
         root.put("inFlight", active);

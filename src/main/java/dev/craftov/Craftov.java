@@ -6,9 +6,12 @@ import com.tacz.guns.api.event.common.GunShootEvent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
@@ -32,6 +35,12 @@ public final class Craftov {
             () -> new Item(new Item.Properties().stacksTo(1).fireResistant()));
     static final DeferredHolder<Item, Item> FIELD_DOCUMENT = ITEMS.register("field_document",
             () -> new Item(new Item.Properties().stacksTo(1)));
+    static final DeferredHolder<Item, Item> RECIPE_BOOK = ITEMS.register("recipe_book",
+            () -> new ManufacturingBook(new Item.Properties().stacksTo(1)));
+    static final DeferredHolder<Item, Item> REFINED_ALLOY = ITEMS.register("refined_alloy",
+            () -> new Item(new Item.Properties()));
+    static final DeferredHolder<Item, Item> HEAT_CATALYST = ITEMS.register("heat_catalyst",
+            () -> new Item(new Item.Properties()));
 
     public Craftov(IEventBus modBus) {
         ITEMS.register(modBus);
@@ -74,6 +83,22 @@ public final class Craftov {
         if (block != Blocks.TNT && block != Blocks.HEAVY_WEIGHTED_PRESSURE_PLATE) return false;
         // The client predicts mining from the block type. The server checks the raid's generated positions.
         return level.isClientSide() || player instanceof ServerPlayer serverPlayer && GAME.canMineTrap(serverPlayer, pos, block);
+    }
+
+    public static boolean managesManufacturing(MinecraftServer server) {
+        return GAME.managesManufacturing(server);
+    }
+
+    public static boolean allowsVanillaCrafting(Level level, ResourceLocation id) {
+        return !managesManufacturing(level.getServer()) || Manufacturing.basic(id);
+    }
+
+    public static void showManagedGunsmith(ServerPlayer player) {
+        Manufacturing.tell(player, "gun_table_managed");
+    }
+
+    static boolean readManufacturingBook(ServerPlayer player, ItemStack book) {
+        return GAME.readManufacturingBook(player, book);
     }
 
     private static void harvestTrap(PlayerEvent.HarvestCheck event) {

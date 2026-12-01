@@ -35,14 +35,14 @@ final class FieldTrader extends WanderingTrader {
         bus.addListener((EntityAttributeCreationEvent event) -> event.put(TYPE.get(), Mob.createMobAttributes().build()));
     }
 
-    static FieldTrader create(ServerLevel level, TraderCamp camp) {
+    static FieldTrader create(ServerLevel level, TraderCamp camp, Manufacturing manufacturing, TeamData team, long seed) {
         var trader = TYPE.get().create(level);
         if (trader == null) throw new IllegalStateException("Could not create the field trader");
         var pos = camp.traderPosition();
         var front = camp.front();
         float yaw = Direction.getNearest(front.dx, 0, front.dz).toYRot();
         trader.moveTo(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5, yaw, 0);
-        trader.getOffers();
+        TraderStock.addManufacturing(trader.getOffers(), manufacturing, team, seed);
         return trader;
     }
 

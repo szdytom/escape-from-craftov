@@ -67,7 +67,8 @@ final class ArenaWorld {
     }
 
     static Site placeSites(ServerLevel level, RaidConfig config, RaidDestination destination,
-                           RaidLayout.Layout layout, long seed, int squadSize, boolean includeKey) {
+                           RaidLayout.Layout layout, long seed, int squadSize, boolean includeKey,
+                           ManufacturingLoot manufacturing) {
         var random = new Random(seed);
         var district = config.district(destination);
         var placementRandom = RandomSource.create(seed);
@@ -94,7 +95,8 @@ final class ArenaWorld {
                 List<RaidConfig.Stack> starter = role == RaidLayout.Role.START && i == 0
                         ? config.rules().starter() : List.of();
                 fill(level, config.rules(), district.loot().get(lootRole), prize, destination, includeKey, starter,
-                        at(building, module.loot().get(i)), random);
+                        at(building, module.loot().get(i)), random, manufacturing,
+                        i == 0 ? ManufacturingLoot.building(destination, role, module) : null, lootRole);
                 if (role == RaidLayout.Role.HIGH && i == 1 && destination == RaidDestination.CINDER) {
                     wardenCache = at(building, module.loot().get(i));
                 }
@@ -124,9 +126,10 @@ final class ArenaWorld {
         var parcelPosts = new HashMap<RaidDevelopments.Parcel, List<BlockPos>>();
         for (var parcel : layout.parcels()) {
             var structures = ArenaDevelopments.place(level, parcel);
-            for (BlockPos cache : structures.loot()) {
+            for (int i = 0; i < structures.loot().size(); i++) {
                 fill(level, config.rules(), district.loot().get(parcel.district()), false, destination, false,
-                        List.of(), cache, random);
+                        List.of(), structures.loot().get(i), random, manufacturing,
+                        i == 0 ? ManufacturingLoot.parcel(layout, parcel) : null, parcel.district());
             }
             parcelPosts.put(parcel, structures.posts());
         }
@@ -145,7 +148,8 @@ final class ArenaWorld {
             if (!level.isEmptyBlock(cache)) throw new IllegalStateException("Blocked bridge cache at " + cache);
             level.setBlock(cache, SearchableCrates.LOOT_CRATE.get().defaultBlockState(), Block.UPDATE_CLIENTS);
             var role = RaidLayout.district(point.x());
-            fill(level, config.rules(), district.loot().get(role), false, destination, false, List.of(), cache, random);
+            fill(level, config.rules(), district.loot().get(role), false, destination, false, List.of(), cache,
+                    random, manufacturing, null, role);
         }
         var start = layout.start();
         int center = start.size().width() / 2;
@@ -195,7 +199,8 @@ final class ArenaWorld {
 
     private static void fill(ServerLevel level, RaidConfig.Rules rules, RaidConfig.DistrictLoot districtLoot,
                              boolean prize, RaidDestination destination, boolean includeKey,
-                             List<RaidConfig.Stack> starter, BlockPos pos, Random random) {
+                             List<RaidConfig.Stack> starter, BlockPos pos, Random random,
+                             ManufacturingLoot manufacturing, Manufacturing.Source source, RaidLayout.Role role) {
         // Older standalone world packs used a barrel at the same catalog position.
         if (level.getBlockState(pos).is(Blocks.BARREL)) {
             level.setBlock(pos, SearchableCrates.LOOT_CRATE.get().defaultBlockState(), Block.UPDATE_CLIENTS);
@@ -212,11 +217,12 @@ final class ArenaWorld {
         for (var supply : starter) {
             rules.addLoot(contents, supply.create());
         }
-        int starterSlots = contents.size();
+        var supplies = manufacturing.forCrate(source, role, crate.getBlockState(), pos);
         if (prize && destination == RaidDestination.YARD) {
             if (includeKey) contents.add(new ItemStack(Craftov.CINDER_KEY.get()));
             rules.addLoot(contents, new RaidConfig.Stack(RaidConfig.Kind.ITEM, rules.cargo(), 1).create());
         }
+        int protectedSlots = contents.size();
         long lootSeed = random.nextLong();
         for (var pool : specification.pools()) {
             int rolls = pool.rolls();
@@ -233,10 +239,18 @@ final class ArenaWorld {
             }
         }
         loot.getRandomItems(context, lootSeed).forEach(stack -> rules.addLoot(contents, stack));
-        var slots = contents.subList(0, Math.min(contents.size(), LootCrate.CAPACITY));
-        Collections.shuffle(slots.subList(Math.min(starterSlots, slots.size()), slots.size()), random);
-        crate.setLoot(slots, prize ? Component.translatable(destination == RaidDestination.CINDER
-                ? "container.craftov.cinder_cache" : "container.craftov.armory_cache") : null);
+        // The opening supplies and guaranteed progression items take priority over ordinary loot.
+        var slots = new ArrayList<>(contents.subList(0, Math.min(contents.size(), LootCrate.CAPACITY)));
+        int reserved = Math.min(protectedSlots, slots.size());
+        Collections.shuffle(slots.subList(reserved, slots.size()), random);
+        for (var supply : supplies.reserved()) {
+            if (reserved == LootCrate.CAPACITY) break;
+            if (slots.size() == LootCrate.CAPACITY) slots.removeLast();
+            slots.add(reserved++, supply);
+        }
+        var title = prize ? Component.translatable(destination == RaidDestination.CINDER
+                ? "container.craftov.cinder_cache" : "container.craftov.armory_cache") : supplies.title();
+        crate.setLoot(slots, title);
     }
 
     static void lamp(ServerLevel level, Exit exit, boolean lit) {

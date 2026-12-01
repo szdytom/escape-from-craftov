@@ -111,6 +111,12 @@ final class Operations {
                 field("belfry_clock", Items.CLOCK), field("dock_log", Items.BOOK));
         side("do_not_sell", 256, 192, Items.WRITABLE_BOOK, BONDED, 2000, supplies(vanilla("writable_book", 1)),
                 field("discarded_log", Items.WRITABLE_BOOK));
+        side("brew_manual", 0, 256, Items.KNOWLEDGE_BOOK, WEST, 0, List.of(),
+                field("learn_healing", Items.KNOWLEDGE_BOOK));
+        side("ammo_manual", 64, 256, Items.KNOWLEDGE_BOOK, "first_manifest", 0, List.of(),
+                field("learn_762x39", Items.KNOWLEDGE_BOOK));
+        side("catalyst_manual", 128, 256, Items.KNOWLEDGE_BOOK, CINDER, 0, List.of(),
+                field("learn_strong_load", Items.KNOWLEDGE_BOOK));
 
         add(FIRST_PERSONAL, TRAINING, 0, 64, Items.COMPASS, List.of(OPEN), 0, List.of(),
                 field("personal_extract", Items.COMPASS));

@@ -170,7 +170,7 @@ final class BaseMenu extends AbstractContainerMenu {
         return stack;
     }
 
-    private static void decorate(ItemStack stack, Component... lines) {
+    static void decorate(ItemStack stack, Component... lines) {
         stack.set(DataComponents.LORE, new ItemLore(java.util.Arrays.stream(lines)
                 .<Component>map(line -> line.copy().withStyle(ChatFormatting.GRAY)).toList()));
         TradePrices.markMenuIcon(stack);
@@ -262,7 +262,7 @@ final class BaseMenu extends AbstractContainerMenu {
         RaidServer.message(viewer, "Purchase added to your inventory.");
     }
 
-    private static boolean fits(Inventory inventory, ItemStack purchase) {
+    static boolean fits(Inventory inventory, ItemStack purchase) {
         int remaining = purchase.getCount();
         for (ItemStack item : inventory.items) {
             if (item.isEmpty()) remaining -= inventory.getMaxStackSize(purchase);

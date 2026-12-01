@@ -26,6 +26,7 @@ import net.minecraft.core.Vec3i;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -175,6 +176,16 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
     }
 
     record Stack(Kind kind, ResourceLocation id, int count) {
+        Component displayName() {
+            String key = switch (kind) {
+                case GUN -> TimelessAPI.getCommonGunIndex(id).map(index -> index.getPojo().getName()).orElse(null);
+                case AMMO -> TimelessAPI.getCommonAmmoIndex(id).map(index -> index.getPojo().getName()).orElse(null);
+                case ATTACHMENT -> TimelessAPI.getCommonAttachmentIndex(id).map(index -> index.getPojo().getName()).orElse(null);
+                case ITEM, POTION -> null;
+            };
+            return key == null ? create().getHoverName() : Component.translatableWithFallback(key, id.getPath());
+        }
+
         ItemStack create() {
             return switch (kind) {
                 case ITEM -> new ItemStack(BuiltInRegistries.ITEM.get(id), count);
@@ -491,7 +502,7 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
                 fireMode, weight, style, chance, attachments);
     }
 
-    private static JsonObject read(MinecraftServer server, String file) throws IOException {
+    static JsonObject read(MinecraftServer server, String file) throws IOException {
         var resource = server.getResourceManager().getResource(Craftov.id("craftov/" + file + ".json"))
                 .orElseThrow(() -> new IOException("Install both Craftov datapacks before launching the world"));
         try (Reader reader = resource.openAsReader()) {
@@ -499,14 +510,14 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
         }
     }
 
-    private static List<Stack> stacks(JsonObject json, String key) {
+    static List<Stack> stacks(JsonObject json, String key) {
         var result = new ArrayList<Stack>();
         for (JsonElement value : json.getAsJsonArray(key)) result.add(stack(value.getAsJsonObject()));
         require(!result.isEmpty(), "Empty list " + key);
         return List.copyOf(result);
     }
 
-    private static Stack stack(JsonObject json) {
+    static Stack stack(JsonObject json) {
         var kind = Kind.valueOf(str(json, "kind"));
         var id = id(json, "id");
         int count = number(json, "count");

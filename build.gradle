@@ -77,7 +77,7 @@ def worldPreset = worldPresetDir.map { it.file('data/craftov/worldgen/world_pres
 def datapacks = layout.buildDirectory.dir('generated/craftovPacks')
 def buildDatapacks = tasks.register('buildDatapacks', Exec) {
     group = 'build'
-    inputs.file 'tools/build_packs.py'
+    inputs.files 'tools/build_packs.py', 'tools/manufacturing.json'
     outputs.files(datapacks.map { it.file('craftov_world.zip') }, datapacks.map { it.file('craftov_gameplay.zip') })
     outputs.file worldPreset
     commandLine 'python3', 'tools/build_packs.py', datapacks.get().asFile, '--world-preset', worldPreset.get().asFile

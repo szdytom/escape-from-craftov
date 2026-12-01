@@ -48,6 +48,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ChargedProjectiles;
 import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
@@ -135,6 +137,7 @@ final class RaidServer {
     private ServerLevel base;
     private ServerLevel arena;
     private RaidConfig config;
+    private Manufacturing manufacturing;
     private TeamData team;
     private TradePrices prices;
     private Raid raid;
@@ -152,6 +155,7 @@ final class RaidServer {
                 throw new IOException("Missing Craftov action dimension. Enable craftov_world.zip.");
             }
             config = RaidConfig.load(server);
+            manufacturing = Manufacturing.load(server, config.base());
         } catch (IOException | RuntimeException failure) {
             throw new IllegalStateException("Could not initialize Craftov: " + failure.getMessage(), failure);
         }
@@ -168,6 +172,7 @@ final class RaidServer {
             team.baseRenovated = BaseRenovation.apply(base, config.base());
         }
         if (config.base().structure().equals(Craftov.id("base"))) BaseRenovation.renameTaskBoard(base, config.base());
+        manufacturing.placeStations(base, team);
         boolean interrupted = team.arenaDirty || !team.inFlight.isEmpty();
         if (interrupted) {
             team.clearOnLogin.addAll(team.inFlight);
@@ -189,9 +194,10 @@ final class RaidServer {
         server.getGameRules().getRule(GameRules.RULE_MOBGRIEFING).set(false, server);
         server.getGameRules().getRule(GameRules.RULE_DO_PATROL_SPAWNING).set(false, server);
         server.getGameRules().getRule(GameRules.RULE_DOINSOMNIA).set(false, server);
-        Craftov.LOG.info("Craftov ready. Loaded {} cargo yard templates and {} Cinder Reach templates.",
+        server.getGameRules().getRule(GameRules.RULE_LIMITED_CRAFTING).set(true, server);
+        Craftov.LOG.info("Craftov ready. Loaded {} cargo yard templates, {} Cinder Reach templates and {} manufacturing recipes.",
                 config.yard().modules().values().stream().mapToInt(List::size).sum(),
-                config.cinder().modules().values().stream().mapToInt(List::size).sum());
+                config.cinder().modules().values().stream().mapToInt(List::size).sum(), manufacturing.recipes().size());
     }
 
     void stop(ServerStoppingEvent event) {
@@ -212,6 +218,7 @@ final class RaidServer {
         team = null;
         prices = null;
         config = null;
+        manufacturing = null;
         base = null;
         arena = null;
         server = null;
@@ -221,6 +228,7 @@ final class RaidServer {
         if (config == null || !(event.getEntity() instanceof ServerPlayer player)) return;
         updateCarryCapacity(player);
         prices.sendTo(player);
+        syncCraftingBook(player);
         QuestBook.sync(team, player, false);
         UUID id = player.getUUID();
         if (team.clearOnLogin.remove(id)) {
@@ -336,6 +344,10 @@ final class RaidServer {
         if (config == null || !(event.getEntity() instanceof ServerPlayer player)) return;
         BlockPos pos = event.getPos();
         if (player.serverLevel() == base && !player.isSpectator()) {
+            var workstation = manufacturing.station(pos);
+            if (workstation != null && atBase(player)) {
+                if (useManufacturingStation(event, player, workstation)) return;
+            }
             if (atBase(player) && event.getHand() == InteractionHand.MAIN_HAND && !player.isShiftKeyDown()) {
                 for (var station : config.base().stations().entrySet()) {
                     if (station.getValue().equals(pos)) {
@@ -375,6 +387,67 @@ final class RaidServer {
             consume(event);
             primeTnt(player, event);
         }
+    }
+
+    private boolean useManufacturingStation(PlayerInteractEvent.RightClickBlock event, ServerPlayer player,
+                                            Manufacturing.Station station) {
+        if (station == Manufacturing.Station.WORKBENCH && !player.isShiftKeyDown()) return false;
+        consume(event);
+        if (event.getHand() != InteractionHand.MAIN_HAND) return true;
+        if (station == Manufacturing.Station.INDEX && event.getItemStack().is(Craftov.RECIPE_BOOK.get())) {
+            readManufacturingBook(player, event.getItemStack());
+        } else if (station.installed(team)) {
+            openManufacturing(player, station, 0);
+        } else if (station == Manufacturing.Station.BREWING) {
+            Manufacturing.tell(player, "brewing_offer", Manufacturing.BREWING_PRICE);
+        } else {
+            Manufacturing.tell(player, "gunsmith_offer", Manufacturing.GUNSMITH_PRICE);
+        }
+        return true;
+    }
+
+    void openManufacturing(ServerPlayer player, Manufacturing.Station station, int page) {
+        if (!validMenu(player, manufacturing.position(station)) || !station.installed(team)) return;
+        player.openMenu(new SimpleMenuProvider((id, inventory, ignored) ->
+                new ManufacturingMenu(id, inventory, player, this, manufacturing, station, page), station.title()));
+    }
+
+    boolean managesManufacturing(MinecraftServer instance) {
+        return instance != null && instance == server && manufacturing != null;
+    }
+
+    boolean readManufacturingBook(ServerPlayer player, ItemStack book) {
+        if (!managesManufacturing(player.getServer()) || player.isSpectator()) return false;
+        if (!atBase(player)) {
+            Manufacturing.tell(player, "register_hint");
+            return false;
+        }
+        var recipe = manufacturing.bookRecipe(book);
+        if (recipe == null) return false;
+        if (!recipe.available(team)) {
+            Manufacturing.tell(player, "milestone", QuestBook.title(recipe.requires()));
+            return false;
+        }
+        var title = recipe.output().displayName();
+        if (!team.learnedRecipes.add(recipe.id())) {
+            Manufacturing.tell(player, "already_registered", title);
+            return true;
+        }
+        team.setDirty();
+        if (recipe.objective() != null && advance(player, recipe.objective(), 1)) syncQuests();
+        var unlocked = Component.translatable("manufacturing.craftov.team_registered", title);
+        server.getPlayerList().broadcastSystemMessage(unlocked, false);
+        return true;
+    }
+
+    private void syncCraftingBook(ServerPlayer player) {
+        var locked = new ArrayList<RecipeHolder<?>>();
+        var basics = new ArrayList<RecipeHolder<?>>();
+        for (var recipe : server.getRecipeManager().getAllRecipesFor(RecipeType.CRAFTING)) {
+            (Manufacturing.basic(recipe.id()) ? basics : locked).add(recipe);
+        }
+        player.resetRecipes(locked);
+        player.awardRecipes(basics);
     }
 
     private void openWardenCache(ServerPlayer player, PlayerInteractEvent.RightClickBlock event) {
@@ -871,12 +944,13 @@ final class RaidServer {
                 }
                 return;
             }
+            var supplies = new ManufacturingLoot(manufacturing, team, next.destination, layout, next.seed);
             next.site = ArenaWorld.placeSites(arena, config, next.destination, layout, next.seed, squad.size(),
-                    !team.cinderUnlocked);
+                    !team.cinderUnlocked, supplies);
             var district = config.district(next.destination);
             next.operations = new FieldOperations(arena, next.site, district, team, next.destination, next.seed);
             next.map = RaidMap.create(layout, next.site.exits(), next.destination, district)
-                    .withObjectives(next.operations.markers());
+                    .withObjectives(next.operations.markers()).withObjectives(supplies.markers());
             next.pendingEncounters.addAll(next.site.encounters());
         } catch (RuntimeException failure) {
             Craftov.LOG.error("Could not assemble {} for seed {}", next.destination, next.seed, failure);
@@ -935,7 +1009,7 @@ final class RaidServer {
     private void activateTrader() {
         var camp = raid.site.layout().traderCamp();
         if (camp != null && !raid.traderSpawned && arena.isPositionEntityTicking(camp.traderPosition())) {
-            raid.traderSpawned = arena.addFreshEntity(FieldTrader.create(arena, camp));
+            raid.traderSpawned = arena.addFreshEntity(FieldTrader.create(arena, camp, manufacturing, team, raid.seed));
         }
     }
 
@@ -1023,7 +1097,10 @@ final class RaidServer {
     void syncDatapacks(OnDatapackSyncEvent event) {
         if (team == null || event.getPlayer() != null || event.getPlayerList().getServer() != server) return;
         QuestBook.install();
-        for (ServerPlayer player : server.getPlayerList().getPlayers()) QuestBook.sync(team, player, false);
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            QuestBook.sync(team, player, false);
+            syncCraftingBook(player);
+        }
     }
 
     void submitObjective(ServerPlayer player, String id, int choice) {
@@ -1087,6 +1164,7 @@ final class RaidServer {
         if (Operations.complete(team, order, uuid)) {
             if (order.personal()) updateCarryCapacity(player);
             if (order.funds() > 0) team.credit(order.funds());
+            if (order.id().equals(Operations.OPEN)) manufacturing.claimStarter(player, team);
             for (RaidConfig.Stack stack : order.supplies()) {
                 for (int remaining = stack.count(); remaining > 0;) {
                     ItemStack supply = stack.create();

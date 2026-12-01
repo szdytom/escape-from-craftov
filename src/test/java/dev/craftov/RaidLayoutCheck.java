@@ -27,6 +27,7 @@ public final class RaidLayoutCheck {
             long seed = (index % 2 == 0 ? index : -index) * 0x9E3779B97F4A7C15L;
             var layout = RaidLayout.generate(seed, pool);
             check(layout, seed);
+            checkManufacturingSites(layout, seed);
             starts.add(layout.start().door().z() < RaidLayout.EDGE / 2);
             passages.add(List.of(layout.bridgeZ(), layout.passZ()));
             traderLocations.add(layout.traderCamp().trader());
@@ -47,7 +48,17 @@ public final class RaidLayoutCheck {
         require(traderLocations.size() > SEEDS / 2, 0, "Trader locations should vary across raids");
         require(cinderStarts.size() == 2, 0, "Cinder layout never mirrors deployment");
         System.out.printf("Validated %d seeds each for Cargo Yard and Cinder Reach, including road grades, "
-                + "independent crossings, bridge-free trader access and safe extraction.%n", SEEDS);
+                + "independent crossings, bridge-free trader access, safe extraction and Cargo Yard recipe sites.%n", SEEDS);
+    }
+
+    private static void checkManufacturingSites(RaidLayout.Layout layout, long seed) {
+        for (var kind : RaidDevelopments.Kind.values()) {
+            var target = ManufacturingLoot.parcelDestination(layout, kind);
+            var parcels = layout.parcels().stream().filter(parcel -> parcel.kind() == target).toList();
+            var marked = parcels.stream().filter(parcel -> ManufacturingLoot.designatedParcel(layout, parcel)).toList();
+            require(marked.size() == 1 && parcels.stream().allMatch(parcel -> parcel.gate().z() >= marked.getFirst().gate().z()),
+                    seed, "Manufacturing crate must be at the northern " + kind);
+        }
     }
 
     private static void checkRoadsideEncounters() {

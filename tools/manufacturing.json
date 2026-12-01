@@ -1,0 +1,301 @@
+{
+  "recipes": [
+    {
+      "id": "ammo_9mm",
+      "station": "WORKBENCH",
+      "output": {"kind": "AMMO", "id": "tacz:9mm", "count": 24},
+      "inputs": [
+        {"kind": "ITEM", "id": "minecraft:copper_ingot", "count": 1},
+        {"kind": "ITEM", "id": "minecraft:iron_nugget", "count": 2},
+        {"kind": "ITEM", "id": "minecraft:gunpowder", "count": 2}
+      ],
+      "source": "REWARD",
+      "requires": "first_shift",
+      "base_price": 300
+    },
+    {
+      "id": "ammo_12g",
+      "station": "WORKBENCH",
+      "output": {"kind": "AMMO", "id": "tacz:12g", "count": 10},
+      "inputs": [
+        {"kind": "ITEM", "id": "minecraft:iron_ingot", "count": 1},
+        {"kind": "ITEM", "id": "minecraft:gunpowder", "count": 2},
+        {"kind": "ITEM", "id": "minecraft:paper", "count": 2}
+      ],
+      "source": "TANK_FARM",
+      "requires": "west_line"
+    },
+    {
+      "id": "ammo_762x39",
+      "station": "GUNSMITH",
+      "output": {"kind": "AMMO", "id": "tacz:762x39", "count": 16},
+      "inputs": [
+        {"kind": "ITEM", "id": "minecraft:copper_ingot", "count": 1},
+        {"kind": "ITEM", "id": "minecraft:iron_nugget", "count": 4},
+        {"kind": "ITEM", "id": "minecraft:gunpowder", "count": 2},
+        {"kind": "ITEM", "id": "craftov:refined_alloy", "count": 1}
+      ],
+      "source": "ARMORY",
+      "requires": "first_manifest",
+      "objective": "learn_762x39"
+    },
+    {
+      "id": "ammo_556x45",
+      "station": "GUNSMITH",
+      "output": {"kind": "AMMO", "id": "tacz:556x45", "count": 18},
+      "inputs": [
+        {"kind": "ITEM", "id": "minecraft:copper_ingot", "count": 1},
+        {"kind": "ITEM", "id": "minecraft:iron_nugget", "count": 4},
+        {"kind": "ITEM", "id": "minecraft:gunpowder", "count": 3},
+        {"kind": "ITEM", "id": "craftov:refined_alloy", "count": 1}
+      ],
+      "source": "IRON_REDOUBT",
+      "requires": "cinder_permit"
+    },
+    {
+      "id": "ammo_30_06",
+      "station": "GUNSMITH",
+      "output": {"kind": "AMMO", "id": "tacz:30_06", "count": 10},
+      "inputs": [
+        {"kind": "ITEM", "id": "minecraft:iron_ingot", "count": 1},
+        {"kind": "ITEM", "id": "minecraft:gunpowder", "count": 2},
+        {"kind": "ITEM", "id": "minecraft:leather", "count": 1}
+      ],
+      "source": "SECURITY_YARD",
+      "requires": "inspection"
+    },
+    {
+      "id": "ammo_45acp",
+      "station": "GUNSMITH",
+      "output": {"kind": "AMMO", "id": "tacz:45acp", "count": 24},
+      "inputs": [
+        {"kind": "ITEM", "id": "minecraft:copper_ingot", "count": 1},
+        {"kind": "ITEM", "id": "minecraft:iron_nugget", "count": 3},
+        {"kind": "ITEM", "id": "minecraft:gunpowder", "count": 2}
+      ],
+      "source": "RAIL_TERMINAL",
+      "requires": "inspection"
+    },
+    {
+      "id": "potion_healing",
+      "station": "BREWING",
+      "output": {"kind": "POTION", "id": "minecraft:healing", "count": 3},
+      "inputs": [
+        {"kind": "ITEM", "id": "minecraft:glass_bottle", "count": 3},
+        {"kind": "ITEM", "id": "minecraft:glistering_melon_slice", "count": 1}
+      ],
+      "source": "MOTOR_POOL",
+      "requires": "west_line",
+      "objective": "learn_healing"
+    },
+    {
+      "id": "potion_strong_healing",
+      "station": "BREWING",
+      "output": {"kind": "POTION", "id": "minecraft:strong_healing", "count": 3},
+      "inputs": [
+        {"kind": "POTION", "id": "minecraft:healing", "count": 3},
+        {"kind": "ITEM", "id": "minecraft:glowstone_dust", "count": 1}
+      ],
+      "source": "QUARTZ_WORKS",
+      "requires": "cinder_permit"
+    },
+    {
+      "id": "potion_load",
+      "station": "BREWING",
+      "output": {"kind": "POTION", "id": "craftov_weight:load_boost", "count": 3},
+      "inputs": [
+        {"kind": "ITEM", "id": "minecraft:glass_bottle", "count": 3},
+        {"kind": "ITEM", "id": "minecraft:feather", "count": 2},
+        {"kind": "ITEM", "id": "minecraft:string", "count": 1}
+      ],
+      "source": "DISTRIBUTION",
+      "requires": "west_line"
+    },
+    {
+      "id": "potion_long_load",
+      "station": "BREWING",
+      "output": {"kind": "POTION", "id": "craftov_weight:long_load_boost", "count": 3},
+      "inputs": [
+        {"kind": "POTION", "id": "craftov_weight:load_boost", "count": 3},
+        {"kind": "ITEM", "id": "minecraft:redstone", "count": 1}
+      ],
+      "source": "BASE",
+      "requires": "inspection",
+      "base_price": 2300,
+      "random": true
+    },
+    {
+      "id": "potion_strong_load",
+      "station": "BREWING",
+      "output": {"kind": "POTION", "id": "craftov_weight:strong_load_boost", "count": 3},
+      "inputs": [
+        {"kind": "POTION", "id": "craftov_weight:load_boost", "count": 3},
+        {"kind": "ITEM", "id": "craftov:heat_catalyst", "count": 1}
+      ],
+      "source": "CITADEL",
+      "requires": "cinder_permit",
+      "field_price": 6,
+      "objective": "learn_strong_load"
+    },
+    {
+      "id": "potion_fire_resistance",
+      "station": "BREWING",
+      "output": {"kind": "POTION", "id": "minecraft:fire_resistance", "count": 3},
+      "inputs": [
+        {"kind": "ITEM", "id": "minecraft:glass_bottle", "count": 3},
+        {"kind": "ITEM", "id": "minecraft:magma_cream", "count": 1}
+      ],
+      "source": "ASH_KILNS",
+      "requires": "cinder_permit"
+    },
+    {
+      "id": "potion_long_fire_resistance",
+      "station": "BREWING",
+      "output": {"kind": "POTION", "id": "minecraft:long_fire_resistance", "count": 3},
+      "inputs": [
+        {"kind": "POTION", "id": "minecraft:fire_resistance", "count": 3},
+        {"kind": "ITEM", "id": "minecraft:redstone", "count": 1}
+      ],
+      "source": "OBSIDIAN_DOCKS",
+      "requires": "cinder_permit"
+    },
+    {
+      "id": "potion_swiftness",
+      "station": "BREWING",
+      "output": {"kind": "POTION", "id": "minecraft:swiftness", "count": 3},
+      "inputs": [
+        {"kind": "ITEM", "id": "minecraft:glass_bottle", "count": 3},
+        {"kind": "ITEM", "id": "minecraft:sugar", "count": 2}
+      ],
+      "source": "ALLOTMENTS",
+      "requires": "west_line",
+      "random": true
+    },
+    {
+      "id": "attachment_rmr",
+      "station": "GUNSMITH",
+      "output": {"kind": "ATTACHMENT", "id": "tacz:sight_rmr_dot", "count": 1},
+      "inputs": [
+        {"kind": "ITEM", "id": "minecraft:copper_ingot", "count": 1},
+        {"kind": "ITEM", "id": "minecraft:redstone", "count": 1},
+        {"kind": "ITEM", "id": "minecraft:glass", "count": 1}
+      ],
+      "source": "MOTOR_POOL",
+      "requires": "west_line"
+    },
+    {
+      "id": "attachment_t2",
+      "station": "GUNSMITH",
+      "output": {"kind": "ATTACHMENT", "id": "tacz:sight_t2", "count": 1},
+      "inputs": [
+        {"kind": "ITEM", "id": "minecraft:copper_ingot", "count": 1},
+        {"kind": "ITEM", "id": "minecraft:redstone", "count": 1},
+        {"kind": "ITEM", "id": "minecraft:glass", "count": 1}
+      ],
+      "source": "UTILITIES",
+      "requires": "inspection"
+    },
+    {
+      "id": "attachment_light_mag",
+      "station": "GUNSMITH",
+      "output": {"kind": "ATTACHMENT", "id": "tacz:light_extended_mag_1", "count": 1},
+      "inputs": [
+        {"kind": "ITEM", "id": "minecraft:iron_ingot", "count": 1},
+        {"kind": "ITEM", "id": "minecraft:copper_ingot", "count": 1}
+      ],
+      "source": "RAIL_TERMINAL",
+      "requires": "inspection"
+    },
+    {
+      "id": "attachment_afg",
+      "station": "GUNSMITH",
+      "output": {"kind": "ATTACHMENT", "id": "tacz:grip_magpul_afg_2", "count": 1},
+      "inputs": [
+        {"kind": "ITEM", "id": "minecraft:copper_ingot", "count": 1},
+        {"kind": "ITEM", "id": "minecraft:leather", "count": 1}
+      ],
+      "source": "DISTRIBUTION",
+      "requires": "inspection",
+      "random": true
+    },
+    {
+      "id": "attachment_moe",
+      "station": "GUNSMITH",
+      "output": {"kind": "ATTACHMENT", "id": "tacz:stock_moe", "count": 1},
+      "inputs": [
+        {"kind": "ITEM", "id": "minecraft:iron_ingot", "count": 1},
+        {"kind": "ITEM", "id": "minecraft:leather", "count": 1}
+      ],
+      "source": "SECURITY_YARD",
+      "requires": "inspection"
+    },
+    {
+      "id": "attachment_socom",
+      "station": "GUNSMITH",
+      "output": {"kind": "ATTACHMENT", "id": "tacz:muzzle_silencer_socom_rc1", "count": 1},
+      "inputs": [
+        {"kind": "ITEM", "id": "minecraft:iron_ingot", "count": 1},
+        {"kind": "ITEM", "id": "craftov:refined_alloy", "count": 2},
+        {"kind": "ITEM", "id": "minecraft:quartz", "count": 1}
+      ],
+      "source": "MAGMA_FOUNDRY",
+      "requires": "cinder_permit"
+    },
+    {
+      "id": "supply_bread",
+      "station": "WORKBENCH",
+      "output": {"kind": "ITEM", "id": "minecraft:bread", "count": 4},
+      "inputs": [
+        {"kind": "ITEM", "id": "minecraft:wheat", "count": 2}
+      ],
+      "source": "SERVICE_ROW",
+      "random": true
+    },
+    {
+      "id": "supply_arrows",
+      "station": "WORKBENCH",
+      "output": {"kind": "ITEM", "id": "minecraft:arrow", "count": 16},
+      "inputs": [
+        {"kind": "ITEM", "id": "minecraft:flint", "count": 1},
+        {"kind": "ITEM", "id": "minecraft:feather", "count": 1},
+        {"kind": "ITEM", "id": "minecraft:stick", "count": 1}
+      ],
+      "source": "ALLOTMENTS",
+      "random": true
+    },
+    {
+      "id": "supply_tnt",
+      "station": "WORKBENCH",
+      "output": {"kind": "ITEM", "id": "minecraft:tnt", "count": 1},
+      "inputs": [
+        {"kind": "ITEM", "id": "minecraft:gunpowder", "count": 4},
+        {"kind": "ITEM", "id": "minecraft:sand", "count": 3}
+      ],
+      "source": "TANK_FARM",
+      "requires": "inspection"
+    },
+    {
+      "id": "supply_leather_boots",
+      "station": "WORKBENCH",
+      "output": {"kind": "ITEM", "id": "minecraft:leather_boots", "count": 1},
+      "inputs": [
+        {"kind": "ITEM", "id": "minecraft:leather", "count": 4}
+      ],
+      "source": "SERVICE_ROW",
+      "requires": "west_line",
+      "random": true
+    }
+  ],
+  "field_supplies": [
+    {
+      "stack": {"kind": "ITEM", "id": "craftov:refined_alloy", "count": 3},
+      "iron": 3,
+      "requires": "inspection"
+    },
+    {
+      "stack": {"kind": "ITEM", "id": "craftov:heat_catalyst", "count": 2},
+      "iron": 2,
+      "requires": "cinder_permit"
+    }
+  ]
+}
