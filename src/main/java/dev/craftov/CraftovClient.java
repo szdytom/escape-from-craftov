@@ -38,7 +38,6 @@ final class CraftovClient {
         var stack = event.getItemStack();
         if (stack.is(Craftov.CINDER_KEY.get()) && !TradePrices.isMenuIcon(stack)) {
             event.getToolTip().add(Component.translatable("tooltip.craftov.cinder_key").withStyle(ChatFormatting.GOLD));
-            return;
         }
         if (tradePrices == null || stack.isEmpty() || TradePrices.isMenuIcon(stack)) return;
         event.getToolTip().add(tradePrices.saleTooltip(stack).copy().withStyle(ChatFormatting.GRAY));

@@ -44,8 +44,7 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules) {
     enum Goal { EXTRACT, KILL, VISIT, CARGO, BREACH }
     enum Threat { LOOKOUT, PATROL, WARDEN, MARKSMAN }
 
-    record Base(ResourceLocation structure, BlockPos origin, BlockPos spawn, BlockPos starter,
-                Map<Station, BlockPos> stations) {}
+    record Base(ResourceLocation structure, BlockPos origin, BlockPos spawn, Map<Station, BlockPos> stations) {}
     record Module(ResourceLocation structure, RaidLayout.Footprint footprint,
                   List<BlockPos> loot, List<BlockPos> posts) {}
     record District(Map<RaidLayout.Role, List<Module>> modules, Map<RaidLayout.Role, DistrictLoot> loot) {}
@@ -162,8 +161,7 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules) {
             stations.put(station, origin.offset(pos(baseJson.getAsJsonObject("stations")
                     .get(station.name().toLowerCase(java.util.Locale.ROOT)))));
         }
-        Base base = new Base(id(baseJson, "structure"), origin, origin.offset(pos(baseJson.get("spawn"))),
-                origin.offset(pos(baseJson.get("starter"))), stations);
+        Base base = new Base(id(baseJson, "structure"), origin, origin.offset(pos(baseJson.get("spawn"))), stations);
         require(server.getStructureManager().get(base.structure).isPresent(), "Missing base structure");
         var cinder = read(server, "cinder_layout");
         var rules = read(server, "district_rules");

@@ -126,7 +126,8 @@ final class BaseMenu extends AbstractContainerMenu {
             boolean ready = game.isReady(viewer);
             icons.setItem(20, label(ready ? Items.LIME_DYE : Items.GRAY_DYE,
                     Component.translatable(ready ? "deployment.craftov.ready" : "deployment.craftov.mark_ready"),
-                    Component.translatable("deployment.craftov.squad")));
+                    Component.translatable("deployment.craftov.squad"),
+                    Component.translatable("deployment.craftov.field_kit")));
             icons.setItem(22, label(Items.COMPASS, RaidDestination.YARD.title(),
                     Component.translatable("deployment.craftov.launch_hint")));
             icons.setItem(24, team.cinderUnlocked
@@ -256,14 +257,10 @@ final class BaseMenu extends AbstractContainerMenu {
         var item = slot.getItem();
         if (item.isEmpty()) return;
         int price = game.prices().salePrice(item);
-        if (price <= 0) {
-            RaidServer.message(viewer, "The traders cannot buy this.");
-            return;
-        }
         slot.remove(1);
         slot.setChanged();
-        game.team().credit(price);
-        RaidServer.message(viewer, "Sold for " + price + ".");
+        if (price > 0) game.team().credit(price);
+        RaidServer.message(viewer, price > 0 ? "Sold for " + price + "." : "Recycled.");
     }
 
     @Override

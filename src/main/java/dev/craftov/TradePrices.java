@@ -24,7 +24,7 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
     static final Type<TradePrices> TYPE = new Type<>(Craftov.id("trade_prices"));
     private static final StreamCodec<FriendlyByteBuf, TradePrices> CODEC =
             StreamCodec.ofMember(TradePrices::write, TradePrices::read);
-    private static final String EMERGENCY = "craftovEmergencySupply";
+    private static final int FALLBACK_SALE_PRICE = 1;
     private static final String MENU_ICON = "craftovMenuIcon";
 
     static TradePrices from(RaidConfig.Rules rules, int boughtChests) {
@@ -58,32 +58,30 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
     }
 
     int salePrice(ItemStack stack) {
-        if (hasFlag(stack, EMERGENCY)) return 0;
+        if (stack.isEmpty()) return 0;
+        int fallback = FALLBACK_SALE_PRICE;
         for (var offer : offers) {
-            if (offer.sell() > 0 && offer.stack().matches(stack)) return offer.sell();
+            if (!offer.stack().matches(stack)) continue;
+            if (offer.sell() > 0) return offer.sell();
+            // Some older packs sell ammo batches for less than one currency unit per round.
+            if (offer.buy() < (long) fallback * offer.stack().count()) fallback = 0;
         }
         if (stack.getItem() instanceof IAttachment attachment) {
             Integer price = attachmentPrices.get(attachment.getAttachmentId(stack));
             if (price != null) return price;
         }
-        return materials.getOrDefault(BuiltInRegistries.ITEM.getKey(stack.getItem()), 0);
+        return materials.getOrDefault(BuiltInRegistries.ITEM.getKey(stack.getItem()), fallback);
     }
 
     Component saleTooltip(ItemStack stack) {
         int price = salePrice(stack);
-        if (price == 0) return Component.translatable("tooltip.craftov.unsellable");
+        if (price == 0) return Component.translatable("tooltip.craftov.recycle");
         if (stack.getCount() == 1) return Component.translatable("tooltip.craftov.sell", price);
         return Component.translatable("tooltip.craftov.sell_stack", price, (long) price * stack.getCount());
     }
 
     Component buyTooltip(RaidConfig.Trade offer) {
         return Component.translatable("tooltip.craftov.buy", offer.stack().count(), buyPrice(offer));
-    }
-
-    void markEmergencySupply(ItemStack stack) {
-        if (salePrice(stack) > 0) {
-            CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.putBoolean(EMERGENCY, true));
-        }
     }
 
     static void markMenuIcon(ItemStack stack) {

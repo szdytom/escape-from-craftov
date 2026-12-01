@@ -114,10 +114,6 @@ def lobby():
     for _, x, block, title, subtitle in stations:
         s.block(x, 1, 4, block)
         s.sign(x, 3, 4, title, subtitle)
-    s.box(24, 1, 8, 31, 1, 8, "stripped_spruce_wood")
-    s.block(28, 2, 8, "barrel", facing="south", open="false")
-    s.box(30, 2, 8, 30, 4, 8, "polished_deepslate")
-    s.sign(30, 3, 9, "FIELD KIT", "Emergency issue")
     return s, {name: [x, 1, 4] for name, x, _, _, _ in stations}
 
 
@@ -889,7 +885,7 @@ def build(destination, world_preset=None):
                             "loot": loot, "posts": posts})
     world["data/craftov/craftov/settlement_layout.json"] = {
         "base": {"structure": "craftov:base", "origin": [-16, 180, -12], "spawn": [16, 1, 17],
-                 "starter": [28, 2, 8], "stations": stations},
+                 "stations": stations},
         "modules": modules,
     }
 
@@ -958,9 +954,9 @@ def build(destination, world_preset=None):
                 trade("ITEM", "minecraft:iron_boots", 1, 6200, 2300, 2),
             ],
             "quartermaster": [
-                trade("AMMO", "tacz:9mm", 24, 1400, 0),
-                trade("AMMO", "tacz:762x39", 16, 2400, 0, 2),
-                trade("AMMO", "tacz:556x45", 18, 2800, 0, 4),
+                trade("AMMO", "tacz:9mm", 24, 1400, 20),
+                trade("AMMO", "tacz:762x39", 16, 2400, 50, 2),
+                trade("AMMO", "tacz:556x45", 18, 2800, 55, 4),
                 trade("POTION", HEALING_POTION, 2, 1200, 210),
                 trade("ITEM", "minecraft:tnt", 1, 1800, 625),
                 trade("ITEM", "minecraft:chest", 1, 8000, 0),

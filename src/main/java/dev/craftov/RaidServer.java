@@ -25,7 +25,6 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.SimpleMenuProvider;
@@ -140,13 +139,11 @@ final class RaidServer {
             ArenaWorld.place(base, config.base().structure(), config.base().origin(), Rotation.NONE,
                     RandomSource.create(1L));
             team.basePlaced = true;
-            restockStarter();
         }
         boolean interrupted = team.arenaDirty || !team.inFlight.isEmpty();
         if (interrupted) {
             team.clearOnLogin.addAll(team.inFlight);
             team.inFlight.clear();
-            restockStarter();
             Craftov.LOG.info("Discarded an unfinished Craftov raid during startup");
         }
         for (var level : server.getAllLevels()) {
@@ -811,7 +808,6 @@ final class RaidServer {
         ArenaWorld.discardEntities(arena);
         arena = null;
         team.arenaDirty = false;
-        restockStarter();
         team.setDirty();
         server.getPlayerList().saveAll();
         base.getDataStorage().save();
@@ -860,26 +856,6 @@ final class RaidServer {
             if (delivered == limit) break;
         }
         return delivered;
-    }
-
-    private void restockStarter() {
-        if (!(base.getBlockEntity(config.base().starter()) instanceof Container container)) {
-            throw new IllegalStateException("Missing emergency kit barrel");
-        }
-        for (RaidConfig.Stack supply : config.rules().starter()) {
-            int present = 0;
-            for (int slot = 0; slot < container.getContainerSize(); slot++) {
-                ItemStack item = container.getItem(slot);
-                if (supply.matches(item)) present += item.getCount();
-            }
-            if (present >= supply.count()) continue;
-            ItemStack restock = supply.create().copyWithCount(supply.count() - present);
-            prices.markEmergencySupply(restock);
-            int maxStackSize = container.getMaxStackSize(restock);
-            for (int slot = 0; slot < container.getContainerSize() && !restock.isEmpty(); slot++) {
-                if (container.getItem(slot).isEmpty()) container.setItem(slot, restock.split(maxStackSize));
-            }
-        }
     }
 
     private static List<Carried> takeInventory(ServerPlayer player) {

@@ -89,7 +89,9 @@ final class ArenaWorld {
             for (int i = 0; i < module.loot().size(); i++) {
                 boolean prize = role == RaidLayout.Role.HIGH && i == 0;
                 var lootRole = role == RaidLayout.Role.HIGH && !prize ? RaidLayout.Role.BONDED : role;
-                fill(level, config.rules(), district.loot().get(lootRole), prize, destination, includeKey,
+                List<RaidConfig.Stack> starter = role == RaidLayout.Role.START && i == 0
+                        ? config.rules().starter() : List.of();
+                fill(level, config.rules(), district.loot().get(lootRole), prize, destination, includeKey, starter,
                         at(building, module.loot().get(i)), random);
             }
             int center = building.size().width() / 2;
@@ -118,7 +120,8 @@ final class ArenaWorld {
         for (var parcel : layout.parcels()) {
             var structures = ArenaDevelopments.place(level, parcel);
             for (BlockPos cache : structures.loot()) {
-                fill(level, config.rules(), district.loot().get(parcel.district()), false, destination, false, cache, random);
+                fill(level, config.rules(), district.loot().get(parcel.district()), false, destination, false,
+                        List.of(), cache, random);
             }
             parcelPosts.put(parcel, structures.posts());
         }
@@ -137,7 +140,7 @@ final class ArenaWorld {
             if (!level.isEmptyBlock(cache)) throw new IllegalStateException("Blocked bridge cache at " + cache);
             level.setBlock(cache, SearchableCrates.LOOT_CRATE.get().defaultBlockState(), Block.UPDATE_CLIENTS);
             var role = RaidLayout.district(point.x());
-            fill(level, config.rules(), district.loot().get(role), false, destination, false, cache, random);
+            fill(level, config.rules(), district.loot().get(role), false, destination, false, List.of(), cache, random);
         }
         var start = layout.start();
         int center = start.size().width() / 2;
@@ -183,7 +186,8 @@ final class ArenaWorld {
     }
 
     private static void fill(ServerLevel level, RaidConfig.Rules rules, RaidConfig.DistrictLoot districtLoot,
-                             boolean prize, RaidDestination destination, boolean includeKey, BlockPos pos, Random random) {
+                             boolean prize, RaidDestination destination, boolean includeKey,
+                             List<RaidConfig.Stack> starter, BlockPos pos, Random random) {
         // Older standalone world packs used a barrel at the same catalog position.
         if (level.getBlockState(pos).is(Blocks.BARREL)) {
             level.setBlock(pos, SearchableCrates.LOOT_CRATE.get().defaultBlockState(), Block.UPDATE_CLIENTS);
@@ -197,6 +201,10 @@ final class ArenaWorld {
         var context = new LootParams.Builder(level).withParameter(LootContextParams.ORIGIN, Vec3.atCenterOf(pos))
                 .create(LootContextParamSets.CHEST);
         var contents = new ArrayList<ItemStack>();
+        for (var supply : starter) {
+            rules.addLoot(contents, supply.create());
+        }
+        int starterSlots = contents.size();
         if (prize && destination == RaidDestination.YARD) {
             if (includeKey) contents.add(new ItemStack(Craftov.CINDER_KEY.get()));
             rules.addLoot(contents, new RaidConfig.Stack(RaidConfig.Kind.ITEM, rules.cargo(), 1).create());
@@ -218,7 +226,7 @@ final class ArenaWorld {
         }
         loot.getRandomItems(context, lootSeed).forEach(stack -> rules.addLoot(contents, stack));
         var slots = contents.subList(0, Math.min(contents.size(), LootCrate.CAPACITY));
-        Collections.shuffle(slots, random);
+        Collections.shuffle(slots.subList(Math.min(starterSlots, slots.size()), slots.size()), random);
         crate.setLoot(slots, prize ? Component.translatable(destination == RaidDestination.CINDER
                 ? "container.craftov.cinder_cache" : "container.craftov.armory_cache") : null);
     }
