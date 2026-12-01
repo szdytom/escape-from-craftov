@@ -85,12 +85,12 @@ final class BaseMenu extends AbstractContainerMenu {
         });
     }
 
-    private record MenuState(long funds, int quest, int progress, int boughtChests, boolean running, boolean ready) {}
+    private record MenuState(long funds, int quest, int progress, int boughtChests, boolean running, boolean preparing, boolean ready) {}
 
     private void refresh() {
         TeamData team = game.team();
         var stateBeforeRefresh = new MenuState(team.funds, team.quest, team.progress, team.boughtChests,
-                game.running(), game.isReady(viewer));
+                game.running(), game.preparing(), game.isReady(viewer));
         if (stateBeforeRefresh.equals(displayed)) return;
         displayed = stateBeforeRefresh;
         if (isStash()) {
@@ -121,6 +121,10 @@ final class BaseMenu extends AbstractContainerMenu {
                 icons.setItem(FIRST_OFFER + index, label(index < team.quest ? Items.WRITTEN_BOOK : Items.BOOK,
                         quest.name(), quest.description(), state, "Team reward: " + quest.reward()));
             }
+        } else if (game.preparing()) {
+            icons.setItem(20, ItemStack.EMPTY);
+            icons.setItem(22, label(Items.CLOCK, "Preparing the cargo yard"));
+            icons.setItem(24, ItemStack.EMPTY);
         } else if (game.running()) {
             icons.setItem(20, ItemStack.EMPTY);
             icons.setItem(22, label(Items.SPYGLASS, "Observe the running raid", "Fly freely inside the yard."));

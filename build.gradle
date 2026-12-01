@@ -59,18 +59,19 @@ tasks.withType(AbstractArchiveTask).configureEach {
 def worldPresetDir = layout.buildDirectory.dir('generated/craftovPreset')
 def worldPreset = worldPresetDir.map { it.file('data/craftov/worldgen/world_preset/escape_from_craftov.json') }
 
+def datapacks = layout.buildDirectory.dir('generated/craftovPacks')
 def buildDatapacks = tasks.register('buildDatapacks', Exec) {
     group = 'build'
     inputs.file 'tools/build_packs.py'
-    outputs.files 'dist/craftov_world.zip', 'dist/craftov_gameplay.zip'
+    outputs.files(datapacks.map { it.file('craftov_world.zip') }, datapacks.map { it.file('craftov_gameplay.zip') })
     outputs.file worldPreset
-    commandLine 'python3', 'tools/build_packs.py', 'dist', '--world-preset', worldPreset.get().asFile
+    commandLine 'python3', 'tools/build_packs.py', datapacks.get().asFile, '--world-preset', worldPreset.get().asFile
 }
 
 def embedDatapacks = tasks.register('embedDatapacks', Sync) {
     dependsOn buildDatapacks
-    from { zipTree('dist/craftov_world.zip') }
-    from { zipTree('dist/craftov_gameplay.zip') }
+    from { zipTree(datapacks.get().file('craftov_world.zip')) }
+    from { zipTree(datapacks.get().file('craftov_gameplay.zip')) }
     exclude 'pack.mcmeta', 'data/craftov/dimension/yard.json'
     into layout.buildDirectory.dir('generated/embeddedDatapacks')
 }
@@ -83,6 +84,7 @@ tasks.named('processResources') {
 tasks.register('release', Copy) {
     group = 'build'
     dependsOn buildDatapacks, tasks.named('check')
+    from(datapacks)
     from(tasks.named('jar'))
     from(project(':searchable-crates').tasks.named('jar'))
     from(project(':searchable-crates').tasks.named('sourcesJar'))

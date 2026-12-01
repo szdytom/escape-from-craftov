@@ -10,12 +10,10 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
-import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.Container;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -23,7 +21,6 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.RedstoneLampBlock;
 import net.minecraft.world.level.block.Rotation;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
 import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
@@ -32,12 +29,14 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 final class ArenaWorld {
-    static final int Y = 80;
     static final int HEIGHT = 10;
     static final int EDGE = RaidLayout.EDGE;
     static final int LAST_CHUNK = (EDGE - 1) >> 4;
     record Exit(BlockPos lever, BlockPos lamp, AABB zone) {}
-    record Site(BlockPos spawn, AABB highZone, List<Exit> exits) {}
+    record Site(List<BlockPos> spawns, AABB highZone, List<Exit> exits, RaidLayout.Layout layout,
+                List<RaidEncounters.Encounter> encounters) {
+        BlockPos spawn() { return spawns.getFirst(); }
+    }
 
     static void place(ServerLevel level, net.minecraft.resources.ResourceLocation structure,
                       BlockPos anchor, Rotation rotation, RandomSource random) {
@@ -49,43 +48,24 @@ final class ArenaWorld {
         }
     }
 
-    static void forceChunks(ServerLevel level, boolean forced) {
-        for (int x = 0; x <= LAST_CHUNK; x++) {
-            for (int z = 0; z <= LAST_CHUNK; z++) {
-                level.setChunkForced(x, z, forced);
-            }
-        }
-    }
-
-    static void clear(ServerLevel level) {
+    static void discardEntities(ServerLevel level) {
         var entities = new ArrayList<Entity>();
         for (Entity entity : level.getAllEntities()) {
             if (!(entity instanceof Player)) entities.add(entity);
         }
         entities.forEach(Entity::discard);
-        for (int chunkX = 0; chunkX <= LAST_CHUNK; chunkX++) {
-            for (int chunkZ = 0; chunkZ <= LAST_CHUNK; chunkZ++) {
-                level.getChunk(chunkX, chunkZ);
-            }
-        }
-        for (BlockPos pos : BlockPos.betweenClosed(0, Y, 0, EDGE - 1, Y + HEIGHT - 1, EDGE - 1)) {
-            if (!level.isEmptyBlock(pos)) {
-                // Clear container contents before the onRemove hook can drop them.
-                if (level.getBlockEntity(pos) instanceof Container container) container.clearContent();
-                level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
-            }
-        }
     }
 
-    static Site build(ServerLevel level, RaidConfig config, long seed, int squadSize,
-                      Map<UUID, RaidConfig.Enemy> enemies) {
-        var random = new Random(seed);
-        var placementRandom = RandomSource.create(seed);
+    static Map<RaidLayout.Role, List<RaidLayout.Footprint>> footprints(RaidConfig config) {
         var footprints = new EnumMap<RaidLayout.Role, List<RaidLayout.Footprint>>(RaidLayout.Role.class);
         config.modules().forEach((role, modules) -> footprints.put(role,
                 modules.stream().map(RaidConfig.Module::footprint).toList()));
-        RaidLayout.Layout layout = RaidLayout.generate(seed, footprints);
-        terrain(level, layout, random);
+        return footprints;
+    }
+
+    static Site placeSites(ServerLevel level, RaidConfig config, RaidLayout.Layout layout, long seed, int squadSize) {
+        var random = new Random(seed);
+        var placementRandom = RandomSource.create(seed);
         var exits = new ArrayList<Exit>();
         var posts = new ArrayList<RaidEncounters.Post>();
 
@@ -115,13 +95,13 @@ final class ArenaWorld {
                         || !level.getBlockState(lamp).is(Blocks.REDSTONE_LAMP)) {
                     throw new IllegalStateException("Incomplete extraction controls at " + lever);
                 }
-                exits.add(new Exit(lever, lamp, area(building.bounds(), 1)));
+                exits.add(new Exit(lever, lamp, area(building, 1)));
             } else if (!module.posts().isEmpty()) {
                 var positions = module.posts().stream().map(offset -> at(building, offset)).toList();
                 var route = new ArrayList<>(positions);
                 route.add(at(building, center, 1, 0));
                 var door = building.door().step(building.front(), 4);
-                route.add(new BlockPos(door.x(), Y + 1, door.z()));
+                route.add(new BlockPos(door.x(), layout.terrain().walkingFloor(door.x(), door.z()) + 1, door.z()));
                 if (role == RaidLayout.Role.HIGH) {
                     route.add(at(building, center, 1, building.size().depth() - 1));
                 }
@@ -129,9 +109,22 @@ final class ArenaWorld {
             }
         }
 
-        var start = at(layout.start(), layout.start().size().width() / 2, 1, 5);
-        RaidEncounters.populate(level, config.rules(), layout, posts, start, exits, squadSize, random, enemies);
-        return new Site(start, area(layout.high().bounds(), 2), List.copyOf(exits));
+        for (var parcel : layout.parcels()) {
+            for (BlockPos cache : ArenaDevelopments.place(level, parcel)) {
+                fill(level, config.rules(), parcel.district(), false, cache, random);
+            }
+        }
+        var start = layout.start();
+        int center = start.size().width() / 2;
+        var spawns = List.of(at(start, center, 1, 6), at(start, center + 1, 1, 6),
+                at(start, center, 1, 7), at(start, center + 1, 1, 7));
+        for (var spawn : spawns) {
+            if (!level.isEmptyBlock(spawn) || !level.isEmptyBlock(spawn.above()) || level.isEmptyBlock(spawn.below())) {
+                throw new IllegalStateException("Obstructed deployment position at " + spawn);
+            }
+        }
+        var encounters = RaidEncounters.plan(level, config.rules(), layout, posts, spawns.getFirst(), exits, squadSize, random);
+        return new Site(spawns, area(layout.high(), 2), List.copyOf(exits), layout, encounters);
     }
 
     private static void verifyDoor(ServerLevel level, RaidLayout.Building building, int depth) {
@@ -150,90 +143,7 @@ final class ArenaWorld {
 
     private static BlockPos at(RaidLayout.Building building, int x, int y, int z) {
         var point = building.at(x, z);
-        return new BlockPos(point.x(), Y + y, point.z());
-    }
-
-    private static void terrain(ServerLevel level, RaidLayout.Layout layout, Random random) {
-        var position = new BlockPos.MutableBlockPos();
-        var lots = layout.buildings().stream().map(RaidLayout.Building::bounds).toList();
-        double offset = random.nextDouble() * 32;
-        for (int x = 0; x < EDGE; x++) {
-            for (int z = 0; z < EDGE; z++) {
-                if (!layout.onLand(x, z)) continue;
-                boolean edge = !layout.onLand(x - 1, z) || !layout.onLand(x + 1, z)
-                        || !layout.onLand(x, z - 1) || !layout.onLand(x, z + 1);
-                if (edge) {
-                    boolean pillar = (x + z) % 8 == 0;
-                    ground(level, position, x, z, Blocks.POLISHED_DEEPSLATE.defaultBlockState());
-                    for (int y = 1; y <= (pillar ? 4 : 3); y++) {
-                        Block wall = pillar && y == 4 ? Blocks.SEA_LANTERN
-                                : y == 3 ? Blocks.SMOOTH_STONE : Blocks.DEEPSLATE_BRICKS;
-                        level.setBlock(position.set(x, Y + y, z), wall.defaultBlockState(), Block.UPDATE_CLIENTS);
-                    }
-                    continue;
-                }
-                double patch = Math.sin((x + offset) / 6) + Math.cos((z - offset) / 8)
-                        + Math.sin((x + z) / 8.0) * 0.5 + random.nextDouble() * 0.4;
-                Block surface = switch (RaidLayout.district(x)) {
-                    case SERVICE -> patch > 0.8 ? Blocks.MOSS_BLOCK : patch < -1.05 ? Blocks.COBBLESTONE : Blocks.COARSE_DIRT;
-                    case FREIGHT -> patch > 0.55 ? Blocks.TUFF : patch < -0.95 ? Blocks.COBBLESTONE : Blocks.ANDESITE;
-                    default -> patch > 0.55 ? Blocks.COBBLED_DEEPSLATE : Blocks.DEEPSLATE;
-                };
-                ground(level, position, x, z, surface.defaultBlockState());
-            }
-        }
-        // Draw avenues last so lane markings continue across junctions.
-        var roads = layout.roads().stream().sorted(java.util.Comparator.comparingInt(r -> -r.kind().ordinal())).toList();
-        for (var road : roads) {
-            var strip = road.ground();
-            boolean eastWest = road.start().z() == road.end().z();
-            for (int x = strip.minX(); x < strip.maxX(); x++) {
-                for (int z = strip.minZ(); z < strip.maxZ(); z++) {
-                    int lane = eastWest ? Math.abs(z - road.start().z()) : Math.abs(x - road.start().x());
-                    Block paving = switch (road.kind()) {
-                        case DRIVE -> Blocks.ANDESITE;
-                        case LANE -> lane == 0 ? Blocks.STONE_BRICKS : Blocks.SMOOTH_STONE;
-                        case AVENUE -> {
-                            if (lane == 2) yield switch (RaidLayout.district(x)) {
-                                case SERVICE -> Blocks.CYAN_CONCRETE;
-                                case FREIGHT -> Blocks.ORANGE_CONCRETE;
-                                default -> Blocks.RED_CONCRETE;
-                            };
-                            int along = eastWest ? x : z;
-                            yield lane == 0 && (along % 8 < 2) ? Blocks.LIGHT_GRAY_CONCRETE : Blocks.GRAY_CONCRETE;
-                        }
-                    };
-                    ground(level, position, x, z, paving.defaultBlockState());
-                }
-            }
-        }
-        for (int i = 0; i < 55; i++) {
-            int x = 7 + random.nextInt(EDGE - 14);
-            int z = 7 + random.nextInt(EDGE - 14);
-            var clearing = new RaidLayout.Rect(x - 1, z - 1, x + 3, z + 3);
-            if (!layout.onLand(x - 1, z - 1) || !layout.onLand(x + 2, z + 2)
-                    || lots.stream().anyMatch(lot -> clearing.overlaps(lot.expand(1)))
-                    || roads.stream().anyMatch(road -> clearing.overlaps(road.ground()))) continue;
-            Block material = switch (RaidLayout.district(x)) {
-                case SERVICE -> Blocks.AZALEA_LEAVES;
-                case FREIGHT -> Blocks.STRIPPED_SPRUCE_WOOD;
-                default -> Blocks.POLISHED_DEEPSLATE;
-            };
-            BlockState state = material == Blocks.AZALEA_LEAVES ? material.defaultBlockState()
-                    .setValue(net.minecraft.world.level.block.LeavesBlock.PERSISTENT, true) : material.defaultBlockState();
-            for (int dx = 0; dx <= 1; dx++) {
-                for (int dz = 0; dz <= 1; dz++) {
-                    int height = 1 + random.nextInt(2);
-                    for (int dy = 1; dy <= height; dy++) {
-                        level.setBlock(position.set(x + dx, Y + dy, z + dz), state, Block.UPDATE_CLIENTS);
-                    }
-                }
-            }
-        }
-    }
-
-    private static void ground(ServerLevel level, BlockPos.MutableBlockPos position, int x, int z, BlockState state) {
-        level.setBlock(position.set(x, Y, z), state, Block.UPDATE_CLIENTS);
+        return new BlockPos(point.x(), building.y() + y, point.z());
     }
 
     private static void fill(ServerLevel level, RaidConfig.Rules rules, RaidLayout.Role role,
@@ -277,7 +187,7 @@ final class ArenaWorld {
     }
 
     static boolean inside(Vec3 pos) {
-        return pos.x >= 0 && pos.x < EDGE && pos.z >= 0 && pos.z < EDGE && pos.y >= Y && pos.y < Y + 28;
+        return pos.x >= 0 && pos.x < EDGE && pos.z >= 0 && pos.z < EDGE && pos.y >= RaidTerrain.BEDROCK && pos.y < RaidTerrain.TOP + 25;
     }
 
     static boolean protectedByExit(BlockPos pos, Collection<Exit> exits) {
@@ -285,8 +195,9 @@ final class ArenaWorld {
         return exits.stream().anyMatch(exit -> exit.zone.inflate(1).contains(center));
     }
 
-    private static AABB area(RaidLayout.Rect bounds, int inset) {
-        return new AABB(bounds.minX() + inset, Y + 1, bounds.minZ() + inset,
-                bounds.maxX() - inset, Y + 5, bounds.maxZ() - inset);
+    private static AABB area(RaidLayout.Building building, int inset) {
+        var bounds = building.bounds();
+        return new AABB(bounds.minX() + inset, building.y() + 1, bounds.minZ() + inset,
+                bounds.maxX() - inset, building.y() + 5, bounds.maxZ() - inset);
     }
 }

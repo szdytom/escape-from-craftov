@@ -54,6 +54,7 @@ import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 
 final class RaidServer {
     private static final int EXTRACT_TICKS = 100;
+    private static final String RAID_SEED = "craftov_raid_seed";
     private static final long RECONNECT_MILLIS = 60_000;
     private static final TagKey<Block> BREACHABLE = TagKey.create(Registries.BLOCK, Craftov.id("breachable"));
 
@@ -76,7 +77,11 @@ final class RaidServer {
     private static final class Raid {
         final long seed;
         final Map<UUID, Member> members = new LinkedHashMap<>();
-        final Map<UUID, RaidConfig.Enemy> enemies = new LinkedHashMap<>();
+        final Map<UUID, RaidEncounters.Encounter> enemies = new LinkedHashMap<>();
+        final List<RaidEncounters.Encounter> pendingEncounters = new ArrayList<>();
+        ArenaPreparation preparation;
+        List<UUID> squad = List.of();
+        int progressNotice;
         final Set<UUID> spectators = new HashSet<>();
         ArenaWorld.Site site;
         ArenaWorld.Exit extracting;
@@ -123,11 +128,14 @@ final class RaidServer {
         if (team.arenaDirty || !team.inFlight.isEmpty()) {
             team.clearOnLogin.addAll(team.inFlight);
             team.inFlight.clear();
-            ArenaWorld.clear(arena);
-            ArenaWorld.forceChunks(arena, false);
+            ArenaWorld.discardEntities(arena);
             team.arenaDirty = false;
             restockStarter();
             Craftov.LOG.info("Discarded an unfinished Craftov raid during startup");
+        }
+        for (long forced : arena.getForcedChunks().toLongArray()) {
+            arena.setChunkForced(net.minecraft.world.level.ChunkPos.getX(forced),
+                    net.minecraft.world.level.ChunkPos.getZ(forced), false);
         }
         team.setDirty();
         server.getGameRules().getRule(GameRules.RULE_NATURAL_REGENERATION).set(false, server);
@@ -142,6 +150,7 @@ final class RaidServer {
     void stop(ServerStoppingEvent event) {
         if (event.getServer() != server) return;
         if (team != null && raid != null) {
+            if (raid.preparation != null) raid.preparation.close();
             for (ServerPlayer player : server.getPlayerList().getPlayers()) {
                 if (raid.members.containsKey(player.getUUID())) takeInventory(player);
             }
@@ -163,7 +172,7 @@ final class RaidServer {
             takeInventory(player);
             team.setDirty();
         }
-        if (raid == null) {
+        if (raid == null || raid.site == null) {
             returnToBase(player);
             return;
         }
@@ -203,8 +212,9 @@ final class RaidServer {
 
     void tick() {
         if (config == null) return;
+        if (preparing()) tickPreparation();
         long now = System.currentTimeMillis();
-        if (raid != null) {
+        if (raid != null && raid.site != null) {
             for (var entry : raid.members.entrySet()) {
                 Member member = entry.getValue();
                 if (member.status == Status.DISCONNECTED && member.reconnectUntil <= now) expire(member);
@@ -214,14 +224,14 @@ final class RaidServer {
                 if (player.serverLevel() != arena || !ArenaWorld.inside(player.position())) {
                     eliminate(player, member, member.lastSafe);
                 } else {
-                    BlockPos floor = BlockPos.containing(player.getX(), ArenaWorld.Y, player.getZ());
-                    if (!arena.isEmptyBlock(floor)) member.lastSafe = player.position();
+                    if (player.onGround()) member.lastSafe = player.position();
                     if (raid.site.highZone().contains(player.position())) raid.visited = true;
                 }
             }
             if (raid.members.values().stream().allMatch(member -> member.status == Status.DEAD)) {
                 finish(false);
             } else {
+                activateEncounters();
                 tickExtraction();
             }
         }
@@ -229,7 +239,7 @@ final class RaidServer {
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             if (player.getFoodData().getFoodLevel() < 20) player.getFoodData().setFoodLevel(20);
             player.getFoodData().setExhaustion(0);
-            if (raid != null && raid.spectators.contains(player.getUUID())) {
+            if (raid != null && raid.site != null && raid.spectators.contains(player.getUUID())) {
                 if (player.serverLevel() != arena || !ArenaWorld.inside(player.position())) {
                     move(player, arena, Vec3.atBottomCenterOf(raid.site.spawn()), GameType.SPECTATOR);
                 }
@@ -296,8 +306,7 @@ final class RaidServer {
     private void primeTnt(ServerPlayer player, PlayerInteractEvent.RightClickBlock event) {
         if (event.getFace() == null) return;
         BlockPos adjacent = event.getPos().relative(event.getFace());
-        if (!ArenaWorld.inside(Vec3.atCenterOf(adjacent)) || adjacent.getY() <= ArenaWorld.Y
-                || adjacent.getY() >= ArenaWorld.Y + ArenaWorld.HEIGHT
+        if (!ArenaWorld.inside(Vec3.atCenterOf(adjacent)) || !aboveFloor(adjacent)
                 || !arena.isEmptyBlock(adjacent) || ArenaWorld.protectedByExit(adjacent, raid.site.exits())) return;
         var tnt = new PrimedTnt(arena, adjacent.getX() + 0.5, adjacent.getY(), adjacent.getZ() + 0.5, player);
         if (arena.addFreshEntity(tnt)) {
@@ -356,8 +365,9 @@ final class RaidServer {
             Member member = raid.members.get(player.getUUID());
             eliminate(player, member, member.lastSafe);
         } else {
-            var profile = raid.enemies.remove(event.getEntity().getUUID());
-            if (profile == null) return;
+            var encounter = raid.enemies.remove(event.getEntity().getUUID());
+            if (encounter == null) return;
+            var profile = encounter.profile();
             Entity killer = event.getSource().getEntity();
             if (killer instanceof ServerPlayer player && raid.members.containsKey(player.getUUID())) raid.kills++;
             var ammo = new RaidConfig.Stack(RaidConfig.Kind.AMMO, profile.ammo(), profile.ammoDrop());
@@ -370,7 +380,7 @@ final class RaidServer {
 
     void detonate(ExplosionEvent.Detonate event) {
         if (config == null || event.getLevel().isClientSide()) return;
-        if (raid == null || event.getLevel() != arena) {
+        if (raid == null || raid.site == null || event.getLevel() != arena) {
             event.getAffectedBlocks().clear();
             event.getAffectedEntities().clear();
             return;
@@ -378,7 +388,7 @@ final class RaidServer {
         boolean damaged = false;
         var allowed = new ArrayList<BlockPos>();
         for (BlockPos pos : event.getAffectedBlocks()) {
-            if (pos.getY() > ArenaWorld.Y && ArenaWorld.inside(Vec3.atCenterOf(pos))
+            if (ArenaWorld.inside(Vec3.atCenterOf(pos)) && aboveFloor(pos)
                     && !ArenaWorld.protectedByExit(pos, raid.site.exits())
                     && !arena.getBlockState(pos).is(SearchableCrates.LOOT_CRATE.get())
                     && arena.getBlockState(pos).is(BREACHABLE)) allowed.add(pos.immutable());
@@ -392,7 +402,25 @@ final class RaidServer {
     void entityJoin(EntityJoinLevelEvent event) {
         if (event.getEntity() instanceof Player || event.getLevel().isClientSide()
                 || !event.getLevel().dimension().equals(Craftov.ARENA)) return;
-        if (raid == null || event.loadedFromDisk()) event.setCanceled(true);
+        if (raid == null || raid.site == null) {
+            event.setCanceled(true);
+            return;
+        }
+        Entity entity = event.getEntity();
+        if (event.loadedFromDisk()) {
+            var data = entity.getPersistentData();
+            if (!data.contains(RAID_SEED) || data.getLong(RAID_SEED) != raid.seed) {
+                event.setCanceled(true);
+                return;
+            }
+            if (entity instanceof YardGunner gunner) {
+                var encounter = raid.enemies.get(gunner.getUUID());
+                if (encounter == null) event.setCanceled(true);
+                else gunner.equip(encounter, false);
+            }
+        } else {
+            entity.getPersistentData().putLong(RAID_SEED, raid.seed);
+        }
     }
 
     private void expire(Member member) {
@@ -520,6 +548,10 @@ final class RaidServer {
         return raid != null;
     }
 
+    boolean preparing() {
+        return raid != null && raid.preparation != null;
+    }
+
     boolean isReady(ServerPlayer player) {
         return ready.contains(player.getUUID());
     }
@@ -529,7 +561,7 @@ final class RaidServer {
     }
 
     void observe(ServerPlayer player) {
-        if (raid == null) return;
+        if (raid == null || raid.site == null) return;
         player.closeContainer();
         spectate(player);
     }
@@ -547,39 +579,90 @@ final class RaidServer {
         }
 
         var next = new Raid(base.getRandom().nextLong());
+        next.squad = squad.stream().map(ServerPlayer::getUUID).toList();
+        next.preparation = new ArenaPreparation(arena, config, next.seed);
         raid = next;
+        ready.clear();
         team.arenaDirty = true;
         team.setDirty();
+        base.getDataStorage().save();
+        squad.forEach(player -> message(player, "Preparing the cargo yard. Stay at base until deployment."));
+    }
+
+    private void tickPreparation() {
+        var next = raid;
+        var squad = next.squad.stream().map(server.getPlayerList()::getPlayer)
+                .filter(player -> player != null && atBase(player)).toList();
+        if (squad.isEmpty()) {
+            cancelPreparation();
+            return;
+        }
         try {
-            ArenaWorld.forceChunks(arena, true);
-            next.site = ArenaWorld.build(arena, config, next.seed, squad.size(), next.enemies);
-        } catch (RuntimeException exception) {
-            Craftov.LOG.error("Could not assemble cargo yard for seed {}", next.seed, exception);
-            raid = null;
-            ArenaWorld.clear(arena);
-            ArenaWorld.forceChunks(arena, false);
-            team.arenaDirty = false;
-            message(initiator, "The yard could not be prepared. See the server log.");
+            var layout = next.preparation.step();
+            if (layout == null) {
+                int progress = next.preparation.percent();
+                if (progress >= next.progressNotice + 20) {
+                    next.progressNotice = progress;
+                    squad.forEach(player -> message(player, "Preparing the cargo yard: " + progress + "%"));
+                }
+                return;
+            }
+            next.site = ArenaWorld.placeSites(arena, config, layout, next.seed, squad.size());
+            next.pendingEncounters.addAll(next.site.encounters());
+        } catch (RuntimeException failure) {
+            Craftov.LOG.error("Could not assemble cargo yard for seed {}", next.seed, failure);
+            cancelPreparation();
+            squad.forEach(player -> message(player, "The yard could not be prepared. See the server log."));
             return;
         }
 
-        ready.clear();
-        Vec3 rally = Vec3.atBottomCenterOf(next.site.spawn());
-        for (ServerPlayer player : squad) {
-            next.members.put(player.getUUID(), new Member(rally));
+        next.preparation.close();
+        next.preparation = null;
+        for (int index = 0; index < squad.size(); index++) {
+            var player = squad.get(index);
+            var point = Vec3.atBottomCenterOf(next.site.spawns().get(index));
+            next.members.put(player.getUUID(), new Member(point));
             team.inFlight.add(player.getUUID());
         }
         team.setDirty();
         base.getDataStorage().save();
-
         for (int index = 0; index < squad.size(); index++) {
-            ServerPlayer player = squad.get(index);
+            var player = squad.get(index);
             player.closeContainer();
             restoreHealth(player);
-            move(player, arena, rally.add(index % 2, 0, index / 2), GameType.ADVENTURE);
+            move(player, arena, Vec3.atBottomCenterOf(next.site.spawns().get(index)), GameType.ADVENTURE);
         }
-        Craftov.LOG.info("Craftov raid {} started with {} participants and {} enemies",
-                next.seed, squad.size(), next.enemies.size());
+        Craftov.LOG.info("Craftov raid {} started with {} participants and {} enemy positions",
+                next.seed, squad.size(), next.pendingEncounters.size());
+    }
+
+    private void cancelPreparation() {
+        raid.preparation.close();
+        raid = null;
+        team.arenaDirty = false;
+        team.setDirty();
+        ArenaWorld.discardEntities(arena);
+    }
+
+    private void activateEncounters() {
+        if (raid.pendingEncounters.isEmpty()) return;
+        var active = arena.players().stream().filter(this::isActive).toList();
+        var pending = raid.pendingEncounters.iterator();
+        while (pending.hasNext()) {
+            var encounter = pending.next();
+            var position = Vec3.atBottomCenterOf(encounter.pos());
+            if (active.stream().noneMatch(player -> player.distanceToSqr(position) < 112 * 112)
+                    || !arena.isPositionEntityTicking(encounter.pos())) continue;
+            var gunner = encounter.create(arena);
+            if (arena.addFreshEntity(gunner)) {
+                raid.enemies.put(gunner.getUUID(), encounter);
+                pending.remove();
+            }
+        }
+    }
+
+    private boolean aboveFloor(BlockPos pos) {
+        return pos.getY() > raid.site.layout().terrain().walkingFloor(pos.getX(), pos.getZ());
     }
 
     private void finish(boolean success) {
@@ -626,8 +709,7 @@ final class RaidServer {
         }
 
         raid = null;
-        ArenaWorld.clear(arena);
-        ArenaWorld.forceChunks(arena, false);
+        ArenaWorld.discardEntities(arena);
         team.arenaDirty = false;
         restockStarter();
         team.setDirty();

@@ -65,6 +65,7 @@ final class YardGunner extends PathfinderMob {
 
     private Tactics tactics;
     private BlockPos post;
+    private BlockPos deployment;
     private List<BlockPos> waypoints;
     private int waypointIndex;
     private int nextPatrol;
@@ -85,19 +86,24 @@ final class YardGunner extends PathfinderMob {
         super(type, level);
     }
 
-    void equip(RaidConfig.Enemy profile, Faction faction, BlockPos position, List<BlockPos> route,
-               int sectorMin, int sectorMax, int group) {
+    void equip(RaidEncounters.Encounter encounter, boolean fresh) {
+        var profile = encounter.profile();
         tactics = Tactics.from(profile.type());
-        post = position;
-        waypoints = route;
-        this.faction = faction;
-        this.group = group;
-        waypointIndex = getRandom().nextInt(route.size());
+        post = encounter.pos();
+        deployment = encounter.deployment();
+        waypoints = encounter.route();
+        faction = encounter.faction();
+        group = encounter.group();
+        waypointIndex = getRandom().nextInt(waypoints.size());
         nextPatrol = tickCount + 12 + getRandom().nextInt(tactics.patrolPause);
         nextRivalScan = tickCount + 44 + getRandom().nextInt(84);
-        minX = sectorMin;
-        maxX = sectorMax;
+        minX = encounter.minX();
+        maxX = encounter.maxX();
         magazine = profile.magazine();
+        if (!fresh) {
+            IGunOperator.fromLivingEntity(this).draw(this::getMainHandItem);
+            return;
+        }
         setCustomName(Component.literal(profile.name()).withStyle(faction.color));
         setCanPickUpLoot(false);
         getAttribute(Attributes.MAX_HEALTH).setBaseValue(profile.health());
@@ -222,7 +228,8 @@ final class YardGunner extends PathfinderMob {
 
     private boolean isEligible(LivingEntity entity) {
         if (entity == null || !entity.isAlive() || !ArenaWorld.inside(entity.position())) return false;
-        if (entity instanceof Player player) return !player.isSpectator() && !player.isCreative();
+        if (entity instanceof Player player) return !player.isSpectator() && !player.isCreative()
+                && outsideShelter(player.position(), 19);
         return entity instanceof YardGunner other && isRival(other);
     }
 
@@ -245,7 +252,15 @@ final class YardGunner extends PathfinderMob {
         double dx = point.x - post.getX() - 0.5;
         double dz = point.z - post.getZ() - 0.5;
         return point.x >= minX - margin && point.x < maxX + margin
-                && dx * dx + dz * dz <= tactics.leash * tactics.leash && ArenaWorld.inside(point);
+                && dx * dx + dz * dz <= tactics.leash * tactics.leash && ArenaWorld.inside(point)
+                && outsideShelter(point, 74);
+    }
+
+    private boolean outsideShelter(Vec3 point, int radius) {
+        if (deployment == null) return true;
+        double dx = point.x - deployment.getX() - 0.5;
+        double dz = point.z - deployment.getZ() - 0.5;
+        return dx * dx + dz * dz >= radius * radius;
     }
 
     private Vec3 chaseDestination(Vec3 point) {

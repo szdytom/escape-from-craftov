@@ -1,19 +1,18 @@
 package dev.craftov;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
 
 final class RaidLayout {
-    static final int EDGE = 120;
-    static final int FREIGHT_START = 43;
-    static final int BONDED_START = 77;
+    static final int EDGE = 600;
+    static final int FREIGHT_START = 204;
+    static final int BONDED_START = 397;
+    static final int START_BUFFER = 92;
 
     enum Role { START, EXIT, SERVICE, FREIGHT, BONDED, HIGH }
-    private static final List<Role> DISTRICTS = List.of(Role.SERVICE, Role.FREIGHT, Role.BONDED);
-    enum RoadKind { AVENUE, LANE, DRIVE }
+    enum RoadKind { TRAIL, TRACK, PAVED, DRIVE, BRIDGE }
 
     enum Facing {
         NORTH(0, -1), EAST(1, 0), SOUTH(0, 1), WEST(-1, 0);
@@ -35,6 +34,12 @@ final class RaidLayout {
         Point step(Facing facing, int length) {
             return new Point(x + facing.dx * length, z + facing.dz * length);
         }
+
+        int distanceSquared(Point other) {
+            int dx = x - other.x;
+            int dz = z - other.z;
+            return dx * dx + dz * dz;
+        }
     }
 
     // Maximum coordinates are exclusive.
@@ -51,29 +56,23 @@ final class RaidLayout {
         boolean overlaps(Rect other) {
             return minX < other.maxX && maxX > other.minX && minZ < other.maxZ && maxZ > other.minZ;
         }
-    }
 
-    record Road(Point start, Point end, RoadKind kind, int radius, Rect ground) {
-        Road(Point start, Point end, RoadKind kind, int radius) {
-            this(start, end, kind, radius, surface(start, end, radius));
-        }
-
-        private static Rect surface(Point start, Point end, int radius) {
-            if (start.equals(end) || start.x != end.x && start.z != end.z) {
-                throw new IllegalArgumentException("Expected a straight road between " + start + " and " + end);
-            }
-            Rect strip = Rect.between(start, end);
-            if (start.z == end.z) {
-                return new Rect(strip.minX, strip.minZ - radius, strip.maxX, strip.maxZ + radius);
-            }
-            return new Rect(strip.minX - radius, strip.minZ, strip.maxX + radius, strip.maxZ);
+        boolean contains(int x, int z) {
+            return x >= minX && x < maxX && z >= minZ && z < maxZ;
         }
     }
 
+    record Road(RoadKind kind, List<Point> points) {}
     record Footprint(int width, int depth) {}
 
-    // All templates have a centered entrance on the north face in their local coordinates.
-    record Building(Role role, int variant, Footprint size, Point door, Facing front) {
+    static final class UnusableLayout extends RuntimeException {
+        UnusableLayout(String message) {
+            super(message);
+        }
+    }
+
+    // The local north face of a template contains its centered entrance.
+    record Building(Role role, int variant, Footprint size, Point door, Facing front, int y) {
         Point at(int x, int z) {
             int sideways = x - size.width / 2;
             return new Point(door.x - front.dz * sideways - front.dx * z,
@@ -83,39 +82,16 @@ final class RaidLayout {
         Rect bounds() {
             return Rect.between(at(0, 0), at(size.width - 1, size.depth - 1));
         }
+
+        Point rear() {
+            return at(size.width / 2, size.depth - 1);
+        }
     }
 
     record Layout(List<Road> roads, Building start, Building high, List<Building> exits, List<Building> buildings,
-                  List<Integer> coast) {
-        // Stepped corners form a waterfront edge, with the middle of each side available for buildings.
-        int inset(int x, int z) {
-            int edge = x < EDGE / 2 ? x : EDGE - 1 - x;
-            int corner = (x < EDGE / 2 ? 0 : 1) + (z < EDGE / 2 ? 0 : 2);
-            int cut = coast.get(corner);
-            return Math.max(2, cut - edge * 2 / 3);
-        }
-
-        boolean onLand(int x, int z) {
-            if (x < 2 || x >= EDGE - 2 || z < 0 || z >= EDGE) return false;
-            int inset = inset(x, z);
-            return z >= inset && z < EDGE - inset;
-        }
-    }
-
-    private record Frontage(Point point, Facing outward, int radius) {}
-    private record Street(int fromX, int toX, int fromZ, int middleZ, int toZ, int firstBend, int secondBend) {
-        int at(int x) {
-            if (x < firstBend) return fromZ;
-            return x < secondBend ? middleZ : toZ;
-        }
-
-        void pave(List<Road> roads) {
-            var points = List.of(new Point(fromX, fromZ), new Point(firstBend, fromZ),
-                    new Point(firstBend, middleZ), new Point(secondBend, middleZ),
-                    new Point(secondBend, toZ), new Point(toX, toZ));
-            for (int i = 1; i < points.size(); i++) {
-                roads.add(new Road(points.get(i - 1), points.get(i), RoadKind.AVENUE, 2));
-            }
+                  RaidTerrain terrain, int bridgeZ, int passZ, List<RaidDevelopments.Parcel> parcels) {
+        Point spawn() {
+            return start.at(start.size.width / 2, 6);
         }
     }
 
@@ -125,183 +101,250 @@ final class RaidLayout {
     }
 
     static Layout generate(long seed, Map<Role, List<Footprint>> pool) {
-        var random = new Random(seed);
-        Layout best = null;
-        int bestCoverage = -1;
-        for (int attempt = 0; attempt < 24; attempt++) {
-            Layout layout = assemble(random, pool);
-            int coverage = 0;
-            for (Role role : DISTRICTS) {
-                int minimum = role == Role.BONDED ? 2 : 3; // The vault is an additional bonded site.
-                coverage += Math.min(minimum, (int) layout.buildings.stream().filter(b -> b.role == role).count());
-            }
-            if (coverage == 8) return layout;
-            if (coverage > bestCoverage) {
-                best = layout;
-                bestCoverage = coverage;
+        var rerolls = new Random(seed);
+        long candidate = seed;
+        for (int attempt = 0; ; attempt++) {
+            try {
+                return new Planner(new RaidTerrain(candidate), pool, new Random(candidate)).build();
+            } catch (UnusableLayout failure) {
+                if (attempt >= 5) throw failure;
+                candidate = rerolls.nextLong();
             }
         }
-        return best;
     }
 
-    private static Layout assemble(Random random, Map<Role, List<Footprint>> pool) {
-        var roads = new ArrayList<Road>();
-        var buildings = new ArrayList<Building>();
-        int west = 11 + random.nextInt(5);
-        int east = 102 + random.nextInt(6);
-        var north = street(random, west, east, 29);
-        var south = street(random, west, east, 90);
-        north.pave(roads);
-        south.pave(roads);
-        link(roads, north, south, west, west);
-        link(roads, north, south, east, east);
-        link(roads, north, south, 48 + random.nextInt(10), 56 + random.nextInt(5));
+    private static final class Planner {
+        private final RaidTerrain terrain;
+        private final Map<Role, List<Footprint>> pool;
+        private final Random random;
+        private final RaidRoutes routes;
+        private final boolean northbound;
+        private final List<Building> buildings = new ArrayList<>();
+        private final List<RaidDevelopments.Parcel> mainParcels = new ArrayList<>();
+        private Rect bridgeClearance;
 
-        boolean startOnNorth = random.nextBoolean();
-        var start = terminal(roads, buildings, pool, random, Role.START, startOnNorth ? north : south,
-                startOnNorth ? Facing.NORTH : Facing.SOUTH, west + 5);
-        var safe = terminal(roads, buildings, pool, random, Role.EXIT, startOnNorth ? south : north,
-                startOnNorth ? Facing.SOUTH : Facing.NORTH, 23 + random.nextInt(6));
-        var deep = terminal(roads, buildings, pool, random, Role.EXIT, startOnNorth ? north : south,
-                startOnNorth ? Facing.NORTH : Facing.SOUTH, east - 4);
+        Planner(RaidTerrain terrain, Map<Role, List<Footprint>> pool, Random random) {
+            this.terrain = terrain;
+            this.pool = pool;
+            this.random = random;
+            northbound = random.nextBoolean();
+            routes = new RaidRoutes(terrain, buildings, mainParcels);
+        }
 
-        int vaultVariant = random.nextInt(pool.get(Role.HIGH).size());
-        var vaultSize = pool.get(Role.HIGH).get(vaultVariant);
-        int vaultX = Math.min(88 + random.nextInt(5), east - vaultSize.width / 2 - 2);
-        int vaultZ = 45 + random.nextInt(7);
-        var vault = new Building(Role.HIGH, vaultVariant, vaultSize, new Point(vaultX, vaultZ), Facing.NORTH);
-        buildings.add(vault);
-        var rear = vault.at(vault.size.width / 2, vault.size.depth - 1);
-        roads.add(drive(new Point(vaultX, north.at(vaultX)), vault.door, Facing.NORTH));
-        roads.add(drive(new Point(vaultX, south.at(vaultX)), rear, Facing.SOUTH));
+        Layout build() {
+            var start = site(Role.START, 62, 77, Facing.EAST, 11);
+            var safeExit = site(Role.EXIT, 82, 512, horizontal(), 10);
+            var westFork = around(118, 176, 12);
+            var marshTurn = around(126, 296, 12);
+            var extractionFork = around(110, 422, 13);
+            int bridgeZ = mapZ(242 + random.nextInt(91));
+            int riverX = terrain.river(bridgeZ);
+            // Place each end beyond the steep river banks across the full width of the deck.
+            var bridgeWest = new Point(riverX - 34, bridgeZ);
+            var bridgeEast = new Point(riverX + 34, bridgeZ);
+            bridgeClearance = Rect.between(bridgeWest, bridgeEast).expand(10);
+            var freightJunction = around(293, 292, 15);
+            var switchyard = around(331, 409, 14);
+            int passZ = mapZ(random.nextBoolean() ? 168 + random.nextInt(48) : 360 + random.nextInt(55));
+            int ridgeX = terrain.ridge(passZ);
+            var passWest = new Point(ridgeX - 25, passZ);
+            var passEast = new Point(ridgeX + 25, passZ);
+            var bondedHill = around(474, 242, 14);
+            var quarryRoad = around(475, 420, 13);
+            var high = site(Role.HIGH, 526, 310, horizontal(), 14);
+            var deepExit = site(Role.EXIT, 535, 510, horizontal(), 10);
+            var reserved = new ArrayList<>(buildings.stream().map(building -> building.bounds().expand(13)).toList());
+            reserved.add(bridgeClearance);
+            for (var junction : List.of(westFork, marshTurn, extractionFork, freightJunction, switchyard,
+                    passWest, passEast, bondedHill, quarryRoad, approach(high), high.rear().step(high.front.opposite(), 9))) {
+                reserved.add(Rect.between(junction, junction).expand(11));
+            }
+            var depotSite = reserve(RaidDevelopments.Kind.DISTRIBUTION, Role.FREIGHT, 310, 341, Facing.NORTH, reserved);
+            var switchSite = reserve(RaidDevelopments.Kind.RAIL_TERMINAL, Role.FREIGHT, 304, 465, Facing.EAST, reserved);
+            var bondedSite = reserve(RaidDevelopments.Kind.SECURITY_YARD, Role.BONDED, 516, 360, Facing.NORTH, reserved);
+            var hamletSite = reserve(RaidDevelopments.Kind.SERVICE_ROW, Role.SERVICE, 95, 217, Facing.EAST, reserved);
 
-        var streets = new ArrayList<>(roads.stream().filter(road -> road.kind != RoadKind.DRIVE).toList());
-        growLanes(roads, streets, buildings, north, south, random);
+            var repair = site(Role.SERVICE, 126, 126, horizontal(), 11);
+            var woodland = site(Role.SERVICE, 56, 280, horizontal(), 12);
+            var wharf = site(Role.SERVICE, 132, 250, horizontal(), 9);
+            var turbines = site(Role.SERVICE, 59, 397, horizontal(), 12);
+            var roadside = site(Role.SERVICE, 134, 468, horizontal(), 11);
+            var siding = site(Role.FREIGHT, 282, 140, horizontal(), 11);
+            var dryDock = site(Role.FREIGHT, 324, 227, horizontal(), 10);
+            var freight = site(Role.FREIGHT, 267, 390, horizontal(), 11);
+            var loading = site(Role.FREIGHT, 276, 465, horizontal(), 10);
+            var coldStore = site(Role.FREIGHT, 327, 516, horizontal(), 10);
+            var watch = site(Role.BONDED, 470, 134, horizontal(), 10);
+            var gatehouse = site(Role.BONDED, 455, 323, horizontal(), 10);
+            var relay = site(Role.BONDED, 535, 199, horizontal(), 11);
+            var quarry = site(Role.BONDED, 548, 421, horizontal(), 9);
+            var depot = site(Role.BONDED, 476, 509, horizontal(), 12);
 
-        var candidates = new ArrayList<Frontage>();
-        for (Road road : streets) {
-            Rect bounds = Rect.between(road.start, road.end);
-            boolean horizontal = road.start.z == road.end.z;
-            int begin = (horizontal ? bounds.minX : bounds.minZ) + 3;
-            int end = (horizontal ? bounds.maxX : bounds.maxZ) - 3;
-            for (int offset = begin + random.nextInt(3); offset < end; offset += 2 + random.nextInt(3)) {
-                if (horizontal) {
-                    candidates.add(new Frontage(new Point(offset, road.start.z), Facing.NORTH, road.radius));
-                    candidates.add(new Frontage(new Point(offset, road.start.z), Facing.SOUTH, road.radius));
-                } else {
-                    candidates.add(new Frontage(new Point(road.start.x, offset), Facing.EAST, road.radius));
-                    candidates.add(new Frontage(new Point(road.start.x, offset), Facing.WEST, road.radius));
+            routes.drive(start);
+            routes.drive(safeExit);
+            routes.drive(deepExit);
+            routes.drive(high);
+            var rear = high.rear().step(high.front.opposite(), 9);
+            routes.direct(rear, high.rear(), RoadKind.DRIVE);
+
+            path(approach(start), westFork, RoadKind.TRAIL, Role.SERVICE);
+            path(westFork, marshTurn, RoadKind.TRACK, Role.SERVICE);
+            path(marshTurn, extractionFork, RoadKind.TRAIL, Role.SERVICE);
+            path(extractionFork, approach(safeExit), RoadKind.TRACK, Role.SERVICE);
+            path(marshTurn, bridgeWest, RoadKind.PAVED, Role.SERVICE);
+            routes.direct(bridgeWest, bridgeEast, RoadKind.BRIDGE);
+            path(bridgeEast, freightJunction, RoadKind.PAVED, Role.FREIGHT);
+            path(freightJunction, switchyard, RoadKind.PAVED, Role.FREIGHT);
+            path(passZInNorth(passZ) ? freightJunction : switchyard, passWest, RoadKind.TRACK, Role.FREIGHT);
+            // Two short bends break the line of sight through the cut in the ridge.
+            var saddle = new Point(ridgeX - 7, passZ - 5);
+            var turn = new Point(ridgeX + 7, passZ + 5);
+            routes.direct(passWest, saddle, RoadKind.TRAIL);
+            routes.direct(saddle, turn, RoadKind.TRAIL);
+            routes.direct(turn, passEast, RoadKind.TRAIL);
+            path(passEast, passZInNorth(passZ) ? bondedHill : quarryRoad, RoadKind.TRAIL, Role.BONDED);
+            path(bondedHill, quarryRoad, RoadKind.PAVED, Role.BONDED);
+            path(bondedHill, approach(high), RoadKind.PAVED, Role.BONDED);
+            path(quarryRoad, rear, RoadKind.TRAIL, Role.BONDED);
+            path(quarryRoad, approach(deepExit), RoadKind.TRAIL, Role.BONDED);
+
+            parcelRoad(westFork, hamletSite);
+            parcelRoad(freightJunction, depotSite);
+            parcelRoad(switchyard, switchSite);
+            parcelRoad(quarryRoad, bondedSite);
+
+            spur(westFork, repair);
+            spur(westFork, woodland);
+            spur(marshTurn, wharf);
+            spur(extractionFork, turbines);
+            spur(extractionFork, roadside);
+            spur(freightJunction, dryDock);
+            spur(approach(dryDock), siding);
+            spur(switchyard, freight);
+            spur(switchyard, loading);
+            spur(approach(loading), coldStore);
+            spur(bondedHill, watch);
+            spur(approach(watch), relay);
+            spur(quarryRoad, gatehouse);
+            spur(quarryRoad, quarry);
+            spur(approach(deepExit), depot);
+
+            var roads = new ArrayList<>(routes.result());
+            terrain.trace(roads, passZ);
+            var developments = new RaidDevelopments(terrain, routes, buildings, roads, mainParcels);
+            var parcels = developments.build(List.of(
+                    new RaidDevelopments.Request(RaidDevelopments.Kind.MOTOR_POOL, repair),
+                    new RaidDevelopments.Request(RaidDevelopments.Kind.TANK_FARM, dryDock),
+                    new RaidDevelopments.Request(RaidDevelopments.Kind.ALLOTMENTS, turbines),
+                    new RaidDevelopments.Request(RaidDevelopments.Kind.TANK_FARM, quarry),
+                    new RaidDevelopments.Request(RaidDevelopments.Kind.UTILITIES, relay),
+                    new RaidDevelopments.Request(RaidDevelopments.Kind.MOTOR_POOL, roadside),
+                    new RaidDevelopments.Request(RaidDevelopments.Kind.UTILITIES, siding)));
+            terrain.finish();
+            for (var road : roads) {
+                for (int i = 1; i < road.points.size(); i++) {
+                    var a = road.points.get(i - 1);
+                    var b = road.points.get(i);
+                    if (Math.abs(terrain.walkingFloor(a.x, a.z) - terrain.walkingFloor(b.x, b.z)) > 1) {
+                        throw new UnusableLayout("Conflicting road grades at " + a + " and " + b);
+                    }
                 }
             }
-        }
-        Collections.shuffle(candidates, random);
-        for (Role role : DISTRICTS) {
-            fillFrontage(roads, buildings, candidates, pool.get(role), role, random);
+            return new Layout(List.copyOf(roads), start, high, List.of(safeExit, deepExit),
+                    List.copyOf(buildings), terrain, bridgeZ, passZ, parcels);
         }
 
-        return new Layout(List.copyOf(roads), start, vault, List.of(safe, deep), List.copyOf(buildings),
-                random.ints(4, 6, 11).boxed().toList());
-    }
-
-    private static Street street(Random random, int west, int east, int height) {
-        int variation = random.nextBoolean() ? 1 : -1;
-        return new Street(west - 4, east + 4, height + random.nextInt(5) - 2,
-                height + (4 + random.nextInt(4)) * variation,
-                height - (2 + random.nextInt(4)) * variation,
-                40 + random.nextInt(5), 65 + random.nextInt(9));
-    }
-
-    private static void link(List<Road> roads, Street north, Street south, int x1, int x2) {
-        int middle = (north.at(x1) + south.at(x2)) / 2;
-        var start = new Point(x1, north.at(x1));
-        var end = new Point(x2, south.at(x2));
-        if (x1 == x2) {
-            roads.add(new Road(start, end, RoadKind.LANE, 1));
-            return;
+        private boolean passZInNorth(int z) {
+            return northbound ? z > EDGE / 2 : z < EDGE / 2;
         }
-        var a = new Point(x1, middle);
-        var b = new Point(x2, middle);
-        roads.add(new Road(start, a, RoadKind.LANE, 1));
-        roads.add(new Road(a, b, RoadKind.LANE, 1));
-        roads.add(new Road(b, end, RoadKind.LANE, 1));
-    }
 
-    private static void growLanes(List<Road> roads, List<Road> streets, List<Building> buildings,
-                                  Street north, Street south, Random random) {
-        int remaining = 1 + random.nextInt(3);
-        for (int attempt = 0; attempt < 20 && remaining > 0; attempt++) {
-            boolean upper = random.nextBoolean();
-            var avenue = upper ? north : south;
-            int x = 19 + random.nextInt(78);
-            if (Math.abs(x - avenue.firstBend) < 5 || Math.abs(x - avenue.secondBend) < 5) continue;
-            var joint = new Point(x, avenue.at(x));
-            Facing inward = upper ? Facing.SOUTH : Facing.NORTH;
-            var corner = joint.step(inward, 8 + random.nextInt(10));
-            var tip = corner.step(random.nextBoolean() ? Facing.EAST : Facing.WEST, 5 + random.nextInt(10));
-            if (tip.x < 7 || tip.x > EDGE - 7) continue;
-            var branch = new Road(joint, corner, RoadKind.LANE, 1);
-            var bend = new Road(corner, tip, RoadKind.LANE, 1);
-            var awayFromJunction = new Road(joint.step(inward, 4), corner, RoadKind.LANE, 1);
-            if (roads.stream().anyMatch(road -> road.ground.overlaps(awayFromJunction.ground.expand(1))
-                    || road.ground.overlaps(bend.ground.expand(1)))
-                    || buildings.stream().anyMatch(building -> building.bounds().expand(2).overlaps(branch.ground)
-                    || building.bounds().expand(2).overlaps(bend.ground))) continue;
-            roads.add(branch);
-            roads.add(bend);
-            streets.add(branch);
-            streets.add(bend);
-            remaining--;
+        private Facing horizontal() {
+            // Rotate most entrances across the grain of the valleys.
+            return random.nextInt(4) < 3 ? (random.nextBoolean() ? Facing.EAST : Facing.WEST)
+                    : random.nextBoolean() ? Facing.NORTH : Facing.SOUTH;
         }
-    }
 
-    private static Building terminal(List<Road> roads, List<Building> buildings, Map<Role, List<Footprint>> pool,
-                                     Random random, Role role, Street street, Facing outward, int x) {
-        var options = pool.get(role);
-        int variant = random.nextInt(options.size());
-        var junction = new Point(x, street.at(x));
-        var door = junction.step(outward, 5 + random.nextInt(3));
-        var building = new Building(role, variant, options.get(variant), door, outward.opposite());
-        buildings.add(building);
-        roads.add(drive(junction, door, building.front));
-        return building;
-    }
+        private Point around(int x, int z, int variation) {
+            return new Point(x + random.nextInt(-variation, variation + 1),
+                    mapZ(z + random.nextInt(-variation, variation + 1)));
+        }
 
-    private static void fillFrontage(List<Road> roads, List<Building> buildings, List<Frontage> candidates,
-                                     List<Footprint> options, Role role, Random random) {
-        var order = new ArrayList<Integer>();
-        for (int i = 0; i < options.size(); i++) order.add(i);
-        Collections.shuffle(order, random);
-        var used = new ArrayList<Integer>();
-        int placed = 0;
-        for (Frontage frontage : candidates) {
-            if (placed == 5) break;
-            var door = frontage.point.step(frontage.outward, frontage.radius + 2 + random.nextInt(3));
-            if (district(door.x) != role) continue;
-            var front = frontage.outward.opposite();
-            var approach = drive(frontage.point, door, front);
-            if (buildings.stream().anyMatch(other -> other.bounds().expand(1).overlaps(approach.ground))) continue;
-            if (used.size() == options.size()) used.clear();
-            for (int variant : order) {
-                if (used.contains(variant)) continue;
-                var lot = new Building(role, variant, options.get(variant), door, front);
-                Rect bounds = lot.bounds();
-                if (!fitsDistrict(bounds, role) || roads.stream().anyMatch(r -> r.ground.overlaps(bounds.expand(1)))
-                        || buildings.stream().anyMatch(other -> other.bounds().expand(2).overlaps(bounds))) continue;
-                buildings.add(lot);
-                roads.add(approach);
-                used.add(variant);
-                placed++;
-                break;
+        private int mapZ(int z) {
+            return northbound ? EDGE - 1 - z : z;
+        }
+
+        private Building site(Role role, int x, int z, Facing front, int variation) {
+            var choices = pool.get(role);
+            int variant = random.nextInt(choices.size());
+            var footprint = choices.get(variant);
+            Role district = role == Role.EXIT ? (x < FREIGHT_START ? Role.SERVICE : Role.BONDED)
+                    : role == Role.START ? Role.SERVICE : role == Role.HIGH ? Role.BONDED : role;
+            Building best = null;
+            double bestCost = Double.POSITIVE_INFINITY;
+            for (int attempt = 0; attempt < 96; attempt++) {
+                Point door = around(x, z, attempt < 48 ? variation : variation + 17);
+                int y = Math.max(terrain.ground(door.x, door.z), RaidTerrain.WATER + 4);
+                var candidate = new Building(role, variant, footprint, door, front, y);
+                var apron = candidate.bounds().expand(8);
+                var approach = Rect.between(door, approach(candidate)).expand(4);
+                if (bridgeClearance != null && (bridgeClearance.overlaps(apron) || bridgeClearance.overlaps(approach))) continue;
+                if (buildings.stream().anyMatch(building -> apron.overlaps(building.bounds().expand(8)))
+                        || mainParcels.stream().anyMatch(parcel -> apron.overlaps(parcel.bounds().expand(5))
+                        || approach.overlaps(parcel.bounds().expand(4)))) continue;
+                int low = Integer.MAX_VALUE;
+                int high = Integer.MIN_VALUE;
+                boolean fits = true;
+                for (int sz = apron.minZ(); sz < apron.maxZ(); sz += 5) {
+                    for (int sx = apron.minX(); sx < apron.maxX(); sx += 5) {
+                        if (!routes.onSide(sx, sz, district)) fits = false;
+                        int elevation = terrain.ground(sx, sz);
+                        low = Math.min(low, elevation);
+                        high = Math.max(high, elevation);
+                    }
+                }
+                if (!fits) continue;
+                double cost = (high - low) * 2 + door.distanceSquared(new Point(x, mapZ(z))) * 0.035;
+                if (cost < bestCost) {
+                    bestCost = cost;
+                    best = candidate;
+                }
+                if (cost < 12) break;
             }
+            if (best == null) throw new UnusableLayout("No dry building site for " + role + " near " + x + "," + z);
+            buildings.add(best);
+            terrain.terrace(best);
+            return best;
         }
-    }
 
-    private static boolean fitsDistrict(Rect rect, Role role) {
-        return rect.minX >= 4 && rect.maxX <= EDGE - 4 && rect.minZ >= 9 && rect.maxZ <= EDGE - 9
-                && district(rect.minX) == role && district(rect.maxX - 1) == role;
-    }
+        private RaidDevelopments.Parcel reserve(RaidDevelopments.Kind kind, Role role, int x, int z, Facing front,
+                                               List<Rect> reserved) {
+            if (northbound && (front == Facing.NORTH || front == Facing.SOUTH)) front = front.opposite();
+            var center = around(x, z, 12);
+            var parcel = RaidDevelopments.reserve(kind, role, center, front, terrain, routes, reserved);
+            mainParcels.add(parcel);
+            reserved.add(parcel.bounds().expand(7));
+            terrain.develop(parcel);
+            return parcel;
+        }
 
-    private static Road drive(Point junction, Point door, Facing front) {
-        return new Road(junction, door.step(front, 1), RoadKind.DRIVE, 1);
+        private void parcelRoad(Point junction, RaidDevelopments.Parcel parcel) {
+            var gate = parcel.gate();
+            var outside = gate.step(parcel.front(), 10);
+            path(junction, outside, parcel.kind().paved ? RoadKind.PAVED : RoadKind.TRACK, parcel.district());
+            routes.direct(outside, gate, RoadKind.DRIVE);
+        }
+
+        private void spur(Point from, Building building) {
+            path(from, approach(building), RoadKind.TRAIL, building.role);
+            routes.drive(building);
+        }
+
+        private void path(Point from, Point to, RoadKind kind, Role role) {
+            routes.route(from, to, kind, role);
+        }
+
+        private Point approach(Building building) {
+            return building.door.step(building.front, 9);
+        }
     }
 }

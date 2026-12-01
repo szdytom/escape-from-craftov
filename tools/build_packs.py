@@ -296,9 +296,15 @@ def build_high(s, design, c, w, d):
 
 def terminal(s, role, design, c, w, d):
     if role == "START":
-        awning(s, 1, 3, w - 2, d - 2, 5, "blue_concrete")
-        crates(s, 2, 5, c - 3, d - 3, 2, "gray_concrete" if design == "checkpoint" else "light_blue_concrete")
-        s.box(c - 2, 0, 3, c + 2, 0, 7, "blue_concrete")
+        s.box(1, 1, 1, 1, 4, d - 2, "stone_bricks")
+        s.box(w - 2, 1, 1, w - 2, 4, d - 2, "stone_bricks")
+        s.box(1, 1, d - 2, w - 2, 4, d - 2, "stone_bricks")
+        s.box(1, 5, 1, w - 2, 5, d - 2, "mossy_stone_bricks")
+        s.box(1, 1, 3, w - 5, 4, 3, "polished_deepslate")
+        s.box(w - 4, 1, 5, w - 2, 4, 5, "polished_deepslate")
+        s.box(c - 2, 0, 4, c + 2, 0, 8, "smooth_stone")
+        s.block(c - 2, 4, 7, "lantern", hanging="true", waterlogged="false")
+        s.block(c + 2, 4, 2, "lantern", hanging="true", waterlogged="false")
         return
     s.box(1, 0, 2, w - 2, 0, d - 2, "lime_concrete")
     awning(s, 1, 3, w - 2, d - 2, 4, "green_concrete")

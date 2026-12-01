@@ -116,7 +116,8 @@ public final class LootCrate extends BlockEntity {
         seed = tag.getLong("LootTableSeed");
         searchTicks = tag.contains("SearchTicks", Tag.TAG_ANY_NUMERIC)
                 ? Mth.clamp(tag.getInt("SearchTicks"), 1, 200) : DEFAULT_SEARCH_TICKS;
-        name = parseCustomNameSafe(tag.getString("CustomName"), registries);
+        String customName = tag.getString("CustomName");
+        name = customName.isBlank() ? null : parseCustomNameSafe(customName, registries);
         for (int i = 0; i < CAPACITY; i++) items.getItems().set(i, ItemStack.EMPTY);
         ContainerHelper.loadAllItems(tag, items.getItems(), registries);
         resetSearch();

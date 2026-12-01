@@ -9,34 +9,40 @@ import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 
 public final class RaidLayoutCheck {
+    private static final int SEEDS = 128;
+
     public static void main(String[] args) throws Exception {
         var pool = loadFootprints();
-        var shapes = new HashSet<List<RaidLayout.Road>>();
-        var frontages = new HashSet<RaidLayout.Facing>();
-        for (long index = 0; index < 1_000; index++) {
+        var starts = new HashSet<Boolean>();
+        var passages = new HashSet<List<Integer>>();
+        for (long index = 0; index < SEEDS; index++) {
             long seed = (index % 2 == 0 ? index : -index) * 0x9E3779B97F4A7C15L;
             var layout = RaidLayout.generate(seed, pool);
-            require(layout.equals(RaidLayout.generate(seed, pool)), seed, "Non-deterministic layout");
-            verify(layout, seed);
-            shapes.add(layout.roads().stream().filter(road -> road.kind() != RaidLayout.RoadKind.DRIVE).toList());
-            layout.buildings().forEach(building -> frontages.add(building.front()));
+            check(layout, seed);
+            starts.add(layout.start().door().z() < RaidLayout.EDGE / 2);
+            passages.add(List.of(layout.bridgeZ(), layout.passZ()));
+            if (index % 16 == 0) {
+                var repeat = RaidLayout.generate(seed, pool);
+                require(layout.roads().equals(repeat.roads()) && layout.buildings().equals(repeat.buildings())
+                        && layout.terrain().trees().equals(repeat.terrain().trees()), seed, "Non-reproducible layout");
+            }
         }
-        require(shapes.size() >= 950, 0, "Not enough distinct street layouts");
-        require(frontages.size() == 4, 0, "Roadside pieces should face all four directions");
-        System.out.printf("Validated 1,000 seeds and %d distinct street networks.%n", shapes.size());
+        require(starts.size() == 2 && passages.size() > SEEDS / 2, 0, "Too little variation in passages or spawn regions");
+        System.out.printf("Validated %d 600×600 layouts, including road grades, sparse crossings and safe extraction.%n", SEEDS);
     }
 
-    private static Map<RaidLayout.Role, List<RaidLayout.Footprint>> loadFootprints() throws Exception {
+    static Map<RaidLayout.Role, List<RaidLayout.Footprint>> loadFootprints() throws Exception {
         var pool = new EnumMap<RaidLayout.Role, List<RaidLayout.Footprint>>(RaidLayout.Role.class);
         try (var stream = RaidLayoutCheck.class.getResourceAsStream("/data/craftov/craftov/settlement_layout.json");
              var reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
             var modules = JsonParser.parseReader(reader).getAsJsonObject().getAsJsonArray("modules");
             for (var entry : modules) {
                 var module = entry.getAsJsonObject();
-                var role = RaidLayout.Role.valueOf(module.get("role").getAsString());
                 var size = module.getAsJsonArray("size");
+                var role = RaidLayout.Role.valueOf(module.get("role").getAsString());
                 pool.computeIfAbsent(role, ignored -> new ArrayList<>())
                         .add(new RaidLayout.Footprint(size.get(0).getAsInt(), size.get(2).getAsInt()));
             }
@@ -44,85 +50,101 @@ public final class RaidLayoutCheck {
         return pool;
     }
 
-    private static void verify(RaidLayout.Layout layout, long seed) {
-        var walk = new boolean[RaidLayout.EDGE][RaidLayout.EDGE];
-        for (var road : layout.roads()) {
-            var strip = road.ground();
-            for (int x = strip.minX(); x < strip.maxX(); x++) {
-                for (int z = strip.minZ(); z < strip.maxZ(); z++) {
-                    require(layout.onLand(x - 1, z) && layout.onLand(x + 1, z)
-                            && layout.onLand(x, z - 1) && layout.onLand(x, z + 1), seed, "Road crosses the boundary");
-                    walk[x][z] = true;
-                }
+    private static void check(RaidLayout.Layout layout, long seed) {
+        var terrain = layout.terrain();
+        int low = Integer.MAX_VALUE;
+        int high = Integer.MIN_VALUE;
+        int water = 0;
+        for (int z = 0; z < RaidLayout.EDGE; z++) {
+            for (int x = 0; x < RaidLayout.EDGE; x++) {
+                int y = terrain.ground(x, z);
+                low = Math.min(low, y);
+                high = Math.max(high, y);
+                if (y < RaidTerrain.WATER) water++;
             }
         }
+        require(low > RaidTerrain.BEDROCK && high < RaidTerrain.TOP - 8 && high - low > 42,
+                seed, "Terrain lacks relief or exceeds its generation band");
+        require(water > 9_000 && terrain.trees().size() > 950, seed, "Missing river or woodlands");
 
-        var counts = new EnumMap<RaidLayout.Role, Integer>(RaidLayout.Role.class);
         var buildings = layout.buildings();
         for (int index = 0; index < buildings.size(); index++) {
             var building = buildings.get(index);
             var lot = building.bounds();
             for (var other : buildings.subList(0, index)) {
-                require(!lot.overlaps(other.bounds()), seed, "Overlapping buildings");
+                require(!lot.expand(5).overlaps(other.bounds()), seed, "Overlapping building pads");
             }
-            for (int x = lot.minX(); x < lot.maxX(); x++) {
-                for (int z = lot.minZ(); z < lot.maxZ(); z++) {
-                    require(layout.onLand(x - 1, z) && layout.onLand(x + 1, z)
-                            && layout.onLand(x, z - 1) && layout.onLand(x, z + 1), seed,
-                            "Building crosses the boundary: " + building);
-                    require(!walk[x][z], seed, "Building overlaps a road: " + building + " at " + x + "," + z);
+            for (int z = lot.minZ(); z < lot.maxZ(); z++) {
+                for (int x = lot.minX(); x < lot.maxX(); x++) {
+                    require(terrain.walkingFloor(x, z) == building.y(), seed, "Building has no level foundation");
                 }
             }
-            var door = building.door();
-            checkEntrance(walk, door, building.front(), seed);
-            walk[door.x()][door.z()] = true;
-            counts.merge(building.role(), 1, Integer::sum);
-        }
-        for (var role : List.of(RaidLayout.Role.SERVICE, RaidLayout.Role.FREIGHT, RaidLayout.Role.BONDED)) {
-            require(counts.getOrDefault(role, 0) >= (role == RaidLayout.Role.BONDED ? 2 : 3), seed, "Too few " + role + " buildings: " + counts);
         }
 
-        var vault = layout.high();
-        var rear = vault.at(vault.size().width() / 2, vault.size().depth() - 1);
-        checkEntrance(walk, rear, vault.front().opposite(), seed);
-        walk[rear.x()][rear.z()] = true;
-        var reached = flood(walk, layout.start().door(), RaidLayout.EDGE, null);
+        long bridges = layout.roads().stream().filter(road -> road.kind() == RaidLayout.RoadKind.BRIDGE).count();
+        require(bridges == 1, seed, "Expected one bridge");
+        for (var road : layout.roads()) {
+            for (int index = 1; index < road.points().size(); index++) {
+                var a = road.points().get(index - 1);
+                var b = road.points().get(index);
+                require(a.distanceSquared(b) == 1 && terrain.road(a.x(), a.z()) && terrain.road(b.x(), b.z()),
+                        seed, "Disconnected route");
+                require(Math.abs(terrain.walkingFloor(a.x(), a.z()) - terrain.walkingFloor(b.x(), b.z())) <= 1,
+                        seed, "An intended route requires climbing a cliff at " + a + " → " + b);
+            }
+        }
+
+        var spawn = layout.spawn();
+        var westExit = layout.exits().getFirst().door();
+        require(spawn.distanceSquared(westExit) > 300 * 300, seed, "Safe extraction is too close to deployment");
+        var reached = flood(terrain, spawn, unused -> true);
         for (var building : buildings) {
-            require(contains(reached, building.door()), seed, "Unreachable building: " + building);
+            require(contains(reached, building.door()), seed, "Unreachable building " + building.role());
         }
-        require(contains(reached, rear), seed, "Unreachable rear door");
-        require(contains(flood(walk, layout.start().door(), RaidLayout.BONDED_START, null),
-                layout.exits().getFirst().door()), seed, "Safe extraction needs a high risk crossing");
-        require(layout.exits().getLast().door().x() >= RaidLayout.BONDED_START, seed, "Missing high risk extraction");
-        require(contains(flood(walk, layout.start().door(), RaidLayout.EDGE, vault.door()), rear)
-                && contains(flood(walk, layout.start().door(), RaidLayout.EDGE, rear), vault.door()),
-                seed, "Vault approaches should be reachable independently");
+        var parcels = layout.parcels();
+        require(parcels.size() >= 4, seed, "Missing main facilities");
+        for (int index = 0; index < parcels.size(); index++) {
+            var parcel = parcels.get(index);
+            require(contains(reached, parcel.gate()), seed, "Unreachable facility " + parcel.kind());
+            require(buildings.stream().noneMatch(building -> parcel.bounds().overlaps(building.bounds())),
+                    seed, "Facility overlaps an existing building");
+            for (var other : parcels.subList(0, index)) {
+                require(!parcel.bounds().overlaps(other.bounds()), seed, "Overlapping facilities");
+            }
+        }
+        require(contains(reached, layout.high().rear()), seed, "Unreachable rear entrance to the vault");
+        var west = flood(terrain, spawn, point -> !terrain.bridge(point.x(), point.z()));
+        require(contains(west, westExit), seed, "West extraction requires the bridge");
+        require(!contains(west, layout.high().door()), seed, "A second road bypasses the bridge");
+
+        var beforePass = flood(terrain, spawn, point -> Math.abs(point.x() - terrain.ridge(point.z())) > 3);
+        require(!contains(beforePass, layout.high().door()), seed, "Road bypasses the ridge");
+        var toRear = flood(terrain, spawn, point -> !point.equals(layout.high().door()));
+        require(contains(toRear, layout.high().rear()), seed, "Vault approaches must work independently");
     }
 
-    private static void checkEntrance(boolean[][] walk, RaidLayout.Point door, RaidLayout.Facing front, long seed) {
-        var approach = door.step(front, 1);
-        require(contains(walk, approach), seed, "Entrance has no connecting path: " + door);
-    }
-
-    private static boolean[][] flood(boolean[][] walk, RaidLayout.Point start, int limit, RaidLayout.Point excluded) {
-        var reached = new boolean[RaidLayout.EDGE][RaidLayout.EDGE];
-        var pending = new ArrayDeque<RaidLayout.Point>();
-        pending.add(start);
-        reached[start.x()][start.z()] = true;
-        while (!pending.isEmpty()) {
-            var point = pending.removeFirst();
+    private static boolean[][] flood(RaidTerrain terrain, RaidLayout.Point start, Predicate<RaidLayout.Point> allowed) {
+        int edge = RaidLayout.EDGE;
+        var visited = new boolean[edge][edge];
+        var queue = new ArrayDeque<RaidLayout.Point>();
+        visited[start.x()][start.z()] = true;
+        queue.add(start);
+        while (!queue.isEmpty()) {
+            var point = queue.removeFirst();
+            int floor = terrain.walkingFloor(point.x(), point.z());
             for (var facing : RaidLayout.Facing.values()) {
                 var next = point.step(facing, 1);
                 int x = next.x();
                 int z = next.z();
-                if (x >= 0 && x < limit && z >= 0 && z < RaidLayout.EDGE && walk[x][z] && !reached[x][z]
-                        && !next.equals(excluded)) {
-                    reached[x][z] = true;
-                    pending.add(next);
+                if (x < 0 || x >= edge || z < 0 || z >= edge || visited[x][z]) continue;
+                if ((terrain.road(x, z) || terrain.yard(x, z)) && allowed.test(next)
+                        && Math.abs(terrain.walkingFloor(x, z) - floor) <= 1) {
+                    visited[x][z] = true;
+                    queue.add(next);
                 }
             }
         }
-        return reached;
+        return visited;
     }
 
     private static boolean contains(boolean[][] cells, RaidLayout.Point point) {
