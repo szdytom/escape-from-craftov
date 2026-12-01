@@ -3,6 +3,7 @@ package dev.craftov;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -12,8 +13,12 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.phys.Vec3;
 
 final class RaidEncounters {
+    private static final int ROADSIDE_SITE_CLEARANCE = 24;
+    private static final int ROADSIDE_SPACING = 32;
+    private static final int SCAVENGER_ROADSIDE_SPACING = 48;
+
     record Post(RaidLayout.Building building, List<BlockPos> markers, List<BlockPos> route) {}
-    private record Group(BlockPos anchor, List<BlockPos> positions, List<BlockPos> route, int floor) {}
+    private record Group(BlockPos anchor, List<BlockPos> positions, List<BlockPos> route, int floor, boolean roadside) {}
     enum Duty { REGULAR, BELL_SENTRY, BRIDGE_GUARD, FURNACE_WARDEN, WARDEN_ESCORT, BOMBER }
 
     record Encounter(RaidConfig.Enemy profile, YardGunner.Faction faction, BlockPos pos, List<BlockPos> route,
@@ -32,6 +37,7 @@ final class RaidEncounters {
                                 BlockPos deployment, List<ArenaWorld.Exit> exits,
                                 int squadSize, Random random) {
         var result = new ArrayList<Encounter>();
+        var roadsideCandidates = new ArrayList<Encounter>();
         var occupied = new ArrayList<BlockPos>();
         boolean cinder = destination == RaidDestination.CINDER;
         var special = cinder ? CinderEncounters.plan(level, config, layout, posts, deployment, exits, random)
@@ -83,9 +89,31 @@ final class RaidEncounters {
                         ? RaidLayout.Role.HIGH : RaidLayout.district(encounter.pos.getX());
                 if (district == role) specialtyCount++;
             }
-            allocate(config, cinder, role, groups, quota - specialtyCount, occupied, deployment, result);
+            allocate(config, cinder, role, groups, quota - specialtyCount, occupied, deployment, result, roadsideCandidates);
         }
+        // Select lone roadside enemies after allocating the district quotas so omitted enemies don't fill other sites.
+        result.addAll(selectRoadsideEncounters(roadsideCandidates, result));
         return List.copyOf(result);
+    }
+
+    static List<Encounter> selectRoadsideEncounters(List<Encounter> candidates, List<Encounter> sites) {
+        var selected = new ArrayList<Encounter>();
+        var usedGroups = new HashSet<Integer>();
+        for (var candidate : candidates) {
+            if (usedGroups.contains(candidate.group)) continue;
+            var pos = candidate.pos;
+            if (sites.stream().anyMatch(site -> distance(site.pos, pos.getX(), pos.getZ())
+                    < ROADSIDE_SITE_CLEARANCE * ROADSIDE_SITE_CLEARANCE)) continue;
+            boolean scavenger = candidate.faction == YardGunner.Faction.SCAVENGERS;
+            if (selected.stream().anyMatch(other -> {
+                int spacing = scavenger || other.faction == YardGunner.Faction.SCAVENGERS
+                        ? SCAVENGER_ROADSIDE_SPACING : ROADSIDE_SPACING;
+                return distance(other.pos, pos.getX(), pos.getZ()) < spacing * spacing;
+            })) continue;
+            selected.add(candidate);
+            usedGroups.add(candidate.group);
+        }
+        return selected;
     }
 
     private static void bridgeGroups(ServerLevel level, RaidLayout.Layout layout, RaidLayout.Role role,
@@ -110,7 +138,7 @@ final class RaidEncounters {
                         if (allowed(flank, start, exits) && isWalkable(level, flank)) positions.add(flank);
                     }
                 }
-                if (!positions.isEmpty()) groups.add(new Group(anchor, positions, List.copyOf(route), anchor.getY()));
+                if (!positions.isEmpty()) groups.add(new Group(anchor, positions, List.copyOf(route), anchor.getY(), false));
             }
         }
     }
@@ -128,7 +156,7 @@ final class RaidEncounters {
         candidates.addAll(positions);
         if (candidates.isEmpty()) return;
         var route = post.route.stream().filter(point -> allowed(point, start, exits)).toList();
-        groups.add(new Group(candidates.getFirst(), candidates, route, post.building.y() + 1));
+        groups.add(new Group(candidates.getFirst(), candidates, route, post.building.y() + 1, false));
     }
 
     private static void addParcelGroup(List<Group> groups, ServerLevel level, RaidDevelopments.Parcel parcel,
@@ -145,7 +173,7 @@ final class RaidEncounters {
         for (BlockPos post : posts) {
             if (allowed(post, start, exits) && isWalkable(level, post)) positions.addFirst(post);
         }
-        groups.add(new Group(positions.getFirst(), positions, List.copyOf(waypoints), parcel.y() + 1));
+        groups.add(new Group(positions.getFirst(), positions, List.copyOf(waypoints), parcel.y() + 1, false));
     }
 
     private static void streetGroups(ServerLevel level, RaidLayout.Layout layout, List<RaidLayout.Rect> lots,
@@ -188,7 +216,7 @@ final class RaidEncounters {
                 if (route.stream().noneMatch(old -> old.distSqr(point) < 4 * 4)) route.add(point);
                 if (route.size() == 5) break;
             }
-            groups.add(new Group(anchor, positions, List.copyOf(route), anchor.getY()));
+            groups.add(new Group(anchor, positions, List.copyOf(route), anchor.getY(), true));
         }
     }
 
@@ -224,7 +252,8 @@ final class RaidEncounters {
     }
 
     private static void allocate(RaidConfig config, boolean cinder, RaidLayout.Role role, List<Group> groups, int quota,
-                                 List<BlockPos> occupied, BlockPos start, List<Encounter> result) {
+                                 List<BlockPos> occupied, BlockPos start, List<Encounter> result,
+                                 List<Encounter> roadsideCandidates) {
         int minX = role == RaidLayout.Role.SERVICE ? 0
                 : role == RaidLayout.Role.FREIGHT ? RaidLayout.FREIGHT_START : RaidLayout.BONDED_START;
         int maxX = role == RaidLayout.Role.SERVICE ? RaidLayout.FREIGHT_START
@@ -248,7 +277,8 @@ final class RaidEncounters {
                     if (!waypoints.contains(pos)) waypoints.add(pos);
                     var profile = cinder && role == RaidLayout.Role.FREIGHT && kind != RaidConfig.Threat.LOOKOUT
                             ? config.cinderEnemies().get(RaidConfig.CinderEnemy.PATROL) : config.rules().enemies().get(kind);
-                    result.add(new Encounter(profile, faction, pos, List.copyOf(waypoints), minX, maxX,
+                    var encounters = site.roadside ? roadsideCandidates : result;
+                    encounters.add(new Encounter(profile, faction, pos, List.copyOf(waypoints), minX, maxX,
                             role.ordinal() * RaidLayout.EDGE + group, start, Duty.REGULAR, null, null));
                     occupied.add(pos);
                     placed++;

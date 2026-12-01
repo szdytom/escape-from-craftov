@@ -10,11 +10,13 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
+import net.minecraft.core.BlockPos;
 
 public final class RaidLayoutCheck {
     private static final int SEEDS = 128;
 
     public static void main(String[] args) throws Exception {
+        checkRoadsideEncounters();
         var pool = loadFootprints();
         var cinderPool = loadFootprints("cinder_layout");
         var starts = new HashSet<Boolean>();
@@ -42,6 +44,25 @@ public final class RaidLayoutCheck {
         require(cinderStarts.size() == 2, 0, "Cinder layout never mirrors deployment");
         System.out.printf("Validated %d seeds each for Cargo Yard and Cinder Reach, including road grades, "
                 + "independent crossings and safe extraction.%n", SEEDS);
+    }
+
+    private static void checkRoadsideEncounters() {
+        var site = encounter(170, 20, 1, YardGunner.Faction.SCAVENGERS);
+        var blocked = encounter(193, 100, 2, YardGunner.Faction.SCAVENGERS);
+        var scavenger = encounter(194, 20, 2, YardGunner.Faction.SCAVENGERS);
+        var sameGroup = encounter(90, 20, 2, YardGunner.Faction.SCAVENGERS);
+        var nearbyFreight = encounter(241, 100, 601, YardGunner.Faction.FREIGHT_CREW);
+        var freight = encounter(242, 20, 601, YardGunner.Faction.FREIGHT_CREW);
+        var nearbyPatrol = encounter(273, 20, 602, YardGunner.Faction.FREIGHT_CREW);
+        var patrol = encounter(274, 20, 602, YardGunner.Faction.FREIGHT_CREW);
+        var candidates = List.of(blocked, scavenger, sameGroup, nearbyFreight, freight, nearbyPatrol, patrol);
+        require(RaidEncounters.selectRoadsideEncounters(candidates, List.of(site))
+                .equals(List.of(scavenger, freight, patrol)), 0, "Roadside spawns should be solitary and spaced horizontally");
+    }
+
+    private static RaidEncounters.Encounter encounter(int x, int y, int group, YardGunner.Faction faction) {
+        return new RaidEncounters.Encounter(null, faction, new BlockPos(x, y, 100), List.of(),
+                0, RaidLayout.EDGE, group, BlockPos.ZERO, RaidEncounters.Duty.REGULAR, null, null);
     }
 
     static Map<RaidLayout.Role, List<RaidLayout.Footprint>> loadFootprints() throws Exception {

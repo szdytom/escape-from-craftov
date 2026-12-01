@@ -20,6 +20,7 @@ repositories {
 
 neoForge {
     version = '21.1.268'
+    addModdingDependenciesTo(sourceSets.test)
     runs {
         server {
             server()
