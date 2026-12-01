@@ -4,7 +4,6 @@ import java.util.List;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.SimpleContainer;
@@ -85,7 +84,8 @@ final class BaseMenu extends AbstractContainerMenu {
         });
     }
 
-    private record MenuState(long funds, int quest, int progress, int boughtChests, boolean running, boolean preparing, boolean ready) {}
+    private record MenuState(long funds, int quest, int progress, int boughtChests, boolean running,
+                             boolean preparing, boolean ready) {}
 
     private void refresh() {
         TeamData team = game.team();
@@ -102,20 +102,7 @@ final class BaseMenu extends AbstractContainerMenu {
             icons.setItem(4, label(Items.GOLD_INGOT, "Team funds: " + team.funds,
                     "Left-click an offer to buy it into your inventory.",
                     "Right-click a carried item here to sell one."));
-            List<RaidConfig.Trade> offers = game.rules().vendors().get(station);
-            for (int index = 0; index < offers.size(); index++) {
-                var offer = offers.get(index);
-                var icon = offer.stack().create();
-                int quantity = icon.getCount();
-                icon.limitSize(icon.getMaxStackSize());
-                String buy = "Buy: " + price(offer);
-                if (icon.getCount() < quantity) buy += " for " + quantity;
-                var available = team.quest >= offer.unlock();
-                decorate(icon, icon.getHoverName(), buy,
-                        available ? offer.isStorageChest() ? "Each team purchase raises the price."
-                                : "Delivered to your inventory" : "Unlocks after contract " + offer.unlock());
-                icons.setItem(FIRST_OFFER + index, icon);
-            }
+            refreshOffers();
         } else if (station == RaidConfig.Station.TASKS) {
             var quests = game.rules().quests();
             for (int index = 0; index < quests.size(); index++) {
@@ -142,16 +129,33 @@ final class BaseMenu extends AbstractContainerMenu {
         }
     }
 
+    private void refreshOffers() {
+        List<RaidConfig.Trade> offers = game.rules().vendors().get(station);
+        for (int index = 0; index < offers.size(); index++) {
+            var offer = offers.get(index);
+            var icon = offer.stack().create();
+            var sale = game.prices().saleTooltip(icon.copyWithCount(1));
+            icon.limitSize(icon.getMaxStackSize());
+            var available = game.team().quest >= offer.unlock();
+            decorate(icon, game.prices().buyTooltip(offer), sale,
+                    Component.literal(available ? offer.isStorageChest() ? "Each team purchase raises the price."
+                            : "Delivered to your inventory" : "Unlocks after contract " + offer.unlock()));
+            icons.setItem(FIRST_OFFER + index, icon);
+        }
+    }
+
     private static ItemStack label(net.minecraft.world.item.Item item, String title, String... lines) {
         var stack = new ItemStack(item);
-        decorate(stack, Component.literal(title), lines);
+        stack.set(DataComponents.CUSTOM_NAME, Component.literal(title).withStyle(style -> style.withItalic(false)));
+        decorate(stack, java.util.Arrays.stream(lines)
+                .map(Component::literal).toArray(Component[]::new));
         return stack;
     }
 
-    private static void decorate(ItemStack stack, Component title, String... lines) {
-        stack.set(DataComponents.CUSTOM_NAME, title.copy().withStyle(style -> style.withItalic(false)));
+    private static void decorate(ItemStack stack, Component... lines) {
         stack.set(DataComponents.LORE, new ItemLore(java.util.Arrays.stream(lines)
-                .<Component>map(line -> Component.literal(line).withStyle(ChatFormatting.GRAY)).toList()));
+                .<Component>map(line -> line.copy().withStyle(ChatFormatting.GRAY)).toList()));
+        TradePrices.markMenuIcon(stack);
     }
 
     @Override
@@ -201,7 +205,7 @@ final class BaseMenu extends AbstractContainerMenu {
             RaidServer.message(viewer, "Complete more contracts to buy this.");
             return;
         }
-        long price = price(offer);
+        long price = game.prices().buyPrice(offer);
         if (team.funds < price) {
             RaidServer.message(viewer, "The team cannot afford this.");
             return;
@@ -214,14 +218,9 @@ final class BaseMenu extends AbstractContainerMenu {
         }
         inventory.add(purchase);
         team.funds -= price;
-        if (offer.isStorageChest() && team.boughtChests < Integer.MAX_VALUE) team.boughtChests++;
+        if (offer.isStorageChest()) game.chestPurchased();
         team.setDirty();
         RaidServer.message(viewer, "Purchase added to your inventory.");
-    }
-
-    private long price(RaidConfig.Trade offer) {
-        long increase = offer.isStorageChest() ? (long) game.rules().chestPriceStep() * game.team().boughtChests : 0;
-        return offer.buy() + increase;
     }
 
     private static boolean fits(Inventory inventory, ItemStack purchase) {
@@ -239,25 +238,15 @@ final class BaseMenu extends AbstractContainerMenu {
     private void sell(Slot slot) {
         var item = slot.getItem();
         if (item.isEmpty()) return;
-        int price = salePrice(item);
+        int price = game.prices().salePrice(item);
         if (price <= 0) {
             RaidServer.message(viewer, "The traders cannot buy this.");
             return;
         }
         slot.remove(1);
         slot.setChanged();
-        game.team().funds += price;
-        game.team().setDirty();
+        game.team().credit(price);
         RaidServer.message(viewer, "Sold for " + price + ".");
-    }
-
-    private int salePrice(ItemStack item) {
-        for (var offers : game.rules().vendors().values()) {
-            for (var offer : offers) {
-                if (offer.sell() > 0 && offer.stack().matches(item)) return offer.sell();
-            }
-        }
-        return game.rules().sell().getOrDefault(BuiltInRegistries.ITEM.getKey(item.getItem()), 0);
     }
 
     @Override

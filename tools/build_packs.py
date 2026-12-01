@@ -402,14 +402,21 @@ def trade(kind, name, count, buy, sell, unlock=0):
     return {"stack": item(kind, name, count), "buy": buy, "sell": sell, "unlock": unlock}
 
 
-def loot_table(entries, rolls):
-    return {"type": "minecraft:chest", "pools": [{
+def loot_table(entries, rolls, extra_pools):
+    pools = [{
         "rolls": rolls,
         "entries": [{"type": "minecraft:item", "name": "minecraft:" + name, "weight": weight,
                      "functions": [{"function": "minecraft:set_count",
                                     "count": {"type": "minecraft:uniform", "min": 1, "max": quantity}}]}
                     for name, weight, quantity in entries]
-    }]}
+    }]
+    for chance, items in extra_pools:
+        pools.append({
+            "rolls": 1,
+            "conditions": [{"condition": "minecraft:random_chance", "chance": chance}],
+            "entries": [{"type": "minecraft:item", "name": "minecraft:" + name} for name in items],
+        })
+    return {"type": "minecraft:chest", "pools": pools}
 
 
 def encode_json(value):
@@ -474,18 +481,24 @@ def build(destination, world_preset=None):
     gameplay["data/craftov/tags/block/breachable.json"] = {
         "values": ["minecraft:" + block for block in block_values]
     }
+    extra_loot = {
+        "service": [(0.01, ("chest",))],
+        "freight": [(0.02, ("chest",)), (0.12, ("leather_helmet", "leather_leggings", "leather_boots"))],
+        "security": [(0.15, ("iron_boots", "iron_helmet"))],
+        "vault": [(0.20, ("iron_leggings", "iron_boots"))],
+    }
     for name, entries, rolls in [
-        ("staging", [("iron_nugget", 5, 4), ("copper_ingot", 4, 3), ("redstone", 1, 2)], 2),
+        ("staging", [("iron_nugget", 5, 4), ("copper_ingot", 4, 3), ("redstone", 1, 2)], 1),
         ("service", [("iron_nugget", 6, 4), ("copper_ingot", 6, 3), ("redstone", 3, 2),
-                     ("leather", 2, 2), ("chest", 2, 1)], 2),
-        ("freight", [("iron_ingot", 5, 3), ("copper_ingot", 4, 4), ("redstone", 3, 4),
-                     ("quartz", 3, 4), ("gold_ingot", 2, 2), ("amethyst_shard", 2, 3), ("chest", 2, 1)], 3),
-        ("security", [("gold_ingot", 5, 3), ("amethyst_shard", 5, 4), ("emerald", 3, 3),
-                      ("iron_ingot", 2, 4), ("diamond", 1, 1), ("netherite_scrap", 1, 2)], 3),
-        ("vault", [("diamond", 5, 3), ("emerald", 5, 4), ("gold_ingot", 3, 4),
-                   ("amethyst_shard", 2, 5), ("netherite_scrap", 2, 2), ("heart_of_the_sea", 1, 1)], 4),
+                     ("leather", 2, 2)], 2),
+        ("freight", [("iron_ingot", 5, 2), ("copper_ingot", 4, 3), ("redstone", 3, 4),
+                     ("quartz", 3, 4), ("gold_ingot", 2, 2), ("amethyst_shard", 2, 3)], 3),
+        ("security", [("gold_ingot", 5, 3), ("amethyst_shard", 5, 4), ("emerald", 3, 2),
+                      ("iron_ingot", 2, 4), ("diamond", 1, 1), ("netherite_scrap", 1, 1)], 3),
+        ("vault", [("diamond", 5, 1), ("emerald", 5, 2), ("gold_ingot", 3, 3),
+                   ("amethyst_shard", 2, 4), ("netherite_scrap", 2, 1), ("heart_of_the_sea", 1, 1)], 4),
     ]:
-        gameplay[f"data/craftov/loot_table/yard/{name}.json"] = loot_table(entries, rolls)
+        gameplay[f"data/craftov/loot_table/yard/{name}.json"] = loot_table(entries, rolls, extra_loot.get(name, ()))
 
     gun = lambda name, count=1: item("GUN", "tacz:" + name, count)
     ammo = lambda name, count=1: item("AMMO", "tacz:" + name, count)
@@ -493,8 +506,9 @@ def build(destination, world_preset=None):
     gameplay["data/craftov/craftov/district_rules.json"] = {
         "starter": [gun("glock_17"), ammo("9mm", 24)],
         "cargo": "minecraft:echo_shard",
-        "funds": 100,
-        "chest_price_step": 15,
+        "currency_scale": 100,
+        "funds": 10000,
+        "chest_price_step": 3500,
         "bullet_resistance": 0.60,
         "stack_limits": {
             "minecraft:echo_shard": 1, "minecraft:heart_of_the_sea": 1,
@@ -503,30 +517,35 @@ def build(destination, world_preset=None):
         },
         "vendors": {
             "armorer": [
-                trade("GUN", "tacz:glock_17", 1, 24, 2),
-                trade("GUN", "tacz:hk_mp5a5", 1, 95, 26, 1),
-                trade("GUN", "tacz:ak47", 1, 170, 45, 3),
-                trade("GUN", "tacz:sks_tactical", 1, 138, 36, 2),
-                trade("GUN", "tacz:m4a1", 1, 210, 58, 4),
-                trade("ITEM", "minecraft:leather_chestplate", 1, 28, 8),
-                trade("ITEM", "minecraft:iron_chestplate", 1, 115, 34, 2),
-                trade("ITEM", "minecraft:iron_helmet", 1, 68, 18, 2),
+                trade("GUN", "tacz:glock_17", 1, 3200, 1100),
+                trade("GUN", "tacz:hk_mp5a5", 1, 12500, 4250, 1),
+                trade("GUN", "tacz:ak47", 1, 23000, 7800, 3),
+                trade("GUN", "tacz:sks_tactical", 1, 18000, 6100, 2),
+                trade("GUN", "tacz:m4a1", 1, 28000, 9500, 4),
+                trade("ITEM", "minecraft:leather_helmet", 1, 1600, 600),
+                trade("ITEM", "minecraft:leather_chestplate", 1, 2800, 1050),
+                trade("ITEM", "minecraft:leather_leggings", 1, 2400, 900),
+                trade("ITEM", "minecraft:leather_boots", 1, 1400, 525),
+                trade("ITEM", "minecraft:iron_helmet", 1, 6800, 2500, 2),
+                trade("ITEM", "minecraft:iron_chestplate", 1, 11500, 4250, 2),
+                trade("ITEM", "minecraft:iron_leggings", 1, 9800, 3650, 2),
+                trade("ITEM", "minecraft:iron_boots", 1, 6200, 2300, 2),
             ],
             "quartermaster": [
-                trade("AMMO", "tacz:9mm", 24, 14, 0),
-                trade("AMMO", "tacz:762x39", 16, 24, 0, 2),
-                trade("AMMO", "tacz:556x45", 18, 28, 0, 4),
-                trade("POTION", HEALING_POTION, 2, 12, 2),
-                trade("ITEM", "minecraft:tnt", 1, 18, 3),
-                trade("ITEM", "minecraft:chest", 1, 20, 0),
+                trade("AMMO", "tacz:9mm", 24, 1400, 0),
+                trade("AMMO", "tacz:762x39", 16, 2400, 0, 2),
+                trade("AMMO", "tacz:556x45", 18, 2800, 0, 4),
+                trade("POTION", HEALING_POTION, 2, 1200, 210),
+                trade("ITEM", "minecraft:tnt", 1, 1800, 625),
+                trade("ITEM", "minecraft:chest", 1, 8000, 0),
             ],
         },
         "sell": {
-            "minecraft:iron_nugget": 1, "minecraft:copper_ingot": 3, "minecraft:iron_ingot": 4,
-            "minecraft:redstone": 2, "minecraft:quartz": 5, "minecraft:gold_nugget": 3,
-            "minecraft:leather": 2, "minecraft:gold_ingot": 13, "minecraft:amethyst_shard": 7,
-            "minecraft:emerald": 22, "minecraft:echo_shard": 12, "minecraft:diamond": 38,
-            "minecraft:netherite_scrap": 65, "minecraft:heart_of_the_sea": 86,
+            "minecraft:iron_nugget": 100, "minecraft:copper_ingot": 400, "minecraft:iron_ingot": 900,
+            "minecraft:redstone": 300, "minecraft:quartz": 500, "minecraft:gold_nugget": 100,
+            "minecraft:leather": 200, "minecraft:gold_ingot": 1200, "minecraft:amethyst_shard": 600,
+            "minecraft:emerald": 1600, "minecraft:echo_shard": 1200, "minecraft:diamond": 3000,
+            "minecraft:netherite_scrap": 4800, "minecraft:heart_of_the_sea": 6500,
         },
         "loot": {
             "START": {"table": "craftov:yard/staging", "chance": 100,
@@ -555,17 +574,17 @@ def build(destination, world_preset=None):
         ],
         "quests": [
             {"id": "first_run", "name": "First Shift", "description": "Extract from the cargo yard.",
-             "goal": "EXTRACT", "amount": 1, "reward": 25},
+             "goal": "EXTRACT", "amount": 1, "reward": 2500},
             {"id": "clear_lanes", "name": "Clear the Lanes", "description": "Defeat 3 gunners and extract.",
-             "goal": "KILL", "amount": 3, "reward": 40},
+             "goal": "KILL", "amount": 3, "reward": 4000},
             {"id": "bonded", "name": "Bonded Storage", "description": "Visit the red vault in the bonded terminal and extract.",
-             "goal": "VISIT", "amount": 1, "reward": 45},
+             "goal": "VISIT", "amount": 1, "reward": 4500},
             {"id": "manifest", "name": "Missing Manifest", "description": "Extract with a cargo manifest (echo shard).",
-             "goal": "CARGO", "amount": 1, "reward": 60},
+             "goal": "CARGO", "amount": 1, "reward": 6000},
             {"id": "shortcut", "name": "Make an Entrance", "description": "Breach cargo-yard cover with TNT and extract.",
-             "goal": "BREACH", "amount": 1, "reward": 60},
+             "goal": "BREACH", "amount": 1, "reward": 6000},
             {"id": "commission", "name": "Recovery Commission", "description": "Recover 2 more manifests. Progress carries over.",
-             "goal": "CARGO", "amount": 2, "reward": 100},
+             "goal": "CARGO", "amount": 2, "reward": 10000},
         ],
     }
 

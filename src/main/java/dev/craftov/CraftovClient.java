@@ -1,6 +1,7 @@
 package dev.craftov;
 
 import java.util.List;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.model.geom.ModelLayers;
@@ -14,10 +15,34 @@ import net.minecraft.world.entity.HumanoidArm;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
 
 @EventBusSubscriber(modid = Craftov.ID, value = Dist.CLIENT)
 final class CraftovClient {
+    private static TradePrices tradePrices;
+
+    static void prices(TradePrices prices) {
+        tradePrices = prices;
+    }
+
+    @SubscribeEvent
+    public static void logout(ClientPlayerNetworkEvent.LoggingOut event) {
+        tradePrices = null;
+    }
+
+    @SubscribeEvent
+    public static void itemTooltip(ItemTooltipEvent event) {
+        var stack = event.getItemStack();
+        if (tradePrices == null || stack.isEmpty() || TradePrices.isMenuIcon(stack)) return;
+        event.getToolTip().add(tradePrices.saleTooltip(stack).copy().withStyle(ChatFormatting.GRAY));
+        var offer = tradePrices.offerFor(stack);
+        if (offer != null) {
+            event.getToolTip().add(tradePrices.buyTooltip(offer).copy().withStyle(ChatFormatting.GRAY));
+        }
+    }
+
     @SubscribeEvent
     public static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerEntityRenderer(EnemySupport.GUNNER.get(), GunnerRenderer::new);

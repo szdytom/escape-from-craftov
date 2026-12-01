@@ -109,6 +109,7 @@ final class RaidServer {
     private ServerLevel arena;
     private RaidConfig config;
     private TeamData team;
+    private TradePrices prices;
     private Raid raid;
     private final Set<UUID> ready = new HashSet<>();
 
@@ -127,13 +128,14 @@ final class RaidServer {
             throw new IllegalStateException("Could not initialize Craftov: " + failure.getMessage(), failure);
         }
         team = TeamData.get(base);
+        team.initializeFunds(config.rules().funds(), config.rules().currencyScale());
+        prices = TradePrices.from(config.rules(), team.boughtChests);
         if (!team.basePlaced) {
             ArenaWorld.place(base, config.base().structure(), config.base().origin(), Rotation.NONE,
                     RandomSource.create(1L));
             team.basePlaced = true;
             restockStarter();
         }
-        if (team.funds < 0) team.funds = config.rules().funds();
         if (team.arenaDirty || !team.inFlight.isEmpty()) {
             team.clearOnLogin.addAll(team.inFlight);
             team.inFlight.clear();
@@ -171,6 +173,7 @@ final class RaidServer {
         raid = null;
         ready.clear();
         team = null;
+        prices = null;
         config = null;
         base = null;
         arena = null;
@@ -179,6 +182,7 @@ final class RaidServer {
 
     void login(PlayerEvent.PlayerLoggedInEvent event) {
         if (config == null || !(event.getEntity() instanceof ServerPlayer player)) return;
+        prices.sendTo(player);
         UUID id = player.getUUID();
         if (team.clearOnLogin.remove(id)) {
             takeInventory(player);
@@ -593,6 +597,17 @@ final class RaidServer {
         return config.rules();
     }
 
+    TradePrices prices() {
+        return prices;
+    }
+
+    void chestPurchased() {
+        if (team.boughtChests == Integer.MAX_VALUE) return;
+        team.boughtChests++;
+        prices = TradePrices.from(rules(), team.boughtChests);
+        server.getPlayerList().getPlayers().forEach(prices::sendTo);
+    }
+
     TeamData team() {
         return team;
     }
@@ -786,7 +801,7 @@ final class RaidServer {
         if (team.progress >= quest.amount()) {
             team.quest++;
             team.progress = 0;
-            team.funds += quest.reward();
+            team.credit(quest.reward());
             notifyRaid("Contract complete: " + quest.name());
         }
     }
@@ -815,6 +830,7 @@ final class RaidServer {
             }
             if (present >= supply.count()) continue;
             ItemStack restock = supply.create().copyWithCount(supply.count() - present);
+            prices.markEmergencySupply(restock);
             int maxStackSize = container.getMaxStackSize(restock);
             for (int slot = 0; slot < container.getContainerSize() && !restock.isEmpty(); slot++) {
                 if (container.getItem(slot).isEmpty()) container.setItem(slot, restock.split(maxStackSize));

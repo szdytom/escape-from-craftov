@@ -1,5 +1,6 @@
 package dev.craftov;
 
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -23,6 +24,7 @@ final class TeamData extends SavedData {
     final Set<UUID> clearOnLogin = new LinkedHashSet<>();
     private final List<SimpleContainer> pages = new ArrayList<>();
     long funds = -1;
+    private int currencyScale = 1;
     int boughtChests;
     int quest;
     int progress;
@@ -37,9 +39,30 @@ final class TeamData extends SavedData {
         return overworld.getDataStorage().computeIfAbsent(FACTORY, "craftov_team");
     }
 
+    void initializeFunds(long startingFunds, int scale) {
+        if (funds < 0) {
+            funds = startingFunds;
+        } else if (currencyScale != scale) {
+            funds = convertCurrency(funds, currencyScale, scale);
+        }
+        currencyScale = scale;
+        setDirty();
+    }
+
+    private static long convertCurrency(long amount, int from, int to) {
+        return BigInteger.valueOf(amount).multiply(BigInteger.valueOf(to)).divide(BigInteger.valueOf(from))
+                .min(BigInteger.valueOf(Long.MAX_VALUE)).longValueExact();
+    }
+
+    void credit(long amount) {
+        funds += Math.min(amount, Long.MAX_VALUE - funds);
+        setDirty();
+    }
+
     private static TeamData load(CompoundTag root, HolderLookup.Provider registries) {
         var state = new TeamData();
         state.funds = root.contains("funds", Tag.TAG_LONG) ? root.getLong("funds") : -1;
+        state.currencyScale = Math.max(1, root.getInt("currencyScale"));
         state.boughtChests = Math.max(0, root.getInt("boughtChests"));
         state.quest = root.getInt("quest");
         state.progress = root.getInt("progress");
@@ -65,6 +88,7 @@ final class TeamData extends SavedData {
     @Override
     public CompoundTag save(CompoundTag root, HolderLookup.Provider registries) {
         root.putLong("funds", funds);
+        root.putInt("currencyScale", currencyScale);
         root.putInt("boughtChests", boughtChests);
         root.putInt("quest", quest);
         root.putInt("progress", progress);

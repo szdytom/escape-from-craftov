@@ -34,5 +34,9 @@
   "map.craftov.rail_terminal": "Rail Terminal",
   "map.craftov.tank_farm": "Tank Farm",
   "map.craftov.security_yard": "Security Yard",
-  "map.craftov.utilities": "Utilities"
+  "map.craftov.utilities": "Utilities",
+  "tooltip.craftov.sell": "Sell price · %s each",
+  "tooltip.craftov.sell_stack": "Sell price · %s each (%s for this stack)",
+  "tooltip.craftov.unsellable": "Traders do not buy this item",
+  "tooltip.craftov.buy": "Buy %s · %s total"
 }

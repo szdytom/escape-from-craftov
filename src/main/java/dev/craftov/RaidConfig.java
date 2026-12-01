@@ -31,6 +31,9 @@ import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.level.storage.loot.LootTable;
 
 record RaidConfig(Base base, Map<RaidLayout.Role, List<Module>> modules, Rules rules) {
+    static final List<Station> VENDOR_STATIONS = List.of(Station.ARMORER, Station.QUARTERMASTER);
+    static final int MAX_TRADE_OFFERS = 27;
+
     enum Station { STASH, ARMORER, QUARTERMASTER, TASKS, DEPARTURE }
     enum Kind { ITEM, GUN, AMMO, POTION }
     enum Goal { EXTRACT, KILL, VISIT, CARGO, BREACH }
@@ -59,7 +62,8 @@ record RaidConfig(Base base, Map<RaidLayout.Role, List<Module>> modules, Rules r
         }
     }
     record Quest(String id, String name, String description, Goal goal, int amount, int reward) {}
-    record Rules(List<Stack> starter, ResourceLocation cargo, long funds, int chestPriceStep, double bulletResistance,
+    record Rules(List<Stack> starter, ResourceLocation cargo, long funds, int currencyScale, int chestPriceStep,
+                 double bulletResistance,
                  Map<Station, List<Trade>> vendors, Map<ResourceLocation, Integer> sell,
                  Map<ResourceLocation, Integer> stackLimits, Map<RaidLayout.Role, Loot> loot,
                  Map<Threat, Enemy> enemies, List<Quest> quests) {
@@ -97,8 +101,9 @@ record RaidConfig(Base base, Map<RaidLayout.Role, List<Module>> modules, Rules r
                 }
                 case AMMO -> stack.getItem() instanceof IAmmo ammo && id.equals(ammo.getAmmoId(stack));
                 case POTION -> stack.is(Items.POTION)
-                        && stack.getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY)
-                                .is(BuiltInRegistries.POTION.getHolder(id).orElseThrow());
+                        && BuiltInRegistries.POTION.getHolder(id)
+                                .map(potion -> stack.getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY)
+                                        .is(potion)).orElse(false);
             };
         }
 
@@ -181,12 +186,16 @@ record RaidConfig(Base base, Map<RaidLayout.Role, List<Module>> modules, Rules r
 
     private static Rules loadRules(MinecraftServer server) throws IOException {
         JsonObject json = read(server, "district_rules");
-        int chestPriceStep = json.has("chest_price_step") ? number(json, "chest_price_step") : 15;
+        int currencyScale = json.has("currency_scale") ? number(json, "currency_scale") : 1;
+        long funds = json.get("funds").getAsLong();
+        require(currencyScale > 0 && funds >= 0, "Invalid currency denomination or starting funds");
+        int chestPriceStep = json.has("chest_price_step") ? number(json, "chest_price_step")
+                : Math.multiplyExact(15, currencyScale);
         require(chestPriceStep > 0, "Invalid chest price step");
         double bulletResistance = json.has("bullet_resistance") ? json.get("bullet_resistance").getAsDouble() : 0.60;
         require(bulletResistance >= 0 && bulletResistance <= 1, "Invalid bullet resistance");
         var vendors = new EnumMap<Station, List<Trade>>(Station.class);
-        for (Station station : List.of(Station.ARMORER, Station.QUARTERMASTER)) {
+        for (Station station : VENDOR_STATIONS) {
             var offers = new ArrayList<Trade>();
             for (JsonElement value : json.getAsJsonObject("vendors")
                     .getAsJsonArray(station.name().toLowerCase(java.util.Locale.ROOT))) {
@@ -202,9 +211,9 @@ record RaidConfig(Base base, Map<RaidLayout.Role, List<Module>> modules, Rules r
                 offers.add(trade);
             }
             if (station == Station.QUARTERMASTER && offers.stream().noneMatch(Trade::isStorageChest)) {
-                offers.add(new Trade(new Stack(Kind.ITEM, CHEST, 1), 20, 0, 0));
+                offers.add(new Trade(new Stack(Kind.ITEM, CHEST, 1), Math.multiplyExact(20, currencyScale), 0, 0));
             }
-            require(offers.size() <= 27, "Too many offers: " + station);
+            require(offers.size() <= MAX_TRADE_OFFERS, "Too many offers: " + station);
             vendors.put(station, List.copyOf(offers));
         }
         var sell = new LinkedHashMap<ResourceLocation, Integer>();
@@ -260,7 +269,7 @@ record RaidConfig(Base base, Map<RaidLayout.Role, List<Module>> modules, Rules r
         require(!quests.isEmpty() && quests.size() <= 27, "Invalid contract count");
         var cargo = id(json, "cargo");
         new Stack(Kind.ITEM, cargo, 1).validate();
-        return new Rules(stacks(json, "starter"), cargo, json.get("funds").getAsLong(), chestPriceStep, bulletResistance, vendors,
+        return new Rules(stacks(json, "starter"), cargo, funds, currencyScale, chestPriceStep, bulletResistance, vendors,
                 sell, stackLimits, loot, Map.copyOf(enemies), List.copyOf(quests));
     }
 

@@ -34,5 +34,9 @@
   "map.craftov.rail_terminal": "铁路货台",
   "map.craftov.tank_farm": "储罐区",
   "map.craftov.security_yard": "查验场",
-  "map.craftov.utilities": "公用设施"
+  "map.craftov.utilities": "公用设施",
+  "tooltip.craftov.sell": "回收价 · %s / 件",
+  "tooltip.craftov.sell_stack": "回收价 · %s / 件（整组 %s）",
+  "tooltip.craftov.unsellable": "商人不收购",
+  "tooltip.craftov.buy": "购买价 · %s 件共 %s"
 }
