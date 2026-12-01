@@ -10,7 +10,7 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-CRATES = "searchable-crates-1.0.0"
+CRATES = "searchable-crates-1.0.1"
 
 
 def install_guides(installer, tacz):
@@ -102,7 +102,7 @@ def main():
     parser.add_argument("--output", type=Path, help="Install archive destination (defaults to dist/)")
     args = parser.parse_args()
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?", args.version):
-        parser.error("expected a release version such as 0.3.1")
+        parser.error("expected a release version such as 0.5.0")
     if args.installer.suffix != ".jar" or args.tacz.suffix != ".jar":
         parser.error("--installer and --tacz must be JAR files")
     try:

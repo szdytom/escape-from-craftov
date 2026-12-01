@@ -7,7 +7,7 @@ Minecraft Java 1.21.1 的 NeoForge PvE 搜打撤整合项目，支持单人、�
 | `src/main/java/dev/craftov/` | Core 模组，包括行动流程、地图生成、敌人与基地 |
 | `src/main/resources/` | 模组元数据、客户端资源和世界类型标签 |
 | `searchable-crates/` | 独立的逐格搜索箱模组，含地图作者使用说明和许可 |
-| `src/test/java/` | 600×600 地图开发版的道路坡度、跨区通路及撤离连通性检查 |
+| `src/test/java/` | 600×600 地图的道路坡度、独立跨河路线及撤离连通性检查 |
 | `tools/` | 数据包生成和完整安装包打包脚本 |
 | `gradle/wrapper/` | 固定版本的 Gradle 启动器 |
 
@@ -27,7 +27,7 @@ Minecraft Java 1.21.1 的 NeoForge PvE 搜打撤整合项目，支持单人、�
 先运行 `./gradlew release`，然后把当前版本对应的 NeoForge 安装器和 TaCZ JAR 路径传给打包脚本。依赖版本和下载入口见[模组清单](模组清单.md)。
 
 ```sh
-python3 tools/package_release.py --version 0.4.0 \
+python3 tools/package_release.py --version 0.5.0 \
   --installer local/neoforge-21.1.268-installer.jar \
   --tacz local/tacz-neoforge-1.21.1-1.2.0-hotfix.jar
 ```
