@@ -1,0 +1,459 @@
+package dev.craftov;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.math.Axis;
+import java.util.List;
+import java.util.Locale;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.renderer.texture.TextureAtlas;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.FastColor;
+import net.minecraft.util.Mth;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
+import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import net.neoforged.neoforge.client.event.TextureAtlasStitchedEvent;
+import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
+import net.neoforged.neoforge.client.settings.KeyConflictContext;
+import org.lwjgl.glfw.GLFW;
+
+@EventBusSubscriber(modid = Craftov.ID, value = Dist.CLIENT)
+final class RaidMapClient {
+    private static final KeyMapping MAP_KEY = new KeyMapping("key.craftov.raid_map", KeyConflictContext.IN_GAME,
+            InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_M, "key.categories.craftov");
+    private static final ResourceLocation TEXTURE = Craftov.id("raid_map");
+    private static final Component TITLE = Component.translatable("map.craftov.title");
+    private static final Component NORTH = Component.translatable("map.craftov.north");
+    private static final Component[] HEADINGS = {
+            NORTH, Component.translatable("map.craftov.northeast"), Component.translatable("map.craftov.east"),
+            Component.translatable("map.craftov.southeast"), Component.translatable("map.craftov.south"),
+            Component.translatable("map.craftov.southwest"), Component.translatable("map.craftov.west"),
+            Component.translatable("map.craftov.northwest")
+    };
+    private static final Component SCALE = Component.translatable("map.craftov.scale", 100);
+    private static final Component[] REGIONS = {
+            Component.translatable("map.craftov.service"),
+            Component.translatable("map.craftov.freight"),
+            Component.translatable("map.craftov.bonded")
+    };
+    private static final int[] REGION_COLORS = {0xFF384E43, 0xFF574B3C, 0xFF57414A};
+    private static final int PANEL = 0xFF172124;
+    private static final int BORDER = 0xFF577075;
+    private static final int TEXT = 0xFFE7EDE6;
+    private static final int MUTED = 0xFFAEC2BE;
+    private static final int EXTRACTION = 0xFFADF78F;
+    private static final int ARMORY = 0xFFFFB974;
+    private static final int DEPLOYMENT = 0xFF9BDDE6;
+    private static final int TEAMMATE = 0xFF7FF2FF;
+    private static final int FALLEN = 0xFFFF867F;
+    private static final int[] PALETTE = palette();
+    private static final RaidMinimap MINIMAP = new RaidMinimap();
+    private static RaidMap map = RaidMap.EMPTY;
+    private static List<RaidMapPlayers.Marker> players = List.of();
+    private static RaidWaypoint waypoint;
+
+    @SubscribeEvent
+    public static void registerKey(RegisterKeyMappingsEvent event) {
+        event.register(MAP_KEY);
+    }
+
+    @SubscribeEvent
+    public static void registerHud(RegisterGuiLayersEvent event) {
+        event.registerBelow(VanillaGuiLayers.BOSS_OVERLAY, Craftov.id("minimap"), RaidMapClient::renderHud);
+    }
+
+    @SubscribeEvent
+    public static void stitched(TextureAtlasStitchedEvent event) {
+        if (event.getAtlas().location().equals(TextureAtlas.LOCATION_BLOCKS)) MINIMAP.refreshColors();
+    }
+
+    @SubscribeEvent
+    public static void tick(ClientTickEvent.Post event) {
+        var client = Minecraft.getInstance();
+        boolean available = available(client);
+        if (client.screen instanceof MapScreen && !available) client.setScreen(null);
+        if (available && client.screen == null && !client.options.hideGui) MINIMAP.tick(client, map);
+        while (MAP_KEY.consumeClick()) {
+            if (available && client.screen == null) client.setScreen(new MapScreen());
+        }
+    }
+
+    @SubscribeEvent
+    public static void logout(ClientPlayerNetworkEvent.LoggingOut event) {
+        receive(RaidMap.EMPTY);
+    }
+
+    @SubscribeEvent
+    public static void renderWorld(RenderLevelStageEvent event) {
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_LEVEL || waypoint == null) return;
+        var client = Minecraft.getInstance();
+        if (available(client) && !client.options.hideGui) waypoint.renderBeam(client, event);
+    }
+
+    static void receive(RaidMap incoming) {
+        var client = Minecraft.getInstance();
+        var textures = client.getTextureManager();
+        if (incoming.isEmpty()) {
+            if (!map.isEmpty()) textures.release(TEXTURE);
+            MINIMAP.clear(client);
+            players = List.of();
+            waypoint = null;
+        } else {
+            var image = new NativeImage(RaidMap.SIZE, RaidMap.SIZE, false);
+            for (int z = 0; z < RaidMap.SIZE; z++) {
+                for (int x = 0; x < RaidMap.SIZE; x++) {
+                    int tile = Byte.toUnsignedInt(incoming.terrain()[z * RaidMap.SIZE + x]);
+                    image.setPixelRGBA(x, z, tile < PALETTE.length ? PALETTE[tile] : PALETTE[RaidMap.WATER]);
+                }
+            }
+            var texture = new DynamicTexture(image);
+            texture.setFilter(true, false);
+            textures.register(TEXTURE, texture);
+        }
+        map = incoming;
+    }
+
+    static void receive(RaidMapPlayers incoming) {
+        if (!map.isEmpty()) players = incoming.markers();
+    }
+
+    private static boolean available(Minecraft client) {
+        return !map.isEmpty() && client.player != null
+                && client.level != null && client.level.dimension().equals(Craftov.ARENA);
+    }
+
+    private static int[] palette() {
+        var colors = new int[RaidMap.BRIDGE + 1];
+        for (int region = 0; region < REGION_COLORS.length; region++) {
+            int base = REGION_COLORS[region];
+            for (int shade = 0; shade < RaidMap.LAND_SHADES; shade++) {
+                colors[region * RaidMap.LAND_SHADES + shade] = FastColor.ABGR32.fromArgb32(
+                        FastColor.ARGB32.lerp(shade / 12.0F, base, 0xFFA7A391));
+            }
+        }
+        colors[RaidMap.WATER] = FastColor.ABGR32.fromArgb32(0xFF314D64);
+        colors[RaidMap.ROAD] = FastColor.ABGR32.fromArgb32(0xFFB6AD97);
+        colors[RaidMap.BRIDGE] = FastColor.ABGR32.fromArgb32(0xFFE0BD86);
+        return colors;
+    }
+
+    private static void renderHud(GuiGraphics graphics, DeltaTracker delta) {
+        var client = Minecraft.getInstance();
+        if (!available(client) || client.screen != null || client.getDebugOverlay().showDebugScreen()) return;
+        int size = Math.min(104, Math.min(graphics.guiWidth() / 4, graphics.guiHeight() / 3));
+        if (size < 48) return;
+        float partialTick = delta.getGameTimeDeltaPartialTick(false);
+        var position = client.player.getPosition(partialTick);
+        float yaw = client.player.getViewYRot(partialTick);
+        var view = new View(9, 21, size, position.x - RaidMinimap.SPAN / 2.0,
+                position.z - RaidMinimap.SPAN / 2.0, RaidMinimap.SPAN, 180 - yaw);
+        int bottom = view.top + size;
+        graphics.fill(6, 6, view.left + size + 3, bottom + 15, PANEL);
+        graphics.renderOutline(6, 6, size + 6, size + 30, BORDER);
+        var font = client.font;
+        var heading = HEADINGS[Math.floorMod(Math.round(yaw / 45) + 4, HEADINGS.length)];
+        String title = font.plainSubstrByWidth(TITLE.getString(), size - font.width(heading) - 5);
+        graphics.drawString(font, title, view.left, 10, TEXT, false);
+        graphics.drawString(font, heading, view.left + size - font.width(heading), 10, MUTED, false);
+        graphics.enableScissor(view.left, view.top, view.left + size, bottom);
+        var pose = graphics.pose();
+        pose.pushPose();
+        pose.translate(view.centerX(), view.centerZ(), 0);
+        pose.mulPose(Axis.ZP.rotationDegrees(view.rotation));
+        pose.pushPose();
+        float scale = (float) size / RaidMinimap.SPAN;
+        pose.scale(scale, scale, 1);
+        MINIMAP.draw(graphics, position.x, position.z);
+        pose.popPose();
+        pose.translate(-view.centerX(), -view.centerZ(), 0);
+        drawSites(graphics, view, false);
+        pose.popPose();
+        drawLandmarks(graphics, font, view, false);
+        drawPlayers(graphics, view, partialTick);
+        drawWaypoint(graphics, view, true);
+        graphics.disableScissor();
+        drawBorder(graphics, view);
+        Component hint = Component.translatable("map.craftov.open", MAP_KEY.getTranslatedKeyMessage());
+        if (font.width(hint) > size) hint = MAP_KEY.getTranslatedKeyMessage();
+        graphics.drawString(font, font.plainSubstrByWidth(hint.getString(), size), view.left, bottom + 3, MUTED, false);
+    }
+
+    private record MapPoint(int x, int z) {}
+
+    private record View(int left, int top, int size, double minX, double minZ, int span, float rotation) {
+        View(int left, int top, int size) {
+            this(left, top, size, 0, 0, RaidLayout.EDGE, 0);
+        }
+
+        int x(double block) { return left + Mth.floor((block - minX) * size / span); }
+        int z(double block) { return top + Mth.floor((block - minZ) * size / span); }
+        double centerX() { return left + size / 2.0; }
+        double centerZ() { return top + size / 2.0; }
+
+        MapPoint point(double x, double z) {
+            if (rotation == 0) return new MapPoint(x(x), z(z));
+            double dx = (x - minX) * size / span - size / 2.0;
+            double dz = (z - minZ) * size / span - size / 2.0;
+            double angle = Math.toRadians(rotation);
+            return new MapPoint(Mth.floor(centerX() + dx * Math.cos(angle) - dz * Math.sin(angle)),
+                    Mth.floor(centerZ() + dx * Math.sin(angle) + dz * Math.cos(angle)));
+        }
+
+        boolean contains(MapPoint point) {
+            return contains(point.x, point.z);
+        }
+
+        boolean contains(double x, double z) {
+            return x >= left && x < left + size && z >= top && z < top + size;
+        }
+    }
+
+    private static void drawWaypoint(GuiGraphics graphics, View view, boolean showDirection) {
+        if (waypoint == null) return;
+        var point = view.point(waypoint.x() + 0.5, waypoint.z() + 0.5);
+        double dx = point.x - view.centerX();
+        double dz = point.z - view.centerZ();
+        double reach = Math.max(Math.abs(dx), Math.abs(dz));
+        double inset = view.size / 2.0 - 7;
+        if (showDirection && reach > inset) {
+            // Intersect the bearing with the inset square so the arrow stays inside the map.
+            double factor = inset / reach;
+            RaidWaypoint.drawArrow(graphics, view.centerX() + dx * factor, view.centerZ() + dz * factor, dx, dz);
+        } else {
+            RaidWaypoint.drawPin(graphics, point.x, point.z);
+        }
+    }
+
+    private static void drawSites(GuiGraphics graphics, View view, boolean full) {
+        double margin = full ? 0 : view.span * 0.21;
+        for (var site : map.sites()) {
+            var bounds = site.bounds();
+            if (bounds.maxX() <= view.minX - margin || bounds.minX() >= view.minX + view.span + margin
+                    || bounds.maxZ() <= view.minZ - margin || bounds.minZ() >= view.minZ + view.span + margin) continue;
+            int x = view.x(bounds.minX());
+            int z = view.z(bounds.minZ());
+            int width = Math.max(1, view.x(bounds.maxX()) - x);
+            int height = Math.max(1, view.z(bounds.maxZ()) - z);
+            boolean building = site.kind() == RaidMap.Kind.BUILDING || site.kind().landmark();
+            if (full) {
+                graphics.fill(x, z, x + width, z + height, building ? 0xFF294044 : 0x56303A3A);
+                graphics.renderOutline(x, z, width, height, building ? 0xFFC2CDCA : 0xFFADA58E);
+            } else {
+                graphics.renderOutline(x, z, width, height, building ? 0xAEC2CDCA : 0xB4E4CA93);
+            }
+        }
+    }
+
+    private static void drawLandmarks(GuiGraphics graphics, Font font, View view, boolean full) {
+        for (var site : map.sites()) {
+            if (!site.kind().landmark()) continue;
+            var point = view.point(site.anchor().x() + 0.5, site.anchor().z() + 0.5);
+            if (!view.contains(point)) continue;
+            int color = site.kind().extraction() ? EXTRACTION : site.kind() == RaidMap.Kind.ARMORY ? ARMORY : DEPLOYMENT;
+            drawMarker(graphics, point.x, point.z, color, site.kind().extraction());
+            if (full) drawLabel(graphics, font, view, siteName(site), point.x, point.z, color);
+        }
+    }
+
+    private static void drawBorder(GuiGraphics graphics, View view) {
+        graphics.renderOutline(view.left - 1, view.top - 1, view.size + 2, view.size + 2, BORDER);
+    }
+
+    private static void drawPlayers(GuiGraphics graphics, View view, float partialTick) {
+        var client = Minecraft.getInstance();
+        for (var marker : players) {
+            if (marker.player().equals(client.player.getUUID())) continue;
+            var point = playerPoint(client, view, marker, partialTick);
+            if (!view.contains(point)) continue;
+            int x = point.x;
+            int z = point.z;
+            graphics.fill(x - 3, z - 3, x + 4, z + 4, PANEL);
+            if (marker.dead()) {
+                for (int offset = -2; offset <= 2; offset++) {
+                    graphics.fill(x + offset, z + offset, x + offset + 1, z + offset + 1, FALLEN);
+                    graphics.fill(x + offset, z - offset, x + offset + 1, z - offset + 1, FALLEN);
+                }
+            } else {
+                graphics.fill(x - 2, z - 1, x + 3, z + 2, TEAMMATE);
+                graphics.fill(x - 1, z - 2, x + 2, z + 3, TEAMMATE);
+            }
+        }
+    }
+
+    private static MapPoint playerPoint(Minecraft client, View view, RaidMapPlayers.Marker marker, float partialTick) {
+        if (!marker.dead()) {
+            var player = client.level.getPlayerByUUID(marker.player());
+            if (player != null && !player.isSpectator()) {
+                var position = player.getPosition(partialTick);
+                return view.point(position.x, position.z);
+            }
+        }
+        return view.point(marker.x(), marker.z());
+    }
+
+    private static void drawMarker(GuiGraphics graphics, int x, int z, int color, boolean exit) {
+        graphics.fill(x - 4, z - 4, x + 5, z + 5, PANEL);
+        graphics.renderOutline(x - 3, z - 3, 7, 7, color);
+        if (exit) {
+            graphics.fill(x + 3, z - 1, x + 4, z + 2, PANEL);
+            graphics.fill(x, z, x + 5, z + 1, color);
+        } else {
+            graphics.fill(x - 1, z - 1, x + 2, z + 2, color);
+        }
+    }
+
+    private static void drawLabel(GuiGraphics graphics, Font font, View view, Component label, int x, int z, int color) {
+        int width = font.width(label);
+        if (width + 16 >= view.size) return;
+        int minX = view.left + 2;
+        int maxX = view.left + view.size - width - 2;
+        int textX = x + 7 <= maxX ? x + 7 : x - 6 - width;
+        int textY = textX >= minX ? z - 4 : z + 7;
+        textX = textX >= minX ? textX : Mth.clamp(x - width / 2, minX, maxX);
+        textY = Mth.clamp(textY, view.top + 2, view.top + view.size - 10);
+        graphics.fill(textX - 2, textY - 2, textX + width + 2, textY + 9, PANEL);
+        graphics.drawString(font, label, textX, textY, color, false);
+    }
+
+    private static Component siteName(RaidMap.Site site) {
+        return Component.translatable("map.craftov." + site.kind().name().toLowerCase(Locale.ROOT));
+    }
+
+    private static final class MapScreen extends Screen {
+        private static final int HEADER = 32;
+        private static final int FOOTER = 36;
+        private static final int LEFT_BUTTON = GLFW.GLFW_MOUSE_BUTTON_LEFT;
+        private static final int RIGHT_BUTTON = GLFW.GLFW_MOUSE_BUTTON_RIGHT;
+        private static final Component WAYPOINT_CONTROLS = Component.translatable("map.craftov.waypoint_controls");
+
+        MapScreen() {
+            super(TITLE);
+        }
+
+        private View mapView() {
+            int size = Math.min(540, Math.min(width - 24, height - HEADER - FOOTER - 10));
+            return new View((width - size) / 2, (height - size + HEADER - FOOTER) / 2, size);
+        }
+
+        @Override
+        public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+            graphics.fill(0, 0, width, height, 0xB8172124);
+            var view = mapView();
+            int size = view.size;
+            if (size < 48 || !available(minecraft)) return;
+            int x = view.left;
+            int y = view.top;
+            int end = x + size;
+            int bottom = y + size;
+
+            graphics.fill(x - 8, y - HEADER, end + 8, bottom + FOOTER, PANEL);
+            graphics.renderOutline(x - 8, y - HEADER, size + 16, size + HEADER + FOOTER, BORDER);
+            graphics.drawString(font, TITLE, x, y - 25, TEXT, false);
+            graphics.drawString(font, NORTH, end - font.width(NORTH), y - 25, TEXT, false);
+            for (int region = 0; region < REGIONS.length; region++) {
+                int left = x + size * region / REGIONS.length;
+                int right = x + size * (region + 1) / REGIONS.length - 1;
+                String name = font.plainSubstrByWidth(REGIONS[region].getString(), right - left - 4);
+                graphics.fill(left, y - 13, right, y - 2, REGION_COLORS[region]);
+                graphics.drawString(font, name, left + (right - left - font.width(name)) / 2, y - 12, TEXT, false);
+            }
+            graphics.blit(TEXTURE, view.left, view.top, view.size, view.size,
+                    0, 0, RaidMap.SIZE, RaidMap.SIZE, RaidMap.SIZE, RaidMap.SIZE);
+            drawSites(graphics, view, true);
+            drawLandmarks(graphics, font, view, true);
+            drawPlayers(graphics, view, partialTick);
+            drawBorder(graphics, view);
+            drawWaypoint(graphics, view, false);
+
+            var closeEsc = Component.translatable("map.craftov.close_esc");
+            var close = MAP_KEY.matchesMouse(LEFT_BUTTON) || MAP_KEY.matchesMouse(RIGHT_BUTTON) ? closeEsc
+                    : Component.translatable("map.craftov.close", MAP_KEY.getTranslatedKeyMessage());
+            int scaleWidth = size * 100 / RaidLayout.EDGE;
+            if (font.width(close) + scaleWidth + font.width(SCALE) + 12 <= size) {
+                graphics.drawString(font, close, x, bottom + 8, MUTED, false);
+                int bar = end - font.width(SCALE) - scaleWidth - 5;
+                graphics.fill(bar, bottom + 12, bar + scaleWidth, bottom + 13, MUTED);
+                graphics.fill(bar, bottom + 10, bar + 1, bottom + 15, MUTED);
+                graphics.fill(bar + scaleWidth - 1, bottom + 10, bar + scaleWidth, bottom + 15, MUTED);
+                graphics.drawString(font, SCALE, bar + scaleWidth + 5, bottom + 8, MUTED, false);
+            } else {
+                graphics.drawString(font, closeEsc, x, bottom + 8, MUTED, false);
+            }
+            graphics.drawString(font, font.plainSubstrByWidth(WAYPOINT_CONTROLS.getString(), size),
+                    x, bottom + 21, RaidWaypoint.COLOR, false);
+
+            if (waypoint != null) {
+                var point = view.point(waypoint.x() + 0.5, waypoint.z() + 0.5);
+                if (Math.abs(point.x - mouseX) <= 5 && Math.abs(point.z - mouseY) <= 5) {
+                    graphics.renderTooltip(font, Component.translatable("map.craftov.waypoint", waypoint.x(), waypoint.z()),
+                            mouseX, mouseY);
+                    return;
+                }
+            }
+            for (var marker : players) {
+                if (marker.player().equals(minecraft.player.getUUID())) continue;
+                var point = playerPoint(minecraft, view, marker, partialTick);
+                if (Math.abs(point.x - mouseX) <= 5 && Math.abs(point.z - mouseY) <= 5) {
+                    var label = marker.dead() ? Component.translatable("map.craftov.fallen", marker.name())
+                            : Component.literal(marker.name());
+                    graphics.renderTooltip(font, label, mouseX, mouseY);
+                    return;
+                }
+            }
+            for (var site : map.sites()) {
+                if (site.kind() == RaidMap.Kind.BUILDING || site.kind().landmark()) continue;
+                var bounds = site.bounds();
+                if (mouseX >= view.x(bounds.minX()) && mouseX < view.x(bounds.maxX())
+                        && mouseY >= view.z(bounds.minZ()) && mouseY < view.z(bounds.maxZ())) {
+                    graphics.renderTooltip(font, siteName(site), mouseX, mouseY);
+                    break;
+                }
+            }
+        }
+
+        @Override
+        public boolean keyPressed(int key, int scanCode, int modifiers) {
+            if (!MAP_KEY.matches(key, scanCode)) return super.keyPressed(key, scanCode, modifiers);
+            onClose();
+            return true;
+        }
+
+        @Override
+        public boolean mouseClicked(double mouseX, double mouseY, int button) {
+            if (button == RIGHT_BUTTON) {
+                waypoint = null;
+                return true;
+            }
+            if (button == LEFT_BUTTON) {
+                var view = mapView();
+                if (view.size >= 48 && available(minecraft) && view.contains(mouseX, mouseY)) {
+                    waypoint = new RaidWaypoint(Mth.floor((mouseX - view.left) * RaidLayout.EDGE / view.size),
+                            Mth.floor((mouseY - view.top) * RaidLayout.EDGE / view.size));
+                    return true;
+                }
+                return super.mouseClicked(mouseX, mouseY, button);
+            }
+            if (!MAP_KEY.matchesMouse(button)) return super.mouseClicked(mouseX, mouseY, button);
+            onClose();
+            return true;
+        }
+
+        @Override
+        public boolean isPauseScreen() {
+            return false;
+        }
+    }
+}

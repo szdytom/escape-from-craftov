@@ -21,6 +21,7 @@ public final class Craftov {
 
     public Craftov(IEventBus modBus) {
         EnemySupport.register(modBus);
+        modBus.addListener(RaidMap::register);
         var game = new RaidServer();
         var bus = NeoForge.EVENT_BUS;
         bus.addListener(game::start);

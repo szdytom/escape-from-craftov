@@ -61,13 +61,16 @@ final class RaidServer {
     private enum Status { ALIVE, DISCONNECTED, DEAD }
 
     private static final class Member {
+        final String name;
         Status status = Status.ALIVE;
         Vec3 lastSafe;
+        Vec3 deathPosition;
         Vec3 logoutPosition;
         long reconnectUntil;
         List<Carried> waiting = List.of();
 
-        Member(Vec3 spawn) {
+        Member(String name, Vec3 spawn) {
+            this.name = name;
             lastSafe = spawn;
         }
     }
@@ -84,6 +87,7 @@ final class RaidServer {
         int progressNotice;
         final Set<UUID> spectators = new HashSet<>();
         ArenaWorld.Site site;
+        RaidMap map;
         ArenaWorld.Exit extracting;
         int extractTicks;
         int kills;
@@ -245,6 +249,30 @@ final class RaidServer {
                 }
             } else if (!isActive(player) && !atBase(player) && !player.isCreative()) {
                 returnToBase(player);
+            }
+        }
+        if (raid != null && raid.site != null && server.getTickCount() % 5 == 0) updateMapPlayers();
+    }
+
+    private void updateMapPlayers() {
+        var markers = new ArrayList<RaidMapPlayers.Marker>();
+        for (var entry : raid.members.entrySet()) {
+            var member = entry.getValue();
+            Vec3 position = member.deathPosition;
+            if (member.status == Status.ALIVE) {
+                var player = server.getPlayerList().getPlayer(entry.getKey());
+                if (player == null || player.serverLevel() != arena) continue;
+                position = player.position();
+            }
+            if (position != null) {
+                markers.add(new RaidMapPlayers.Marker(entry.getKey(), member.name,
+                        position.x, position.z, member.status == Status.DEAD));
+            }
+        }
+        var payload = new RaidMapPlayers(markers);
+        for (var player : arena.players()) {
+            if (raid.members.containsKey(player.getUUID()) || raid.spectators.contains(player.getUUID())) {
+                payload.sendTo(player);
             }
         }
     }
@@ -434,6 +462,8 @@ final class RaidServer {
     private void eliminate(ServerPlayer player, Member member, Vec3 position) {
         takeInventory(player).forEach(item -> drop(position, item.stack));
         member.status = Status.DEAD;
+        member.deathPosition = player.serverLevel() == arena && ArenaWorld.inside(player.position())
+                ? player.position() : position;
         player.setHealth(player.getMaxHealth());
         player.setRemainingFireTicks(0);
         cancelCountdown();
@@ -453,6 +483,7 @@ final class RaidServer {
         raid.spectators.add(player.getUUID());
         if (player.serverLevel() == arena && ArenaWorld.inside(player.position())) {
             player.setGameMode(GameType.SPECTATOR);
+            raid.map.sendTo(player);
         } else {
             move(player, arena, Vec3.atBottomCenterOf(raid.site.spawn()), GameType.SPECTATOR);
         }
@@ -608,6 +639,7 @@ final class RaidServer {
                 return;
             }
             next.site = ArenaWorld.placeSites(arena, config, layout, next.seed, squad.size());
+            next.map = RaidMap.create(layout, next.site.exits());
             next.pendingEncounters.addAll(next.site.encounters());
         } catch (RuntimeException failure) {
             Craftov.LOG.error("Could not assemble cargo yard for seed {}", next.seed, failure);
@@ -621,7 +653,7 @@ final class RaidServer {
         for (int index = 0; index < squad.size(); index++) {
             var player = squad.get(index);
             var point = Vec3.atBottomCenterOf(next.site.spawns().get(index));
-            next.members.put(player.getUUID(), new Member(point));
+            next.members.put(player.getUUID(), new Member(player.getGameProfile().getName(), point));
             team.inFlight.add(player.getUUID());
         }
         team.setDirty();
@@ -793,12 +825,18 @@ final class RaidServer {
         player.getFoodData().setFoodLevel(20);
     }
 
-    private static void move(ServerPlayer player, ServerLevel level, Vec3 pos, GameType mode) {
+    private void move(ServerPlayer player, ServerLevel level, Vec3 pos, GameType mode) {
+        boolean leavingArena = player.serverLevel() == arena && level != arena;
         player.setCamera(player);
         player.setGameMode(mode);
         player.teleportTo(level, pos.x, pos.y, pos.z, player.getYRot(), 0);
         player.setDeltaMovement(Vec3.ZERO);
         player.resetFallDistance();
+        if (level == arena) {
+            raid.map.sendTo(player);
+        } else if (leavingArena) {
+            RaidMap.EMPTY.sendTo(player);
+        }
     }
 
     private void notifyRaid(String text) {

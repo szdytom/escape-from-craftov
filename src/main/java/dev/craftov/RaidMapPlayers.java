@@ -1,0 +1,50 @@
+package dev.craftov;
+
+import io.netty.handler.codec.DecoderException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.server.level.ServerPlayer;
+import net.neoforged.neoforge.network.PacketDistributor;
+
+record RaidMapPlayers(List<Marker> markers) implements CustomPacketPayload {
+    static final Type<RaidMapPlayers> TYPE = new Type<>(Craftov.id("raid_map_players"));
+    static final StreamCodec<FriendlyByteBuf, RaidMapPlayers> CODEC =
+            StreamCodec.ofMember(RaidMapPlayers::write, RaidMapPlayers::read);
+
+    record Marker(UUID player, String name, double x, double z, boolean dead) {}
+
+    @Override
+    public Type<RaidMapPlayers> type() {
+        return TYPE;
+    }
+
+    void sendTo(ServerPlayer player) {
+        if (player.connection.hasChannel(TYPE)) PacketDistributor.sendToPlayer(player, this);
+    }
+
+    private void write(FriendlyByteBuf buffer) {
+        buffer.writeVarInt(markers.size());
+        for (var marker : markers) {
+            buffer.writeUUID(marker.player);
+            buffer.writeUtf(marker.name, 64);
+            buffer.writeDouble(marker.x);
+            buffer.writeDouble(marker.z);
+            buffer.writeBoolean(marker.dead);
+        }
+    }
+
+    private static RaidMapPlayers read(FriendlyByteBuf buffer) {
+        int count = buffer.readVarInt();
+        if (count < 0 || count > 4) throw new DecoderException("Invalid Craftov map player count");
+        var markers = new ArrayList<Marker>(count);
+        for (int index = 0; index < count; index++) {
+            markers.add(new Marker(buffer.readUUID(), buffer.readUtf(64),
+                    buffer.readDouble(), buffer.readDouble(), buffer.readBoolean()));
+        }
+        return new RaidMapPlayers(List.copyOf(markers));
+    }
+}
