@@ -2,7 +2,13 @@ package dev.craftov;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.BufferUploader;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.Tesselator;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.math.Axis;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -11,10 +17,15 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.PlayerFaceRenderer;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.FogRenderer;
+import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.texture.TextureAtlas;
+import net.minecraft.client.resources.DefaultPlayerSkin;
+import net.minecraft.client.resources.PlayerSkin;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FastColor;
@@ -29,6 +40,7 @@ import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
+import net.neoforged.neoforge.client.event.RegisterShadersEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.client.event.TextureAtlasStitchedEvent;
 import net.neoforged.neoforge.client.event.ViewportEvent;
@@ -69,13 +81,14 @@ final class RaidMapClient {
     private static final int EXTRACTION = 0xFFADF78F;
     private static final int ARMORY = 0xFFFFB974;
     private static final int DEPLOYMENT = 0xFF9BDDE6;
-    private static final int TEAMMATE = 0xFF7FF2FF;
-    private static final int FALLEN = 0xFFFF867F;
+    private static final int MINIMAP_AVATAR_SIZE = 8;
+    private static final int MAP_AVATAR_SIZE = 12;
     private static final int[] PALETTE = palette();
     private static final RaidMinimap MINIMAP = new RaidMinimap();
     private static RaidMap map = RaidMap.EMPTY;
     private static List<RaidMapPlayers.Marker> players = List.of();
     private static RaidWaypoint waypoint;
+    private static ShaderInstance fallenAvatarShader;
 
     @SubscribeEvent
     public static void registerKey(RegisterKeyMappingsEvent event) {
@@ -85,6 +98,12 @@ final class RaidMapClient {
     @SubscribeEvent
     public static void registerHud(RegisterGuiLayersEvent event) {
         event.registerBelow(VanillaGuiLayers.BOSS_OVERLAY, Craftov.id("minimap"), RaidMapClient::renderHud);
+    }
+
+    @SubscribeEvent
+    public static void registerShaders(RegisterShadersEvent event) throws IOException {
+        event.registerShader(new ShaderInstance(event.getResourceProvider(), Craftov.id("fallen_avatar"),
+                DefaultVertexFormat.POSITION_TEX), shader -> fallenAvatarShader = shader);
     }
 
     @SubscribeEvent
@@ -219,7 +238,7 @@ final class RaidMapClient {
         drawSites(graphics, view, false);
         pose.popPose();
         drawLandmarks(graphics, font, view, false);
-        drawPlayers(graphics, view, partialTick);
+        drawPlayers(graphics, client, view, partialTick, MINIMAP_AVATAR_SIZE);
         drawWaypoint(graphics, view, true);
         graphics.disableScissor();
         drawBorder(graphics, view);
@@ -318,25 +337,42 @@ final class RaidMapClient {
         graphics.renderOutline(view.left - 1, view.top - 1, view.size + 2, view.size + 2, BORDER);
     }
 
-    private static void drawPlayers(GuiGraphics graphics, View view, float partialTick) {
-        var client = Minecraft.getInstance();
+    private static void drawPlayers(GuiGraphics graphics, Minecraft client, View view, float partialTick, int size) {
         for (var marker : players) {
             if (marker.player().equals(client.player.getUUID())) continue;
             var point = playerPoint(client, view, marker, partialTick);
             if (!view.contains(point)) continue;
-            int x = point.x;
-            int z = point.z;
-            graphics.fill(x - 3, z - 3, x + 4, z + 4, PANEL);
-            if (marker.dead()) {
-                for (int offset = -2; offset <= 2; offset++) {
-                    graphics.fill(x + offset, z + offset, x + offset + 1, z + offset + 1, FALLEN);
-                    graphics.fill(x + offset, z - offset, x + offset + 1, z - offset + 1, FALLEN);
-                }
-            } else {
-                graphics.fill(x - 2, z - 1, x + 3, z + 2, TEAMMATE);
-                graphics.fill(x - 1, z - 2, x + 2, z + 3, TEAMMATE);
-            }
+            var info = client.player.connection.getPlayerInfo(marker.player());
+            var skin = info == null ? DefaultPlayerSkin.get(marker.player()) : info.getSkin();
+            drawAvatar(graphics, point, skin, size, marker.dead());
         }
+        var position = client.player.getPosition(partialTick);
+        var point = view.point(position.x, position.z);
+        if (view.contains(point)) {
+            drawAvatar(graphics, point, client.player.getSkin(), size, false);
+        }
+    }
+
+    private static void drawAvatar(GuiGraphics graphics, MapPoint point, PlayerSkin skin, int size, boolean dead) {
+        int x = point.x - size / 2;
+        int z = point.z - size / 2;
+        if (!dead) {
+            PlayerFaceRenderer.draw(graphics, skin, x, z, size);
+            return;
+        }
+
+        RenderSystem.setShaderTexture(0, skin.texture());
+        RenderSystem.setShader(() -> fallenAvatarShader);
+        RenderSystem.enableBlend();
+        var pose = graphics.pose().last().pose();
+        var quad = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX);
+        quad.addVertex(pose, x, z, 0).setUv(0, 0);
+        quad.addVertex(pose, x, z + size, 0).setUv(0, 1);
+        quad.addVertex(pose, x + size, z + size, 0).setUv(1, 1);
+        quad.addVertex(pose, x + size, z, 0).setUv(1, 0);
+        BufferUploader.drawWithShader(quad.buildOrThrow());
+        RenderSystem.disableBlend();
+        RenderSystem.setShader(GameRenderer::getPositionTexShader);
     }
 
     private static MapPoint playerPoint(Minecraft client, View view, RaidMapPlayers.Marker marker, float partialTick) {
@@ -348,6 +384,26 @@ final class RaidMapClient {
             }
         }
         return view.point(marker.x(), marker.z());
+    }
+
+    private static Component avatarLabel(Minecraft client, View view, float partialTick, int mouseX, int mouseY) {
+        if (!view.contains(mouseX, mouseY)) return null;
+        var position = client.player.getPosition(partialTick);
+        if (overAvatar(view, view.point(position.x, position.z), mouseX, mouseY)) return client.player.getName();
+        for (var marker : players.reversed()) {
+            if (marker.player().equals(client.player.getUUID())) continue;
+            if (overAvatar(view, playerPoint(client, view, marker, partialTick), mouseX, mouseY)) {
+                return marker.dead() ? Component.translatable("map.craftov.fallen", marker.name())
+                        : Component.literal(marker.name());
+            }
+        }
+        return null;
+    }
+
+    private static boolean overAvatar(View view, MapPoint point, int mouseX, int mouseY) {
+        int radius = MAP_AVATAR_SIZE / 2;
+        return view.contains(point) && mouseX >= point.x - radius && mouseX < point.x + radius
+                && mouseY >= point.z - radius && mouseY < point.z + radius;
     }
 
     private static void drawMarker(GuiGraphics graphics, int x, int z, int color, boolean exit) {
@@ -436,7 +492,10 @@ final class RaidMapClient {
                     0, 0, RaidMap.SIZE, RaidMap.SIZE, RaidMap.SIZE, RaidMap.SIZE);
             drawSites(graphics, view, true);
             drawLandmarks(graphics, font, view, true);
-            drawPlayers(graphics, view, partialTick);
+            float markerPartialTick = minecraft.getTimer().getGameTimeDeltaPartialTick(false);
+            graphics.enableScissor(x, y, end, bottom);
+            drawPlayers(graphics, minecraft, view, markerPartialTick, MAP_AVATAR_SIZE);
+            graphics.disableScissor();
             drawBorder(graphics, view);
             drawWaypoint(graphics, view, false);
 
@@ -465,15 +524,10 @@ final class RaidMapClient {
                     return;
                 }
             }
-            for (var marker : players) {
-                if (marker.player().equals(minecraft.player.getUUID())) continue;
-                var point = playerPoint(minecraft, view, marker, partialTick);
-                if (Math.abs(point.x - mouseX) <= 5 && Math.abs(point.z - mouseY) <= 5) {
-                    var label = marker.dead() ? Component.translatable("map.craftov.fallen", marker.name())
-                            : Component.literal(marker.name());
-                    graphics.renderTooltip(font, label, mouseX, mouseY);
-                    return;
-                }
+            var playerLabel = avatarLabel(minecraft, view, markerPartialTick, mouseX, mouseY);
+            if (playerLabel != null) {
+                graphics.renderTooltip(font, playerLabel, mouseX, mouseY);
+                return;
             }
             for (var site : map.sites()) {
                 if (site.kind().landmark()) {
