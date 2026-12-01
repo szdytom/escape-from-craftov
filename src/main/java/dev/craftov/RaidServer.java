@@ -4,6 +4,7 @@ import com.tacz.guns.api.event.common.GunFireEvent;
 import com.tacz.guns.api.event.common.GunShootEvent;
 import com.tacz.guns.entity.EntityKineticBullet;
 import com.tacz.guns.init.ModAttributes;
+import dev.craftovweight.CraftovWeight;
 import dev.craftovweight.WeightContent;
 import dev.searchablecrates.LootCrate;
 import dev.searchablecrates.SearchableCrates;
@@ -19,8 +20,10 @@ import java.util.UUID;
 import net.minecraft.advancements.CriteriaTriggers;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -35,6 +38,7 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -79,6 +83,9 @@ final class RaidServer {
     private static final ResourceLocation RAID_BULLET_RESISTANCE = Craftov.id("raid_bullet_resistance");
     private static final ResourceLocation TRAINING_MOBILITY = Craftov.id("training_mobility");
     private static final ResourceLocation TRAINING_FITNESS = Craftov.id("training_fitness");
+    private static final ResourceLocation TRAINING_CARRY = Craftov.id("training_carry");
+    private static final ResourceKey<Attribute> CARRY_CAPACITY = ResourceKey.create(Registries.ATTRIBUTE,
+            ResourceLocation.fromNamespaceAndPath(CraftovWeight.ID, "carry_capacity"));
 
     private enum Status { ALIVE, DISCONNECTED, DEAD }
 
@@ -212,6 +219,7 @@ final class RaidServer {
 
     void login(PlayerEvent.PlayerLoggedInEvent event) {
         if (config == null || !(event.getEntity() instanceof ServerPlayer player)) return;
+        updateCarryCapacity(player);
         prices.sendTo(player);
         QuestBook.sync(team, player, false);
         UUID id = player.getUUID();
@@ -239,6 +247,10 @@ final class RaidServer {
         }
         if (member != null) takeInventory(player);
         spectate(player);
+    }
+
+    void respawn(PlayerEvent.PlayerRespawnEvent event) {
+        if (team != null && event.getEntity() instanceof ServerPlayer player) updateCarryCapacity(player);
     }
 
     void logout(PlayerEvent.PlayerLoggedOutEvent event) {
@@ -1073,6 +1085,7 @@ final class RaidServer {
         if (previous >= objective.target()) return false;
         team.objective(order.personal() ? uuid : null, id, Math.min(objective.target(), previous + amount));
         if (Operations.complete(team, order, uuid)) {
+            if (order.personal()) updateCarryCapacity(player);
             if (order.funds() > 0) team.credit(order.funds());
             for (RaidConfig.Stack stack : order.supplies()) {
                 for (int remaining = stack.count(); remaining > 0;) {
@@ -1141,6 +1154,18 @@ final class RaidServer {
                     TRAINING_FITNESS, 2.0 * fitness, AttributeModifier.Operation.ADD_VALUE));
         }
         if (player.getHealth() > player.getMaxHealth()) player.setHealth(player.getMaxHealth());
+    }
+
+    private void updateCarryCapacity(ServerPlayer player) {
+        var capacity = player.getAttribute(BuiltInRegistries.ATTRIBUTE.getHolderOrThrow(CARRY_CAPACITY));
+        int level = Operations.trainingLevel(team, player.getUUID(), Operations.CARRY_TRAINING);
+        if (level == 0) {
+            capacity.removeModifier(TRAINING_CARRY);
+        } else {
+            double bonus = level == 1 ? 0.10 : 0.25;
+            capacity.addOrUpdateTransientModifier(new AttributeModifier(
+                    TRAINING_CARRY, bonus, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+        }
     }
 
     private static void setRaidBulletResistance(ServerPlayer player, double amount) {

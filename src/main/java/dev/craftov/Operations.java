@@ -25,6 +25,7 @@ final class Operations {
     static final String CINDER = "cinder_permit";
     static final String FINAL = "cinder_reopened";
     static final String FIRST_PERSONAL = "field_qualified";
+    static final String CARRY_TRAINING = "carry";
     static final String MAIN = "主线";
     static final String SIDE = "支线";
     static final String TRAINING = "个人训练";
@@ -119,6 +120,8 @@ final class Operations {
         training("shooting_2", 144, 64, Items.TARGET, "shooting_1", 100, 4, Items.AMETHYST_SHARD);
         training("fitness_1", 72, 128, Items.GLISTERING_MELON_SLICE, FIRST_PERSONAL, 40, 4, Items.QUARTZ);
         training("fitness_2", 144, 128, Items.GLISTERING_MELON_SLICE, "fitness_1", 90, 2, Items.GOLD_INGOT);
+        training(CARRY_TRAINING + "_1", 72, 192, Items.ANVIL, FIRST_PERSONAL, 40, 4, Items.LEATHER);
+        training(CARRY_TRAINING + "_2", 144, 192, Items.ANVIL, CARRY_TRAINING + "_1", 100, 4, Items.IRON_INGOT);
     }
 
     private Operations() {}

@@ -116,10 +116,15 @@ record WeightRules(Tier burdened, Tier overloaded, int immobileAtGrams, Weights 
 
     Thresholds thresholds(Player player) {
         double capacity = player.getAttributeValue(WeightContent.CARRY_CAPACITY);
-        long first = (long) Math.ceil(burdened.atGrams * capacity);
-        long second = Math.max(first + 1, (long) Math.ceil(overloaded.atGrams * capacity));
-        long last = Math.max(second + 1, (long) Math.ceil(immobileAtGrams * capacity));
+        long first = scaleThreshold(burdened.atGrams, capacity);
+        long second = Math.max(first + 1, scaleThreshold(overloaded.atGrams, capacity));
+        long last = Math.max(second + 1, scaleThreshold(immobileAtGrams, capacity));
         return new Thresholds(first, second, last);
+    }
+
+    private static long scaleThreshold(int grams, double capacity) {
+        // A multiplier such as 1.10 can leave a whole-gram threshold one floating-point step above its integer.
+        return (long) Math.ceil(Math.nextDown(grams * capacity));
     }
 
     Tier tier(Stage stage) {

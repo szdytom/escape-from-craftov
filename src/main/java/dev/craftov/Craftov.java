@@ -48,6 +48,7 @@ public final class Craftov {
         bus.addListener((ServerTickEvent.Post event) -> game.tick());
         bus.addListener(game::login);
         bus.addListener(game::logout);
+        bus.addListener(game::respawn);
         bus.addListener(game::syncDatapacks);
         bus.addListener(game::interact);
         bus.addListener(game::breakBlock);
