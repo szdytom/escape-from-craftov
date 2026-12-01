@@ -1,5 +1,6 @@
 package dev.craftov;
 
+import dev.searchablecrates.LootCrateBlock;
 import dev.searchablecrates.SearchableCrates;
 import java.util.ArrayList;
 import java.util.List;
@@ -11,6 +12,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.RailBlock;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.RailShape;
 
 final class ArenaDevelopments {
@@ -55,7 +57,7 @@ final class ArenaDevelopments {
             vehicle(p, x, 12, x == 36 ? Blocks.RED_TERRACOTTA : Blocks.LIGHT_GRAY_TERRACOTTA);
         }
         p.fill(30, 1, 26, 42, 1, 29, Blocks.COBBLESTONE_WALL);
-        p.cache(14, 21);
+        p.cache(14, 1, 21, SearchableCrates.MATERIAL_CRATE.get());
     }
 
     private static void allotments(Plot p) {
@@ -115,7 +117,7 @@ final class ArenaDevelopments {
         p.fill(39, 2, 8, 39, 2, 20, Blocks.WEATHERED_COPPER);
         for (int x : new int[]{11, 18, 25, 32, 39}) p.fill(x, 1, 8, x, 2, 8, Blocks.ANDESITE_WALL);
         lamp(p, 42, 24);
-        p.cache(40, 29);
+        p.cache(40, 1, 29, SearchableCrates.AMMO_CRATE.get());
     }
 
     private static void securityYard(Plot p) {
@@ -134,7 +136,7 @@ final class ArenaDevelopments {
         vehicle(p, 52, 5, Blocks.GRAY_TERRACOTTA);
         lamp(p, 33, 11);
         lamp(p, 38, 37);
-        p.cache(51, 24);
+        p.cache(51, 1, 24, SearchableCrates.AMMO_CRATE.get());
     }
 
     private static void utilities(Plot p) {
@@ -268,12 +270,14 @@ final class ArenaDevelopments {
             }
         }
 
-        void cache(int x, int z) {
-            cache(x, 1, z);
-        }
-
-        void cache(int x, int y, int z) {
-            put(x, y, z, SearchableCrates.LOOT_CRATE.get());
+        void cache(int x, int y, int z, LootCrateBlock crate) {
+            Direction front = switch (site.front()) {
+                case NORTH -> Direction.NORTH;
+                case EAST -> Direction.EAST;
+                case SOUTH -> Direction.SOUTH;
+                case WEST -> Direction.WEST;
+            };
+            put(x, y, z, crate.defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, front));
             loot.add(cursor.immutable());
         }
 

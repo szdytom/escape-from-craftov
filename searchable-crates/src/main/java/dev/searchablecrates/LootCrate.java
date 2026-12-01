@@ -64,7 +64,7 @@ public final class LootCrate extends BlockEntity {
             var loot = serverLevel.getServer().reloadableRegistries().getLootTable(lootTable).getRandomItems(context, seed);
             setLoot(loot.stream().limit(CAPACITY).toList(), name);
         }
-        Component title = name == null ? Component.translatable("block.searchable_crates.loot_crate") : name;
+        Component title = name == null ? getBlockState().getBlock().getName() : name;
         player.openMenu(new SimpleMenuProvider((id, inventory, viewer) -> new CrateMenu(id, inventory, this), title));
     }
 

@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
@@ -160,7 +161,8 @@ final class ArenaWorld {
         if (!(level.getBlockEntity(pos) instanceof LootCrate crate)) {
             throw new IllegalStateException("No loot container at " + pos);
         }
-        var specification = rules.loot().get(role);
+        var block = BuiltInRegistries.BLOCK.getKey(crate.getBlockState().getBlock());
+        var specification = rules.loot().get(role).forBlock(block);
         var loot = level.getServer().reloadableRegistries().getLootTable(specification.table());
         var context = new LootParams.Builder(level).withParameter(LootContextParams.ORIGIN, Vec3.atCenterOf(pos))
                 .create(LootContextParamSets.CHEST);
@@ -168,14 +170,19 @@ final class ArenaWorld {
         if (prize) {
             rules.addLoot(contents, new RaidConfig.Stack(RaidConfig.Kind.ITEM, rules.cargo(), 1).create());
         }
-        var items = specification.bonus();
         long lootSeed = random.nextLong();
-        if (random.nextInt(100) < specification.bonusChance()) {
-            var reward = items.get(random.nextInt(items.size()));
-            rules.addLoot(contents, reward.create());
-            if (prize && reward.kind() == RaidConfig.Kind.GUN) {
-                var ammo = TimelessAPI.getCommonGunIndex(reward.id()).orElseThrow().getGunData().getAmmoId();
-                rules.addLoot(contents, new RaidConfig.Stack(RaidConfig.Kind.AMMO, ammo, 24).create());
+        for (var pool : specification.pools()) {
+            int rolls = pool.rolls();
+            if (pool.extraChance() > 0 && random.nextInt(100) < pool.extraChance()) rolls++;
+            if (rolls == 0) continue;
+            var items = new ArrayList<>(pool.items());
+            for (int i = 0; i < rolls; i++) {
+                var reward = items.remove(random.nextInt(items.size()));
+                rules.addLoot(contents, reward.create());
+                if (prize && reward.kind() == RaidConfig.Kind.GUN) {
+                    var ammo = TimelessAPI.getCommonGunIndex(reward.id()).orElseThrow().getGunData().getAmmoId();
+                    rules.addLoot(contents, new RaidConfig.Stack(RaidConfig.Kind.AMMO, ammo, 24).create());
+                }
             }
         }
         loot.getRandomItems(context, lootSeed).forEach(stack -> rules.addLoot(contents, stack));

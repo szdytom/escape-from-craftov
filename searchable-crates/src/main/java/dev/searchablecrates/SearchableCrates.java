@@ -5,13 +5,16 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.flag.FeatureFlags;
 import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.PushReaction;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
+import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
@@ -22,11 +25,13 @@ public final class SearchableCrates {
     private static final DeferredRegister<BlockEntityType<?>> ENTITIES = DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, ID);
     private static final DeferredRegister<MenuType<?>> MENUS = DeferredRegister.create(Registries.MENU, ID);
 
-    public static final DeferredHolder<net.minecraft.world.level.block.Block, LootCrateBlock> LOOT_CRATE =
-            BLOCKS.registerBlock("loot_crate", LootCrateBlock::new, BlockBehaviour.Properties.of()
-                    .strength(-1, 3_600_000).pushReaction(PushReaction.BLOCK).noLootTable());
+    public static final DeferredHolder<Block, LootCrateBlock> LOOT_CRATE = crate("loot_crate", LootCrateBlock.Design.MIXED);
+    public static final DeferredBlock<LootCrateBlock> TACTICAL_CRATE = crate("tactical_crate", LootCrateBlock.Design.TACTICAL);
+    public static final DeferredBlock<LootCrateBlock> MATERIAL_CRATE = crate("material_crate", LootCrateBlock.Design.MATERIAL);
+    public static final DeferredBlock<LootCrateBlock> AMMO_CRATE = crate("ammo_crate", LootCrateBlock.Design.AMMO);
     static final DeferredHolder<BlockEntityType<?>, BlockEntityType<LootCrate>> CRATE_ENTITY =
-            ENTITIES.register("loot_crate", () -> BlockEntityType.Builder.of(LootCrate::new, LOOT_CRATE.get()).build(null));
+            ENTITIES.register("loot_crate", () -> BlockEntityType.Builder.of(LootCrate::new,
+                    LOOT_CRATE.get(), TACTICAL_CRATE.get(), MATERIAL_CRATE.get(), AMMO_CRATE.get()).build(null));
     static final DeferredHolder<MenuType<?>, MenuType<CrateMenu>> CRATE_MENU =
             MENUS.register("loot_crate", () -> new MenuType<>(CrateMenu::new, FeatureFlags.DEFAULT_FLAGS));
 
@@ -39,6 +44,15 @@ public final class SearchableCrates {
 
     static ResourceLocation id(String path) {
         return ResourceLocation.fromNamespaceAndPath(ID, path);
+    }
+
+    public static boolean isCrate(BlockState state) {
+        return state.getBlock() instanceof LootCrateBlock;
+    }
+
+    private static DeferredBlock<LootCrateBlock> crate(String id, LootCrateBlock.Design design) {
+        return BLOCKS.registerBlock(id, properties -> new LootCrateBlock(design, properties), BlockBehaviour.Properties.of()
+                .strength(-1, 3_600_000).pushReaction(PushReaction.BLOCK).noLootTable().noOcclusion());
     }
 
     private static void tick(PlayerTickEvent.Post event) {

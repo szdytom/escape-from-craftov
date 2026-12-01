@@ -10,7 +10,7 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-CRATES = "searchable-crates-1.0.1"
+CRATES = "searchable-crates-1.1.0"
 
 
 def install_guides(installer, tacz):

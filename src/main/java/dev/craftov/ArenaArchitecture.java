@@ -1,5 +1,6 @@
 package dev.craftov;
 
+import dev.searchablecrates.SearchableCrates;
 import dev.craftov.ArenaDevelopments.Plot;
 import dev.craftov.RaidLayout.Facing;
 import net.minecraft.world.level.block.Block;
@@ -50,7 +51,7 @@ final class ArenaArchitecture {
         p.put(12, 5, 13, Blocks.LANTERN);
         pitchedRoof(p, 3, 8, 10, 14, 22, Blocks.DEEPSLATE_TILES, Blocks.DEEPSLATE_TILE_STAIRS);
         p.fill(12, 8, 19, 13, 13, 20, Blocks.BRICKS);
-        p.cache(12, 5, 19);
+        p.cache(12, 5, 19, SearchableCrates.LOOT_CRATE.get());
     }
 
     private static void cornerWorkshop(Plot p) {
@@ -129,7 +130,7 @@ final class ArenaArchitecture {
         p.fill(22, 6, 28, 22, 6, 40, Blocks.IRON_BARS);
         p.fill(24, 6, 40, 27, 6, 40, Blocks.IRON_BARS);
         stairs(p, 25, 0, 23, 5, Blocks.POLISHED_ANDESITE_STAIRS);
-        p.cache(14, 1, 39);
+        p.cache(14, 1, 39, SearchableCrates.MATERIAL_CRATE.get());
     }
 
     private static void sortingHall(Plot p) {
@@ -156,7 +157,7 @@ final class ArenaArchitecture {
         p.fill(55, 6, 37, 55, 8, 42, Blocks.LIGHT_GRAY_TERRACOTTA);
         p.fill(55, 6, 38, 55, 7, 39, Blocks.AIR);
         p.put(52, 6, 41, Blocks.LANTERN);
-        p.cache(54, 6, 40);
+        p.cache(54, 6, 40, SearchableCrates.TACTICAL_CRATE.get());
         p.post(52, 6, 38);
     }
 
@@ -204,7 +205,7 @@ final class ArenaArchitecture {
         p.fill(22, 0, 17, 22, 0, 26, Blocks.YELLOW_TERRACOTTA);
         p.put(17, 9, 22, Blocks.SEA_LANTERN);
         p.put(24, 6, 34, Blocks.LANTERN);
-        p.cache(25, 6, 35);
+        p.cache(25, 6, 35, SearchableCrates.TACTICAL_CRATE.get());
         p.post(16, 6, 29);
     }
 
@@ -249,7 +250,7 @@ final class ArenaArchitecture {
         p.fill(16, 1, 32, 22, 1, 32, Blocks.DARK_OAK_SLAB);
         p.fill(30, 1, 29, 35, 1, 30, CONCRETE);
         p.fill(35, 2, 29, 35, 4, 30, PANE);
-        p.cache(16, 1, 33);
+        p.cache(16, 1, 33, SearchableCrates.AMMO_CRATE.get());
     }
 
     private static void pitchedRoof(Plot p, int x, int base, int z, int ex, int ez, Block roof, Block stairs) {

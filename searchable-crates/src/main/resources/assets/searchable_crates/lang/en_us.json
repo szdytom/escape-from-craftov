@@ -1,4 +1,7 @@
 {
-  "block.searchable_crates.loot_crate": "Loot Crate",
+  "block.searchable_crates.loot_crate": "Mixed Supply Crate",
+  "block.searchable_crates.tactical_crate": "Tactical Crate",
+  "block.searchable_crates.material_crate": "Material Crate",
+  "block.searchable_crates.ammo_crate": "Ammunition Box",
   "menu.searchable_crates.progress": "Searching %s/%s"
 }

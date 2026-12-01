@@ -1,4 +1,7 @@
 {
-  "block.searchable_crates.loot_crate": "战利品箱",
+  "block.searchable_crates.loot_crate": "综合箱",
+  "block.searchable_crates.tactical_crate": "战术箱",
+  "block.searchable_crates.material_crate": "材料箱",
+  "block.searchable_crates.ammo_crate": "弹药箱",
   "menu.searchable_crates.progress": "搜索中 %s/%s"
 }

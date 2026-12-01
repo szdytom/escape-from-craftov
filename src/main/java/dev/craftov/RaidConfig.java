@@ -5,10 +5,13 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.tacz.guns.api.TimelessAPI;
 import com.tacz.guns.api.item.IAmmo;
+import com.tacz.guns.api.item.IAttachment;
 import com.tacz.guns.api.item.IGun;
 import com.tacz.guns.api.item.builder.AmmoItemBuilder;
+import com.tacz.guns.api.item.builder.AttachmentItemBuilder;
 import com.tacz.guns.api.item.builder.GunItemBuilder;
 import com.tacz.guns.api.item.gun.FireMode;
+import dev.searchablecrates.LootCrateBlock;
 import java.io.IOException;
 import java.io.Reader;
 import java.util.ArrayList;
@@ -17,6 +20,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.Vec3i;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -33,9 +37,10 @@ import net.minecraft.world.level.storage.loot.LootTable;
 record RaidConfig(Base base, Map<RaidLayout.Role, List<Module>> modules, Rules rules) {
     static final List<Station> VENDOR_STATIONS = List.of(Station.ARMORER, Station.QUARTERMASTER);
     static final int MAX_TRADE_OFFERS = 27;
+    static final int MAX_ATTACHMENT_PRICES = 4096;
 
     enum Station { STASH, ARMORER, QUARTERMASTER, TASKS, DEPARTURE }
-    enum Kind { ITEM, GUN, AMMO, POTION }
+    enum Kind { ITEM, GUN, AMMO, POTION, ATTACHMENT }
     enum Goal { EXTRACT, KILL, VISIT, CARGO, BREACH }
     enum Threat { LOOKOUT, PATROL, WARDEN, MARKSMAN }
 
@@ -51,9 +56,25 @@ record RaidConfig(Base base, Map<RaidLayout.Role, List<Module>> modules, Rules r
             return stack.kind == Kind.ITEM && stack.id.equals(CHEST);
         }
     }
-    record Loot(ResourceKey<LootTable> table, List<Stack> bonus, int bonusChance) {}
+    record LootPool(List<Stack> items, int rolls, int extraChance) {}
+    record Loot(ResourceKey<LootTable> table, List<LootPool> pools) {}
+    record DistrictLoot(Loot mixed, Map<ResourceLocation, Loot> variants) {
+        Loot forBlock(ResourceLocation block) {
+            return variants.getOrDefault(block, mixed);
+        }
+    }
     record Enemy(Threat type, String name, ResourceLocation gun, ResourceLocation ammo, int magazine,
-                 int health, int armor) {
+                 int health, int armor, int attachmentChance, List<Stack> attachments) {
+        ItemStack createWeapon(HolderLookup.Provider registries, RandomSource random) {
+            ItemStack weapon = RaidConfig.gun(gun, magazine - 1);
+            if (attachmentChance > 0 && random.nextInt(100) < attachmentChance
+                    && weapon.getItem() instanceof IGun gunItem) {
+                Stack attachment = attachments.get(random.nextInt(attachments.size()));
+                gunItem.installAttachment(registries, weapon, attachment.create());
+            }
+            return weapon;
+        }
+
         int spareRounds(RandomSource random) {
             boolean extra = random.nextInt(10) == 0;
             int minimum = (int) Math.ceil(magazine * (extra ? 2.5 : 1.5));
@@ -65,7 +86,8 @@ record RaidConfig(Base base, Map<RaidLayout.Role, List<Module>> modules, Rules r
     record Rules(List<Stack> starter, ResourceLocation cargo, long funds, int currencyScale, int chestPriceStep,
                  double bulletResistance,
                  Map<Station, List<Trade>> vendors, Map<ResourceLocation, Integer> sell,
-                 Map<ResourceLocation, Integer> stackLimits, Map<RaidLayout.Role, Loot> loot,
+                 Map<ResourceLocation, Integer> attachmentSell, Map<ResourceLocation, Integer> stackLimits,
+                 Map<RaidLayout.Role, DistrictLoot> loot,
                  Map<Threat, Enemy> enemies, List<Quest> quests) {
         void addLoot(List<ItemStack> contents, ItemStack stack) {
             Integer limit = stackLimits.get(BuiltInRegistries.ITEM.getKey(stack.getItem()));
@@ -89,6 +111,7 @@ record RaidConfig(Base base, Map<RaidLayout.Role, List<Module>> modules, Rules r
                 case AMMO -> AmmoItemBuilder.create().setId(id).setCount(count).build();
                 case POTION -> PotionContents.createItemStack(Items.POTION,
                         BuiltInRegistries.POTION.getHolder(id).orElseThrow()).copyWithCount(count);
+                case ATTACHMENT -> AttachmentItemBuilder.create().setId(id).build();
             };
         }
 
@@ -104,6 +127,8 @@ record RaidConfig(Base base, Map<RaidLayout.Role, List<Module>> modules, Rules r
                         && BuiltInRegistries.POTION.getHolder(id)
                                 .map(potion -> stack.getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY)
                                         .is(potion)).orElse(false);
+                case ATTACHMENT -> stack.getItem() instanceof IAttachment attachment
+                        && id.equals(attachment.getAttachmentId(stack));
             };
         }
 
@@ -113,6 +138,7 @@ record RaidConfig(Base base, Map<RaidLayout.Role, List<Module>> modules, Rules r
                 case GUN -> count == 1 && TimelessAPI.getCommonGunIndex(id).isPresent();
                 case AMMO -> TimelessAPI.getCommonAmmoIndex(id).isPresent();
                 case POTION -> BuiltInRegistries.POTION.containsKey(id);
+                case ATTACHMENT -> count == 1 && TimelessAPI.getCommonAttachmentIndex(id).isPresent();
             };
             require(valid && count > 0 && count <= 64, "Invalid item stack " + this);
         }
@@ -223,6 +249,26 @@ record RaidConfig(Base base, Map<RaidLayout.Role, List<Module>> modules, Rules r
                     "Invalid resale price: " + identifier);
             sell.put(identifier, entry.getValue().getAsInt());
         });
+        var attachmentSell = new LinkedHashMap<ResourceLocation, Integer>();
+        if (json.has("attachment_sell")) {
+            json.getAsJsonObject("attachment_sell").entrySet().forEach(entry -> {
+                var identifier = ResourceLocation.parse(entry.getKey());
+                int price = entry.getValue().getAsInt();
+                new Stack(Kind.ATTACHMENT, identifier, 1).validate();
+                require(price > 0, "Invalid attachment resale price " + identifier);
+                attachmentSell.put(identifier, price);
+            });
+            require(attachmentSell.size() <= MAX_ATTACHMENT_PRICES, "Too many attachment resale prices");
+            for (var offers : vendors.values()) {
+                for (var offer : offers) {
+                    if (offer.stack.kind == Kind.ATTACHMENT && offer.sell == 0) {
+                        int price = attachmentSell.getOrDefault(offer.stack.id, 0);
+                        require((long) price * offer.stack.count < offer.buy,
+                                "Buy and resale form a profitable loop: " + offer.stack.id);
+                    }
+                }
+            }
+        }
         var stackLimits = new LinkedHashMap<ResourceLocation, Integer>();
         if (json.has("stack_limits")) {
             json.getAsJsonObject("stack_limits").entrySet().forEach(entry -> {
@@ -234,26 +280,23 @@ record RaidConfig(Base base, Map<RaidLayout.Role, List<Module>> modules, Rules r
                 stackLimits.put(identifier, limit);
             });
         }
-        var loot = new EnumMap<RaidLayout.Role, Loot>(RaidLayout.Role.class);
+        var loot = new EnumMap<RaidLayout.Role, DistrictLoot>(RaidLayout.Role.class);
         for (var role : RaidLayout.Role.values()) {
             if (role == RaidLayout.Role.EXIT) continue;
             JsonObject entry = json.getAsJsonObject("loot").getAsJsonObject(role.name());
-            var key = ResourceKey.create(Registries.LOOT_TABLE, id(entry, "table"));
-            require(server.reloadableRegistries().getLootTable(key) != LootTable.EMPTY, "Missing loot table " + key);
-            int chance = number(entry, "chance");
-            require(chance >= 0 && chance <= 100, "Invalid bonus chance " + role);
-            loot.put(role, new Loot(key, stacks(entry, "bonus"), chance));
+            var variants = new LinkedHashMap<ResourceLocation, Loot>();
+            if (entry.has("variants")) {
+                entry.getAsJsonObject("variants").entrySet().forEach(variant -> {
+                    var block = ResourceLocation.parse(variant.getKey());
+                    require(BuiltInRegistries.BLOCK.get(block) instanceof LootCrateBlock, "Unknown crate " + block);
+                    variants.put(block, loot(server, variant.getValue().getAsJsonObject()));
+                });
+            }
+            loot.put(role, new DistrictLoot(loot(server, entry), Map.copyOf(variants)));
         }
         var enemies = new EnumMap<Threat, Enemy>(Threat.class);
         for (JsonElement value : json.getAsJsonArray("enemies")) {
-            JsonObject entry = value.getAsJsonObject();
-            var enemy = new Enemy(Threat.valueOf(str(entry, "type")), str(entry, "name"),
-                    id(entry, "gun"), id(entry, "ammo"), number(entry, "magazine"), number(entry, "health"),
-                    number(entry, "armor"));
-            new Stack(Kind.GUN, enemy.gun, 1).validate();
-            new Stack(Kind.AMMO, enemy.ammo, 1).validate();
-            require(enemy.magazine > 1 && enemy.health > 0 && enemy.armor >= 0 && enemy.armor <= 2,
-                    "Invalid enemy stats " + enemy.type);
+            var enemy = enemy(value.getAsJsonObject());
             require(enemies.put(enemy.type, enemy) == null, "Duplicate enemy profile " + enemy.type);
         }
         require(enemies.size() == Threat.values().length, "Missing enemy profile");
@@ -270,7 +313,57 @@ record RaidConfig(Base base, Map<RaidLayout.Role, List<Module>> modules, Rules r
         var cargo = id(json, "cargo");
         new Stack(Kind.ITEM, cargo, 1).validate();
         return new Rules(stacks(json, "starter"), cargo, funds, currencyScale, chestPriceStep, bulletResistance, vendors,
-                sell, stackLimits, loot, Map.copyOf(enemies), List.copyOf(quests));
+                sell, Map.copyOf(attachmentSell), stackLimits, loot, Map.copyOf(enemies), List.copyOf(quests));
+    }
+
+    private static Loot loot(MinecraftServer server, JsonObject entry) {
+        var key = ResourceKey.create(Registries.LOOT_TABLE, id(entry, "table"));
+        require(server.reloadableRegistries().getLootTable(key) != LootTable.EMPTY, "Missing loot table " + key);
+        var pools = new ArrayList<LootPool>();
+        if (entry.has("bonus")) {
+            int chance = number(entry, "chance");
+            require(chance >= 0 && chance <= 100, "Invalid bonus chance " + key);
+            pools.add(new LootPool(stacks(entry, "bonus"), 0, chance));
+        }
+        if (entry.has("pools")) {
+            for (var value : entry.getAsJsonArray("pools")) {
+                var pool = value.getAsJsonObject();
+                var items = stacks(pool, "items");
+                int rolls = number(pool, "rolls");
+                int extra = pool.has("extra_chance") ? number(pool, "extra_chance") : 0;
+                require(rolls >= 0 && extra >= 0 && extra <= 100 && rolls <= items.size() - (extra > 0 ? 1 : 0),
+                        "Invalid crate loot pool " + key);
+                pools.add(new LootPool(items, rolls, extra));
+            }
+        }
+        return new Loot(key, List.copyOf(pools));
+    }
+
+    private static Enemy enemy(JsonObject entry) {
+        var type = Threat.valueOf(str(entry, "type"));
+        var gunId = id(entry, "gun");
+        var ammoId = id(entry, "ammo");
+        int magazine = number(entry, "magazine");
+        int health = number(entry, "health");
+        int armor = number(entry, "armor");
+        new Stack(Kind.GUN, gunId, 1).validate();
+        new Stack(Kind.AMMO, ammoId, 1).validate();
+        require(magazine > 1 && health > 0 && armor >= 0 && armor <= 2, "Invalid enemy stats " + type);
+
+        var pool = entry.getAsJsonObject("attachment_pool");
+        int chance = pool == null ? 0 : number(pool, "chance");
+        require(chance >= 0 && chance <= 100, "Invalid attachment chance " + type);
+        List<Stack> attachments = pool == null ? List.of() : stacks(pool, "items");
+        if (!attachments.isEmpty()) {
+            ItemStack weapon = gun(gunId, 0);
+            var gunItem = IGun.getIGunOrNull(weapon);
+            for (Stack attachment : attachments) {
+                require(attachment.kind == Kind.ATTACHMENT && gunItem != null
+                                && gunItem.allowAttachment(weapon, attachment.create()),
+                        "Invalid attachment " + attachment.id + " for " + type + " weapon " + gunId);
+            }
+        }
+        return new Enemy(type, str(entry, "name"), gunId, ammoId, magazine, health, armor, chance, attachments);
     }
 
     private static JsonObject read(MinecraftServer server, String file) throws IOException {

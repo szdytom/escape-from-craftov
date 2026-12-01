@@ -1,3 +1,19 @@
 {
-  "variants": {"": {"model": "searchable_crates:block/loot_crate"}}
+  "variants": {
+    "facing=north": {
+      "model": "searchable_crates:block/loot_crate"
+    },
+    "facing=east": {
+      "model": "searchable_crates:block/loot_crate",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "searchable_crates:block/loot_crate",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "searchable_crates:block/loot_crate",
+      "y": 270
+    }
+  }
 }

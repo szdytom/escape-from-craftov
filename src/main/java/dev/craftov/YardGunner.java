@@ -129,7 +129,7 @@ final class YardGunner extends PathfinderMob {
         getAttribute(Attributes.MAX_HEALTH).setBaseValue(profile.health());
         getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(tactics.sight);
         setHealth(profile.health());
-        setItemInHand(InteractionHand.MAIN_HAND, RaidConfig.gun(profile.gun(), magazine - 1));
+        setItemInHand(InteractionHand.MAIN_HAND, profile.createWeapon(registryAccess(), getRandom()));
         setDropChance(EquipmentSlot.MAINHAND, 0);
         if (getRandom().nextInt(100) < HEALING_POTION_CHANCE) {
             setItemInHand(InteractionHand.OFF_HAND, PotionContents.createItemStack(Items.POTION, Potions.HEALING));

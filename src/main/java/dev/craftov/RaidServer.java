@@ -317,7 +317,7 @@ final class RaidServer {
                 return;
             }
         }
-        if (event.getItemStack().is(Items.TNT) && !arena.getBlockState(pos).is(SearchableCrates.LOOT_CRATE.get())) {
+        if (event.getItemStack().is(Items.TNT) && !SearchableCrates.isCrate(arena.getBlockState(pos))) {
             consume(event);
             primeTnt(player, event);
         }
@@ -440,7 +440,7 @@ final class RaidServer {
         for (BlockPos pos : event.getAffectedBlocks()) {
             if (ArenaWorld.inside(Vec3.atCenterOf(pos)) && aboveFloor(pos)
                     && !ArenaWorld.protectedByExit(pos, raid.site.exits())
-                    && !arena.getBlockState(pos).is(SearchableCrates.LOOT_CRATE.get())
+                    && !SearchableCrates.isCrate(arena.getBlockState(pos))
                     && arena.getBlockState(pos).is(BREACHABLE)) allowed.add(pos.immutable());
         }
         event.getAffectedBlocks().clear();
