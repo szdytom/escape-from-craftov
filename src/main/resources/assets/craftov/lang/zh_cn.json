@@ -38,6 +38,7 @@
   "tooltip.craftov.sell_stack": "回收价 · %s / 件（整组 %s）",
   "tooltip.craftov.recycle": "可无偿回收",
   "tooltip.craftov.buy": "购买价 · %s 件共 %s",
+  "tooltip.craftov.crossbow_tnt": "行动中可用主手弩装填副手的 TNT",
   "container.craftov.cinder_cache": "烬火堡垒宝库",
   "item.craftov.cinder_key": "烬火通行钥匙",
   "map.craftov.yard": "货运园区",

@@ -13,7 +13,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import net.minecraft.advancements.CriteriaTriggers;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -23,18 +25,21 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.stats.Stats;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.ChargedProjectiles;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
@@ -47,7 +52,9 @@ import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
+import net.neoforged.neoforge.event.entity.living.LivingGetProjectileEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.event.entity.player.ArrowLooseEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
@@ -61,6 +68,8 @@ final class RaidServer {
     private static final int BASE_DEPTH = 25;
     private static final int EXTRACT_TICKS = 100;
     private static final String RAID_SEED = "craftov_raid_seed";
+    private static final String LAUNCHED_TNT = "craftov_launched_tnt";
+    private static final int LAUNCHED_TNT_FUSE = 40;
     private static final long RECONNECT_MILLIS = 60_000;
     private static final TagKey<Block> BREACHABLE = TagKey.create(Registries.BLOCK, Craftov.id("breachable"));
     private static final ResourceLocation RAID_BULLET_RESISTANCE = Craftov.id("raid_bullet_resistance");
@@ -364,6 +373,44 @@ final class RaidServer {
         }
     }
 
+    void crossbowAmmo(LivingGetProjectileEvent event) {
+        if (!(event.getEntity() instanceof Player player) || player.isSpectator()
+                || event.getProjectileWeaponItemStack() != player.getMainHandItem()
+                || !player.getMainHandItem().is(Items.CROSSBOW) || !player.getOffhandItem().is(Items.TNT)) return;
+        if (player instanceof ServerPlayer serverPlayer ? isActive(serverPlayer)
+                : RaidDestination.isArena(player.level().dimension())) {
+            event.setProjectileItemStack(player.getOffhandItem());
+        }
+    }
+
+    void crossbowShot(ArrowLooseEvent event) {
+        ItemStack crossbow = event.getBow();
+        if (!crossbow.is(Items.CROSSBOW)
+                || !crossbow.getOrDefault(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.EMPTY).contains(Items.TNT)) {
+            return;
+        }
+        // Vanilla fires a regular arrow for an unrecognized charged item.
+        event.setCanceled(true);
+        if (!(event.getEntity() instanceof ServerPlayer player) || !isActive(player)
+                || !ArenaWorld.inside(player.position()) || raid.site == null
+                || ArenaWorld.protectedByExit(player.blockPosition(), raid.site.exits())) return;
+        InteractionHand hand = crossbow == player.getMainHandItem() ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
+        if (crossbow != player.getItemInHand(hand)) return;
+
+        var tnt = new PrimedTnt(arena, player.getX(), player.getEyeY() - 0.45, player.getZ(), player);
+        tnt.setFuse(LAUNCHED_TNT_FUSE);
+        tnt.setDeltaMovement(player.getLookAngle().scale(1.35).add(0, 0.35, 0));
+        tnt.getPersistentData().putBoolean(LAUNCHED_TNT, true);
+        if (!arena.addFreshEntity(tnt)) return;
+
+        crossbow.set(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.EMPTY);
+        crossbow.hurtAndBreak(3, player, LivingEntity.getSlotForHand(hand));
+        player.awardStat(Stats.ITEM_USED.get(Items.CROSSBOW));
+        CriteriaTriggers.SHOT_CROSSBOW.trigger(player, crossbow);
+        arena.playSound(null, player.blockPosition(), SoundEvents.CROSSBOW_SHOOT, SoundSource.PLAYERS, 1, 0.75F);
+        arena.playSound(null, tnt.getX(), tnt.getY(), tnt.getZ(), SoundEvents.TNT_PRIMED, SoundSource.BLOCKS, 1, 1);
+    }
+
     void damage(LivingIncomingDamageEvent event) {
         if (config == null) return;
         if (event.getEntity() instanceof ServerPlayer player && !isActive(player)) event.setCanceled(true);
@@ -424,10 +471,12 @@ final class RaidServer {
         if (killer instanceof ServerPlayer player && raid.members.containsKey(player.getUUID())) raid.kills++;
 
         var loot = new ArrayList<ItemStack>();
-        var profile = encounter.profile();
-        var ammo = new RaidConfig.Stack(RaidConfig.Kind.AMMO, profile.ammo(), profile.spareRounds(gunner.getRandom()));
-        rules().addLoot(loot, ammo.create());
-        loot.add(gunner.getMainHandItem());
+        var weapon = gunner.getMainHandItem();
+        var loadout = encounter.profile().weaponFor(weapon);
+        if (loadout != null) {
+            rules().addLoot(loot, loadout.spareAmmo(gunner.getRandom()).create());
+        }
+        loot.add(weapon);
         loot.add(gunner.getOffhandItem());
         gunner.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
         gunner.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
@@ -436,12 +485,25 @@ final class RaidServer {
         }
     }
 
+    void startExplosion(ExplosionEvent.Start event) {
+        if (!(event.getExplosion().getDirectSourceEntity() instanceof PrimedTnt tnt)
+                || !tnt.getPersistentData().getBoolean(LAUNCHED_TNT)) return;
+        Vec3 center = event.getExplosion().center();
+        if (raid == null || raid.site == null || event.getLevel() != arena || !ArenaWorld.inside(center)
+                || ArenaWorld.protectedByExit(BlockPos.containing(center), raid.site.exits())) event.setCanceled(true);
+    }
+
     void detonate(ExplosionEvent.Detonate event) {
         if (config == null || event.getLevel().isClientSide()) return;
         if (raid == null || raid.site == null || event.getLevel() != arena) {
             event.getAffectedBlocks().clear();
             event.getAffectedEntities().clear();
             return;
+        }
+        if (event.getExplosion().getDirectSourceEntity() instanceof PrimedTnt tnt
+                && tnt.getPersistentData().getBoolean(LAUNCHED_TNT)) {
+            event.getAffectedEntities().removeIf(entity -> !ArenaWorld.inside(entity.position())
+                    || ArenaWorld.protectedByExit(entity.blockPosition(), raid.site.exits()));
         }
         boolean damaged = false;
         var allowed = new ArrayList<BlockPos>();

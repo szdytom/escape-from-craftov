@@ -2,7 +2,6 @@ package dev.craftov;
 
 import com.tacz.guns.api.entity.IGunOperator;
 import com.tacz.guns.api.entity.ShootResult;
-import com.tacz.guns.api.item.IGun;
 import java.util.EnumSet;
 import java.util.List;
 import net.minecraft.ChatFormatting;
@@ -24,6 +23,7 @@ import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.CrossbowItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.PotionContents;
@@ -62,17 +62,27 @@ final class YardGunner extends PathfinderMob {
 
     private record Tactics(int sight, int hearing, int leash, int preferredRange, int fireRange,
                            int warmup, int burst, int shotInterval, int reload, float spread, int patrolPause) {
-        static Tactics from(RaidConfig.Threat threat) {
-            return switch (threat) {
+        static Tactics from(RaidConfig.Threat threat, RaidConfig.WeaponStyle style) {
+            Tactics standard = switch (threat) {
                 case LOOKOUT -> new Tactics(42, 36, 28, 15, 26, 16, 2, 13, 37, 6, 28);
                 case PATROL -> new Tactics(56, 49, 42, 23, 42, 12, 3, 6, 35, 4, 16);
                 case WARDEN -> new Tactics(64, 56, 46, 29, 54, 10, 3, 6, 37, 3, 22);
                 case MARKSMAN -> new Tactics(78, MAX_HEARING, 46, 42, 72, 16, 2, 13, 49, 2, 36);
             };
+            return switch (style) {
+                case STANDARD -> standard;
+                case SHOTGUN -> new Tactics(standard.sight, standard.hearing, standard.leash,
+                        9, 14, 16, 1, 12, 50, 5, standard.patrolPause);
+                case BOLT_ACTION -> new Tactics(standard.sight, standard.hearing, standard.leash,
+                        standard.preferredRange, standard.fireRange, 24, 1, 22, 60, 2, standard.patrolPause);
+                case CROSSBOW -> new Tactics(standard.sight, standard.hearing, standard.leash,
+                        17, 28, 12, 1, 10, 0, 0, standard.patrolPause);
+            };
         }
     }
 
     private Tactics tactics;
+    private RaidConfig.Weapon weapon;
     private BlockPos post;
     private BlockPos deployment;
     private List<BlockPos> waypoints;
@@ -81,7 +91,6 @@ final class YardGunner extends PathfinderMob {
     private int group;
     private int minX;
     private int maxX;
-    private int magazine;
     private int reloadUntil;
     private Vec3 lastContact;
     private boolean rivalContact;
@@ -107,7 +116,8 @@ final class YardGunner extends PathfinderMob {
 
     void equip(RaidEncounters.Encounter encounter, boolean fresh) {
         var profile = encounter.profile();
-        tactics = Tactics.from(profile.type());
+        weapon = fresh ? profile.chooseWeapon(getRandom()) : profile.weaponFor(getMainHandItem());
+        tactics = Tactics.from(profile.type(), weapon == null ? RaidConfig.WeaponStyle.STANDARD : weapon.style());
         post = encounter.pos();
         deployment = encounter.deployment();
         waypoints = encounter.route();
@@ -119,9 +129,8 @@ final class YardGunner extends PathfinderMob {
         nextRivalScan = tickCount + 44 + getRandom().nextInt(84);
         minX = encounter.minX();
         maxX = encounter.maxX();
-        magazine = profile.magazine();
         if (!fresh) {
-            IGunOperator.fromLivingEntity(this).draw(this::getMainHandItem);
+            if (weapon instanceof RaidConfig.Gun) IGunOperator.fromLivingEntity(this).draw(this::getMainHandItem);
             return;
         }
         setCustomName(Component.literal(profile.name()).withStyle(faction.color));
@@ -129,7 +138,7 @@ final class YardGunner extends PathfinderMob {
         getAttribute(Attributes.MAX_HEALTH).setBaseValue(profile.health());
         getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(tactics.sight);
         setHealth(profile.health());
-        setItemInHand(InteractionHand.MAIN_HAND, profile.createWeapon(registryAccess(), getRandom()));
+        setItemInHand(InteractionHand.MAIN_HAND, weapon.createWeapon(registryAccess(), getRandom()));
         setDropChance(EquipmentSlot.MAINHAND, 0);
         if (getRandom().nextInt(100) < HEALING_POTION_CHANCE) {
             setItemInHand(InteractionHand.OFF_HAND, PotionContents.createItemStack(Items.POTION, Potions.HEALING));
@@ -140,7 +149,7 @@ final class YardGunner extends PathfinderMob {
             setItemSlot(EquipmentSlot.CHEST, new ItemStack(armor));
             setDropChance(EquipmentSlot.CHEST, 0);
         }
-        IGunOperator.fromLivingEntity(this).draw(this::getMainHandItem);
+        if (weapon instanceof RaidConfig.Gun) IGunOperator.fromLivingEntity(this).draw(this::getMainHandItem);
     }
 
     @Override
@@ -269,6 +278,11 @@ final class YardGunner extends PathfinderMob {
     private boolean canDrinkSafely() {
         return tactics != null && hurtTime == 0 && !canSee(getTarget())
                 && level().players().stream().noneMatch(this::canSee);
+    }
+
+    @Override
+    public ItemStack getProjectile(ItemStack stack) {
+        return stack.is(Items.CROSSBOW) ? new ItemStack(Items.ARROW) : super.getProjectile(stack);
     }
 
     @Override
@@ -442,10 +456,7 @@ final class YardGunner extends PathfinderMob {
     }
 
     private void refillMagazine() {
-        var gun = IGun.getIGunOrNull(getMainHandItem());
-        if (gun != null) {
-            gun.setCurrentAmmoCount(getMainHandItem(), magazine - 1);
-            gun.setBulletInBarrel(getMainHandItem(), true);
+        if (weapon instanceof RaidConfig.Gun gun && gun.loadMagazine(getMainHandItem())) {
             playSound(SoundEvents.IRON_TRAPDOOR_CLOSE, 0.45F, 1.6F);
         }
         reloadUntil = 0;
@@ -481,18 +492,28 @@ final class YardGunner extends PathfinderMob {
 
         @Override
         public void stop() {
-            IGunOperator.fromLivingEntity(YardGunner.this).aim(false);
+            if (weapon instanceof RaidConfig.Gun) IGunOperator.fromLivingEntity(YardGunner.this).aim(false);
+            if (isChargingCrossbow()) stopUsingItem();
             getNavigation().stop();
+        }
+
+        private boolean isChargingCrossbow() {
+            return isUsingItem() && getUsedItemHand() == InteractionHand.MAIN_HAND && getUseItem().is(Items.CROSSBOW);
         }
 
         @Override
         public void tick() {
             LivingEntity target = getTarget();
-            var operator = IGunOperator.fromLivingEntity(YardGunner.this);
+            ItemStack held = getMainHandItem();
+            var operator = weapon instanceof RaidConfig.Gun ? IGunOperator.fromLivingEntity(YardGunner.this) : null;
+            if (isChargingCrossbow() && getTicksUsingItem() >= CrossbowItem.getChargeDuration(held, YardGunner.this)) {
+                releaseUsingItem();
+                nextShot = tickCount + 8;
+            }
             boolean visible = canSee(target);
             double distance = visible ? distanceToSqr(target) : Double.POSITIVE_INFINITY;
             boolean firingRange = distance <= tactics.fireRange * tactics.fireRange;
-            operator.aim(firingRange && reloadUntil == 0);
+            if (operator != null) operator.aim(firingRange && reloadUntil == 0);
 
             if (!visible) {
                 aimedAt = null;
@@ -541,6 +562,18 @@ final class YardGunner extends PathfinderMob {
                 nextShot = tickCount + 4;
                 return;
             }
+
+            if (held.getItem() instanceof CrossbowItem crossbow) {
+                if (!CrossbowItem.isCharged(held)) {
+                    if (!isUsingItem()) startUsingItem(InteractionHand.MAIN_HAND);
+                    return;
+                }
+                crossbow.performShooting(level(), YardGunner.this, InteractionHand.MAIN_HAND, held, 2.2F, 2, target);
+                swing(InteractionHand.MAIN_HAND);
+                nextShot = tickCount + tactics.shotInterval;
+                return;
+            }
+            if (operator == null) return;
 
             Vec3 offset = aim.subtract(eye);
             float pitch = (float) (-Math.atan2(offset.y, offset.horizontalDistance()) * Mth.RAD_TO_DEG);

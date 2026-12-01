@@ -2,6 +2,7 @@ package dev.craftov;
 
 import java.util.List;
 import net.minecraft.ChatFormatting;
+import net.minecraft.client.model.AnimationUtils;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.model.geom.ModelLayers;
@@ -13,6 +14,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.item.Items;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -38,6 +40,9 @@ final class CraftovClient {
         var stack = event.getItemStack();
         if (stack.is(Craftov.CINDER_KEY.get()) && !TradePrices.isMenuIcon(stack)) {
             event.getToolTip().add(Component.translatable("tooltip.craftov.cinder_key").withStyle(ChatFormatting.GOLD));
+        }
+        if (stack.is(Items.CROSSBOW) && !TradePrices.isMenuIcon(stack)) {
+            event.getToolTip().add(Component.translatable("tooltip.craftov.crossbow_tnt").withStyle(ChatFormatting.GRAY));
         }
         if (tradePrices == null || stack.isEmpty() || TradePrices.isMenuIcon(stack)) return;
         event.getToolTip().add(tradePrices.saleTooltip(stack).copy().withStyle(ChatFormatting.GRAY));
@@ -88,14 +93,18 @@ final class CraftovClient {
         @Override
         public void setupAnim(YardGunner gunner, float walk, float speed, float age, float yaw, float pitch) {
             super.setupAnim(gunner, walk, speed, age, yaw, pitch);
-            if (!gunner.isUsingItem() || gunner.getUsedItemHand() != InteractionHand.OFF_HAND) return;
-            boolean left = gunner.getMainArm() == HumanoidArm.RIGHT;
-            ModelPart arm = left ? leftArm : rightArm;
-            ModelPart sleeve = left ? leftSleeve : rightSleeve;
-            arm.xRot = -1.9F + head.xRot * 0.3F;
-            arm.yRot = left ? 0.45F : -0.45F;
-            arm.zRot = 0;
-            sleeve.copyFrom(arm);
+            boolean rightHanded = gunner.getMainArm() == HumanoidArm.RIGHT;
+            if (gunner.isUsingItem() && gunner.getUsedItemHand() == InteractionHand.OFF_HAND) {
+                ModelPart arm = rightHanded ? leftArm : rightArm;
+                arm.xRot = -1.9F + head.xRot * 0.3F;
+                arm.yRot = rightHanded ? 0.45F : -0.45F;
+                arm.zRot = 0;
+            } else if (gunner.getMainHandItem().is(Items.CROSSBOW)) {
+                if (gunner.isUsingItem()) AnimationUtils.animateCrossbowCharge(rightArm, leftArm, gunner, rightHanded);
+                else AnimationUtils.animateCrossbowHold(rightArm, leftArm, head, rightHanded);
+            }
+            leftSleeve.copyFrom(leftArm);
+            rightSleeve.copyFrom(rightArm);
         }
     }
 }

@@ -41,6 +41,9 @@ public final class Craftov {
         bus.addListener(game::enemyHit);
         bus.addListener(game::death);
         bus.addListener(game::enemyDrops);
+        bus.addListener(game::crossbowAmmo);
+        bus.addListener(game::crossbowShot);
+        bus.addListener(game::startExplosion);
         bus.addListener(game::detonate);
         bus.addListener(game::entityJoin);
         bus.addListener((GunShootEvent event) -> game.gunShot(event));

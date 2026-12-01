@@ -11,6 +11,7 @@ import com.tacz.guns.api.item.builder.AmmoItemBuilder;
 import com.tacz.guns.api.item.builder.AttachmentItemBuilder;
 import com.tacz.guns.api.item.builder.GunItemBuilder;
 import com.tacz.guns.api.item.gun.FireMode;
+import com.tacz.guns.resource.pojo.data.gun.Bolt;
 import dev.searchablecrates.LootCrateBlock;
 import java.io.IOException;
 import java.io.Reader;
@@ -43,6 +44,7 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules) {
     enum Kind { ITEM, GUN, AMMO, POTION, ATTACHMENT }
     enum Goal { EXTRACT, KILL, VISIT, CARGO, BREACH }
     enum Threat { LOOKOUT, PATROL, WARDEN, MARKSMAN }
+    enum WeaponStyle { STANDARD, SHOTGUN, BOLT_ACTION, CROSSBOW }
 
     record Base(ResourceLocation structure, BlockPos origin, BlockPos spawn, Map<Station, BlockPos> stations) {}
     record Module(ResourceLocation structure, RaidLayout.Footprint footprint,
@@ -63,10 +65,39 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules) {
             return variants.getOrDefault(block, mixed);
         }
     }
-    record Enemy(Threat type, String name, ResourceLocation gun, ResourceLocation ammo, int magazine,
-                 int health, int armor, int attachmentChance, List<Stack> attachments) {
-        ItemStack createWeapon(HolderLookup.Provider registries, RandomSource random) {
-            ItemStack weapon = RaidConfig.gun(gun, magazine - 1);
+    record Enemy(Threat type, String name, int health, int armor, List<Weapon> weapons, int totalWeight) {
+        Weapon chooseWeapon(RandomSource random) {
+            if (weapons.size() == 1) return weapons.getFirst();
+            int roll = random.nextInt(totalWeight);
+            for (Weapon weapon : weapons) {
+                roll -= weapon.weight();
+                if (roll < 0) return weapon;
+            }
+            throw new IllegalStateException("Invalid weapon weights for " + type);
+        }
+
+        Weapon weaponFor(ItemStack stack) {
+            for (Weapon weapon : weapons) {
+                if (weapon.item().matches(stack)) return weapon;
+            }
+            return null;
+        }
+    }
+
+    sealed interface Weapon permits Gun, Crossbow {
+        Stack item();
+        int weight();
+        WeaponStyle style();
+        ItemStack createWeapon(HolderLookup.Provider registries, RandomSource random);
+        Stack spareAmmo(RandomSource random);
+    }
+
+    record Gun(Stack item, ResourceLocation ammo, int magazine, boolean chambered, FireMode fireMode,
+               int weight, WeaponStyle style, int attachmentChance, List<Stack> attachments) implements Weapon {
+        @Override
+        public ItemStack createWeapon(HolderLookup.Provider registries, RandomSource random) {
+            ItemStack weapon = gunBuilder(item.id, fireMode).build();
+            loadMagazine(weapon);
             if (attachmentChance > 0 && random.nextInt(100) < attachmentChance
                     && weapon.getItem() instanceof IGun gunItem) {
                 Stack attachment = attachments.get(random.nextInt(attachments.size()));
@@ -75,11 +106,45 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules) {
             return weapon;
         }
 
-        int spareRounds(RandomSource random) {
+        boolean loadMagazine(ItemStack stack) {
+            var gunItem = IGun.getIGunOrNull(stack);
+            if (gunItem == null || !item.id.equals(gunItem.getGunId(stack))) return false;
+            gunItem.setCurrentAmmoCount(stack, chambered ? magazine - 1 : magazine);
+            gunItem.setBulletInBarrel(stack, chambered);
+            return true;
+        }
+
+        @Override
+        public Stack spareAmmo(RandomSource random) {
             boolean extra = random.nextInt(10) == 0;
             int minimum = (int) Math.ceil(magazine * (extra ? 2.5 : 1.5));
             int maximum = (int) Math.floor(magazine * (extra ? 3.0 : 2.3));
-            return random.nextIntBetweenInclusive(minimum, maximum);
+            return new Stack(Kind.AMMO, ammo, random.nextIntBetweenInclusive(minimum, maximum));
+        }
+    }
+
+    record Crossbow(int weight) implements Weapon {
+        private static final Stack ITEM = new Stack(Kind.ITEM, ResourceLocation.withDefaultNamespace("crossbow"), 1);
+        private static final ResourceLocation ARROW = ResourceLocation.withDefaultNamespace("arrow");
+
+        @Override
+        public Stack item() {
+            return ITEM;
+        }
+
+        @Override
+        public WeaponStyle style() {
+            return WeaponStyle.CROSSBOW;
+        }
+
+        @Override
+        public ItemStack createWeapon(HolderLookup.Provider registries, RandomSource random) {
+            return ITEM.create();
+        }
+
+        @Override
+        public Stack spareAmmo(RandomSource random) {
+            return new Stack(Kind.ITEM, ARROW, random.nextIntBetweenInclusive(8, 14));
         }
     }
     record Quest(String id, String name, String description, Goal goal, int amount, int reward) {}
@@ -106,7 +171,9 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules) {
         ItemStack create() {
             return switch (kind) {
                 case ITEM -> new ItemStack(BuiltInRegistries.ITEM.get(id), count);
-                case GUN -> gun(id, 0);
+                case GUN -> TimelessAPI.getCommonGunIndex(id)
+                        .map(index -> gunBuilder(id, preferredFireMode(index.getGunData().getFireModeSet())).build())
+                        .orElse(ItemStack.EMPTY);
                 case AMMO -> AmmoItemBuilder.create().setId(id).setCount(count).build();
                 case POTION -> PotionContents.createItemStack(Items.POTION,
                         BuiltInRegistries.POTION.getHolder(id).orElseThrow()).copyWithCount(count);
@@ -143,9 +210,12 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules) {
         }
     }
 
-    static ItemStack gun(ResourceLocation id, int rounds) {
-        return GunItemBuilder.create().setId(id).setCount(1).setAmmoCount(rounds)
-                .setFireMode(FireMode.SEMI).setAmmoInBarrel(rounds > 0).build();
+    private static GunItemBuilder gunBuilder(ResourceLocation id, FireMode fireMode) {
+        return GunItemBuilder.create().setId(id).setCount(1).setFireMode(fireMode);
+    }
+
+    private static FireMode preferredFireMode(List<FireMode> supported) {
+        return supported.contains(FireMode.SEMI) ? FireMode.SEMI : supported.getFirst();
     }
 
     District district(RaidDestination destination) {
@@ -357,29 +427,64 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules) {
 
     private static Enemy enemy(JsonObject entry) {
         var type = Threat.valueOf(str(entry, "type"));
-        var gunId = id(entry, "gun");
-        var ammoId = id(entry, "ammo");
-        int magazine = number(entry, "magazine");
         int health = number(entry, "health");
         int armor = number(entry, "armor");
-        new Stack(Kind.GUN, gunId, 1).validate();
+        require(health > 0 && armor >= 0 && armor <= 2, "Invalid enemy stats " + type);
+
+        var weapons = new ArrayList<Weapon>();
+        int totalWeight = 0;
+        if (entry.has("weapons")) {
+            for (var value : entry.getAsJsonArray("weapons")) {
+                var weapon = weapon(value.getAsJsonObject());
+                require(weapons.stream().noneMatch(existing -> existing.item().equals(weapon.item())),
+                        "Duplicate weapon " + weapon.item().id + " for " + type);
+                weapons.add(weapon);
+                totalWeight = Math.addExact(totalWeight, weapon.weight());
+            }
+            require(!weapons.isEmpty(), "Empty weapon pool for " + type);
+        } else {
+            // Older standalone gameplay datapacks describe one weapon directly on each enemy.
+            var weapon = weapon(entry);
+            weapons.add(weapon);
+            totalWeight = weapon.weight();
+        }
+        return new Enemy(type, str(entry, "name"), health, armor, List.copyOf(weapons), totalWeight);
+    }
+
+    private static Weapon weapon(JsonObject entry) {
+        int weight = entry.has("weight") ? number(entry, "weight") : 1;
+        require(weight > 0, "Invalid enemy weapon weight");
+        if (entry.has("item")) {
+            var item = id(entry, "item");
+            require(Crossbow.ITEM.id.equals(item), "Unsupported enemy weapon " + item);
+            return new Crossbow(weight);
+        }
+        var style = entry.has("style") ? WeaponStyle.valueOf(str(entry, "style")) : WeaponStyle.STANDARD;
+        var gunId = id(entry, "gun");
+        require(style != WeaponStyle.CROSSBOW, "Invalid gun style for " + gunId);
+        var data = TimelessAPI.getCommonGunIndex(gunId)
+                .orElseThrow(() -> new IllegalArgumentException("Unknown enemy weapon " + gunId)).getGunData();
+        var ammoId = entry.has("ammo") ? id(entry, "ammo") : data.getAmmoId();
+        int magazine = entry.has("magazine") ? number(entry, "magazine") : data.getAmmoAmount();
         new Stack(Kind.AMMO, ammoId, 1).validate();
-        require(magazine > 1 && health > 0 && armor >= 0 && armor <= 2, "Invalid enemy stats " + type);
+        require(magazine > 0 && !data.getFireModeSet().isEmpty(), "Invalid enemy weapon " + gunId);
+        var fireMode = preferredFireMode(data.getFireModeSet());
 
         var pool = entry.getAsJsonObject("attachment_pool");
         int chance = pool == null ? 0 : number(pool, "chance");
-        require(chance >= 0 && chance <= 100, "Invalid attachment chance " + type);
+        require(chance >= 0 && chance <= 100, "Invalid attachment chance for " + gunId);
         List<Stack> attachments = pool == null ? List.of() : stacks(pool, "items");
         if (!attachments.isEmpty()) {
-            ItemStack weapon = gun(gunId, 0);
+            ItemStack weapon = gunBuilder(gunId, fireMode).build();
             var gunItem = IGun.getIGunOrNull(weapon);
             for (Stack attachment : attachments) {
                 require(attachment.kind == Kind.ATTACHMENT && gunItem != null
                                 && gunItem.allowAttachment(weapon, attachment.create()),
-                        "Invalid attachment " + attachment.id + " for " + type + " weapon " + gunId);
+                        "Invalid attachment " + attachment.id + " for " + gunId);
             }
         }
-        return new Enemy(type, str(entry, "name"), gunId, ammoId, magazine, health, armor, chance, attachments);
+        return new Gun(new Stack(Kind.GUN, gunId, 1), ammoId, magazine, data.getBolt() != Bolt.OPEN_BOLT,
+                fireMode, weight, style, chance, attachments);
     }
 
     private static JsonObject read(MinecraftServer server, String file) throws IOException {
