@@ -1,6 +1,5 @@
 {
   "container.craftov.armory_cache": "Bonded Armory Cache",
   "entity.craftov.raider": "Cargo Yard Gunner",
-  "generator.craftov.escape_from_craftov": "Escape from Craftov",
-  "item.craftov.dressing": "Field Dressing"
+  "generator.craftov.escape_from_craftov": "Escape from Craftov"
 }

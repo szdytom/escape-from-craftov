@@ -755,14 +755,15 @@ final class RaidServer {
         }
         for (RaidConfig.Stack supply : config.rules().starter()) {
             int present = 0;
-            int free = -1;
             for (int slot = 0; slot < container.getContainerSize(); slot++) {
                 ItemStack item = container.getItem(slot);
-                if (item.isEmpty() && free < 0) free = slot;
                 if (supply.matches(item)) present += item.getCount();
             }
-            if (present < supply.count() && free >= 0) {
-                container.setItem(free, supply.create().copyWithCount(supply.count() - present));
+            if (present >= supply.count()) continue;
+            ItemStack restock = supply.create().copyWithCount(supply.count() - present);
+            int maxStackSize = container.getMaxStackSize(restock);
+            for (int slot = 0; slot < container.getContainerSize() && !restock.isEmpty(); slot++) {
+                if (container.getItem(slot).isEmpty()) container.setItem(slot, restock.split(maxStackSize));
             }
         }
     }

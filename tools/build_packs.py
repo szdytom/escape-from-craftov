@@ -10,6 +10,7 @@ from pathlib import Path
 NAMESPACE = "craftov"
 PACK_FORMAT = 48
 DATA_VERSION = 3955
+HEALING_POTION = "minecraft:strong_healing"
 
 
 def string(value):
@@ -514,7 +515,7 @@ def build(destination, world_preset=None):
                 trade("AMMO", "tacz:9mm", 24, 14, 0),
                 trade("AMMO", "tacz:762x39", 16, 24, 0, 2),
                 trade("AMMO", "tacz:556x45", 18, 28, 0, 4),
-                trade("ITEM", "craftov:dressing", 2, 12, 2),
+                trade("POTION", HEALING_POTION, 2, 12, 2),
                 trade("ITEM", "minecraft:tnt", 1, 18, 3),
                 trade("ITEM", "minecraft:chest", 1, 20, 0),
             ],
@@ -528,15 +529,15 @@ def build(destination, world_preset=None):
         },
         "loot": {
             "START": {"table": "craftov:yard/staging", "chance": 100,
-                "bonus": [ammo("9mm", 12), ordinary("craftov:dressing")]},
+                "bonus": [ammo("9mm", 12), item("POTION", HEALING_POTION)]},
             "SERVICE": {"table": "craftov:yard/service", "chance": 55,
-                "bonus": [ammo("9mm", 12), ordinary("craftov:dressing"),
+                "bonus": [ammo("9mm", 12), item("POTION", HEALING_POTION),
                           ordinary("minecraft:tnt"), gun("glock_17")]},
             "FREIGHT": {"table": "craftov:yard/freight", "chance": 75,
-                "bonus": [ammo("9mm", 24), ammo("762x39", 15), ordinary("craftov:dressing", 2),
+                "bonus": [ammo("9mm", 24), ammo("762x39", 15), item("POTION", HEALING_POTION, 2),
                           ordinary("minecraft:tnt", 2), gun("hk_mp5a5"), ordinary("minecraft:leather_chestplate")]},
             "BONDED": {"table": "craftov:yard/security", "chance": 65,
-                "bonus": [ammo("762x39", 24), ammo("556x45", 24), ordinary("craftov:dressing", 3),
+                "bonus": [ammo("762x39", 24), ammo("556x45", 24), item("POTION", HEALING_POTION, 3),
                           ordinary("minecraft:iron_helmet"), gun("sks_tactical")]},
             "HIGH": {"table": "craftov:yard/vault", "chance": 100,
                 "bonus": [gun("ak47"), gun("m4a1"), ordinary("minecraft:iron_chestplate")]},

@@ -106,8 +106,12 @@ final class BaseMenu extends AbstractContainerMenu {
             for (int index = 0; index < offers.size(); index++) {
                 var offer = offers.get(index);
                 var icon = offer.stack().create();
+                int quantity = icon.getCount();
+                icon.limitSize(icon.getMaxStackSize());
+                String buy = "Buy: " + price(offer);
+                if (icon.getCount() < quantity) buy += " for " + quantity;
                 var available = team.quest >= offer.unlock();
-                decorate(icon, icon.getHoverName(), "Buy: " + price(offer),
+                decorate(icon, icon.getHoverName(), buy,
                         available ? offer.isStorageChest() ? "Each team purchase raises the price."
                                 : "Delivered to your inventory" : "Unlocks after contract " + offer.unlock());
                 icons.setItem(FIRST_OFFER + index, icon);

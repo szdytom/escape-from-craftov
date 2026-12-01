@@ -26,11 +26,12 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.level.storage.loot.LootTable;
 
 record RaidConfig(Base base, Map<RaidLayout.Role, List<Module>> modules, Rules rules) {
     enum Station { STASH, ARMORER, QUARTERMASTER, TASKS, DEPARTURE }
-    enum Kind { ITEM, GUN, AMMO }
+    enum Kind { ITEM, GUN, AMMO, POTION }
     enum Goal { EXTRACT, KILL, VISIT, CARGO, BREACH }
     enum Threat { LOOKOUT, PATROL, WARDEN, MARKSMAN }
 
@@ -39,6 +40,7 @@ record RaidConfig(Base base, Map<RaidLayout.Role, List<Module>> modules, Rules r
     record Module(ResourceLocation structure, RaidLayout.Footprint footprint,
                   List<BlockPos> loot, List<BlockPos> posts) {}
     private static final ResourceLocation CHEST = ResourceLocation.withDefaultNamespace("chest");
+    private static final ResourceLocation HEALING_POTION = ResourceLocation.withDefaultNamespace("strong_healing");
 
     record Trade(Stack stack, int buy, int sell, int unlock) {
         boolean isStorageChest() {
@@ -73,6 +75,8 @@ record RaidConfig(Base base, Map<RaidLayout.Role, List<Module>> modules, Rules r
                 case ITEM -> new ItemStack(BuiltInRegistries.ITEM.get(id), count);
                 case GUN -> gun(id, 0);
                 case AMMO -> AmmoItemBuilder.create().setId(id).setCount(count).build();
+                case POTION -> PotionContents.createItemStack(Items.POTION,
+                        BuiltInRegistries.POTION.getHolder(id).orElseThrow()).copyWithCount(count);
             };
         }
 
@@ -84,6 +88,9 @@ record RaidConfig(Base base, Map<RaidLayout.Role, List<Module>> modules, Rules r
                     yield gun != null && id.equals(gun.getGunId(stack));
                 }
                 case AMMO -> stack.getItem() instanceof IAmmo ammo && id.equals(ammo.getAmmoId(stack));
+                case POTION -> stack.is(Items.POTION)
+                        && stack.getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY)
+                                .is(BuiltInRegistries.POTION.getHolder(id).orElseThrow());
             };
         }
 
@@ -92,6 +99,7 @@ record RaidConfig(Base base, Map<RaidLayout.Role, List<Module>> modules, Rules r
                 case ITEM -> BuiltInRegistries.ITEM.get(id) != Items.AIR;
                 case GUN -> count == 1 && TimelessAPI.getCommonGunIndex(id).isPresent();
                 case AMMO -> TimelessAPI.getCommonAmmoIndex(id).isPresent();
+                case POTION -> BuiltInRegistries.POTION.containsKey(id);
             };
             require(valid && count > 0 && count <= 64, "Invalid item stack " + this);
         }
@@ -262,7 +270,12 @@ record RaidConfig(Base base, Map<RaidLayout.Role, List<Module>> modules, Rules r
     }
 
     private static Stack stack(JsonObject json) {
-        var stack = new Stack(Kind.valueOf(str(json, "kind")), id(json, "id"), number(json, "count"));
+        var kind = Kind.valueOf(str(json, "kind"));
+        var id = id(json, "id");
+        int count = number(json, "count");
+        // Existing worlds may still have an older standalone gameplay pack enabled.
+        var stack = kind == Kind.ITEM && id.equals(Craftov.id("dressing"))
+                ? new Stack(Kind.POTION, HEALING_POTION, count) : new Stack(kind, id, count);
         stack.validate();
         return stack;
     }
