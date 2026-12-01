@@ -4,6 +4,7 @@ import com.tacz.guns.api.event.common.GunFireEvent;
 import com.tacz.guns.api.event.common.GunShootEvent;
 import com.tacz.guns.entity.EntityKineticBullet;
 import com.tacz.guns.init.ModAttributes;
+import dev.craftovweight.WeightContent;
 import dev.searchablecrates.LootCrate;
 import dev.searchablecrates.SearchableCrates;
 import java.io.IOException;
@@ -278,8 +279,6 @@ final class RaidServer {
         }
 
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            if (player.getFoodData().getFoodLevel() < 20) player.getFoodData().setFoodLevel(20);
-            player.getFoodData().setExhaustion(0);
             if (raid != null && raid.site != null && raid.spectators.contains(player.getUUID())) {
                 if (player.serverLevel() != arena || !ArenaWorld.inside(player.position())) {
                     move(player, arena, Vec3.atBottomCenterOf(raid.site.spawn()), GameType.SPECTATOR);
@@ -1011,6 +1010,9 @@ final class RaidServer {
     private void returnToBase(ServerPlayer player) {
         setRaidBulletResistance(player, 0);
         restoreHealth(player);
+        player.getFoodData().setFoodLevel(20);
+        player.getFoodData().setSaturation(5);
+        player.getFoodData().setExhaustion(0);
         move(player, base, Vec3.atBottomCenterOf(config.base().spawn()), GameType.SURVIVAL);
     }
 
@@ -1031,9 +1033,10 @@ final class RaidServer {
 
     private static void restoreHealth(ServerPlayer player) {
         player.setHealth(player.getMaxHealth());
-        player.removeAllEffects();
+        for (var effect : List.copyOf(player.getActiveEffects())) {
+            if (!effect.getEffect().is(WeightContent.LOAD_BOOST.getKey())) player.removeEffect(effect.getEffect());
+        }
         player.setRemainingFireTicks(0);
-        player.getFoodData().setFoodLevel(20);
     }
 
     private void move(ServerPlayer player, ServerLevel level, Vec3 pos, GameType mode) {

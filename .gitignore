@@ -3,6 +3,9 @@
 /build/
 /searchable-crates/.gradle/
 /searchable-crates/build/
+/craftov-weight/.gradle/
+/craftov-weight/build/
+/craftov-weight/run/
 /dist/
 /local/
 /out/

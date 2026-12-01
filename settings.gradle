@@ -6,3 +6,4 @@ pluginManagement {
 }
 rootProject.name = 'craftov-core'
 include 'searchable-crates'
+include 'craftov-weight'

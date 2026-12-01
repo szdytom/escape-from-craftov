@@ -4,6 +4,7 @@ plugins {
 }
 
 evaluationDependsOn(':searchable-crates')
+evaluationDependsOn(':craftov-weight')
 
 group = 'dev.craftov'
 version = '0.5.0'
@@ -31,11 +32,13 @@ neoForge {
     mods {
         craftov { sourceSet sourceSets.main }
         searchable_crates { sourceSet project(':searchable-crates').sourceSets.main }
+        craftov_weight { sourceSet project(':craftov-weight').sourceSets.main }
     }
 }
 
 dependencies {
     implementation project(':searchable-crates')
+    implementation project(':craftov-weight')
     implementation 'curse.maven:timeless-and-classics-zero-1028108:9623169'
     testImplementation 'com.google.code.gson:gson:2.10.1'
 }
@@ -89,5 +92,7 @@ tasks.register('release', Copy) {
     from(tasks.named('jar'))
     from(project(':searchable-crates').tasks.named('jar'))
     from(project(':searchable-crates').tasks.named('sourcesJar'))
+    from(project(':craftov-weight').tasks.named('jar'))
+    from(project(':craftov-weight').tasks.named('sourcesJar'))
     into('dist')
 }

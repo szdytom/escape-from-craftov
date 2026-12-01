@@ -1,0 +1,79 @@
+{
+  "burdened": {
+    "at_grams": 20000,
+    "speed_multiplier": 0.85,
+    "jump_multiplier": 0.90,
+    "sprint": true
+  },
+  "overloaded": {
+    "at_grams": 35000,
+    "speed_multiplier": 0.40,
+    "jump_multiplier": 0.60,
+    "sprint": false
+  },
+  "immobile_at_grams": 50000,
+  "hunger_exhaustion_per_block": 0.08,
+  "items": {
+    "default_grams": 250,
+    "by_id": {
+      "minecraft:amethyst_shard": 120,
+      "minecraft:arrow": 25,
+      "minecraft:bow": 900,
+      "minecraft:bread": 150,
+      "minecraft:bucket": 850,
+      "minecraft:bundle": 125,
+      "minecraft:chest": 2400,
+      "minecraft:cobblestone": 750,
+      "minecraft:copper_ingot": 350,
+      "minecraft:crossbow": 2100,
+      "minecraft:diamond": 90,
+      "minecraft:dirt": 500,
+      "minecraft:echo_shard": 70,
+      "minecraft:emerald": 80,
+      "minecraft:feather": 5,
+      "minecraft:glass_bottle": 150,
+      "minecraft:gold_ingot": 750,
+      "minecraft:gold_nugget": 80,
+      "minecraft:iron_boots": 2300,
+      "minecraft:iron_chestplate": 5600,
+      "minecraft:iron_helmet": 2300,
+      "minecraft:iron_ingot": 500,
+      "minecraft:iron_leggings": 3900,
+      "minecraft:iron_nugget": 55,
+      "minecraft:iron_pickaxe": 1550,
+      "minecraft:iron_sword": 1350,
+      "minecraft:leather": 180,
+      "minecraft:leather_boots": 650,
+      "minecraft:leather_chestplate": 1450,
+      "minecraft:leather_helmet": 500,
+      "minecraft:leather_leggings": 1050,
+      "minecraft:netherite_scrap": 400,
+      "minecraft:oak_log": 650,
+      "minecraft:oak_planks": 160,
+      "minecraft:potion": 400,
+      "minecraft:quartz": 180,
+      "minecraft:redstone": 100,
+      "minecraft:shield": 2100,
+      "minecraft:shulker_box": 1700,
+      "minecraft:stone": 750,
+      "minecraft:tnt": 1700,
+      "minecraft:water_bucket": 1850
+    }
+  },
+  "guns": {
+    "default_grams": 3200
+  },
+  "ammo": {
+    "default_grams": 16,
+    "by_id": {
+      "tacz:12g": 42,
+      "tacz:30_06": 27,
+      "tacz:556x45": 12,
+      "tacz:762x39": 17,
+      "tacz:9mm": 12
+    }
+  },
+  "attachments": {
+    "default_grams": 200
+  }
+}

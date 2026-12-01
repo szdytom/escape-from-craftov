@@ -7,6 +7,7 @@ Minecraft Java 1.21.1 的 NeoForge PvE 搜打撤整合项目，支持单人、�
 | `src/main/java/dev/craftov/` | Core 模组，包括行动流程、地图生成、敌人与基地 |
 | `src/main/resources/` | 模组元数据、客户端资源和世界类型标签 |
 | `searchable-crates/` | 独立的逐格搜索箱模组，含地图作者使用说明和许可 |
+| `craftov-weight/` | 独立的负重模组，含物品重量、移动档位和整合包配置说明 |
 | `src/test/java/` | 货运园区与烬火裂谷的道路坡度、独立跨河路线及撤离连通性检查 |
 | `tools/` | 数据包生成和完整安装包打包脚本 |
 | `gradle/wrapper/` | 固定版本的 Gradle 启动器 |
@@ -20,7 +21,7 @@ Minecraft Java 1.21.1 的 NeoForge PvE 搜打撤整合项目，支持单人、�
 ./gradlew release
 ```
 
-`release` 会运行检查，并在 `dist/` 生成 Core、[Searchable Crates](searchable-crates/README.md) 的二进制与源码 JAR，以及两个独立数据包。世界类型、场景模板和玩法数据由 `tools/build_packs.py` 生成，打包时一并嵌入 Core。
+`release` 会运行检查，并在 `dist/` 生成 Core、[Searchable Crates](searchable-crates/README.md)、[Craftov Weight](craftov-weight/README.md) 和两个独立数据包。两个独立模组均提供二进制和源码 JAR。世界类型、场景模板和玩法数据由 `tools/build_packs.py` 生成，打包时一并嵌入 Core。
 
 ## 完整安装包
 

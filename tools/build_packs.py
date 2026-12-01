@@ -960,7 +960,7 @@ def build(destination, world_preset=None):
     world["data/craftov/craftov/cinder_layout.json"] = {"modules": cinder_modules, "loot": cinder_loot}
 
     gameplay["data/craftov/craftov/district_rules.json"] = {
-        "starter": [gun("glock_17"), ammo("9mm", 24)],
+        "starter": [gun("glock_17"), ammo("9mm", 24), ordinary("bread", 4)],
         "cargo": "minecraft:echo_shard",
         "currency_scale": 100,
         "funds": 10000,
@@ -1004,6 +1004,10 @@ def build(destination, world_preset=None):
                 trade("AMMO", "tacz:12g", 10, 1800, 0, 1),
                 trade("AMMO", "tacz:30_06", 10, 2500, 0, 3),
                 trade("ITEM", "minecraft:arrow", 16, 600, 0),
+                trade("ITEM", "minecraft:bread", 4, 400, 40),
+                trade("POTION", "craftov_weight:load_boost", 1, 900, 300),
+                trade("POTION", "craftov_weight:long_load_boost", 1, 1500, 500, 1),
+                trade("POTION", "craftov_weight:strong_load_boost", 1, 1800, 600, 2),
             ],
         },
         "sell": {

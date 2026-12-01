@@ -1,0 +1,33 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="MIT"
+
+[[mods]]
+modId="craftov_weight"
+version="1.0.0"
+displayName="Craftov Weight"
+description="Configurable item weights and encumbrance for Minecraft."
+
+[[mixins]]
+config="craftov_weight.mixins.json"
+
+[[dependencies.craftov_weight]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.268,21.2)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.craftov_weight]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1]"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.craftov_weight]]
+modId="tacz"
+type="optional"
+versionRange="[1.2.0-hotfix]"
+ordering="AFTER"
+side="BOTH"

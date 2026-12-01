@@ -11,6 +11,8 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 CRATES = "searchable-crates-1.1.0"
+WEIGHT = "craftov-weight-1.0.0"
+WEIGHT_RULES = "src/main/resources/data/craftov_weight/weight_rules.json"
 
 
 def install_guides(installer, tacz):
@@ -22,7 +24,7 @@ def install_guides(installer, tacz):
         f"## 客户端安装\n\n用 Java 21 打开包内的 [NeoForge 安装程序](installer/{installer})，选 Install client。\n\n",
     )
     mods = mods.replace(
-        "用同版本的 NeoForge 安装专服，把三个 JAR 放进服务端的 `mods/`。",
+        "用同版本的 NeoForge 安装专服，把四个 JAR 放进服务端的 `mods/`。",
         "用包内的 NeoForge 安装程序选择 Install server。把包内 `mods/` 和 `world/` 复制到服务端目录。"
         "首次按提示确认 Minecraft EULA，再运行 `run.bat` 或 `run.sh`。",
     )
@@ -30,7 +32,16 @@ def install_guides(installer, tacz):
     crates = (ROOT / "searchable-crates/README.md").read_text(encoding="utf-8")
     crates = crates.replace("](LICENSE)", "](extras/searchable-crates/LICENSE)")
     crates += f"\n[Source JAR](extras/{CRATES}-sources.jar)\n"
-    return {"模组清单.md": mods, "数据包清单.md": packs, "Searchable Crates.md": crates}
+    weight = (ROOT / "craftov-weight/README.md").read_text(encoding="utf-8")
+    weight = weight.replace("](LICENSE)", "](extras/craftov-weight/LICENSE)")
+    weight = weight.replace(f"]({WEIGHT_RULES})", "](extras/craftov-weight/weight_rules.json)")
+    weight += f"\n[源码 JAR](extras/{WEIGHT}-sources.jar)\n"
+    return {
+        "模组清单.md": mods.replace("](craftov-weight/README.md)", "](Craftov Weight.md)"),
+        "数据包清单.md": packs.replace("](craftov-weight/README.md)", "](Craftov Weight.md)"),
+        "Searchable Crates.md": crates,
+        "Craftov Weight.md": weight,
+    }
 
 
 def checksum(stream):
@@ -67,12 +78,16 @@ def package(version, installer, tacz, output):
         f"mods/{tacz.name}": tacz,
         f"mods/{core}": dist / core,
         f"mods/{CRATES}.jar": dist / f"{CRATES}.jar",
+        f"mods/{WEIGHT}.jar": dist / f"{WEIGHT}.jar",
         f"extras/{CRATES}-sources.jar": dist / f"{CRATES}-sources.jar",
+        f"extras/{WEIGHT}-sources.jar": dist / f"{WEIGHT}-sources.jar",
         "extras/searchable-crates/LICENSE": ROOT / "searchable-crates/LICENSE",
+        "extras/craftov-weight/LICENSE": ROOT / "craftov-weight/LICENSE",
+        "extras/craftov-weight/weight_rules.json": ROOT / "craftov-weight" / WEIGHT_RULES,
         "world/datapacks/craftov_world.zip": dist / "craftov_world.zip",
         "world/datapacks/craftov_gameplay.zip": dist / "craftov_gameplay.zip",
     }
-    if len(binaries) != 8:
+    if len(binaries) != 12:
         raise ValueError("Mod JARs must have distinct names")
     for source in binaries.values():
         if not source.is_file():

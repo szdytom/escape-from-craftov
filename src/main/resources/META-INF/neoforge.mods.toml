@@ -21,6 +21,12 @@ versionRange="[1.1.0,2)"
 ordering="AFTER"
 side="BOTH"
 [[dependencies.craftov]]
+modId="craftov_weight"
+type="required"
+versionRange="[1.0.0,2)"
+ordering="AFTER"
+side="BOTH"
+[[dependencies.craftov]]
 modId="minecraft"
 type="required"
 versionRange="[1.21.1]"
