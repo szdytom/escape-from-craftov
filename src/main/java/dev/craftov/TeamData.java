@@ -1,0 +1,116 @@
+package dev.craftov;
+
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtUtils;
+import net.minecraft.nbt.Tag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.saveddata.SavedData;
+
+final class TeamData extends SavedData {
+    static final int PAGE_SIZE = 45;
+    private static final Factory<TeamData> FACTORY = new Factory<>(TeamData::new, TeamData::load, null);
+
+    final Set<UUID> inFlight = new LinkedHashSet<>();
+    final Set<UUID> clearOnLogin = new LinkedHashSet<>();
+    private final List<SimpleContainer> pages = new ArrayList<>();
+    long funds = -1;
+    int quest;
+    int progress;
+    boolean basePlaced;
+    boolean arenaDirty;
+
+    private TeamData() {
+        newPage();
+    }
+
+    static TeamData get(ServerLevel overworld) {
+        return overworld.getDataStorage().computeIfAbsent(FACTORY, "craftov_team");
+    }
+
+    private static TeamData load(CompoundTag root, HolderLookup.Provider registries) {
+        var state = new TeamData();
+        state.funds = root.contains("funds", Tag.TAG_LONG) ? root.getLong("funds") : -1;
+        state.quest = root.getInt("quest");
+        state.progress = root.getInt("progress");
+        state.basePlaced = root.getBoolean("basePlaced");
+        state.arenaDirty = root.getBoolean("arenaDirty");
+        for (Tag entry : root.getList("inFlight", Tag.TAG_INT_ARRAY)) state.inFlight.add(NbtUtils.loadUUID(entry));
+        for (Tag entry : root.getList("clearOnLogin", Tag.TAG_INT_ARRAY)) state.clearOnLogin.add(NbtUtils.loadUUID(entry));
+
+        var pages = root.getList("pages", Tag.TAG_LIST);
+        for (int index = 0; index < pages.size(); index++) {
+            var page = index == 0 ? state.pages.getFirst() : state.newPage();
+            for (Tag entry : pages.getList(index)) {
+                var item = (CompoundTag) entry;
+                int slot = item.getInt("slot");
+                if (slot >= 0 && slot < PAGE_SIZE) {
+                    page.setItem(slot, ItemStack.parseOptional(registries, item.getCompound("stack")));
+                }
+            }
+        }
+        return state;
+    }
+
+    @Override
+    public CompoundTag save(CompoundTag root, HolderLookup.Provider registries) {
+        root.putLong("funds", funds);
+        root.putInt("quest", quest);
+        root.putInt("progress", progress);
+        root.putBoolean("basePlaced", basePlaced);
+        root.putBoolean("arenaDirty", arenaDirty);
+        ListTag active = new ListTag();
+        inFlight.forEach(id -> active.add(NbtUtils.createUUID(id)));
+        root.put("inFlight", active);
+        ListTag pending = new ListTag();
+        clearOnLogin.forEach(id -> pending.add(NbtUtils.createUUID(id)));
+        root.put("clearOnLogin", pending);
+        ListTag savedPages = new ListTag();
+        for (SimpleContainer page : pages) {
+            ListTag savedItems = new ListTag();
+            for (int index = 0; index < PAGE_SIZE; index++) {
+                ItemStack stack = page.getItem(index);
+                if (stack.isEmpty()) continue;
+                var item = new CompoundTag();
+                item.putInt("slot", index);
+                item.put("stack", stack.save(registries));
+                savedItems.add(item);
+            }
+            savedPages.add(savedItems);
+        }
+        root.put("pages", savedPages);
+        return root;
+    }
+
+    private SimpleContainer newPage() {
+        var page = new SimpleContainer(PAGE_SIZE);
+        page.addListener(container -> setDirty());
+        pages.add(page);
+        setDirty();
+        return page;
+    }
+
+    int pageCount() {
+        return pages.size();
+    }
+
+    SimpleContainer page(int index) {
+        return pages.get(index);
+    }
+
+    void deposit(ItemStack stack) {
+        for (SimpleContainer page : pages) {
+            stack = page.addItem(stack);
+            if (stack.isEmpty()) return;
+        }
+        if (!stack.isEmpty()) newPage().addItem(stack);
+    }
+}

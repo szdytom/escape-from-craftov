@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""Bundle the built Craftov release and two local dependency JARs."""
+
+import argparse
+from hashlib import sha256
+from pathlib import Path
+import re
+from tempfile import TemporaryDirectory
+from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def install_guides(installer, tacz):
+    mods = (ROOT / "模组清单.md").read_text(encoding="utf-8").split("## 从源码构建")[0]
+    mods = mods.replace("[TaCZ 发布页]", f"[{tacz}](mods/{tacz}) · [TaCZ 发布页]")
+    mods = mods.replace("](dist/craftov-core-", "](mods/craftov-core-")
+    mods = mods.replace(
+        "## 客户端安装\n\n",
+        f"## 客户端安装\n\n用 Java 21 打开包内的 [NeoForge 安装程序](installer/{installer})，选 Install client。\n\n",
+    )
+    mods = mods.replace(
+        "用同版本的 NeoForge 安装专服，把两个 JAR 放进服务端的 `mods/`。",
+        "用包内的 NeoForge 安装程序选择 Install server。把包内 `mods/` 和 `world/` 复制到服务端目录。"
+        "首次按提示确认 Minecraft EULA，再运行 `run.bat` 或 `run.sh`。",
+    )
+    packs = (ROOT / "数据包清单.md").read_text(encoding="utf-8").replace("](dist/", "](world/datapacks/")
+    return {"模组清单.md": mods, "数据包清单.md": packs}
+
+
+def checksum(stream):
+    digest = sha256()
+    while chunk := stream.read(1024 * 1024):
+        digest.update(chunk)
+    return digest.digest()
+
+
+def verify(staging, release, binaries, guides):
+    with ZipFile(staging) as archive:
+        names = set(archive.namelist())
+        if names != {f"{release}/{name}" for name in (*binaries, *guides)}:
+            raise ValueError("Unexpected files in the install archive")
+        corrupt = archive.testzip()
+        if corrupt is not None:
+            raise ValueError(f"Corrupt archive member: {corrupt}")
+        for name, source in binaries.items():
+            with archive.open(f"{release}/{name}") as packed, source.open("rb") as original:
+                if checksum(packed) != checksum(original):
+                    raise ValueError(f"Archive content differs from its source: {name}")
+        for guide, contents in guides.items():
+            for target in re.findall(r"\]\(([^)]+)\)", contents):
+                if not target.startswith(("https://", "http://")) and f"{release}/{target}" not in names:
+                    raise ValueError(f"Missing link target in {guide}: {target}")
+
+
+def package(version, installer, tacz, output):
+    release = f"Escape-from-Craftov-{version}"
+    core = f"craftov-core-{version}.jar"
+    dist = ROOT / "dist"
+    binaries = {
+        f"installer/{installer.name}": installer,
+        f"mods/{tacz.name}": tacz,
+        f"mods/{core}": dist / core,
+        "world/datapacks/craftov_world.zip": dist / "craftov_world.zip",
+        "world/datapacks/craftov_gameplay.zip": dist / "craftov_gameplay.zip",
+    }
+    if len(binaries) != 5:
+        raise ValueError("TaCZ and Craftov Core must have distinct JAR names")
+    for source in binaries.values():
+        if not source.is_file():
+            raise ValueError(f"Required file is missing: {source}")
+    output = output or dist / f"{release}-install.zip"
+    if any(output.resolve() == source.resolve() for source in binaries.values()):
+        raise ValueError("Output must be separate from the input files")
+    guides = install_guides(installer.name, tacz.name)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix=".craftov-", dir=output.parent) as temp:
+        staging = Path(temp) / output.name
+        with ZipFile(staging, "w", ZIP_STORED) as archive:
+            for name, source in binaries.items():
+                archive.write(source, f"{release}/{name}")
+            for name, contents in guides.items():
+                archive.writestr(f"{release}/{name}", contents.encode("utf-8"), compress_type=ZIP_DEFLATED)
+        verify(staging, release, binaries, guides)
+        staging.replace(output)
+    return output
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--version", required=True, help="Version built by ./gradlew release")
+    parser.add_argument("--installer", required=True, type=Path, help="Local NeoForge installer JAR")
+    parser.add_argument("--tacz", required=True, type=Path, help="Local TaCZ mod JAR")
+    parser.add_argument("--output", type=Path, help="Install archive destination (defaults to dist/)")
+    args = parser.parse_args()
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?", args.version):
+        parser.error("expected a release version such as 0.3.1")
+    if args.installer.suffix != ".jar" or args.tacz.suffix != ".jar":
+        parser.error("--installer and --tacz must be JAR files")
+    try:
+        output = package(args.version, args.installer, args.tacz, args.output)
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
+    print(f"Validated {output.name}, {output.stat().st_size:,} bytes.")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,484 @@
+package dev.craftov;
+
+import com.tacz.guns.api.entity.IGunOperator;
+import com.tacz.guns.api.entity.ShootResult;
+import com.tacz.guns.api.item.IGun;
+import java.util.EnumSet;
+import java.util.List;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
+import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+
+final class YardGunner extends PathfinderMob {
+    static final int MAX_HEARING = 66;
+    private static final int CONTACT_MEMORY = 180;
+    private static final int RADIO_RANGE = 22;
+    private static final int CHASE_MARGIN = 18;
+    private static final int RIVAL_CHASE_MARGIN = 5;
+    private static final int RIVAL_SIGHT = 18;
+    private static final int RIVAL_ENGAGEMENT_RANGE = 31;
+    private static final int[][] COVER_OFFSETS = {
+        {3, 0}, {-3, 0}, {0, 3}, {0, -3}, {5, 3}, {-5, 3}, {3, -5}, {-3, -5},
+    };
+
+    enum Faction {
+        SCAVENGERS(ChatFormatting.AQUA), FREIGHT_CREW(ChatFormatting.GOLD), SECURITY(ChatFormatting.RED);
+
+        final ChatFormatting color;
+
+        Faction(ChatFormatting color) {
+            this.color = color;
+        }
+    }
+
+    private record Tactics(int sight, int hearing, int leash, int preferredRange, int fireRange,
+                           int warmup, int burst, int shotInterval, int reload, float spread, int patrolPause) {
+        static Tactics from(RaidConfig.Threat threat) {
+            return switch (threat) {
+                case LOOKOUT -> new Tactics(42, 36, 28, 15, 26, 16, 2, 13, 37, 6, 28);
+                case PATROL -> new Tactics(56, 49, 42, 23, 42, 12, 3, 6, 35, 4, 16);
+                case WARDEN -> new Tactics(64, 56, 46, 29, 54, 10, 3, 6, 37, 3, 22);
+                case MARKSMAN -> new Tactics(78, MAX_HEARING, 46, 42, 72, 16, 2, 13, 49, 2, 36);
+            };
+        }
+    }
+
+    private Tactics tactics;
+    private BlockPos post;
+    private List<BlockPos> waypoints;
+    private int waypointIndex;
+    private int nextPatrol;
+    private Faction faction;
+    private int group;
+    private int minX;
+    private int maxX;
+    private int magazine;
+    private int reloadUntil;
+    private Vec3 lastContact;
+    private boolean rivalContact;
+    private int contactUntil;
+    private int nextRadio;
+    private int nextNoise;
+    private int nextRivalScan;
+
+    YardGunner(EntityType<? extends PathfinderMob> type, Level level) {
+        super(type, level);
+    }
+
+    void equip(RaidConfig.Enemy profile, Faction faction, BlockPos position, List<BlockPos> route,
+               int sectorMin, int sectorMax, int group) {
+        tactics = Tactics.from(profile.type());
+        post = position;
+        waypoints = route;
+        this.faction = faction;
+        this.group = group;
+        waypointIndex = getRandom().nextInt(route.size());
+        nextPatrol = tickCount + 12 + getRandom().nextInt(tactics.patrolPause);
+        nextRivalScan = tickCount + 44 + getRandom().nextInt(84);
+        minX = sectorMin;
+        maxX = sectorMax;
+        magazine = profile.magazine();
+        setCustomName(Component.literal(profile.name()).withStyle(faction.color));
+        setCanPickUpLoot(false);
+        getAttribute(Attributes.MAX_HEALTH).setBaseValue(profile.health());
+        getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(tactics.sight);
+        setHealth(profile.health());
+        setItemInHand(InteractionHand.MAIN_HAND, RaidConfig.gun(profile.gun(), magazine - 1));
+        setDropChance(EquipmentSlot.MAINHAND, 0);
+        if (profile.armor() > 0) {
+            var armor = profile.armor() == 2 ? Items.IRON_CHESTPLATE : Items.LEATHER_CHESTPLATE;
+            setItemSlot(EquipmentSlot.CHEST, new ItemStack(armor));
+            setDropChance(EquipmentSlot.CHEST, 0);
+        }
+        IGunOperator.fromLivingEntity(this).draw(this::getMainHandItem);
+    }
+
+    @Override
+    protected void registerGoals() {
+        goalSelector.addGoal(2, new CombatGoal());
+        goalSelector.addGoal(5, new PatrolGoal());
+        goalSelector.addGoal(6, new LookAtPlayerGoal(this, Player.class, 10));
+        goalSelector.addGoal(7, new RandomLookAroundGoal(this));
+    }
+
+    int group() {
+        return group;
+    }
+
+    boolean canHearShot(Vec3 point) {
+        return tactics != null && !isNoAi() && distanceToSqr(point) <= tactics.hearing * tactics.hearing;
+    }
+
+    void hearShot(Vec3 point) {
+        if (tickCount < nextNoise) return;
+        nextNoise = tickCount + 8;
+        if (!canSee(getTarget())) remember(point, false);
+    }
+
+    boolean isRival(YardGunner other) {
+        return faction != null && other.faction != null && faction != other.faction;
+    }
+
+    void respondToHit(LivingEntity attacker) {
+        if (tactics == null || !isEligible(attacker)) return;
+        if (canSee(attacker)) setTarget(attacker);
+        boolean rival = attacker instanceof YardGunner;
+        if (getTarget() == attacker || !canSee(getTarget())) remember(attacker.position(), rival);
+        radio(attacker.position(), rival);
+    }
+
+    private void remember(Vec3 point, boolean rival) {
+        lastContact = point;
+        rivalContact = rival;
+        contactUntil = tickCount + (rival ? 100 : CONTACT_MEMORY);
+    }
+
+    private void radio(Vec3 point, boolean rival) {
+        if (tickCount < nextRadio) return;
+        nextRadio = tickCount + 65;
+        for (YardGunner ally : level().getEntitiesOfClass(YardGunner.class, getBoundingBox().inflate(RADIO_RANGE),
+                ally -> ally != this && ally.group == group && ally.tactics != null && ally.isAlive()
+                        && ally.distanceToSqr(this) <= RADIO_RANGE * RADIO_RANGE)) {
+            if (!ally.canSee(ally.getTarget())) ally.remember(point, rival);
+        }
+    }
+
+    @Override
+    protected void customServerAiStep() {
+        super.customServerAiStep();
+        if (tactics == null) return;
+        if (reloadUntil != 0 && tickCount >= reloadUntil) refillMagazine();
+        if ((tickCount + getId()) % 5 == 0) seekTarget();
+    }
+
+    private void seekTarget() {
+        LivingEntity current = getTarget();
+        LivingEntity best = null;
+        double bestScore = Double.POSITIVE_INFINITY;
+        for (Player player : level().players()) {
+            double distance = distanceToSqr(player);
+            double score = player == current ? distance * 0.65 : distance;
+            if (score >= bestScore || !canSee(player)) continue;
+            if (player != current && !trackingContact() && distance > 12 * 12) {
+                Vec3 direction = player.position().subtract(position()).normalize();
+                if (getViewVector(1).dot(direction) < -0.25) continue;
+            }
+            best = player;
+            bestScore = score;
+        }
+
+        LivingEntity rival = null;
+        if (current instanceof YardGunner && canSee(current)) {
+            rival = current;
+        } else if (bestScore > 12 * 12 && tickCount >= nextRivalScan) {
+            nextRivalScan = tickCount + 14 + getRandom().nextInt(8);
+            rival = findRival();
+        }
+        if (rival != null && distanceToSqr(rival) * 1.35 < bestScore) best = rival;
+        if (best != null) {
+            if (current != best) setTarget(best);
+            boolean hostileNpc = best instanceof YardGunner;
+            remember(best.position(), hostileNpc);
+            if (current != best) radio(lastContact, hostileNpc);
+        } else if (!isEligible(current) || !trackingContact()) {
+            setTarget(null);
+        }
+    }
+
+    private YardGunner findRival() {
+        YardGunner closest = null;
+        double distanceToClosest = RIVAL_SIGHT * RIVAL_SIGHT + 1;
+        for (YardGunner candidate : level().getEntitiesOfClass(YardGunner.class,
+                getBoundingBox().inflate(RIVAL_SIGHT), this::isRival)) {
+            double distance = distanceToSqr(candidate);
+            if (distance >= distanceToClosest || !canSee(candidate)) continue;
+            Vec3 direction = candidate.position().subtract(position()).normalize();
+            if (distance > 8 * 8 && getViewVector(1).dot(direction) < -0.25) continue;
+            closest = candidate;
+            distanceToClosest = distance;
+        }
+        return closest;
+    }
+
+    private boolean isEligible(LivingEntity entity) {
+        if (entity == null || !entity.isAlive() || !ArenaWorld.inside(entity.position())) return false;
+        if (entity instanceof Player player) return !player.isSpectator() && !player.isCreative();
+        return entity instanceof YardGunner other && isRival(other);
+    }
+
+    private boolean canSee(LivingEntity target) {
+        int range = target instanceof YardGunner ? RIVAL_ENGAGEMENT_RANGE : tactics.sight;
+        return isEligible(target) && distanceToSqr(target) <= range * range
+                && getSensing().hasLineOfSight(target);
+    }
+
+    private boolean trackingContact() {
+        return lastContact != null && tickCount < contactUntil;
+    }
+
+    private int chaseMargin() {
+        return rivalContact ? RIVAL_CHASE_MARGIN : CHASE_MARGIN;
+    }
+
+    private boolean canMove(Vec3 point, boolean pursuing) {
+        int margin = pursuing ? chaseMargin() : 0;
+        double dx = point.x - post.getX() - 0.5;
+        double dz = point.z - post.getZ() - 0.5;
+        return point.x >= minX - margin && point.x < maxX + margin
+                && dx * dx + dz * dz <= tactics.leash * tactics.leash && ArenaWorld.inside(point);
+    }
+
+    private Vec3 chaseDestination(Vec3 point) {
+        int margin = chaseMargin();
+        double x = Mth.clamp(point.x, Math.max(1.5, minX - margin + 0.5),
+                Math.min(ArenaWorld.EDGE - 1.5, maxX + margin - 0.5));
+        double z = Mth.clamp(point.z, 1.5, ArenaWorld.EDGE - 1.5);
+        Vec3 fromPost = new Vec3(x - post.getX() - 0.5, 0, z - post.getZ() - 0.5);
+        double length = fromPost.horizontalDistance();
+        if (length > tactics.leash - 2) fromPost = fromPost.scale((tactics.leash - 2) / length);
+        return new Vec3(post.getX() + 0.5 + fromPost.x, point.y, post.getZ() + 0.5 + fromPost.z);
+    }
+
+    private boolean navigate(BlockPos destination, double speed, boolean pursuing, boolean partialPath) {
+        if (!canMove(Vec3.atBottomCenterOf(destination), pursuing)) return false;
+        var path = getNavigation().createPath(destination, 0);
+        if (path == null || path.getNodeCount() < 2) return false;
+        if (!path.canReach()) {
+            if (!partialPath || path.getEndNode() == null
+                    || path.getEndNode().asBlockPos().distSqr(destination)
+                    >= blockPosition().distSqr(destination) - 3) return false;
+        }
+        boolean entered = canMove(position(), pursuing);
+        for (int index = 0; index < path.getNodeCount(); index++) {
+            boolean inside = canMove(Vec3.atBottomCenterOf(path.getNode(index).asBlockPos()), pursuing);
+            if (entered && !inside) return false;
+            entered |= inside;
+        }
+        return entered && getNavigation().moveTo(path, speed);
+    }
+
+    private boolean investigate(Vec3 contact, double speed) {
+        Vec3 destination = chaseDestination(contact);
+        if (navigate(BlockPos.containing(destination), speed, true, true)) return true;
+        // A gunshot may come from behind a wall, a rooftop or outside this patrol's pursuit area.
+        Vec3 toward = destination.subtract(position());
+        Vec3 side = new Vec3(-toward.z, 0, toward.x).normalize().scale(4);
+        return navigate(BlockPos.containing(chaseDestination(destination.add(side))), speed, true, true)
+                || navigate(BlockPos.containing(chaseDestination(destination.subtract(side))), speed, true, true);
+    }
+
+    private final class PatrolGoal extends Goal {
+        PatrolGoal() {
+            setFlags(EnumSet.of(Flag.MOVE));
+        }
+
+        @Override
+        public boolean canUse() {
+            return tactics != null && tickCount >= nextPatrol && getTarget() == null && !trackingContact();
+        }
+
+        @Override
+        public boolean canContinueToUse() {
+            return !getNavigation().isDone() && getTarget() == null && !trackingContact();
+        }
+
+        @Override
+        public void start() {
+            nextPatrol = tickCount + tactics.patrolPause + getRandom().nextInt(tactics.patrolPause);
+            if (distanceToSqr(Vec3.atBottomCenterOf(post)) > 16 * 16 && navigate(post, 0.9, false, false)) return;
+            for (int i = 0; i < waypoints.size(); i++) {
+                waypointIndex = (waypointIndex + 1) % waypoints.size();
+                var destination = waypoints.get(waypointIndex);
+                if (distanceToSqr(Vec3.atBottomCenterOf(destination)) > 4
+                        && navigate(destination, 0.76, false, false)) return;
+            }
+        }
+
+        @Override
+        public void stop() {
+            getNavigation().stop();
+            nextPatrol = tickCount + tactics.patrolPause / 2 + getRandom().nextInt(tactics.patrolPause);
+        }
+    }
+
+    private boolean moveAround(LivingEntity target, boolean cover) {
+        BlockPos current = blockPosition();
+        Vec3 eye = target.getEyePosition();
+        int start = getRandom().nextInt(COVER_OFFSETS.length);
+        for (int i = 0; i < COVER_OFFSETS.length; i++) {
+            int[] offset = COVER_OFFSETS[(start + i) % COVER_OFFSETS.length];
+            BlockPos candidate = current.offset(offset[0], 0, offset[1]);
+            if (!canMove(Vec3.atBottomCenterOf(candidate), true) || !level().isEmptyBlock(candidate)
+                    || !level().isEmptyBlock(candidate.above())
+                    || !level().getBlockState(candidate.below()).isFaceSturdy(level(), candidate.below(), Direction.UP)) continue;
+            Vec3 destinationEye = Vec3.atBottomCenterOf(candidate).add(0, getEyeHeight(), 0);
+            boolean hidden = !clearSight(eye, destinationEye);
+            if (hidden == cover && navigate(candidate, cover ? 1.18 : 1.0, true, false)) return true;
+        }
+        return false;
+    }
+
+    private boolean clearSight(Vec3 from, Vec3 to) {
+        return level().clip(new ClipContext(from, to, ClipContext.Block.COLLIDER,
+                ClipContext.Fluid.NONE, this)).getType() == HitResult.Type.MISS;
+    }
+
+    private boolean clearOfAllies(Vec3 from, Vec3 to) {
+        for (YardGunner ally : level().getEntitiesOfClass(YardGunner.class, new AABB(from, to).inflate(0.5),
+                ally -> ally != this && ally.isAlive() && !isRival(ally))) {
+            if (ally.getBoundingBox().inflate(0.12).clip(from, to).isPresent()) return false;
+        }
+        return true;
+    }
+
+    private void refillMagazine() {
+        var gun = IGun.getIGunOrNull(getMainHandItem());
+        if (gun != null) {
+            gun.setCurrentAmmoCount(getMainHandItem(), magazine - 1);
+            gun.setBulletInBarrel(getMainHandItem(), true);
+            playSound(SoundEvents.IRON_TRAPDOOR_CLOSE, 0.45F, 1.6F);
+        }
+        reloadUntil = 0;
+    }
+
+    private final class CombatGoal extends Goal {
+        private int nextShot;
+        private int shotsInBurst;
+        private int nextMove;
+        private LivingEntity aimedAt;
+
+        CombatGoal() {
+            setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
+        }
+
+        @Override
+        public boolean canUse() {
+            return tactics != null && (getTarget() != null || trackingContact() || reloadUntil != 0);
+        }
+
+        @Override
+        public boolean requiresUpdateEveryTick() {
+            return true;
+        }
+
+        @Override
+        public void start() {
+            nextShot = tickCount + tactics.warmup;
+            nextMove = tickCount;
+            shotsInBurst = 0;
+            aimedAt = null;
+        }
+
+        @Override
+        public void stop() {
+            IGunOperator.fromLivingEntity(YardGunner.this).aim(false);
+            getNavigation().stop();
+        }
+
+        @Override
+        public void tick() {
+            LivingEntity target = getTarget();
+            var operator = IGunOperator.fromLivingEntity(YardGunner.this);
+            boolean visible = canSee(target);
+            double distance = visible ? distanceToSqr(target) : Double.POSITIVE_INFINITY;
+            boolean firingRange = distance <= tactics.fireRange * tactics.fireRange;
+            operator.aim(firingRange && reloadUntil == 0);
+
+            if (!visible) {
+                aimedAt = null;
+                if (trackingContact()) {
+                    getLookControl().setLookAt(lastContact.x, lastContact.y + 1.2, lastContact.z);
+                    if (tickCount >= nextMove) {
+                        nextMove = tickCount + 14 + getRandom().nextInt(8);
+                        if (distanceToSqr(lastContact) > 5) investigate(lastContact, 1.16);
+                    }
+                }
+                return;
+            }
+
+            getLookControl().setLookAt(target, 32, 35);
+            if (aimedAt != target) {
+                aimedAt = target;
+                nextShot = Math.max(nextShot, tickCount + tactics.warmup);
+                shotsInBurst = 0;
+            }
+            if (reloadUntil != 0) return;
+
+            if (tickCount >= nextMove && (distance > (tactics.preferredRange + 3) * (tactics.preferredRange + 3)
+                    || distance < 16)) {
+                nextMove = tickCount + 17 + getRandom().nextInt(7);
+                Vec3 offset = target.position().subtract(position());
+                Vec3 toward = new Vec3(offset.x, 0, offset.z).normalize();
+                if (distance < 16) {
+                    Vec3 point = position().subtract(toward.scale(4));
+                    navigate(BlockPos.containing(point), 1.07, true, false);
+                } else {
+                    double step = Math.min(23, Math.max(5, offset.horizontalDistance() - tactics.preferredRange + 2));
+                    Vec3 point = position().add(toward.scale(step));
+                    investigate(new Vec3(point.x, target.getY(), point.z), 1.13);
+                }
+            }
+            if (!firingRange || tickCount < nextShot) return;
+
+            Vec3 eye = getEyePosition();
+            Vec3 aim = target.getBoundingBox().getCenter().add(0, 0.27, 0);
+            if (!clearSight(eye, aim)) aim = target.getEyePosition();
+            if (!clearSight(eye, aim) || !clearOfAllies(eye, aim)) {
+                if (tickCount >= nextMove) {
+                    nextMove = tickCount + 15;
+                    moveAround(target, false);
+                }
+                nextShot = tickCount + 4;
+                return;
+            }
+
+            Vec3 offset = aim.subtract(eye);
+            float pitch = (float) (-Math.atan2(offset.y, offset.horizontalDistance()) * Mth.RAD_TO_DEG);
+            float yaw = (float) (Math.atan2(offset.z, offset.x) * Mth.RAD_TO_DEG) - 90;
+            float pitchError = (getRandom().nextFloat() - 0.5F) * tactics.spread;
+            float yawError = (getRandom().nextFloat() - 0.5F) * tactics.spread;
+            ShootResult result = operator.shoot(() -> pitch + pitchError, () -> yaw + yawError);
+            if (result == ShootResult.SUCCESS) {
+                swing(InteractionHand.MAIN_HAND);
+                if (++shotsInBurst == tactics.burst) {
+                    shotsInBurst = 0;
+                    nextShot = tickCount + tactics.shotInterval + 12 + getRandom().nextInt(6);
+                    if (distance >= 16) {
+                        moveAround(target, false);
+                        nextMove = tickCount + 13;
+                    }
+                } else {
+                    nextShot = tickCount + tactics.shotInterval;
+                }
+            } else if (result == ShootResult.NO_AMMO) {
+                reloadUntil = tickCount + tactics.reload;
+                nextShot = reloadUntil + 3;
+                shotsInBurst = 0;
+                moveAround(target, true);
+            } else if (result == ShootResult.NEED_BOLT) {
+                operator.bolt();
+                nextShot = tickCount + 4;
+            }
+        }
+    }
+}

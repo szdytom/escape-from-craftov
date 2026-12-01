@@ -1,0 +1,569 @@
+#!/usr/bin/env python3
+"""Build the two server packs, including the original structure templates."""
+import argparse
+import gzip
+import json
+import struct
+import zipfile
+from pathlib import Path
+
+NAMESPACE = "craftov"
+PACK_FORMAT = 48
+DATA_VERSION = 3955
+
+
+def string(value):
+    data = value.encode("utf-8")
+    return struct.pack(">H", len(data)) + data
+
+
+def nbt(kind, value):
+    if kind == 1:
+        return struct.pack(">b", value)
+    if kind == 3:
+        return struct.pack(">i", value)
+    if kind == 8:
+        return string(value)
+    if kind == 9:
+        element, values = value
+        return struct.pack(">bi", element, len(values)) + b"".join(nbt(element, v) for v in values)
+    if kind == 10:
+        return b"".join(bytes([tag]) + string(key) + nbt(tag, item)
+                        for key, (tag, item) in value.items()) + b"\0"
+    raise ValueError(kind)
+
+
+class Structure:
+    def __init__(self, width, height, depth):
+        self.size = (width, height, depth)
+        self.blocks = {}
+
+    def block(self, x, y, z, block, nbt_data=None, **properties):
+        self.blocks[(x, y, z)] = (block, properties, nbt_data)
+
+    def box(self, x1, y1, z1, x2, y2, z2, block, **properties):
+        for y in range(y1, y2 + 1):
+            for z in range(z1, z2 + 1):
+                for x in range(x1, x2 + 1):
+                    self.block(x, y, z, block, **properties)
+
+    def sign(self, x, y, z, title, subtitle="", facing="south"):
+        self.block(x, y, z, "oak_wall_sign", {
+            "id": (8, "minecraft:sign"),
+            "front_text": (10, {
+                "messages": (9, (8, [json.dumps(text) for text in ("", title, subtitle, "")])),
+                "color": (8, "black"),
+                "has_glowing_text": (1, 1),
+            }),
+            "is_waxed": (1, 1),
+        }, facing=facing, waterlogged="false")
+
+    def encode(self):
+        palette = []
+        indexes = {}
+        blocks = []
+        for pos, (block, properties, nbt_data) in self.blocks.items():
+            assert all(0 <= p < bound for p, bound in zip(pos, self.size)), pos
+            key = (block, tuple(sorted(properties.items())))
+            if key not in indexes:
+                indexes[key] = len(palette)
+                state = {"Name": (8, "minecraft:" + block)}
+                if properties:
+                    state["Properties"] = (10, {name: (8, value) for name, value in properties.items()})
+                palette.append(state)
+            entry = {"pos": (9, (3, pos)), "state": (3, indexes[key])}
+            if nbt_data:
+                entry["nbt"] = (10, nbt_data)
+            blocks.append(entry)
+        root = {"DataVersion": (3, DATA_VERSION), "size": (9, (3, self.size)),
+                "palette": (9, (10, palette)), "blocks": (9, (10, blocks)), "entities": (9, (10, []))}
+        return gzip.compress(b"\x0a\x00\x00" + nbt(10, root), mtime=0)
+
+
+def lobby():
+    s = Structure(33, 9, 25)
+    s.box(0, 0, 0, 32, 7, 24, "air")
+    s.box(0, 0, 0, 32, 0, 24, "polished_deepslate")
+    s.box(0, 1, 0, 32, 6, 0, "deepslate_bricks")
+    s.box(0, 1, 24, 32, 6, 24, "deepslate_bricks")
+    s.box(0, 1, 0, 0, 6, 24, "deepslate_bricks")
+    s.box(32, 1, 0, 32, 6, 24, "deepslate_bricks")
+    s.box(0, 7, 0, 32, 7, 24, "iron_block")
+    s.box(1, 1, 1, 31, 1, 1, "polished_blackstone_bricks")
+    s.box(1, 1, 23, 31, 1, 23, "polished_blackstone_bricks")
+    for x in (4, 10, 16, 22, 28):
+        s.box(x, 6, 4, x, 6, 20, "dark_oak_planks")
+        for z in (6, 12, 18):
+            s.block(x, 6, z, "sea_lantern")
+        s.box(x, 1, 3, x, 3, 3, "polished_deepslate")
+    s.box(12, 0, 12, 20, 0, 20, "gray_concrete")
+    for x in range(14, 19):
+        s.block(x, 0, 13, "yellow_concrete")
+    stations = [
+        ("stash", 4, "barrel", "WAREHOUSE", "Shared storage"),
+        ("armorer", 10, "smithing_table", "ARMORY", "Weapons"),
+        ("quartermaster", 16, "cartography_table", "SUPPLY", "Tools and ammo"),
+        ("tasks", 22, "lectern", "CONTRACTS", "Team log"),
+        ("departure", 28, "lodestone", "DEPLOYMENT", "Squad ready"),
+    ]
+    for _, x, block, title, subtitle in stations:
+        s.block(x, 1, 4, block)
+        s.sign(x, 3, 4, title, subtitle)
+    s.box(24, 1, 8, 31, 1, 8, "stripped_spruce_wood")
+    s.block(28, 2, 8, "barrel", facing="south", open="false")
+    s.box(30, 2, 8, 30, 4, 8, "polished_deepslate")
+    s.sign(30, 3, 9, "FIELD KIT", "Emergency issue")
+    return s, {name: [x, 1, 4] for name, x, _, _, _ in stations}
+
+
+MODULES = {
+    "START": (("West Checkpoint", 13, 11, "checkpoint"), ("Dispatch Bay", 15, 11, "dispatch")),
+    "EXIT": (("Road Gate", 13, 11, "gate"), ("Rail Ramp", 17, 11, "rail"), ("Canal Gate", 11, 12, "canal")),
+    "SERVICE": (("Break Room", 11, 13, "cottage"), ("Motor Workshop", 15, 12, "garage"),
+                ("Fuel Island", 11, 15, "fuel"), ("Pipe Garden", 13, 16, "garden"),
+                ("Tool Shed", 9, 12, "shed")),
+    "FREIGHT": (("Rail Siding", 13, 17, "siding"), ("Container Row", 13, 19, "containers"),
+                ("Sorting Hall", 17, 14, "hall"), ("Crane Bay", 15, 16, "crane"),
+                ("Cold Store", 11, 14, "cold")),
+    "BONDED": (("Guard Barracks", 13, 15, "barracks"), ("Scanner Court", 17, 13, "scanners"),
+               ("Watch Platform", 11, 17, "tower"), ("Walled Depot", 15, 17, "depot"),
+               ("Security Relay", 9, 15, "relay")),
+    "HIGH": (("Bonded Vault", 19, 19, "vault"), ("Sealed Freight", 21, 17, "sealed"),
+             ("Customs Archive", 17, 21, "archive")),
+}
+
+DISTRICTS = {
+    "START": ("blue_concrete", "polished_andesite", "STAGING"),
+    "EXIT": ("lime_concrete", "smooth_stone", "EXTRACTION"),
+    "SERVICE": ("cyan_concrete", "mud_bricks", "LOW RISK"),
+    "FREIGHT": ("orange_concrete", "smooth_stone", "MEDIUM RISK"),
+    "BONDED": ("red_concrete", "polished_deepslate", "HIGH RISK"),
+    "HIGH": ("red_concrete", "deepslate_tiles", "HIGH RISK"),
+}
+
+
+def clear_at(s, x, y, z):
+    return s.blocks.get((x, y, z), ("air",))[0] in ("air", "rail")
+
+
+def shell(s, x1, z1, x2, z2, center, wall, roof, height=4, gabled=False, rear=False):
+    for y in range(1, height + 1):
+        s.box(x1, y, z1, x2, y, z1, wall)
+        s.box(x1, y, z2, x2, y, z2, wall)
+        s.box(x1, y, z1, x1, y, z2, wall)
+        s.box(x2, y, z1, x2, y, z2, wall)
+    for z in (z1, z2) if rear else (z1,):
+        s.box(center - 1, 1, z, center + 1, 3, z, "air")
+    for z in range(z1 + 2, z2 - 1, 3):
+        s.block(x1, 2, z, "glass")
+        s.block(x2, 2, z, "glass")
+    if gabled:
+        for x in range(x1 - 1, x2 + 2):
+            y = height + 1 + (min(x - x1 + 1, x2 + 1 - x) // 2)
+            facing = "east" if x < center else "west"
+            s.box(x, y, z1 - 1, x, y, z2 + 1, "spruce_stairs", facing=facing)
+            if y > height + 1:
+                s.box(x, height + 1, z1, x, y - 1, z1, wall)
+                s.box(x, height + 1, z2, x, y - 1, z2, wall)
+    else:
+        s.box(x1 - 1, height + 1, z1, x2 + 1, height + 1, z2, roof)
+
+
+def awning(s, x1, z1, x2, z2, height, material):
+    for x in (x1, x2):
+        for z in (z1, z2):
+            s.box(x, 1, z, x, height - 1, z, "stripped_spruce_wood")
+    s.box(x1, height, z1, x2, height, z2, material)
+    s.block((x1 + x2) // 2, height - 1, (z1 + z2) // 2, "lantern", hanging="true")
+
+
+def crates(s, x1, z1, x2, z2, height, material):
+    s.box(x1, 1, z1, x2, height, z2, material)
+    for x in (x1, x2):
+        s.box(x, 1, z1, x, 1, z2, "stripped_spruce_wood", axis="z")
+
+
+def build_service(s, design, c, w, d):
+    if design == "cottage":
+        shell(s, 1, 3, w - 2, d - 2, c, "bricks", "spruce_planks", gabled=True)
+        s.box(2, 0, 4, w - 3, 0, d - 3, "spruce_planks")
+        s.box(2, 1, 5, 2, 1, 8, "bookshelf")
+        s.box(w - 4, 1, d - 4, w - 3, 1, d - 3, "white_concrete")
+    elif design == "garage":
+        shell(s, 1, 3, w - 3, d - 2, c, "gray_concrete", "stone_bricks")
+        awning(s, 2, 1, w - 4, 4, 4, "cyan_concrete")
+        crates(s, 2, 6, 4, d - 3, 2, "yellow_concrete")
+        s.box(w - 3, 0, d - 5, w - 1, 0, d - 1, "andesite")
+    elif design == "fuel":
+        awning(s, 1, 3, w - 2, 9, 4, "white_concrete")
+        for x in (c - 2, c + 2):
+            s.block(x, 1, 6, "yellow_concrete")
+            s.block(x, 2, 6, "polished_blackstone")
+        crates(s, 1, d - 4, 3, d - 2, 2, "brown_concrete")
+    elif design == "garden":
+        for x, z, width in ((1, 4, 3), (w - 4, 8, 3), (2, d - 5, 4)):
+            s.box(x, 1, z, x + width - 1, 1, z + 2, "moss_block")
+            s.box(x + 1, 2, z, x + width - 1, 2, z + 1, "flowering_azalea_leaves", persistent="true")
+        s.box(w - 3, 1, 2, w - 3, 1, 6, "copper_block")
+    else:
+        shell(s, 1, 4, w - 2, d - 2, c, "spruce_planks", "spruce_planks", 3, gabled=True)
+        s.box(1, 0, 2, w - 2, 0, 3, "spruce_planks")
+        s.block(2, 1, d - 3, "crafting_table")
+
+
+def build_freight(s, design, c, w, d):
+    if design == "siding":
+        for x in (2, w - 3):
+            s.box(x, 0, 2, x, 0, d - 2, "spruce_planks")
+            s.box(x, 1, 2, x, 1, d - 2, "rail", shape="north_south")
+        crates(s, w - 6, 7, w - 4, 12, 3, "green_concrete")
+        awning(s, 1, d - 6, c - 1, d - 2, 4, "polished_andesite")
+    elif design == "containers":
+        crates(s, 1, 3, 3, 10, 3, "orange_concrete")
+        crates(s, w - 4, 5, w - 2, 13, 4, "light_blue_concrete")
+        crates(s, 2, 13, 4, d - 3, 2, "gray_concrete")
+    elif design == "hall":
+        shell(s, 1, 4, w - 2, d - 2, c, "white_concrete", "stone_bricks", 6)
+        crates(s, 2, 7, 5, d - 3, 3, "orange_concrete")
+        crates(s, w - 6, 8, w - 3, 10, 2, "brown_concrete")
+        s.box(6, 4, d - 3, w - 7, 4, d - 3, "stripped_spruce_wood", axis="x")
+    elif design == "crane":
+        for x in (2, w - 3):
+            s.box(x, 1, 6, x, 6, 6, "yellow_concrete")
+        s.box(1, 7, 6, w - 2, 7, 6, "yellow_concrete")
+        s.box(c - 2, 4, 6, c - 2, 6, 6, "chain")
+        s.box(1, 0, 8, w - 2, 0, d - 2, "spruce_planks")
+        crates(s, 2, 9, 5, d - 3, 3, "gray_concrete")
+    else:
+        shell(s, 1, 3, w - 2, d - 2, c, "light_blue_concrete", "polished_andesite", 5)
+        crates(s, 2, d - 6, 3, d - 3, 2, "white_concrete")
+        s.box(w - 3, 1, 6, w - 3, 3, 8, "packed_ice")
+
+
+def build_bonded(s, design, c, w, d):
+    if design in ("barracks", "relay"):
+        shell(s, 1, 3, w - 2, d - 2, c, "bricks", "deepslate_tiles", 5)
+        for z in range(6, d - 3, 3):
+            s.box(2, 1, z, 3, 1, z, "gray_concrete")
+        if design == "relay":
+            s.box(c, 7, d - 4, c, 8, d - 4, "iron_block")
+            s.block(c, 9, d - 4, "redstone_block")
+    elif design == "scanners":
+        for z in (4, d - 4):
+            awning(s, c - 3, z, c + 3, z + 1, 4, "red_concrete")
+        s.box(2, 1, 3, 2, 2, d - 3, "polished_deepslate")
+        s.box(w - 3, 1, 5, w - 3, 2, d - 3, "polished_deepslate")
+    elif design == "tower":
+        for x in (1, w - 2):
+            for z in (d - 8, d - 3):
+                s.box(x, 1, z, x, 4, z, "polished_deepslate")
+        s.box(1, 4, d - 8, w - 2, 4, d - 2, "deepslate_tiles")
+        awning(s, 1, d - 8, w - 2, d - 2, 8, "red_concrete")
+        for x in (1, w - 2):
+            for z in (d - 8, d - 2):
+                s.box(x, 1, z, x, 7, z, "polished_deepslate")
+        for step in range(4):
+            s.block(2, 1 + step, d - 12 + step, "stone_brick_stairs", facing="south")
+            for y in range(1, step + 1):
+                s.block(2, y, d - 12 + step, "stone_bricks")
+    else:
+        s.box(1, 1, 3, 1, 3, d - 2, "deepslate_bricks")
+        s.box(w - 2, 1, 5, w - 2, 3, d - 2, "deepslate_bricks")
+        s.box(1, 1, d - 2, w - 2, 3, d - 2, "deepslate_bricks")
+        crates(s, 2, 7, 4, 10, 3, "red_concrete")
+        awning(s, w - 6, 8, w - 3, d - 3, 5, "polished_deepslate")
+
+
+def build_high(s, design, c, w, d):
+    shell(s, 1, 2, w - 2, d - 3, c, "polished_deepslate", "deepslate_tiles",
+          height=5 if design == "archive" else 6, rear=True)
+    for z, opening in ((6, c - 3), (d - 6, c + 3)):
+        for x in range(2, w - 2):
+            if abs(x - opening) > 1 and abs(x - c) != 1:
+                s.box(x, 1, z, x, 3, z, "red_concrete")
+    if design == "archive":
+        for x in (3, 5, w - 6, w - 4):
+            s.box(x, 1, 8, x, 2, d - 9, "bookshelf")
+    elif design == "sealed":
+        crates(s, 2, 8, 5, d - 8, 3, "green_concrete")
+        crates(s, w - 6, 8, w - 3, d - 8, 3, "orange_concrete")
+    else:
+        for x in (3, w - 4):
+            s.box(x, 1, 8, x, 4, d - 8, "iron_bars")
+    s.box(c - 2, 0, d // 2 - 2, c + 2, 0, d // 2 + 2, "red_concrete")
+
+
+def terminal(s, role, design, c, w, d):
+    if role == "START":
+        awning(s, 1, 3, w - 2, d - 2, 5, "blue_concrete")
+        crates(s, 2, 5, c - 3, d - 3, 2, "gray_concrete" if design == "checkpoint" else "light_blue_concrete")
+        s.box(c - 2, 0, 3, c + 2, 0, 7, "blue_concrete")
+        return
+    s.box(1, 0, 2, w - 2, 0, d - 2, "lime_concrete")
+    awning(s, 1, 3, w - 2, d - 2, 4, "green_concrete")
+    s.block(c, 1, 6, "lodestone")
+    s.block(c, 2, 6, "lever", face="floor", facing="north", powered="false")
+    s.block(c - 1, 1, 6, "redstone_lamp", lit="false")
+    if design == "rail":
+        s.box(2, 0, 1, 2, 0, d - 2, "spruce_planks")
+        s.box(2, 1, 1, 2, 1, d - 2, "rail", shape="north_south")
+    elif design == "canal":
+        s.box(w - 4, 0, 3, w - 3, 0, d - 3, "cyan_terracotta")
+
+
+def check_access(s, name, role, c, w, d, loot):
+    queue = [(c, 0)]
+    reached = set(queue)
+    for x, z in queue:
+        for dx, dz in ((0, 1), (1, 0), (0, -1), (-1, 0)):
+            tx, tz = x + dx, z + dz
+            if (0 <= tx < w and 0 <= tz < d and (tx, tz) not in reached
+                    and clear_at(s, tx, 1, tz) and clear_at(s, tx, 2, tz)):
+                reached.add((tx, tz))
+                queue.append((tx, tz))
+    if role == "HIGH" and (c, d - 1) not in reached:
+        raise ValueError((name, "rear entrance cannot be reached"))
+    if role == "EXIT" and (c, 5) not in reached:
+        raise ValueError((name, "extraction lever cannot be reached"))
+    if role == "START" and not all((x, z) in reached for x in range(c - 1, c + 2) for z in range(4, 7)):
+        raise ValueError((name, "deployment area cannot be reached"))
+    for x, y, z in loot:
+        if not any((x + dx, z + dz) in reached for dx, dz in ((0, 1), (1, 0), (0, -1), (-1, 0))):
+            raise ValueError((name, (x, y, z), "loot cannot be reached"))
+    return reached
+
+
+def module(role, name, w, d, design):
+    s = Structure(w, 10, d)
+    c = w // 2
+    color, floor, label = DISTRICTS[role]
+    s.box(1, 0, 2, w - 2, 0, d - 3, floor)
+    s.box(2, 0, 1, w - 3, 0, d - 2, floor)
+    s.box(c - 1, 0, 0, c + 1, 0, 2, color)
+    for x in (c - 2, c + 2):
+        s.box(x, 1, 1, x, 2, 1, color)
+    s.sign(c - 2, 2, 0, name, label, facing="north")
+    s.block(c + 2, 3, 1, "lantern")
+    if role == "HIGH":
+        s.box(c - 1, 0, d - 3, c + 1, 0, d - 1, color)
+        s.box(c + 2, 1, d - 2, c + 2, 2, d - 2, color)
+        s.sign(c + 2, 2, d - 1, name, label)
+    if role in ("START", "EXIT"):
+        terminal(s, role, design, c, w, d)
+    else:
+        {"SERVICE": build_service, "FREIGHT": build_freight,
+         "BONDED": build_bonded, "HIGH": build_high}[role](s, design, c, w, d)
+
+    loot = {
+        "START": [(c + 3, 1, 6)], "EXIT": [],
+        "SERVICE": [(c + 2, 1, d - 3), (c - 1, 1, d // 2)],
+        "FREIGHT": [(c + 2, 1, d - 4), (c - 2, 1, d // 2)],
+        "BONDED": [(c + 1, 1, d - 5), (c - 2, 1, d // 2)],
+        "HIGH": [(c, 1, d // 2), (c - 2, 1, d // 2 - 2), (c + 2, 1, d // 2 + 2)],
+    }[role]
+    for index, (x, y, z) in enumerate(loot):
+        s.block(x, y, z, "barrel", {"id": (8, "minecraft:barrel"),
+                                   "CustomName": (8, json.dumps("Bonded Armory Cache" if role == "HIGH" and index == 0
+                                                               else name))}, facing="up")
+        if role != "HIGH" and not clear_at(s, x, y + 1, z):
+            s.block(x, y + 1, z, "air")
+
+    reached = check_access(s, name, role, c, w, d, loot)
+    posts = []
+    if role not in ("START", "EXIT"):
+        if design == "tower":
+            posts.append((c, 5, d - 4))
+        options = [(c + 2, 1, d - 4), (c - 2, 1, 5), (c, 1, d - 3), (c + 1, 1, 4),
+                   (c - 1, 1, d // 2 + 1), (c, 1, 3), (c, 1, d // 2 - 1),
+                   (w - 3, 1, d - 4)]
+        for x, y, z in options:
+            if ((x, z) in reached and s.blocks.get((x, y, z), ("air",))[0] == "air"
+                    and all(abs(x - a) + abs(y - b) + abs(z - c) >= 4 for a, b, c in posts)):
+                posts.append((x, y, z))
+            if len(posts) == 3:
+                break
+        if len(posts) < 3 or any(not clear_at(s, x, y, z) or not clear_at(s, x, y + 1, z)
+                                 or clear_at(s, x, y - 1, z) for x, y, z in posts):
+            raise ValueError((name, "invalid enemy posts", posts))
+    return s, loot, posts
+
+
+def item(kind, name, count=1):
+    return {"kind": kind, "id": name, "count": count}
+
+
+def trade(kind, name, count, buy, sell, unlock=0):
+    return {"stack": item(kind, name, count), "buy": buy, "sell": sell, "unlock": unlock}
+
+
+def loot_table(entries, rolls):
+    return {"type": "minecraft:chest", "pools": [{
+        "rolls": rolls,
+        "entries": [{"type": "minecraft:item", "name": "minecraft:" + name, "weight": weight,
+                     "functions": [{"function": "minecraft:set_count",
+                                    "count": {"type": "minecraft:uniform", "min": 1, "max": quantity}}]}
+                    for name, weight, quantity in entries]
+    }]}
+
+
+def encode_json(value):
+    return json.dumps(value, ensure_ascii=False, indent=2).encode("utf-8") + b"\n"
+
+
+def pack(name, description, files, destination):
+    files["pack.mcmeta"] = {"pack": {"pack_format": PACK_FORMAT, "description": description}}
+    with zipfile.ZipFile(destination / name, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as output:
+        for path, value in sorted(files.items()):
+            info = zipfile.ZipInfo(path)
+            info.compress_type = zipfile.ZIP_DEFLATED
+            output.writestr(info, value if isinstance(value, bytes) else encode_json(value))
+
+
+def write_world_preset(path, yard):
+    dimensions = {}
+    for name, settings, biome in [
+        ("overworld", "overworld", {"type": "minecraft:multi_noise", "preset": "minecraft:overworld"}),
+        ("the_nether", "nether", {"type": "minecraft:multi_noise", "preset": "minecraft:nether"}),
+        ("the_end", "end", {"type": "minecraft:the_end"}),
+    ]:
+        dimensions["minecraft:" + name] = {
+            "type": "minecraft:" + name,
+            "generator": {"type": "minecraft:noise", "settings": "minecraft:" + settings, "biome_source": biome},
+        }
+    dimensions["craftov:yard"] = yard
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(encode_json({"dimensions": dimensions}))
+
+
+def build(destination, world_preset=None):
+    world = {}
+    gameplay = {}
+    base, stations = lobby()
+    world["data/craftov/structure/base.nbt"] = base.encode()
+    yard = {
+        "type": "minecraft:overworld",
+        "generator": {"type": "minecraft:flat", "settings": {"biome": "minecraft:the_void",
+            "layers": [{"height": 1, "block": "minecraft:air"}],
+            "features": False, "lakes": False, "structure_overrides": []}},
+    }
+    world["data/craftov/dimension/yard.json"] = yard
+    modules = []
+    for role, names in MODULES.items():
+        for name, width, depth, design in names:
+            key = name.lower().replace(" ", "_")
+            template, loot, posts = module(role, name, width, depth, design)
+            world[f"data/craftov/structure/settlement/{key}.nbt"] = template.encode()
+            modules.append({"id": f"craftov:settlement/{key}", "role": role, "size": template.size,
+                            "loot": loot, "posts": posts})
+    world["data/craftov/craftov/settlement_layout.json"] = {
+        "base": {"structure": "craftov:base", "origin": [-16, 180, -12], "spawn": [16, 1, 17],
+                 "starter": [28, 2, 8], "stations": stations},
+        "modules": modules,
+    }
+
+    block_values = ["oak_planks", "spruce_planks", "birch_planks", "glass", "bricks",
+                    "yellow_concrete", "blue_concrete", "green_concrete", "gray_concrete",
+                    "orange_concrete", "brown_concrete", "red_concrete", "white_concrete", "stripped_spruce_wood",
+                    "cyan_concrete", "light_blue_concrete", "black_concrete", "bookshelf"]
+    gameplay["data/craftov/tags/block/breachable.json"] = {
+        "values": ["minecraft:" + block for block in block_values]
+    }
+    for name, entries, rolls in [
+        ("staging", [("iron_nugget", 5, 4), ("copper_ingot", 4, 3), ("redstone", 1, 2)], 2),
+        ("service", [("iron_nugget", 6, 4), ("copper_ingot", 6, 3), ("redstone", 3, 2),
+                     ("leather", 2, 2)], 2),
+        ("freight", [("iron_ingot", 5, 3), ("copper_ingot", 4, 4), ("redstone", 3, 4),
+                     ("quartz", 3, 4), ("gold_ingot", 2, 2), ("amethyst_shard", 2, 3)], 3),
+        ("security", [("gold_ingot", 5, 3), ("amethyst_shard", 5, 4), ("emerald", 3, 3),
+                      ("iron_ingot", 2, 4), ("diamond", 1, 1)], 3),
+        ("vault", [("diamond", 5, 3), ("emerald", 5, 4), ("gold_ingot", 3, 4),
+                   ("amethyst_shard", 2, 5)], 4),
+    ]:
+        gameplay[f"data/craftov/loot_table/yard/{name}.json"] = loot_table(entries, rolls)
+
+    gun = lambda name, count=1: item("GUN", "tacz:" + name, count)
+    ammo = lambda name, count=1: item("AMMO", "tacz:" + name, count)
+    ordinary = lambda name, count=1: item("ITEM", name, count)
+    gameplay["data/craftov/craftov/district_rules.json"] = {
+        "starter": [gun("glock_17"), ammo("9mm", 24)],
+        "cargo": "minecraft:echo_shard",
+        "funds": 100,
+        "vendors": {
+            "armorer": [
+                trade("GUN", "tacz:glock_17", 1, 24, 2),
+                trade("GUN", "tacz:hk_mp5a5", 1, 95, 26, 1),
+                trade("GUN", "tacz:ak47", 1, 170, 45, 3),
+                trade("GUN", "tacz:sks_tactical", 1, 138, 36, 2),
+                trade("GUN", "tacz:m4a1", 1, 210, 58, 4),
+                trade("ITEM", "minecraft:leather_chestplate", 1, 28, 8),
+                trade("ITEM", "minecraft:iron_chestplate", 1, 115, 34, 2),
+                trade("ITEM", "minecraft:iron_helmet", 1, 68, 18, 2),
+            ],
+            "quartermaster": [
+                trade("AMMO", "tacz:9mm", 24, 14, 0),
+                trade("AMMO", "tacz:762x39", 16, 24, 0, 2),
+                trade("AMMO", "tacz:556x45", 18, 28, 0, 4),
+                trade("ITEM", "craftov:dressing", 2, 12, 2),
+                trade("ITEM", "minecraft:tnt", 1, 18, 3),
+            ],
+        },
+        "sell": {
+            "minecraft:iron_nugget": 1, "minecraft:copper_ingot": 3, "minecraft:iron_ingot": 4,
+            "minecraft:redstone": 2, "minecraft:quartz": 5, "minecraft:gold_nugget": 3,
+            "minecraft:leather": 2, "minecraft:gold_ingot": 13, "minecraft:amethyst_shard": 7,
+            "minecraft:emerald": 22, "minecraft:echo_shard": 12, "minecraft:diamond": 38,
+        },
+        "loot": {
+            "START": {"table": "craftov:yard/staging", "chance": 100,
+                "bonus": [ammo("9mm", 12), ordinary("craftov:dressing")]},
+            "SERVICE": {"table": "craftov:yard/service", "chance": 55,
+                "bonus": [ammo("9mm", 12), ordinary("craftov:dressing"),
+                          ordinary("minecraft:tnt"), gun("glock_17")]},
+            "FREIGHT": {"table": "craftov:yard/freight", "chance": 75,
+                "bonus": [ammo("9mm", 24), ammo("762x39", 15), ordinary("craftov:dressing", 2),
+                          ordinary("minecraft:tnt", 2), gun("hk_mp5a5"), ordinary("minecraft:leather_chestplate")]},
+            "BONDED": {"table": "craftov:yard/security", "chance": 65,
+                "bonus": [ammo("762x39", 24), ammo("556x45", 24), ordinary("craftov:dressing", 3),
+                          ordinary("minecraft:iron_helmet"), gun("sks_tactical")]},
+            "HIGH": {"table": "craftov:yard/vault", "chance": 100,
+                "bonus": [gun("ak47"), gun("m4a1"), ordinary("minecraft:iron_chestplate")]},
+        },
+        "enemies": [
+            {"type": "LOOKOUT", "name": "Yard Lookout", "gun": "tacz:glock_17", "ammo": "tacz:9mm",
+             "magazine": 17, "health": 16, "armor": 0, "ammo_drop": 6, "gun_drop_chance": 18},
+            {"type": "PATROL", "name": "Freight Patrol", "gun": "tacz:hk_mp5a5", "ammo": "tacz:9mm",
+             "magazine": 30, "health": 22, "armor": 1, "ammo_drop": 12, "gun_drop_chance": 23},
+            {"type": "WARDEN", "name": "Bonded Warden", "gun": "tacz:ak47", "ammo": "tacz:762x39",
+             "magazine": 30, "health": 26, "armor": 2, "ammo_drop": 18, "gun_drop_chance": 25},
+            {"type": "MARKSMAN", "name": "Customs Marksman", "gun": "tacz:sks_tactical", "ammo": "tacz:762x39",
+             "magazine": 10, "health": 22, "armor": 1, "ammo_drop": 12, "gun_drop_chance": 24},
+        ],
+        "quests": [
+            {"id": "first_run", "name": "First Shift", "description": "Extract from the cargo yard.",
+             "goal": "EXTRACT", "amount": 1, "reward": 25},
+            {"id": "clear_lanes", "name": "Clear the Lanes", "description": "Defeat 3 gunners and extract.",
+             "goal": "KILL", "amount": 3, "reward": 40},
+            {"id": "bonded", "name": "Bonded Storage", "description": "Visit the red vault in the bonded terminal and extract.",
+             "goal": "VISIT", "amount": 1, "reward": 45},
+            {"id": "manifest", "name": "Missing Manifest", "description": "Extract with a cargo manifest (echo shard).",
+             "goal": "CARGO", "amount": 1, "reward": 60},
+            {"id": "shortcut", "name": "Make an Entrance", "description": "Breach cargo-yard cover with TNT and extract.",
+             "goal": "BREACH", "amount": 1, "reward": 60},
+            {"id": "commission", "name": "Recovery Commission", "description": "Recover 2 more manifests. Progress carries over.",
+             "goal": "CARGO", "amount": 2, "reward": 100},
+        ],
+    }
+
+    destination.mkdir(parents=True, exist_ok=True)
+    pack("craftov_world.zip", "Craftov - Cargo Yard and base", world, destination)
+    pack("craftov_gameplay.zip", "Craftov - Contracts and loot", gameplay, destination)
+    if world_preset is not None:
+        write_world_preset(world_preset, yard)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", nargs="?", default="dist", type=Path)
+    parser.add_argument("--world-preset", type=Path)
+    args = parser.parse_args()
+    build(args.output, args.world_preset)

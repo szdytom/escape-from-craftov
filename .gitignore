@@ -1,0 +1,31 @@
+# Gradle, generated artifacts, and local test instances
+/.gradle/
+/build/
+/dist/
+/local/
+/out/
+/run/
+
+# Accidental Minecraft installations in the project root
+/mods/
+/world/
+/saves/
+/logs/
+/crash-reports/
+/server.properties
+/eula.txt
+
+# Downloaded binaries and local files
+*.jar
+*.zip
+!/gradle/wrapper/gradle-wrapper.jar
+*.log
+*.mca
+*.secret
+.env
+.env.*
+__pycache__/
+*.py[cod]
+/.idea/
+/.vscode/
+.DS_Store

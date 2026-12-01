@@ -1,0 +1,84 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.148'
+}
+
+group = 'dev.craftov'
+version = '0.3.1'
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+repositories {
+    mavenCentral()
+    maven {
+        url = 'https://www.cursemaven.com'
+        content { includeGroup 'curse.maven' }
+    }
+}
+
+neoForge {
+    version = '21.1.268'
+    runs {
+        server {
+            server()
+            programArgument '--nogui'
+        }
+        client { client() }
+    }
+    mods {
+        craftov { sourceSet sourceSets.main }
+    }
+}
+
+dependencies {
+    implementation 'curse.maven:timeless-and-classics-zero-1028108:9623169'
+    testImplementation 'com.google.code.gson:gson:2.10.1'
+}
+
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+
+def checkRaidLayouts = tasks.register('checkRaidLayouts', JavaExec) {
+    group = 'verification'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.craftov.RaidLayoutCheck'
+}
+
+tasks.named('check') {
+    dependsOn checkRaidLayouts
+}
+
+tasks.withType(AbstractArchiveTask).configureEach {
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}
+
+def worldPresetDir = layout.buildDirectory.dir('generated/craftovPreset')
+def worldPreset = worldPresetDir.map { it.file('data/craftov/worldgen/world_preset/escape_from_craftov.json') }
+
+def buildDatapacks = tasks.register('buildDatapacks', Exec) {
+    group = 'build'
+    inputs.file 'tools/build_packs.py'
+    outputs.files 'dist/craftov_world.zip', 'dist/craftov_gameplay.zip'
+    outputs.file worldPreset
+    commandLine 'python3', 'tools/build_packs.py', 'dist', '--world-preset', worldPreset.get().asFile
+}
+
+def embedDatapacks = tasks.register('embedDatapacks', Sync) {
+    dependsOn buildDatapacks
+    from { zipTree('dist/craftov_world.zip') }
+    from { zipTree('dist/craftov_gameplay.zip') }
+    exclude 'pack.mcmeta', 'data/craftov/dimension/yard.json'
+    into layout.buildDirectory.dir('generated/embeddedDatapacks')
+}
+
+tasks.named('processResources') {
+    from embedDatapacks
+    from worldPresetDir
+}
+
+tasks.register('release', Copy) {
+    group = 'build'
+    dependsOn buildDatapacks, tasks.named('check')
+    from(tasks.named('jar'))
+    into('dist')
+}
