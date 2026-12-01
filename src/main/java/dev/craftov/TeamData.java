@@ -29,6 +29,7 @@ final class TeamData extends SavedData {
     int quest;
     int progress;
     boolean basePlaced;
+    boolean baseRenovated;
     boolean arenaDirty;
     boolean cinderUnlocked;
 
@@ -68,6 +69,7 @@ final class TeamData extends SavedData {
         state.quest = root.getInt("quest");
         state.progress = root.getInt("progress");
         state.basePlaced = root.getBoolean("basePlaced");
+        state.baseRenovated = root.getBoolean("baseRenovated");
         state.arenaDirty = root.getBoolean("arenaDirty");
         state.cinderUnlocked = root.getBoolean("cinderUnlocked");
         for (Tag entry : root.getList("inFlight", Tag.TAG_INT_ARRAY)) state.inFlight.add(NbtUtils.loadUUID(entry));
@@ -95,6 +97,7 @@ final class TeamData extends SavedData {
         root.putInt("quest", quest);
         root.putInt("progress", progress);
         root.putBoolean("basePlaced", basePlaced);
+        root.putBoolean("baseRenovated", baseRenovated);
         root.putBoolean("arenaDirty", arenaDirty);
         root.putBoolean("cinderUnlocked", cinderUnlocked);
         ListTag active = new ListTag();

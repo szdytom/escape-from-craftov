@@ -149,6 +149,9 @@ final class RaidServer {
                     RandomSource.create(1L));
             team.basePlaced = true;
         }
+        if (!team.baseRenovated && config.base().structure().equals(Craftov.id("base"))) {
+            team.baseRenovated = BaseRenovation.apply(base, config.base());
+        }
         boolean interrupted = team.arenaDirty || !team.inFlight.isEmpty();
         if (interrupted) {
             team.clearOnLogin.addAll(team.inFlight);

@@ -84,23 +84,27 @@ class Structure:
 def lobby():
     s = Structure(33, 9, 25)
     s.box(0, 0, 0, 32, 7, 24, "air")
-    s.box(0, 0, 0, 32, 0, 24, "polished_deepslate")
-    s.box(0, 1, 0, 32, 6, 0, "deepslate_bricks")
-    s.box(0, 1, 24, 32, 6, 24, "deepslate_bricks")
-    s.box(0, 1, 0, 0, 6, 24, "deepslate_bricks")
-    s.box(32, 1, 0, 32, 6, 24, "deepslate_bricks")
-    s.box(0, 7, 0, 32, 7, 24, "iron_block")
-    s.box(1, 1, 1, 31, 1, 1, "polished_blackstone_bricks")
-    s.box(1, 1, 23, 31, 1, 23, "polished_blackstone_bricks")
+    s.box(0, 0, 0, 32, 0, 24, "oak_log", axis="z")
+    s.box(0, 1, 0, 32, 6, 0, "polished_andesite")
+    s.box(0, 1, 24, 32, 6, 24, "polished_andesite")
+    s.box(0, 1, 0, 0, 6, 24, "polished_andesite")
+    s.box(32, 1, 0, 32, 6, 24, "polished_andesite")
+    s.box(0, 7, 0, 32, 7, 24, "oak_planks")
+    s.box(1, 1, 1, 31, 1, 1, "polished_andesite")
+    s.box(1, 1, 23, 31, 1, 23, "polished_andesite")
     for x in (4, 10, 16, 22, 28):
-        s.box(x, 6, 4, x, 6, 20, "dark_oak_planks")
-        for z in (6, 12, 18):
-            s.block(x, 6, z, "sea_lantern")
-        s.box(x, 1, 3, x, 3, 3, "polished_deepslate")
+        s.box(x, 6, 4, x, 6, 20, "spruce_planks")
+        for z in (4, 8, 12, 16, 20):
+            s.block(x, 5, z, "lantern", hanging="true", waterlogged="false")
+        s.box(x, 1, 3, x, 3, 3, "polished_andesite")
     s.box(12, 0, 12, 20, 0, 20, "gray_concrete")
     for x in range(14, 19):
         s.block(x, 0, 13, "yellow_concrete")
     s.box(2, 0, 8, 11, 0, 21, "cyan_terracotta")
+    # Offset the floor lights from the ceiling beams to cover the spaces between them.
+    for x in (1, 7, 13, 19, 25, 31):
+        for z in (3, 9, 15, 21):
+            s.block(x, 0, z, "sea_lantern")
     for z in (10, 13):
         s.block(3, 1, z, "chest", facing="south", type="right", waterlogged="false")
         s.block(4, 1, z, "chest", facing="south", type="left", waterlogged="false")
@@ -114,7 +118,34 @@ def lobby():
     for _, x, block, title, subtitle in stations:
         s.block(x, 1, 4, block)
         s.sign(x, 3, 4, title, subtitle)
+    lobby_back_wall(s)
     return s, {name: [x, 1, 4] for name, x, _, _, _ in stations}
+
+
+def lobby_back_wall(s):
+    s.box(1, 2, 23, 17, 5, 23, "oak_planks")
+    shelf_patterns = ((0, 1, 3, 5), (0, 2, 3, 4, 5), (0, 1, 2, 4), (1, 2, 3, 4))
+    for y in range(2, 5):
+        for x in range(2, 17):
+            slots = shelf_patterns[(x + y) % len(shelf_patterns)]
+            books = [{"Slot": (1, slot), "id": (8, "minecraft:book"), "count": (3, 1)} for slot in slots]
+            s.block(x, y, 23, "chiseled_bookshelf", {
+                "id": (8, "minecraft:chiseled_bookshelf"),
+                "last_interacted_slot": (3, -1),
+                "Items": (9, (10, books)),
+            }, facing="north", **{f"slot_{slot}_occupied": "true" for slot in slots})
+
+    s.box(22, 0, 21, 28, 0, 23, "bricks")
+    s.block(25, 0, 20, "sea_lantern")
+    s.box(22, 1, 22, 28, 1, 23, "bricks")
+    s.box(22, 2, 22, 23, 3, 23, "bricks")
+    s.box(27, 2, 22, 28, 3, 23, "bricks")
+    s.box(22, 2, 24, 28, 4, 24, "bricks")
+    s.box(22, 4, 22, 28, 4, 23, "bricks")
+    s.box(24, 5, 23, 26, 6, 24, "bricks")
+    # Close off the firebox so players cannot walk onto the lit campfire.
+    s.box(24, 2, 22, 26, 3, 22, "glass")
+    s.block(25, 2, 23, "campfire", facing="north", lit="true", signal_fire="false", waterlogged="false")
 
 
 MODULES = {
