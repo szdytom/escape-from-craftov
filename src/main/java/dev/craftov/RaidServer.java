@@ -57,6 +57,9 @@ import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 
 final class RaidServer {
+    private static final int BASE_WIDTH = 33;
+    private static final int BASE_HEIGHT = 8;
+    private static final int BASE_DEPTH = 25;
     private static final int EXTRACT_TICKS = 100;
     private static final String RAID_SEED = "craftov_raid_seed";
     private static final long RECONNECT_MILLIS = 60_000;
@@ -301,7 +304,7 @@ final class RaidServer {
                         if (station.getKey() != RaidConfig.Station.STASH || team.hasLegacyItems()) {
                             menu(player, station.getKey(), 0);
                         } else {
-                            message(player, "Place your own chests in the storage aisle to the left of the counters.");
+                            message(player, "Place your own chests inside the base.");
                         }
                         return;
                     }
@@ -326,7 +329,7 @@ final class RaidServer {
     void breakBlock(BlockEvent.BreakEvent event) {
         if (config == null || event.getLevel() != base || event.getPlayer().isCreative()) return;
         if (!(event.getPlayer() instanceof ServerPlayer player && atBase(player)
-                && storagePosition(event.getPos()) && event.getState().is(Blocks.CHEST))) {
+                && insideBaseWalls(event.getPos()) && event.getState().is(Blocks.CHEST))) {
             event.setCanceled(true);
         }
     }
@@ -334,7 +337,7 @@ final class RaidServer {
     void placeBlock(BlockEvent.EntityPlaceEvent event) {
         if (config == null || event.getLevel() != base || !(event.getEntity() instanceof ServerPlayer player)
                 || player.isCreative()) return;
-        if (!atBase(player) || !storagePosition(event.getPos()) || !event.getPlacedBlock().is(Blocks.CHEST)) {
+        if (!atBase(player) || !insideBaseWalls(event.getPos()) || !event.getPlacedBlock().is(Blocks.CHEST)) {
             event.setCanceled(true);
         }
     }
@@ -571,15 +574,16 @@ final class RaidServer {
         if (player.serverLevel() != base) return false;
         BlockPos origin = config.base().origin();
         Vec3 pos = player.position();
-        return pos.x > origin.getX() && pos.x < origin.getX() + 33
-                && pos.y > origin.getY() && pos.y < origin.getY() + 8
-                && pos.z > origin.getZ() && pos.z < origin.getZ() + 25;
+        return pos.x > origin.getX() && pos.x < origin.getX() + BASE_WIDTH
+                && pos.y > origin.getY() && pos.y < origin.getY() + BASE_HEIGHT
+                && pos.z > origin.getZ() && pos.z < origin.getZ() + BASE_DEPTH;
     }
 
-    private boolean storagePosition(BlockPos pos) {
+    private boolean insideBaseWalls(BlockPos pos) {
         BlockPos local = pos.subtract(config.base().origin());
-        return local.getX() >= 2 && local.getX() <= 11 && local.getY() >= 1 && local.getY() <= 4
-                && local.getZ() >= 8 && local.getZ() <= 21;
+        return local.getX() > 0 && local.getX() < BASE_WIDTH - 1
+                && local.getY() > 0 && local.getY() < BASE_HEIGHT - 1
+                && local.getZ() > 0 && local.getZ() < BASE_DEPTH - 1;
     }
 
     void menu(ServerPlayer player, RaidConfig.Station station, int page) {

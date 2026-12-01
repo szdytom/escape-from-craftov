@@ -101,6 +101,9 @@ def lobby():
     for x in range(14, 19):
         s.block(x, 0, 13, "yellow_concrete")
     s.box(2, 0, 8, 11, 0, 21, "cyan_terracotta")
+    for z in (10, 13):
+        s.block(3, 1, z, "chest", facing="south", type="right", waterlogged="false")
+        s.block(4, 1, z, "chest", facing="south", type="left", waterlogged="false")
     stations = [
         ("stash", 4, "cyan_terracotta", "STORAGE", "Cyan floor"),
         ("armorer", 10, "smithing_table", "ARMORY", "Weapons"),
