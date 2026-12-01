@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -25,7 +26,8 @@ final class RaidEncounters {
     }
 
     static List<Encounter> plan(ServerLevel level, RaidConfig.Rules rules, RaidLayout.Layout layout,
-                                List<Post> posts, BlockPos deployment, List<ArenaWorld.Exit> exits,
+                                List<Post> posts, Map<RaidDevelopments.Parcel, List<BlockPos>> parcelPosts,
+                                BlockPos deployment, List<ArenaWorld.Exit> exits,
                                 int squadSize, Random random) {
         var result = new ArrayList<Encounter>();
         var occupied = new ArrayList<BlockPos>();
@@ -59,7 +61,8 @@ final class RaidEncounters {
             }
             if (role != RaidLayout.Role.HIGH) {
                 for (var parcel : layout.parcels()) {
-                    if (parcel.district() == role) addParcelGroup(groups, level, parcel, layout.terrain(), deployment, exits, random);
+                    if (parcel.district() == role) addParcelGroup(groups, level, parcel, parcelPosts.get(parcel),
+                            layout.terrain(), deployment, exits, random);
                 }
                 streetGroups(level, layout, lots, role, role == RaidLayout.Role.SERVICE ? 5 : 7,
                         groups, deployment, exits, random);
@@ -87,7 +90,8 @@ final class RaidEncounters {
     }
 
     private static void addParcelGroup(List<Group> groups, ServerLevel level, RaidDevelopments.Parcel parcel,
-                                       RaidTerrain terrain, BlockPos start, List<ArenaWorld.Exit> exits, Random random) {
+                                       List<BlockPos> posts, RaidTerrain terrain, BlockPos start,
+                                       List<ArenaWorld.Exit> exits, Random random) {
         var positions = ground(level, parcel.bounds(), terrain, start, exits);
         if (positions.isEmpty()) return;
         Collections.shuffle(positions, random);
@@ -95,6 +99,9 @@ final class RaidEncounters {
         for (BlockPos position : positions) {
             if (waypoints.stream().noneMatch(other -> other.distSqr(position) < 6 * 6)) waypoints.add(position);
             if (waypoints.size() >= 6) break;
+        }
+        for (BlockPos post : posts) {
+            if (allowed(post, start, exits) && isWalkable(level, post)) positions.addFirst(post);
         }
         groups.add(new Group(positions.getFirst(), positions, List.copyOf(waypoints), parcel.y() + 1));
     }
@@ -105,7 +112,7 @@ final class RaidEncounters {
         var terrain = layout.terrain();
         var candidates = new ArrayList<BlockPos>();
         for (var road : layout.roads()) {
-            if (road.kind() == RaidLayout.RoadKind.BRIDGE || road.kind() == RaidLayout.RoadKind.DRIVE) continue;
+            if (road.kind().bridge() || road.kind() == RaidLayout.RoadKind.DRIVE) continue;
             for (int i = 7 + random.nextInt(8); i < road.points().size() - 6; i += 13) {
                 var point = road.points().get(i);
                 var anchor = new BlockPos(point.x(), terrain.walkingFloor(point.x(), point.z()) + 1, point.z());

@@ -12,7 +12,24 @@ final class RaidLayout {
     static final int START_BUFFER = 92;
 
     enum Role { START, EXIT, SERVICE, FREIGHT, BONDED, HIGH }
-    enum RoadKind { TRAIL, TRACK, PAVED, DRIVE, BRIDGE }
+    enum RoadKind {
+        TRAIL(0), TRACK(1), PAVED(1), DRIVE(1), HIGHWAY(3),
+        FOOTBRIDGE(1), SERVICE_BRIDGE(2), HIGHWAY_BRIDGE(3);
+
+        final int radius;
+
+        RoadKind(int radius) {
+            this.radius = radius;
+        }
+
+        boolean bridge() {
+            return this == FOOTBRIDGE || this == SERVICE_BRIDGE || this == HIGHWAY_BRIDGE;
+        }
+
+        boolean highway() {
+            return this == HIGHWAY || this == HIGHWAY_BRIDGE;
+        }
+    }
 
     enum Facing {
         NORTH(0, -1), EAST(1, 0), SOUTH(0, 1), WEST(-1, 0);
@@ -64,6 +81,7 @@ final class RaidLayout {
 
     record Road(RoadKind kind, List<Point> points) {}
     record Footprint(int width, int depth) {}
+    record Crossing(Point west, Point east, RoadKind kind) {}
 
     static final class UnusableLayout extends RuntimeException {
         UnusableLayout(String message) {
@@ -89,9 +107,13 @@ final class RaidLayout {
     }
 
     record Layout(List<Road> roads, Building start, Building high, List<Building> exits, List<Building> buildings,
-                  RaidTerrain terrain, int bridgeZ, int passZ, List<RaidDevelopments.Parcel> parcels) {
+                  RaidTerrain terrain, List<Crossing> crossings, int passZ, List<RaidDevelopments.Parcel> parcels) {
         Point spawn() {
             return start.at(start.size.width / 2, 6);
+        }
+
+        int bridgeZ() {
+            return crossings.getFirst().west.z;
         }
     }
 
@@ -121,7 +143,7 @@ final class RaidLayout {
         private final boolean northbound;
         private final List<Building> buildings = new ArrayList<>();
         private final List<RaidDevelopments.Parcel> mainParcels = new ArrayList<>();
-        private Rect bridgeClearance;
+        private final List<Rect> bridgeClearances = new ArrayList<>();
 
         Planner(RaidTerrain terrain, Map<Role, List<Footprint>> pool, Random random) {
             this.terrain = terrain;
@@ -137,12 +159,9 @@ final class RaidLayout {
             var westFork = around(118, 176, 12);
             var marshTurn = around(126, 296, 12);
             var extractionFork = around(110, 422, 13);
-            int bridgeZ = mapZ(242 + random.nextInt(91));
-            int riverX = terrain.river(bridgeZ);
-            // Place each end beyond the steep river banks across the full width of the deck.
-            var bridgeWest = new Point(riverX - 34, bridgeZ);
-            var bridgeEast = new Point(riverX + 34, bridgeZ);
-            bridgeClearance = Rect.between(bridgeWest, bridgeEast).expand(10);
+            var highwayBridge = crossing(261 + random.nextInt(54), RoadKind.HIGHWAY_BRIDGE, 36);
+            var serviceBridge = crossing(110 + random.nextInt(31), RoadKind.SERVICE_BRIDGE, 34);
+            var footbridge = crossing(439 + random.nextInt(41), RoadKind.FOOTBRIDGE, 33);
             var freightJunction = around(293, 292, 15);
             var switchyard = around(331, 409, 14);
             int passZ = mapZ(random.nextBoolean() ? 168 + random.nextInt(48) : 360 + random.nextInt(55));
@@ -154,7 +173,7 @@ final class RaidLayout {
             var high = site(Role.HIGH, 526, 310, horizontal(), 14);
             var deepExit = site(Role.EXIT, 535, 510, horizontal(), 10);
             var reserved = new ArrayList<>(buildings.stream().map(building -> building.bounds().expand(13)).toList());
-            reserved.add(bridgeClearance);
+            reserved.addAll(bridgeClearances);
             for (var junction : List.of(westFork, marshTurn, extractionFork, freightJunction, switchyard,
                     passWest, passEast, bondedHill, quarryRoad, approach(high), high.rear().step(high.front.opposite(), 9))) {
                 reserved.add(Rect.between(junction, junction).expand(11));
@@ -188,13 +207,11 @@ final class RaidLayout {
             routes.direct(rear, high.rear(), RoadKind.DRIVE);
 
             path(approach(start), westFork, RoadKind.TRAIL, Role.SERVICE);
-            path(westFork, marshTurn, RoadKind.TRACK, Role.SERVICE);
+            path(westFork, marshTurn, RoadKind.HIGHWAY, Role.SERVICE);
             path(marshTurn, extractionFork, RoadKind.TRAIL, Role.SERVICE);
             path(extractionFork, approach(safeExit), RoadKind.TRACK, Role.SERVICE);
-            path(marshTurn, bridgeWest, RoadKind.PAVED, Role.SERVICE);
-            routes.direct(bridgeWest, bridgeEast, RoadKind.BRIDGE);
-            path(bridgeEast, freightJunction, RoadKind.PAVED, Role.FREIGHT);
-            path(freightJunction, switchyard, RoadKind.PAVED, Role.FREIGHT);
+            connect(highwayBridge, marshTurn, freightJunction, RoadKind.HIGHWAY);
+            path(freightJunction, switchyard, RoadKind.HIGHWAY, Role.FREIGHT);
             path(passZInNorth(passZ) ? freightJunction : switchyard, passWest, RoadKind.TRACK, Role.FREIGHT);
             // Two short bends break the line of sight through the cut in the ridge.
             var saddle = new Point(ridgeX - 7, passZ - 5);
@@ -229,6 +246,12 @@ final class RaidLayout {
             spur(quarryRoad, quarry);
             spur(approach(deepExit), depot);
 
+            connect(serviceBridge, approach(repair), approach(siding), RoadKind.TRACK);
+            connect(footbridge, approach(roadside), approach(loading), RoadKind.TRAIL);
+            path(approach(woodland), approach(turbines), RoadKind.TRAIL, Role.SERVICE);
+            path(approach(freight), approach(dryDock), RoadKind.PAVED, Role.FREIGHT);
+            path(approach(gatehouse), approach(watch), RoadKind.TRACK, Role.BONDED);
+
             var roads = new ArrayList<>(routes.result());
             terrain.trace(roads, passZ);
             var developments = new RaidDevelopments(terrain, routes, buildings, roads, mainParcels);
@@ -251,7 +274,22 @@ final class RaidLayout {
                 }
             }
             return new Layout(List.copyOf(roads), start, high, List.of(safeExit, deepExit),
-                    List.copyOf(buildings), terrain, bridgeZ, passZ, parcels);
+                    List.copyOf(buildings), terrain, List.of(highwayBridge, serviceBridge, footbridge), passZ, parcels);
+        }
+
+        private Crossing crossing(int z, RoadKind kind, int halfSpan) {
+            z = mapZ(z);
+            int x = terrain.river(z);
+            var west = new Point(x - halfSpan, z);
+            var east = new Point(x + halfSpan, z);
+            bridgeClearances.add(Rect.between(west, east).expand(9));
+            return new Crossing(west, east, kind);
+        }
+
+        private void connect(Crossing crossing, Point west, Point east, RoadKind approach) {
+            path(west, crossing.west, approach, Role.SERVICE);
+            routes.direct(crossing.west, crossing.east, crossing.kind);
+            path(crossing.east, east, approach, Role.FREIGHT);
         }
 
         private boolean passZInNorth(int z) {
@@ -287,7 +325,7 @@ final class RaidLayout {
                 var candidate = new Building(role, variant, footprint, door, front, y);
                 var apron = candidate.bounds().expand(8);
                 var approach = Rect.between(door, approach(candidate)).expand(4);
-                if (bridgeClearance != null && (bridgeClearance.overlaps(apron) || bridgeClearance.overlaps(approach))) continue;
+                if (bridgeClearances.stream().anyMatch(rect -> rect.overlaps(apron) || rect.overlaps(approach))) continue;
                 if (buildings.stream().anyMatch(building -> apron.overlaps(building.bounds().expand(8)))
                         || mainParcels.stream().anyMatch(parcel -> apron.overlaps(parcel.bounds().expand(5))
                         || approach.overlaps(parcel.bounds().expand(4)))) continue;

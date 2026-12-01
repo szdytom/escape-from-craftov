@@ -20,6 +20,7 @@ final class RaidTerrain {
     private final short[] grade = new short[EDGE * EDGE];
     private final byte[] surfaces = new byte[EDGE * EDGE];
     private final byte[] roads = new byte[EDGE * EDGE];
+    private final boolean[] highwayCenter = new boolean[EDGE * EDGE];
     private final boolean[] yards = new boolean[EDGE * EDGE];
     private final int[] river = new int[EDGE];
     private final int[] ridge = new int[EDGE];
@@ -78,7 +79,15 @@ final class RaidTerrain {
     Surface surface(int x, int z) { return TYPES[surfaces[index(x, z)]]; }
     boolean road(int x, int z) { return roads[index(x, z)] != 0; }
     boolean yard(int x, int z) { return yards[index(x, z)]; }
-    boolean bridge(int x, int z) { return roads[index(x, z)] == RaidLayout.RoadKind.BRIDGE.ordinal() + 1; }
+    boolean bridge(int x, int z) { return isBridge(index(x, z)); }
+    boolean centerMarking(int x, int z) {
+        int cell = index(x, z);
+        return highwayCenter[cell] && ROAD_TYPES[roads[cell] - 1].highway() && (x + z) % 12 < 5;
+    }
+
+    RaidLayout.RoadKind bridgeKind(int x, int z) {
+        return ROAD_TYPES[roads[index(x, z)] - 1];
+    }
     int walkingFloor(int x, int z) {
         int cell = index(x, z);
         return grade[cell] < 0 ? height[cell] : grade[cell];
@@ -124,7 +133,8 @@ final class RaidTerrain {
             for (int i = 0; i < length; i++) {
                 var p = points.get(i);
                 int elevation = gradeAt(road.kind(), points, i, ridgePass);
-                int radius = road.kind() == RaidLayout.RoadKind.TRAIL ? 0 : 1;
+                int radius = road.kind().radius;
+                if (road.kind().highway()) highwayCenter[index(p.x(), p.z())] = true;
                 for (int dx = -radius; dx <= radius; dx++) {
                     for (int dz = -radius; dz <= radius; dz++) {
                         if (Math.abs(dx) + Math.abs(dz) > radius) continue;
@@ -136,7 +146,7 @@ final class RaidTerrain {
         relaxGrades();
         for (int i = 0; i < grade.length; i++) {
             if (roads[i] == 0) continue;
-            if (roads[i] == RaidLayout.RoadKind.BRIDGE.ordinal() + 1) {
+            if (isBridge(i)) {
                 height[i] = (short) Math.min(height[i], grade[i] - 1);
                 surfaces[i] = (byte) Surface.DECK.ordinal();
                 continue;
@@ -146,7 +156,7 @@ final class RaidTerrain {
                 var kind = ROAD_TYPES[roads[i] - 1];
                 surfaces[i] = (byte) switch (kind) {
                     case TRAIL -> Surface.TRACK.ordinal();
-                    case PAVED -> Surface.ASPHALT.ordinal();
+                    case PAVED, HIGHWAY -> Surface.ASPHALT.ordinal();
                     default -> Surface.ROAD.ordinal();
                 };
             }
@@ -192,12 +202,13 @@ final class RaidTerrain {
     private int gradeAt(RaidLayout.RoadKind kind, List<RaidLayout.Point> points, int i, int ridgePass) {
         var point = points.get(i);
         if (yard(point.x(), point.z())) return ground(point.x(), point.z());
-        if (kind == RaidLayout.RoadKind.BRIDGE) {
+        if (kind.bridge()) {
             var west = points.getFirst();
             var east = points.getLast();
             int left = Math.min(WATER + 23, ground(west.x() - 2, west.z())) - i / 2;
             int right = Math.min(WATER + 23, ground(east.x() + 2, east.z())) - (points.size() - 1 - i) / 2;
-            return Math.max(WATER + 10, Math.max(left, right));
+            int clearance = kind == RaidLayout.RoadKind.FOOTBRIDGE ? 6 : 10;
+            return Math.max(WATER + clearance, Math.max(left, right));
         }
         int samples = 0;
         int sum = 0;
@@ -256,7 +267,11 @@ final class RaidTerrain {
     }
 
     private boolean fixed(int cell) {
-        return yards[cell] || roads[cell] == RaidLayout.RoadKind.BRIDGE.ordinal() + 1;
+        return yards[cell] || isBridge(cell);
+    }
+
+    private boolean isBridge(int cell) {
+        return roads[cell] != 0 && ROAD_TYPES[roads[cell] - 1].bridge();
     }
 
     private List<Tree> plantTrees() {

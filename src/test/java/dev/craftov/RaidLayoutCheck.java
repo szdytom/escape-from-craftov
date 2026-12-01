@@ -31,7 +31,7 @@ public final class RaidLayoutCheck {
             }
         }
         require(starts.size() == 2 && passages.size() > SEEDS / 2, 0, "Too little variation in passages or spawn regions");
-        System.out.printf("Validated %d 600×600 layouts, including road grades, sparse crossings and safe extraction.%n", SEEDS);
+        System.out.printf("Validated %d 600×600 layouts, including road grades, independent crossings and safe extraction.%n", SEEDS);
     }
 
     static Map<RaidLayout.Role, List<RaidLayout.Footprint>> loadFootprints() throws Exception {
@@ -81,8 +81,16 @@ public final class RaidLayoutCheck {
             }
         }
 
-        long bridges = layout.roads().stream().filter(road -> road.kind() == RaidLayout.RoadKind.BRIDGE).count();
-        require(bridges == 1, seed, "Expected one bridge");
+        var crossings = layout.crossings();
+        require(crossings.size() == 3 && crossings.stream().map(RaidLayout.Crossing::kind).distinct().count() == 3,
+                seed, "Expected three different river crossings");
+        var main = crossings.getFirst();
+        int midX = (main.west().x() + main.east().x()) / 2;
+        require(main.kind().highway() && terrain.bridge(midX, main.west().z() - 3)
+                && terrain.bridge(midX, main.west().z() + 3), seed, "Missing wide highway deck");
+        int highwayLength = layout.roads().stream().filter(road -> road.kind() == RaidLayout.RoadKind.HIGHWAY)
+                .mapToInt(road -> road.points().size() - 1).sum();
+        require(highwayLength >= 180, seed, "Highway should link several destinations on both banks");
         for (var road : layout.roads()) {
             for (int index = 1; index < road.points().size(); index++) {
                 var a = road.points().get(index - 1);
@@ -115,7 +123,12 @@ public final class RaidLayoutCheck {
         require(contains(reached, layout.high().rear()), seed, "Unreachable rear entrance to the vault");
         var west = flood(terrain, spawn, point -> !terrain.bridge(point.x(), point.z()));
         require(contains(west, westExit), seed, "West extraction requires the bridge");
-        require(!contains(west, layout.high().door()), seed, "A second road bypasses the bridge");
+        require(!contains(west, layout.high().door()), seed, "Road bypasses the river crossings");
+        for (var crossing : crossings) {
+            var single = flood(terrain, spawn, point -> !terrain.bridge(point.x(), point.z())
+                    || Math.abs(point.z() - crossing.west().z()) <= crossing.kind().radius);
+            require(contains(single, layout.high().door()), seed, "A river crossing cannot be used independently");
+        }
 
         var beforePass = flood(terrain, spawn, point -> Math.abs(point.x() - terrain.ridge(point.z())) > 3);
         require(!contains(beforePass, layout.high().door()), seed, "Road bypasses the ridge");

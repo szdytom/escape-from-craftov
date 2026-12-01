@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -109,10 +110,13 @@ final class ArenaWorld {
             }
         }
 
+        var parcelPosts = new HashMap<RaidDevelopments.Parcel, List<BlockPos>>();
         for (var parcel : layout.parcels()) {
-            for (BlockPos cache : ArenaDevelopments.place(level, parcel)) {
+            var structures = ArenaDevelopments.place(level, parcel);
+            for (BlockPos cache : structures.loot()) {
                 fill(level, config.rules(), parcel.district(), false, cache, random);
             }
+            parcelPosts.put(parcel, structures.posts());
         }
         var start = layout.start();
         int center = start.size().width() / 2;
@@ -123,7 +127,8 @@ final class ArenaWorld {
                 throw new IllegalStateException("Obstructed deployment position at " + spawn);
             }
         }
-        var encounters = RaidEncounters.plan(level, config.rules(), layout, posts, spawns.getFirst(), exits, squadSize, random);
+        var encounters = RaidEncounters.plan(level, config.rules(), layout, posts, parcelPosts,
+                spawns.getFirst(), exits, squadSize, random);
         return new Site(spawns, area(layout.high(), 2), List.copyOf(exits), layout, encounters);
     }
 

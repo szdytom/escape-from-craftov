@@ -11,6 +11,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.FenceBlock;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.WallBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -33,6 +34,8 @@ final class ArenaSurface {
     private static final BlockState BRIDGE_RAIL = Blocks.POLISHED_DEEPSLATE_WALL.defaultBlockState()
             .setValue(WallBlock.EAST_WALL, WallSide.LOW).setValue(WallBlock.WEST_WALL, WallSide.LOW)
             .setValue(WallBlock.UP, false);
+    private static final BlockState WOOD_BRIDGE_RAIL = Blocks.SPRUCE_FENCE.defaultBlockState()
+            .setValue(FenceBlock.EAST, true).setValue(FenceBlock.WEST, true);
 
     private final RaidTerrain terrain;
     private final Map<Long, List<RaidTerrain.Tree>> treesByChunk = new HashMap<>();
@@ -122,7 +125,8 @@ final class ArenaSurface {
             case ROAD -> grain < 0.23 ? Blocks.GRAVEL.defaultBlockState() : Blocks.COARSE_DIRT.defaultBlockState();
             case DECK -> top <= RaidTerrain.WATER + 2 ? Blocks.GRAVEL.defaultBlockState() : GRASS;
             case YARD -> grain < 0.45 ? Blocks.PACKED_MUD.defaultBlockState() : Blocks.GRAVEL.defaultBlockState();
-            case ASPHALT -> grain < 0.84 ? Blocks.GRAY_CONCRETE.defaultBlockState() : Blocks.SMOOTH_BASALT.defaultBlockState();
+            case ASPHALT -> terrain.centerMarking(x, z) ? Blocks.YELLOW_TERRACOTTA.defaultBlockState()
+                    : grain < 0.84 ? Blocks.GRAY_CONCRETE.defaultBlockState() : Blocks.SMOOTH_BASALT.defaultBlockState();
             case HARDSTAND -> grain < 0.82 ? Blocks.LIGHT_GRAY_CONCRETE.defaultBlockState()
                     : Blocks.POLISHED_ANDESITE.defaultBlockState();
             case ALLOTMENT -> Blocks.COARSE_DIRT.defaultBlockState();
@@ -136,13 +140,18 @@ final class ArenaSurface {
 
         if (surface == RaidTerrain.Surface.DECK) {
             int deck = terrain.walkingFloor(x, z);
+            var kind = terrain.bridgeKind(x, z);
             boolean middle = terrain.bridge(x, z - 1) && terrain.bridge(x, z + 1);
-            if (x % 10 < 2) {
-                for (int y = top + 1; y < deck; y++) set(chunk, x, y, z, Blocks.STONE_BRICKS.defaultBlockState());
+            boolean footbridge = kind == RaidLayout.RoadKind.FOOTBRIDGE;
+            BlockState pier = (footbridge ? Blocks.STRIPPED_SPRUCE_LOG : Blocks.STONE_BRICKS).defaultBlockState();
+            if (x % (footbridge ? 7 : 12) < (middle ? 2 : 1)) {
+                for (int y = top + 1; y < deck; y++) set(chunk, x, y, z, pier);
             }
-            set(chunk, x, deck, z, (middle ? Blocks.GRAY_CONCRETE : Blocks.SMOOTH_STONE).defaultBlockState());
+            var paving = footbridge ? Blocks.SPRUCE_PLANKS
+                    : !middle ? Blocks.SMOOTH_STONE : kind.highway() ? Blocks.GRAY_CONCRETE : Blocks.POLISHED_ANDESITE;
+            set(chunk, x, deck, z, (terrain.centerMarking(x, z) ? Blocks.YELLOW_TERRACOTTA : paving).defaultBlockState());
             if (!middle && terrain.bridge(x - 1, z) && terrain.bridge(x + 1, z)) {
-                set(chunk, x, deck + 1, z, BRIDGE_RAIL);
+                set(chunk, x, deck + 1, z, footbridge ? WOOD_BRIDGE_RAIL : BRIDGE_RAIL);
             }
         } else if (surface == RaidTerrain.Surface.MEADOW || surface == RaidTerrain.Surface.FOREST) {
             if (grain < 0.055) set(chunk, x, top + 1, z, Blocks.SHORT_GRASS.defaultBlockState());
