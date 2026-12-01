@@ -28,6 +28,11 @@ final class RaidTraps {
             protectedAreas.add(building.bounds().expand(margin));
         }
         for (var parcel : layout.parcels()) protectedAreas.add(parcel.bounds().expand(5));
+        var camp = layout.traderCamp();
+        if (camp != null) {
+            protectedAreas.add(camp.bounds().expand(5));
+            protectedAreas.add(RaidLayout.Rect.between(camp.gate(), camp.roadConnection()).expand(2));
+        }
 
         var candidates = new EnumMap<RaidLayout.Role, List<BlockPos>>(RaidLayout.Role.class);
         var roadPoints = layout.roads().stream().filter(road -> !road.kind().bridge())

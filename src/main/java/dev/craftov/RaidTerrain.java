@@ -225,22 +225,25 @@ final class RaidTerrain {
     }
 
     void develop(RaidDevelopments.Parcel parcel) {
-        var lot = parcel.bounds();
-        var skirt = lot.expand(5);
         var ground = parcel.kind() == RaidDevelopments.Kind.ALLOTMENTS ? Surface.ALLOTMENT
                 : parcel.kind().paved ? Surface.HARDSTAND : Surface.YARD;
+        develop(parcel.bounds(), parcel.y(), ground);
+    }
+
+    void develop(RaidLayout.Rect lot, int y, Surface ground) {
+        var skirt = lot.expand(5);
         for (int z = skirt.minZ(); z < skirt.maxZ(); z++) {
             for (int x = skirt.minX(); x < skirt.maxX(); x++) {
                 int cell = index(x, z);
                 if (roads[cell] != 0 || yards[cell]) continue;
                 if (lot.contains(x, z)) {
-                    height[cell] = (short) parcel.y();
+                    height[cell] = (short) y;
                     surfaces[cell] = (byte) ground.ordinal();
                     yards[cell] = true;
                 } else {
                     int distance = Math.max(Math.max(lot.minX() - x, x - lot.maxX() + 1),
                             Math.max(lot.minZ() - z, z - lot.maxZ() + 1));
-                    height[cell] = (short) Math.round(height[cell] + (parcel.y() - height[cell]) * (5 - distance) / 5.0);
+                    height[cell] = (short) Math.round(height[cell] + (y - height[cell]) * (5 - distance) / 5.0);
                 }
             }
         }

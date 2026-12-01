@@ -1,6 +1,7 @@
 {
   "container.craftov.armory_cache": "Bonded Armory Cache",
   "entity.craftov.raider": "Cargo Yard Gunner",
+  "entity.craftov.field_trader": "Wandering Trader",
   "entity.craftov.bell_sentry": "Bell Sentry",
   "entity.craftov.bridge_guard": "Bridge Guard",
   "entity.craftov.furnace_warden": "Furnace Warden",
@@ -31,6 +32,7 @@
   "map.craftov.bonded": "Bonded",
   "map.craftov.deployment": "Deployment",
   "map.craftov.armory": "Armory",
+  "map.craftov.field_trader": "Trader Camp",
   "map.craftov.west_exit": "West exit",
   "map.craftov.east_exit": "East exit",
   "map.craftov.service_row": "Service Row",

@@ -27,14 +27,14 @@ record RaidMap(byte[] terrain, List<RaidMap.Site> sites, RaidDestination destina
     enum Kind {
         BUILDING, DEPLOYMENT, ARMORY, WEST_EXIT, EAST_EXIT,
         SERVICE_ROW, MOTOR_POOL, ALLOTMENTS, DISTRIBUTION, RAIL_TERMINAL, TANK_FARM, SECURITY_YARD, UTILITIES,
-        CITADEL, FORTRESS_BRIDGE, OBJECTIVE;
+        CITADEL, FORTRESS_BRIDGE, OBJECTIVE, FIELD_TRADER;
 
         boolean extraction() {
             return this == WEST_EXIT || this == EAST_EXIT;
         }
 
         boolean landmark() {
-            return extraction() || highValue() || this == DEPLOYMENT || this == OBJECTIVE;
+            return extraction() || highValue() || this == DEPLOYMENT || this == OBJECTIVE || this == FIELD_TRADER;
         }
 
         boolean highValue() {
@@ -98,6 +98,8 @@ record RaidMap(byte[] terrain, List<RaidMap.Site> sites, RaidDestination destina
             var bounds = fortress.bounds();
             sites.add(new Site(Kind.FORTRESS_BRIDGE, bounds, center(bounds), ""));
         }
+        var camp = layout.traderCamp();
+        if (camp != null) sites.add(new Site(Kind.FIELD_TRADER, camp.bounds(), camp.trader(), ""));
         return new RaidMap(raster, List.copyOf(sites), destination);
     }
 

@@ -81,6 +81,7 @@ final class RaidMapClient {
     private static final int EXTRACTION = 0xFFADF78F;
     private static final int ARMORY = 0xFFFFB974;
     private static final int DEPLOYMENT = 0xFF9BDDE6;
+    private static final int FIELD_TRADER = 0xFF85D99C;
     private static final int MINIMAP_AVATAR_SIZE = 8;
     private static final int MAP_AVATAR_SIZE = 12;
     private static final int[] PALETTE = palette();
@@ -331,6 +332,7 @@ final class RaidMapClient {
                 case OBJECTIVE -> 0xFFF6C26B;
                 case WEST_EXIT, EAST_EXIT -> EXTRACTION;
                 case ARMORY, CITADEL -> ARMORY;
+                case FIELD_TRADER -> FIELD_TRADER;
                 default -> DEPLOYMENT;
             };
             drawMarker(graphics, point.x, point.z, color, site.kind().extraction());

@@ -156,6 +156,8 @@ final class ArenaWorld {
                 throw new IllegalStateException("Obstructed deployment position at " + spawn);
             }
         }
+        var camp = layout.traderCamp();
+        if (camp != null) camp.place(level);
         var encounters = RaidEncounters.plan(level, config, destination, layout, posts, parcelPosts,
                 spawns.getFirst(), exits, squadSize, random);
         var traps = RaidTraps.place(level, layout, seed, encounters);

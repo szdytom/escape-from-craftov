@@ -46,6 +46,7 @@ final class RaidEncounters {
         special.stream().map(Encounter::pos).forEach(occupied::add);
         var lots = new ArrayList<>(layout.buildings().stream().map(RaidLayout.Building::bounds).toList());
         layout.parcels().stream().map(RaidDevelopments.Parcel::bounds).forEach(lots::add);
+        if (layout.traderCamp() != null) lots.add(layout.traderCamp().bounds().expand(8));
         int extra = squadSize - 1;
         for (var role : List.of(RaidLayout.Role.SERVICE, RaidLayout.Role.FREIGHT, RaidLayout.Role.BONDED, RaidLayout.Role.HIGH)) {
             int quota = switch (role) {

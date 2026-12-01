@@ -9,6 +9,7 @@ import net.minecraft.client.model.geom.ModelLayers;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.HumanoidMobRenderer;
+import net.minecraft.client.renderer.entity.WanderingTraderRenderer;
 import net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -62,6 +63,7 @@ final class CraftovClient {
     @SubscribeEvent
     public static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerEntityRenderer(EnemySupport.GUNNER.get(), GunnerRenderer::new);
+        event.registerEntityRenderer(FieldTrader.TYPE.get(), WanderingTraderRenderer::new);
     }
 
     private static final class GunnerRenderer extends HumanoidMobRenderer<YardGunner, PlayerModel<YardGunner>> {

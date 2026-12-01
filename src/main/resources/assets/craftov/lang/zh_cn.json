@@ -1,6 +1,7 @@
 {
   "container.craftov.armory_cache": "保税军械库物资箱",
   "entity.craftov.raider": "货场枪手",
+  "entity.craftov.field_trader": "流浪商人",
   "entity.craftov.bell_sentry": "敲钟哨兵",
   "entity.craftov.bridge_guard": "桥廊重卫",
   "entity.craftov.furnace_warden": "炉监",
@@ -31,6 +32,7 @@
   "map.craftov.bonded": "保税区",
   "map.craftov.deployment": "出击掩体",
   "map.craftov.armory": "军械库",
+  "map.craftov.field_trader": "流浪商人营地",
   "map.craftov.west_exit": "西侧撤离",
   "map.craftov.east_exit": "东侧撤离",
   "map.craftov.service_row": "沿街铺面",

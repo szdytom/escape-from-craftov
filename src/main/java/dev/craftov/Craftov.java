@@ -36,6 +36,7 @@ public final class Craftov {
     public Craftov(IEventBus modBus) {
         ITEMS.register(modBus);
         EnemySupport.register(modBus);
+        FieldTrader.register(modBus);
         modBus.addListener(RaidMap::register);
         modBus.addListener(TradePrices::register);
         var game = GAME;

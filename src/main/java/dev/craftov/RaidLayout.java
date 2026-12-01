@@ -107,7 +107,8 @@ final class RaidLayout {
     }
 
     record Layout(List<Road> roads, Building start, Building high, List<Building> exits, List<Building> buildings,
-                  RaidTerrain terrain, List<Crossing> crossings, int passZ, List<RaidDevelopments.Parcel> parcels) {
+                  RaidTerrain terrain, List<Crossing> crossings, int passZ, List<RaidDevelopments.Parcel> parcels,
+                  TraderCamp traderCamp) {
         Point spawn() {
             return start.at(start.size.width / 2, 6);
         }
@@ -263,7 +264,8 @@ final class RaidLayout {
                     new RaidDevelopments.Request(RaidDevelopments.Kind.UTILITIES, relay),
                     new RaidDevelopments.Request(RaidDevelopments.Kind.MOTOR_POOL, roadside),
                     new RaidDevelopments.Request(RaidDevelopments.Kind.UTILITIES, siding)));
-            terrain.finish();
+            var traderCamp = TraderCamp.plan(terrain, roads, start, random);
+            roads.add(traderCamp.approach());
             for (var road : roads) {
                 for (int i = 1; i < road.points.size(); i++) {
                     var a = road.points.get(i - 1);
@@ -273,8 +275,10 @@ final class RaidLayout {
                     }
                 }
             }
+            terrain.finish();
             return new Layout(List.copyOf(roads), start, high, List.of(safeExit, deepExit),
-                    List.copyOf(buildings), terrain, List.of(highwayBridge, serviceBridge, footbridge), passZ, parcels);
+                    List.copyOf(buildings), terrain, List.of(highwayBridge, serviceBridge, footbridge), passZ, parcels,
+                    traderCamp);
         }
 
         private Crossing crossing(int z, RoadKind kind, int halfSpan) {

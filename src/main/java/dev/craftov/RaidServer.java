@@ -116,6 +116,7 @@ final class RaidServer {
         boolean wardenRetreat;
         boolean wardenCacheUnlocked;
         FieldOperations operations;
+        boolean traderSpawned;
 
         Raid(long seed, RaidDestination destination) {
             this.seed = seed;
@@ -278,6 +279,7 @@ final class RaidServer {
             if (raid.members.values().stream().allMatch(member -> member.status == Status.DEAD)) {
                 finish(false);
             } else {
+                activateTrader();
                 activateEncounters();
                 tickExtraction();
             }
@@ -915,6 +917,13 @@ final class RaidServer {
                 raid.enemies.put(gunner.getUUID(), encounter);
                 pending.remove();
             }
+        }
+    }
+
+    private void activateTrader() {
+        var camp = raid.site.layout().traderCamp();
+        if (camp != null && !raid.traderSpawned && arena.isPositionEntityTicking(camp.traderPosition())) {
+            raid.traderSpawned = arena.addFreshEntity(FieldTrader.create(arena, camp));
         }
     }
 

@@ -21,6 +21,7 @@ public final class RaidLayoutCheck {
         var cinderPool = loadFootprints("cinder_layout");
         var starts = new HashSet<Boolean>();
         var passages = new HashSet<List<Integer>>();
+        var traderLocations = new HashSet<RaidLayout.Point>();
         var cinderStarts = new HashSet<Boolean>();
         for (long index = 0; index < SEEDS; index++) {
             long seed = (index % 2 == 0 ? index : -index) * 0x9E3779B97F4A7C15L;
@@ -28,12 +29,14 @@ public final class RaidLayoutCheck {
             check(layout, seed);
             starts.add(layout.start().door().z() < RaidLayout.EDGE / 2);
             passages.add(List.of(layout.bridgeZ(), layout.passZ()));
+            traderLocations.add(layout.traderCamp().trader());
             var cinder = CinderLayout.generate(seed, cinderPool);
             checkCinder(cinder, seed);
             cinderStarts.add(cinder.start().door().z() < RaidLayout.EDGE / 2);
             if (index % 16 == 0) {
                 var repeat = RaidLayout.generate(seed, pool);
                 require(layout.roads().equals(repeat.roads()) && layout.buildings().equals(repeat.buildings())
+                        && layout.traderCamp().equals(repeat.traderCamp())
                         && layout.terrain().trees().equals(repeat.terrain().trees()), seed, "Non-reproducible layout");
                 var repeatCinder = CinderLayout.generate(seed, cinderPool);
                 require(cinder.buildings().equals(repeatCinder.buildings()) && cinder.roads().equals(repeatCinder.roads())
@@ -41,9 +44,10 @@ public final class RaidLayoutCheck {
             }
         }
         require(starts.size() == 2 && passages.size() > SEEDS / 2, 0, "Too little variation in passages or spawn regions");
+        require(traderLocations.size() > SEEDS / 2, 0, "Trader locations should vary across raids");
         require(cinderStarts.size() == 2, 0, "Cinder layout never mirrors deployment");
         System.out.printf("Validated %d seeds each for Cargo Yard and Cinder Reach, including road grades, "
-                + "independent crossings and safe extraction.%n", SEEDS);
+                + "independent crossings, bridge-free trader access and safe extraction.%n", SEEDS);
     }
 
     private static void checkRoadsideEncounters() {
@@ -86,6 +90,7 @@ public final class RaidLayoutCheck {
     }
 
     private static void checkCinder(RaidLayout.Layout layout, long seed) {
+        require(layout.traderCamp() == null, seed, "The trader should only appear in Cargo Yard");
         var terrain = layout.terrain();
         int lava = 0;
         int aroundAsh = 0;
@@ -246,6 +251,7 @@ public final class RaidLayoutCheck {
         require(contains(reached, layout.high().rear()), seed, "Unreachable rear entrance to the vault");
         var west = flood(terrain, spawn, point -> !terrain.bridge(point.x(), point.z()));
         require(contains(west, westExit), seed, "West extraction requires the bridge");
+        checkTraderCamp(layout, west, seed);
         require(!contains(west, layout.high().door()), seed, "Road bypasses the river crossings");
         for (var crossing : crossings) {
             var single = flood(terrain, spawn, point -> !terrain.bridge(point.x(), point.z())
@@ -257,6 +263,26 @@ public final class RaidLayoutCheck {
         require(!contains(beforePass, layout.high().door()), seed, "Road bypasses the ridge");
         var toRear = flood(terrain, spawn, point -> !point.equals(layout.high().door()));
         require(contains(toRear, layout.high().rear()), seed, "Vault approaches must work independently");
+    }
+
+    private static void checkTraderCamp(RaidLayout.Layout layout, boolean[][] west, long seed) {
+        var camp = layout.traderCamp();
+        require(camp != null, seed, "Missing Cargo Yard trader camp");
+        require(contains(west, camp.gate()) && contains(west, camp.trader()), seed, "Trader requires crossing a bridge");
+        var terrain = layout.terrain();
+        var lot = camp.bounds();
+        for (int z = lot.minZ(); z < lot.maxZ(); z++) {
+            for (int x = lot.minX(); x < lot.maxX(); x++) {
+                require(x < terrain.river(z) && terrain.yard(x, z) && terrain.walkingFloor(x, z) == camp.y(),
+                        seed, "Trader camp needs a dry, level site on the west bank");
+            }
+        }
+        var branch = camp.approach();
+        require(layout.roads().contains(branch), seed, "Trader camp needs a generated approach road");
+        for (var point : branch.points()) {
+            require(contains(west, point) && terrain.walkingFloor(point.x(), point.z()) == camp.y(),
+                    seed, "Trader approach does not connect to the west road network");
+        }
     }
 
     private static boolean[][] flood(RaidTerrain terrain, RaidLayout.Point start, Predicate<RaidLayout.Point> allowed) {

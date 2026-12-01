@@ -73,7 +73,9 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
             Integer price = attachmentPrices.get(attachment.getAttachmentId(stack));
             if (price != null) return price;
         }
-        return materials.getOrDefault(BuiltInRegistries.ITEM.getKey(stack.getItem()), fallback);
+        Integer price = materials.get(BuiltInRegistries.ITEM.getKey(stack.getItem()));
+        if (price != null) return price;
+        return fallback == 0 ? fallback : TraderStock.resalePrice(stack, fallback);
     }
 
     Component saleTooltip(ItemStack stack) {

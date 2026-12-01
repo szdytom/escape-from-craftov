@@ -143,12 +143,15 @@ final class FieldOperations {
     private void place(Point anchor, Target target) {
         // Keep the interactive block out of doorways and leave a neighboring square to stand on.
         BlockPos fallback = null;
+        var camp = layout.traderCamp();
+        var campBounds = camp == null ? null : camp.bounds();
         for (int distance = 0; distance <= 7; distance++) {
             for (int dx = -distance; dx <= distance; dx++) {
                 for (int dz = -distance; dz <= distance; dz++) {
                     if (Math.abs(dx) + Math.abs(dz) != distance) continue;
                     int x = anchor.x() + dx;
                     int z = anchor.z() + dz;
+                    if (campBounds != null && campBounds.contains(x, z)) continue;
                     BlockPos feet = ArenaWorld.deckPosition(layout, x, z);
                     if (!ArenaWorld.inside(Vec3.atCenterOf(feet)) || targets.containsKey(feet) || targets.containsKey(feet.below())
                             || !level.isEmptyBlock(feet) || !level.isEmptyBlock(feet.above())

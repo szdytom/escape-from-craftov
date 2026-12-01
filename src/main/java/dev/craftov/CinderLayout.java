@@ -126,7 +126,7 @@ final class CinderLayout {
         verifyRoutes(roads);
         terrain.finish();
         return new Layout(roads, start, keep, List.of(westExit, eastExit), List.copyOf(buildings),
-                terrain, List.copyOf(crossings), eastFortress.west().z(), List.of());
+                terrain, List.copyOf(crossings), eastFortress.west().z(), List.of(), null);
     }
 
     private Point junction(int x, int z) {
