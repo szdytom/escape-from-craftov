@@ -24,6 +24,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.PotionContents;
@@ -49,9 +50,16 @@ record RaidConfig(Base base, Map<RaidLayout.Role, List<Module>> modules, Rules r
     }
     record Loot(ResourceKey<LootTable> table, List<Stack> bonus, int bonusChance) {}
     record Enemy(Threat type, String name, ResourceLocation gun, ResourceLocation ammo, int magazine,
-                 int health, int armor, int ammoDrop, int gunDropChance) {}
+                 int health, int armor) {
+        int spareRounds(RandomSource random) {
+            boolean extra = random.nextInt(10) == 0;
+            int minimum = (int) Math.ceil(magazine * (extra ? 2.5 : 1.5));
+            int maximum = (int) Math.floor(magazine * (extra ? 3.0 : 2.3));
+            return random.nextIntBetweenInclusive(minimum, maximum);
+        }
+    }
     record Quest(String id, String name, String description, Goal goal, int amount, int reward) {}
-    record Rules(List<Stack> starter, ResourceLocation cargo, long funds, int chestPriceStep,
+    record Rules(List<Stack> starter, ResourceLocation cargo, long funds, int chestPriceStep, double bulletResistance,
                  Map<Station, List<Trade>> vendors, Map<ResourceLocation, Integer> sell,
                  Map<ResourceLocation, Integer> stackLimits, Map<RaidLayout.Role, Loot> loot,
                  Map<Threat, Enemy> enemies, List<Quest> quests) {
@@ -175,6 +183,8 @@ record RaidConfig(Base base, Map<RaidLayout.Role, List<Module>> modules, Rules r
         JsonObject json = read(server, "district_rules");
         int chestPriceStep = json.has("chest_price_step") ? number(json, "chest_price_step") : 15;
         require(chestPriceStep > 0, "Invalid chest price step");
+        double bulletResistance = json.has("bullet_resistance") ? json.get("bullet_resistance").getAsDouble() : 0.60;
+        require(bulletResistance >= 0 && bulletResistance <= 1, "Invalid bullet resistance");
         var vendors = new EnumMap<Station, List<Trade>>(Station.class);
         for (Station station : List.of(Station.ARMORER, Station.QUARTERMASTER)) {
             var offers = new ArrayList<Trade>();
@@ -230,11 +240,11 @@ record RaidConfig(Base base, Map<RaidLayout.Role, List<Module>> modules, Rules r
             JsonObject entry = value.getAsJsonObject();
             var enemy = new Enemy(Threat.valueOf(str(entry, "type")), str(entry, "name"),
                     id(entry, "gun"), id(entry, "ammo"), number(entry, "magazine"), number(entry, "health"),
-                    number(entry, "armor"), number(entry, "ammo_drop"), number(entry, "gun_drop_chance"));
+                    number(entry, "armor"));
             new Stack(Kind.GUN, enemy.gun, 1).validate();
-            new Stack(Kind.AMMO, enemy.ammo, enemy.ammoDrop).validate();
-            require(enemy.magazine > 1 && enemy.health > 0 && enemy.armor >= 0 && enemy.armor <= 2
-                    && enemy.gunDropChance >= 0 && enemy.gunDropChance <= 100, "Invalid enemy stats " + enemy.type);
+            new Stack(Kind.AMMO, enemy.ammo, 1).validate();
+            require(enemy.magazine > 1 && enemy.health > 0 && enemy.armor >= 0 && enemy.armor <= 2,
+                    "Invalid enemy stats " + enemy.type);
             require(enemies.put(enemy.type, enemy) == null, "Duplicate enemy profile " + enemy.type);
         }
         require(enemies.size() == Threat.values().length, "Missing enemy profile");
@@ -250,7 +260,7 @@ record RaidConfig(Base base, Map<RaidLayout.Role, List<Module>> modules, Rules r
         require(!quests.isEmpty() && quests.size() <= 27, "Invalid contract count");
         var cargo = id(json, "cargo");
         new Stack(Kind.ITEM, cargo, 1).validate();
-        return new Rules(stacks(json, "starter"), cargo, json.get("funds").getAsLong(), chestPriceStep, vendors,
+        return new Rules(stacks(json, "starter"), cargo, json.get("funds").getAsLong(), chestPriceStep, bulletResistance, vendors,
                 sell, stackLimits, loot, Map.copyOf(enemies), List.copyOf(quests));
     }
 

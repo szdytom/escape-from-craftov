@@ -495,6 +495,7 @@ def build(destination, world_preset=None):
         "cargo": "minecraft:echo_shard",
         "funds": 100,
         "chest_price_step": 15,
+        "bullet_resistance": 0.60,
         "stack_limits": {
             "minecraft:echo_shard": 1, "minecraft:heart_of_the_sea": 1,
             "minecraft:diamond": 2, "minecraft:netherite_scrap": 2,
@@ -544,13 +545,13 @@ def build(destination, world_preset=None):
         },
         "enemies": [
             {"type": "LOOKOUT", "name": "Yard Lookout", "gun": "tacz:glock_17", "ammo": "tacz:9mm",
-             "magazine": 17, "health": 16, "armor": 0, "ammo_drop": 6, "gun_drop_chance": 18},
+             "magazine": 17, "health": 16, "armor": 0},
             {"type": "PATROL", "name": "Freight Patrol", "gun": "tacz:hk_mp5a5", "ammo": "tacz:9mm",
-             "magazine": 30, "health": 22, "armor": 1, "ammo_drop": 12, "gun_drop_chance": 23},
+             "magazine": 30, "health": 22, "armor": 1},
             {"type": "WARDEN", "name": "Bonded Warden", "gun": "tacz:ak47", "ammo": "tacz:762x39",
-             "magazine": 30, "health": 26, "armor": 2, "ammo_drop": 18, "gun_drop_chance": 25},
+             "magazine": 30, "health": 26, "armor": 2},
             {"type": "MARKSMAN", "name": "Customs Marksman", "gun": "tacz:sks_tactical", "ammo": "tacz:762x39",
-             "magazine": 10, "health": 22, "armor": 1, "ammo_drop": 12, "gun_drop_chance": 24},
+             "magazine": 10, "health": 22, "armor": 1},
         ],
         "quests": [
             {"id": "first_run", "name": "First Shift", "description": "Extract from the cargo yard.",

@@ -1,11 +1,16 @@
 package dev.craftov;
 
+import java.util.List;
 import net.minecraft.client.model.HumanoidModel;
+import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.model.geom.ModelLayers;
+import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.HumanoidMobRenderer;
 import net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.HumanoidArm;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -18,19 +23,50 @@ final class CraftovClient {
         event.registerEntityRenderer(EnemySupport.GUNNER.get(), GunnerRenderer::new);
     }
 
-    private static final class GunnerRenderer extends HumanoidMobRenderer<YardGunner, HumanoidModel<YardGunner>> {
-        private static final ResourceLocation TEXTURE =
-                ResourceLocation.withDefaultNamespace("textures/entity/player/wide/steve.png");
+    private static final class GunnerRenderer extends HumanoidMobRenderer<YardGunner, PlayerModel<YardGunner>> {
+        private static final List<ResourceLocation> SCAVENGERS = skins("scavenger");
+        private static final List<ResourceLocation> FREIGHT_CREW = skins("freight");
+        private static final List<ResourceLocation> SECURITY = skins("security");
 
         GunnerRenderer(EntityRendererProvider.Context context) {
-            super(context, new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER)), 0.45F);
+            super(context, new GunnerModel(context.bakeLayer(ModelLayers.PLAYER)), 0.45F);
             addLayer(new HumanoidArmorLayer<>(this, new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER_INNER_ARMOR)),
                     new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER_OUTER_ARMOR)), context.getModelManager()));
         }
 
         @Override
         public ResourceLocation getTextureLocation(YardGunner gunner) {
-            return TEXTURE;
+            var skins = switch (gunner.faction()) {
+                case null -> SCAVENGERS;
+                case SCAVENGERS -> SCAVENGERS;
+                case FREIGHT_CREW -> FREIGHT_CREW;
+                case SECURITY -> SECURITY;
+            };
+            return skins.get(gunner.getUUID().hashCode() & 1);
+        }
+
+        private static List<ResourceLocation> skins(String faction) {
+            String prefix = "textures/entity/gunner/" + faction;
+            return List.of(Craftov.id(prefix + "_1.png"), Craftov.id(prefix + "_2.png"));
+        }
+    }
+
+    private static final class GunnerModel extends PlayerModel<YardGunner> {
+        GunnerModel(ModelPart root) {
+            super(root, false);
+        }
+
+        @Override
+        public void setupAnim(YardGunner gunner, float walk, float speed, float age, float yaw, float pitch) {
+            super.setupAnim(gunner, walk, speed, age, yaw, pitch);
+            if (!gunner.isUsingItem() || gunner.getUsedItemHand() != InteractionHand.OFF_HAND) return;
+            boolean left = gunner.getMainArm() == HumanoidArm.RIGHT;
+            ModelPart arm = left ? leftArm : rightArm;
+            ModelPart sleeve = left ? leftSleeve : rightSleeve;
+            arm.xRot = -1.9F + head.xRot * 0.3F;
+            arm.yRot = left ? 0.45F : -0.45F;
+            arm.zRot = 0;
+            sleeve.copyFrom(arm);
         }
     }
 }

@@ -2,6 +2,7 @@ package dev.craftov;
 
 import com.tacz.guns.api.event.common.GunFireEvent;
 import com.tacz.guns.api.event.common.GunShootEvent;
+import com.tacz.guns.init.ModAttributes;
 import dev.searchablecrates.SearchableCrates;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -16,6 +17,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -28,6 +30,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.entity.player.Player;
@@ -44,6 +47,7 @@ import net.neoforged.neoforge.common.util.TriState;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
@@ -57,6 +61,7 @@ final class RaidServer {
     private static final String RAID_SEED = "craftov_raid_seed";
     private static final long RECONNECT_MILLIS = 60_000;
     private static final TagKey<Block> BREACHABLE = TagKey.create(Registries.BLOCK, Craftov.id("breachable"));
+    private static final ResourceLocation RAID_BULLET_RESISTANCE = Craftov.id("raid_bullet_resistance");
 
     private enum Status { ALIVE, DISCONNECTED, DEAD }
 
@@ -156,7 +161,10 @@ final class RaidServer {
         if (team != null && raid != null) {
             if (raid.preparation != null) raid.preparation.close();
             for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-                if (raid.members.containsKey(player.getUUID())) takeInventory(player);
+                if (raid.members.containsKey(player.getUUID())) {
+                    setRaidBulletResistance(player, 0);
+                    takeInventory(player);
+                }
             }
             team.setDirty();
         }
@@ -188,7 +196,7 @@ final class RaidServer {
                 player.getInventory().setChanged();
                 member.waiting = List.of();
                 member.status = Status.ALIVE;
-                move(player, arena, member.logoutPosition, GameType.ADVENTURE);
+                enterRaid(player, member.logoutPosition);
                 message(player, "Back in the raid.");
                 return;
             }
@@ -200,6 +208,7 @@ final class RaidServer {
 
     void logout(PlayerEvent.PlayerLoggedOutEvent event) {
         if (config == null || !(event.getEntity() instanceof ServerPlayer player)) return;
+        setRaidBulletResistance(player, 0);
         UUID id = player.getUUID();
         ready.remove(id);
         if (raid == null) return;
@@ -392,17 +401,26 @@ final class RaidServer {
             event.setCanceled(true);
             Member member = raid.members.get(player.getUUID());
             eliminate(player, member, member.lastSafe);
-        } else {
-            var encounter = raid.enemies.remove(event.getEntity().getUUID());
-            if (encounter == null) return;
-            var profile = encounter.profile();
-            Entity killer = event.getSource().getEntity();
-            if (killer instanceof ServerPlayer player && raid.members.containsKey(player.getUUID())) raid.kills++;
-            var ammo = new RaidConfig.Stack(RaidConfig.Kind.AMMO, profile.ammo(), profile.ammoDrop());
-            drop(event.getEntity().position(), ammo.create());
-            if (arena.getRandom().nextInt(100) < profile.gunDropChance()) {
-                drop(event.getEntity().position(), RaidConfig.gun(profile.gun(), 0));
-            }
+        }
+    }
+
+    void enemyDrops(LivingDropsEvent event) {
+        if (raid == null || !(event.getEntity() instanceof YardGunner gunner)) return;
+        var encounter = raid.enemies.remove(gunner.getUUID());
+        if (encounter == null) return;
+        Entity killer = event.getSource().getEntity();
+        if (killer instanceof ServerPlayer player && raid.members.containsKey(player.getUUID())) raid.kills++;
+
+        var loot = new ArrayList<ItemStack>();
+        var profile = encounter.profile();
+        var ammo = new RaidConfig.Stack(RaidConfig.Kind.AMMO, profile.ammo(), profile.spareRounds(gunner.getRandom()));
+        rules().addLoot(loot, ammo.create());
+        loot.add(gunner.getMainHandItem());
+        loot.add(gunner.getOffhandItem());
+        gunner.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        gunner.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+        for (ItemStack stack : loot) {
+            if (!stack.isEmpty()) event.getDrops().add(raidDrop(gunner.position(), stack));
         }
     }
 
@@ -472,15 +490,19 @@ final class RaidServer {
     }
 
     private void drop(Vec3 point, ItemStack stack) {
-        if (stack.isEmpty()) return;
+        if (!stack.isEmpty()) arena.addFreshEntity(raidDrop(point, stack));
+    }
+
+    private ItemEntity raidDrop(Vec3 point, ItemStack stack) {
         var item = new ItemEntity(arena, point.x, point.y + 0.25, point.z, stack);
         item.setNoPickUpDelay();
         item.setUnlimitedLifetime();
-        arena.addFreshEntity(item);
+        return item;
     }
 
     private void spectate(ServerPlayer player) {
         raid.spectators.add(player.getUUID());
+        setRaidBulletResistance(player, 0);
         if (player.serverLevel() == arena && ArenaWorld.inside(player.position())) {
             player.setGameMode(GameType.SPECTATOR);
             raid.map.sendTo(player);
@@ -662,7 +684,7 @@ final class RaidServer {
             var player = squad.get(index);
             player.closeContainer();
             restoreHealth(player);
-            move(player, arena, Vec3.atBottomCenterOf(next.site.spawns().get(index)), GameType.ADVENTURE);
+            enterRaid(player, Vec3.atBottomCenterOf(next.site.spawns().get(index)));
         }
         Craftov.LOG.info("Craftov raid {} started with {} participants and {} enemy positions",
                 next.seed, squad.size(), next.pendingEncounters.size());
@@ -814,8 +836,24 @@ final class RaidServer {
     }
 
     private void returnToBase(ServerPlayer player) {
+        setRaidBulletResistance(player, 0);
         restoreHealth(player);
         move(player, base, Vec3.atBottomCenterOf(config.base().spawn()), GameType.SURVIVAL);
+    }
+
+    private void enterRaid(ServerPlayer player, Vec3 position) {
+        move(player, arena, position, GameType.ADVENTURE);
+        if (isActive(player)) setRaidBulletResistance(player, rules().bulletResistance());
+    }
+
+    private static void setRaidBulletResistance(ServerPlayer player, double amount) {
+        var resistance = player.getAttribute(ModAttributes.BULLET_RESISTANCE);
+        if (amount > 0) {
+            resistance.addOrUpdateTransientModifier(new AttributeModifier(
+                    RAID_BULLET_RESISTANCE, amount, AttributeModifier.Operation.ADD_VALUE));
+        } else {
+            resistance.removeModifier(RAID_BULLET_RESISTANCE);
+        }
     }
 
     private static void restoreHealth(ServerPlayer player) {

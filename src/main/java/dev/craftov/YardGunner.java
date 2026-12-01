@@ -9,6 +9,9 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
@@ -23,6 +26,8 @@ import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.alchemy.PotionContents;
+import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
@@ -30,6 +35,10 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 final class YardGunner extends PathfinderMob {
+    private static final EntityDataAccessor<Integer> FACTION =
+            SynchedEntityData.defineId(YardGunner.class, EntityDataSerializers.INT);
+    private static final Faction[] FACTIONS = Faction.values();
+    private static final int HEALING_POTION_CHANCE = 15;
     static final int MAX_HEARING = 66;
     private static final int CONTACT_MEMORY = 180;
     private static final int RADIO_RANGE = 22;
@@ -69,7 +78,6 @@ final class YardGunner extends PathfinderMob {
     private List<BlockPos> waypoints;
     private int waypointIndex;
     private int nextPatrol;
-    private Faction faction;
     private int group;
     private int minX;
     private int maxX;
@@ -86,13 +94,25 @@ final class YardGunner extends PathfinderMob {
         super(type, level);
     }
 
+    @Override
+    protected void defineSynchedData(SynchedEntityData.Builder builder) {
+        super.defineSynchedData(builder);
+        builder.define(FACTION, -1);
+    }
+
+    Faction faction() {
+        int faction = entityData.get(FACTION);
+        return faction < 0 ? null : FACTIONS[faction];
+    }
+
     void equip(RaidEncounters.Encounter encounter, boolean fresh) {
         var profile = encounter.profile();
         tactics = Tactics.from(profile.type());
         post = encounter.pos();
         deployment = encounter.deployment();
         waypoints = encounter.route();
-        faction = encounter.faction();
+        Faction faction = encounter.faction();
+        entityData.set(FACTION, faction.ordinal());
         group = encounter.group();
         waypointIndex = getRandom().nextInt(waypoints.size());
         nextPatrol = tickCount + 12 + getRandom().nextInt(tactics.patrolPause);
@@ -111,6 +131,10 @@ final class YardGunner extends PathfinderMob {
         setHealth(profile.health());
         setItemInHand(InteractionHand.MAIN_HAND, RaidConfig.gun(profile.gun(), magazine - 1));
         setDropChance(EquipmentSlot.MAINHAND, 0);
+        if (getRandom().nextInt(100) < HEALING_POTION_CHANCE) {
+            setItemInHand(InteractionHand.OFF_HAND, PotionContents.createItemStack(Items.POTION, Potions.HEALING));
+        }
+        setDropChance(EquipmentSlot.OFFHAND, 0);
         if (profile.armor() > 0) {
             var armor = profile.armor() == 2 ? Items.IRON_CHESTPLATE : Items.LEATHER_CHESTPLATE;
             setItemSlot(EquipmentSlot.CHEST, new ItemStack(armor));
@@ -121,6 +145,7 @@ final class YardGunner extends PathfinderMob {
 
     @Override
     protected void registerGoals() {
+        goalSelector.addGoal(1, new HealGoal());
         goalSelector.addGoal(2, new CombatGoal());
         goalSelector.addGoal(5, new PatrolGoal());
         goalSelector.addGoal(6, new LookAtPlayerGoal(this, Player.class, 10));
@@ -142,7 +167,9 @@ final class YardGunner extends PathfinderMob {
     }
 
     boolean isRival(YardGunner other) {
-        return faction != null && other.faction != null && faction != other.faction;
+        int faction = entityData.get(FACTION);
+        int otherFaction = other.entityData.get(FACTION);
+        return faction >= 0 && otherFaction >= 0 && faction != otherFaction;
     }
 
     void respondToHit(LivingEntity attacker) {
@@ -173,7 +200,7 @@ final class YardGunner extends PathfinderMob {
     protected void customServerAiStep() {
         super.customServerAiStep();
         if (tactics == null) return;
-        if (reloadUntil != 0 && tickCount >= reloadUntil) refillMagazine();
+        if (reloadUntil != 0 && tickCount >= reloadUntil && !isUsingItem()) refillMagazine();
         if ((tickCount + getId()) % 5 == 0) seekTarget();
     }
 
@@ -239,6 +266,27 @@ final class YardGunner extends PathfinderMob {
                 && getSensing().hasLineOfSight(target);
     }
 
+    private boolean canDrinkSafely() {
+        return tactics != null && hurtTime == 0 && !canSee(getTarget())
+                && level().players().stream().noneMatch(this::canSee);
+    }
+
+    @Override
+    protected void completeUsingItem() {
+        ItemStack offhand = getOffhandItem();
+        boolean drinking = isUsingItem() && getUsedItemHand() == InteractionHand.OFF_HAND
+                && getUseItem() == offhand && offhand.is(Items.POTION);
+        if (drinking && !canDrinkSafely()) {
+            stopUsingItem();
+            return;
+        }
+        super.completeUsingItem();
+        // Vanilla PotionItem applies its effects to mobs but only consumes the player's stack.
+        if (drinking && getOffhandItem() == offhand) {
+            setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.GLASS_BOTTLE));
+        }
+    }
+
     private boolean trackingContact() {
         return lastContact != null && tickCount < contactUntil;
     }
@@ -300,6 +348,33 @@ final class YardGunner extends PathfinderMob {
         Vec3 side = new Vec3(-toward.z, 0, toward.x).normalize().scale(4);
         return navigate(BlockPos.containing(chaseDestination(destination.add(side))), speed, true, true)
                 || navigate(BlockPos.containing(chaseDestination(destination.subtract(side))), speed, true, true);
+    }
+
+    private final class HealGoal extends Goal {
+        HealGoal() {
+            setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
+        }
+
+        @Override
+        public boolean canUse() {
+            return getOffhandItem().is(Items.POTION) && getHealth() < getMaxHealth() * 0.5F && canDrinkSafely();
+        }
+
+        @Override
+        public boolean canContinueToUse() {
+            return isUsingItem() && canDrinkSafely();
+        }
+
+        @Override
+        public void start() {
+            getNavigation().stop();
+            startUsingItem(InteractionHand.OFF_HAND);
+        }
+
+        @Override
+        public void stop() {
+            stopUsingItem();
+        }
     }
 
     private final class PatrolGoal extends Goal {
