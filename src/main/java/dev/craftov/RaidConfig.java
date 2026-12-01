@@ -13,6 +13,7 @@ import com.tacz.guns.api.item.builder.GunItemBuilder;
 import com.tacz.guns.api.item.gun.FireMode;
 import com.tacz.guns.resource.pojo.data.gun.Bolt;
 import dev.searchablecrates.LootCrateBlock;
+import dev.searchablecrates.SearchableCrates;
 import java.io.IOException;
 import java.io.Reader;
 import java.util.ArrayList;
@@ -157,7 +158,7 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
         }
     }
     record Rules(List<Stack> starter, ResourceLocation cargo, long funds, int currencyScale, int chestPriceStep,
-                 double bulletResistance,
+                 double bulletResistance, float raidExhaustionPerMinute,
                  Map<Station, List<Trade>> vendors, Map<ResourceLocation, Integer> sell,
                  Map<ResourceLocation, Integer> attachmentSell, Map<ResourceLocation, Integer> stackLimits,
                  Map<Threat, Enemy> enemies) {
@@ -323,6 +324,10 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
         require(chestPriceStep > 0, "Invalid chest price step");
         double bulletResistance = json.has("bullet_resistance") ? json.get("bullet_resistance").getAsDouble() : 0.60;
         require(bulletResistance >= 0 && bulletResistance <= 1, "Invalid bullet resistance");
+        float raidExhaustionPerMinute = json.has("raid_exhaustion_per_minute")
+                ? json.get("raid_exhaustion_per_minute").getAsFloat() : 4.0F;
+        require(Float.isFinite(raidExhaustionPerMinute) && raidExhaustionPerMinute >= 0,
+                "Invalid raid_exhaustion_per_minute");
         var vendors = new EnumMap<Station, List<Trade>>(Station.class);
         for (Station station : VENDOR_STATIONS) {
             var offers = new ArrayList<Trade>();
@@ -395,12 +400,14 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
         require(enemies.size() == Threat.values().length, "Missing enemy profile");
         var cargo = id(json, "cargo");
         new Stack(Kind.ITEM, cargo, 1).validate();
-        return new Rules(stacks(json, "starter"), cargo, funds, currencyScale, chestPriceStep, bulletResistance, vendors,
-                sell, Map.copyOf(attachmentSell), stackLimits, Map.copyOf(enemies));
+        return new Rules(stacks(json, "starter"), cargo, funds, currencyScale, chestPriceStep, bulletResistance,
+                raidExhaustionPerMinute, vendors, sell, Map.copyOf(attachmentSell), stackLimits, Map.copyOf(enemies));
     }
 
     private static Map<RaidLayout.Role, DistrictLoot> loadLoot(MinecraftServer server, JsonObject json) {
         var loot = new EnumMap<RaidLayout.Role, DistrictLoot>(RaidLayout.Role.class);
+        var foodCrate = SearchableCrates.FOOD_CRATE.getId();
+        var foodTable = ResourceKey.create(Registries.LOOT_TABLE, Craftov.id("food_crate"));
         for (var role : RaidLayout.Role.values()) {
             if (role == RaidLayout.Role.EXIT) continue;
             JsonObject entry = json.getAsJsonObject(role.name());
@@ -412,6 +419,8 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
                     variants.put(block, loot(server, variant.getValue().getAsJsonObject()));
                 });
             }
+            // Older standalone packs omit the food crate variant.
+            variants.putIfAbsent(foodCrate, new Loot(foodTable, List.of()));
             loot.put(role, new DistrictLoot(loot(server, entry), Map.copyOf(variants)));
         }
         return Map.copyOf(loot);

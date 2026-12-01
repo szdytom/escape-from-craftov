@@ -90,6 +90,7 @@ final class ArenaArchitecture {
         p.fill(37, 8, 11, 40, 8, 14, Blocks.DEEPSLATE_TILE_SLAB);
         p.fill(42, 1, 20, 43, 1, 21, Blocks.BROWN_WOOL);
         p.put(36, 2, 20, Blocks.LANTERN);
+        p.cache(36, 1, 21, SearchableCrates.FOOD_CRATE.get());
     }
 
     static void distributionBuildings(Plot p) {
@@ -131,6 +132,7 @@ final class ArenaArchitecture {
         p.fill(24, 6, 40, 27, 6, 40, Blocks.IRON_BARS);
         stairs(p, 25, 0, 23, 5, Blocks.POLISHED_ANDESITE_STAIRS);
         p.cache(14, 1, 39, SearchableCrates.MATERIAL_CRATE.get());
+        p.cache(7, 1, 14, SearchableCrates.FOOD_CRATE.get());
     }
 
     private static void sortingHall(Plot p) {

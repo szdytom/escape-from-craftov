@@ -120,14 +120,17 @@ final class Operations {
 
         add(FIRST_PERSONAL, TRAINING, 0, 64, Items.COMPASS, List.of(OPEN), 0, List.of(),
                 field("personal_extract", Items.COMPASS));
-        training("mobility_1", 72, 0, Items.LEATHER_BOOTS, FIRST_PERSONAL, 30, 4, Items.LEATHER);
-        training("mobility_2", 144, 0, Items.LEATHER_BOOTS, "mobility_1", 75, 8, Items.LEATHER);
-        training("shooting_1", 72, 64, Items.TARGET, FIRST_PERSONAL, 40, 4, Items.COPPER_INGOT);
-        training("shooting_2", 144, 64, Items.TARGET, "shooting_1", 100, 4, Items.AMETHYST_SHARD);
-        training("fitness_1", 72, 128, Items.GLISTERING_MELON_SLICE, FIRST_PERSONAL, 40, 4, Items.QUARTZ);
-        training("fitness_2", 144, 128, Items.GLISTERING_MELON_SLICE, "fitness_1", 90, 2, Items.GOLD_INGOT);
-        training(CARRY_TRAINING + "_1", 72, 192, Items.ANVIL, FIRST_PERSONAL, 40, 4, Items.LEATHER);
-        training(CARRY_TRAINING + "_2", 144, 192, Items.ANVIL, CARRY_TRAINING + "_1", 100, 4, Items.IRON_INGOT);
+        training("mobility_1", 72, 0, Items.LEATHER_BOOTS, FIRST_PERSONAL, 30, 4, Items.LEATHER, Items.APPLE);
+        training("mobility_2", 144, 0, Items.LEATHER_BOOTS, "mobility_1", 75, 8, Items.LEATHER, Items.PUMPKIN_PIE);
+        training("shooting_1", 72, 64, Items.TARGET, FIRST_PERSONAL, 40, 4, Items.COPPER_INGOT, Items.BAKED_POTATO);
+        training("shooting_2", 144, 64, Items.TARGET, "shooting_1", 100, 4, Items.AMETHYST_SHARD, Items.COOKED_COD);
+        training("fitness_1", 72, 128, Items.GLISTERING_MELON_SLICE, FIRST_PERSONAL,
+                40, 4, Items.QUARTZ, Items.COOKED_CHICKEN);
+        training("fitness_2", 144, 128, Items.GLISTERING_MELON_SLICE, "fitness_1",
+                90, 2, Items.GOLD_INGOT, Items.GOLDEN_CARROT);
+        training(CARRY_TRAINING + "_1", 72, 192, Items.ANVIL, FIRST_PERSONAL, 40, 4, Items.LEATHER, Items.SWEET_BERRIES);
+        training(CARRY_TRAINING + "_2", 144, 192, Items.ANVIL, CARRY_TRAINING + "_1",
+                100, 4, Items.IRON_INGOT, Items.COOKED_BEEF);
     }
 
     private Operations() {}
@@ -164,6 +167,16 @@ final class Operations {
         return complete(team, order(training + "_1"), player) ? 1 : 0;
     }
 
+    static void migrateTrainingFood(TeamData team, UUID player) {
+        for (Order order : ORDERS) {
+            Objective food = OBJECTIVES.get(order.id + "_food");
+            if (food == null) continue;
+            boolean previouslyComplete = order.objectives.stream().filter(goal -> goal != food)
+                    .allMatch(goal -> progress(team, order, goal, player) >= goal.target);
+            if (previouslyComplete) team.objective(player, food.id, food.target);
+        }
+    }
+
     private static void main(String id, int x, int y, Item icon, String before, int funds, Objective... objectives) {
         add(id, MAIN, x, y, icon, before == null ? List.of() : List.of(before), funds, List.of(), objectives);
     }
@@ -173,10 +186,12 @@ final class Operations {
         add(id, SIDE, x, y, icon, List.of(before), funds, supplies, objectives);
     }
 
-    private static void training(String id, int x, int y, Item icon, String before, int iron, int amount, Item material) {
-        var dependencies = id.endsWith("_2") ? List.of(before, BONDED) : List.of(before);
+    private static void training(String id, int x, int y, Item icon, String before, int iron, int amount, Item material,
+                                 Item food) {
+        boolean advanced = id.endsWith("_2");
+        var dependencies = advanced ? List.of(before, BONDED) : List.of(before);
         add(id, TRAINING, x, y, icon, dependencies, 0, List.of(), cost(id + "_iron", iron, Items.IRON_NUGGET),
-                cost(id + "_material", amount, material));
+                cost(id + "_material", amount, material), cost(id + "_food", advanced ? 3 : 2, food));
     }
 
     private static void add(String id, String group, int x, int y, Item icon, List<String> before, int funds,

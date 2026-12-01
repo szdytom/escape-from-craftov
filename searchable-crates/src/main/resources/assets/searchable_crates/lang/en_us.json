@@ -3,5 +3,6 @@
   "block.searchable_crates.tactical_crate": "Tactical Crate",
   "block.searchable_crates.material_crate": "Material Crate",
   "block.searchable_crates.ammo_crate": "Ammunition Box",
+  "block.searchable_crates.food_crate": "Food Crate",
   "menu.searchable_crates.progress": "Searching %s/%s"
 }

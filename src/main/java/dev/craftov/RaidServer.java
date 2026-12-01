@@ -284,6 +284,7 @@ final class RaidServer {
         if (preparing()) tickPreparation();
         long now = System.currentTimeMillis();
         if (raid != null && raid.site != null) {
+            float passiveExhaustion = server.getTickCount() % 20 == 0 ? rules().raidExhaustionPerMinute() / 60 : 0;
             for (var entry : raid.members.entrySet()) {
                 Member member = entry.getValue();
                 if (member.status == Status.DISCONNECTED && member.reconnectUntil <= now) expire(member);
@@ -293,6 +294,7 @@ final class RaidServer {
                 if (player.serverLevel() != arena || !ArenaWorld.inside(player.position())) {
                     eliminate(player, member, member.lastSafe);
                 } else {
+                    if (passiveExhaustion > 0 && !player.isSpectator()) player.causeFoodExhaustion(passiveExhaustion);
                     if (player.onGround() && !player.isInLava()) member.lastSafe = player.position();
                 }
             }

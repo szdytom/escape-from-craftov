@@ -20,6 +20,7 @@ repositories {
         filter {
             includeModule 'maven.modrinth', 'odyssey-quests'
             includeModule 'maven.modrinth', 'resourceful-lib'
+            includeModule 'maven.modrinth', 'appleskin'
         }
     }
     maven {
@@ -51,6 +52,7 @@ dependencies {
     implementation 'curse.maven:timeless-and-classics-zero-1028108:9623169'
     implementation 'maven.modrinth:odyssey-quests:DYaRmc9w'
     implementation 'maven.modrinth:resourceful-lib:x99nCLTm'
+    runtimeOnly 'maven.modrinth:appleskin:uAKA6Laj'
     testImplementation 'com.google.code.gson:gson:2.10.1'
 }
 

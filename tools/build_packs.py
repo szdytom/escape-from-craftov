@@ -175,12 +175,12 @@ DISTRICTS = {
 
 CRATE_LAYOUTS = {
     "checkpoint": ("ammo",), "dispatch": ("ammo",),
-    "cottage": ("loot", "material"), "garage": ("material", "tactical"),
-    "fuel": ("loot", "material"), "garden": ("loot", "ammo"), "shed": ("material", "tactical"),
-    "siding": ("ammo", "loot"), "containers": ("tactical", "material"), "hall": ("tactical", "loot"),
-    "crane": ("material", "ammo"), "cold": ("loot", "tactical"),
-    "barracks": ("tactical", "ammo"), "scanners": ("tactical", "material"), "tower": ("ammo", "tactical"),
-    "depot": ("tactical", "ammo"), "relay": ("loot", "material"),
+    "cottage": ("food", "material"), "garage": ("food", "tactical"),
+    "fuel": ("food", "material"), "garden": ("food", "ammo"), "shed": ("material", "tactical"),
+    "siding": ("ammo", "food"), "containers": ("tactical", "food"), "hall": ("tactical", "food"),
+    "crane": ("material", "ammo"), "cold": ("food", "tactical"),
+    "barracks": ("tactical", "food"), "scanners": ("tactical", "material"), "tower": ("ammo", "tactical"),
+    "depot": ("tactical", "ammo"), "relay": ("food", "material"),
     "vault": ("tactical", "ammo", "material"), "sealed": ("tactical", "loot", "ammo"),
     "archive": ("tactical", "material", "loot"),
 }
@@ -710,8 +710,9 @@ def cinder_module(role, name, w, d, design):
 
 
 def finish_cinder_module(s, name, role, c, w, d, loot):
-    for x, y, z in loot:
-        s.block(x, y, z, "searchable_crates:loot_crate")
+    for index, (x, y, z) in enumerate(loot):
+        kind = "food" if index == 1 and role in ("SERVICE", "FREIGHT", "BONDED") else "loot"
+        s.block(x, y, z, f"searchable_crates:{kind}_crate")
         s.block(x, y + 1, z, "air")
     reached = check_access(s, name, role, c, w, d, loot)
     if role == "START" and not all((x, z) in reached for x in (c, c + 1) for z in (6, 7)):
@@ -990,6 +991,15 @@ def build(destination, world_preset=None):
                 supplies += ("craftov:heat_catalyst", "craftov:refined_alloy")
             add_manufacturing_loot(gameplay[f"data/craftov/loot_table/cinder/{key}.json"], 0.55, supplies)
         cinder_loot[role] = {"table": f"craftov:cinder/{key}", "chance": chance, "bonus": bonus}
+    yard_loot = crate_loot(gameplay, pistol_sights)
+    gameplay["data/craftov/loot_table/food_crate.json"] = loot_table([
+        ("baked_potato", 6, 3), ("apple", 5, 3), ("cooked_chicken", 5, 3), ("sweet_berries", 4, 3),
+        ("cooked_cod", 4, 3), ("cooked_beef", 3, 3), ("pumpkin_pie", 3, 3), ("golden_carrot", 3, 3),
+    ], 2, ())
+    food_variant = {"searchable_crates:food_crate": {"table": "craftov:food_crate"}}
+    for role in ("SERVICE", "FREIGHT", "BONDED"):
+        yard_loot[role]["variants"].update(food_variant)
+        cinder_loot[role]["variants"] = food_variant
     world["data/craftov/craftov/cinder_layout.json"] = {"modules": cinder_modules, "loot": cinder_loot}
 
     gameplay["data/craftov/craftov/district_rules.json"] = {
@@ -999,6 +1009,7 @@ def build(destination, world_preset=None):
         "funds": 10000,
         "chest_price_step": 3500,
         "bullet_resistance": 0.60,
+        "raid_exhaustion_per_minute": 4.0,
         "stack_limits": {
             "minecraft:echo_shard": 1, "minecraft:heart_of_the_sea": 1,
             "minecraft:diamond": 2, "minecraft:netherite_scrap": 2,
@@ -1037,7 +1048,7 @@ def build(destination, world_preset=None):
                 trade("AMMO", "tacz:12g", 10, 1800, 0, 1),
                 trade("AMMO", "tacz:30_06", 10, 2500, 0, 3),
                 trade("ITEM", "minecraft:arrow", 16, 600, 0),
-                trade("ITEM", "minecraft:bread", 4, 400, 40),
+                trade("ITEM", "minecraft:bread", 1, 400, 40),
                 trade("POTION", "craftov_weight:load_boost", 1, 900, 300),
                 trade("POTION", "craftov_weight:long_load_boost", 1, 1500, 500, 1),
                 trade("POTION", "craftov_weight:strong_load_boost", 1, 1800, 600, 2),
@@ -1061,7 +1072,7 @@ def build(destination, world_preset=None):
             "tacz:muzzle_brake_cyclone_d2": 800, "tacz:muzzle_silencer_socom_rc1": 1700,
             "tacz:scope_acog_ta31": 1500, "tacz:scope_elcan_4x": 1600,
         },
-        "loot": crate_loot(gameplay, pistol_sights),
+        "loot": yard_loot,
         "enemies": [
             {"type": "LOOKOUT", "name": "Yard Lookout", "health": 16, "armor": 0,
              "weapons": [

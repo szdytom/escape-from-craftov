@@ -94,6 +94,9 @@ final class TeamData extends SavedData {
             var player = (CompoundTag) entry;
             state.training.put(player.getUUID("player"), player.getCompound("objectives"));
         }
+        if (!root.getBoolean("trainingFoodCosts")) {
+            state.training.keySet().forEach(player -> Operations.migrateTrainingFood(state, player));
+        }
         state.basePlaced = root.getBoolean("basePlaced");
         state.baseRenovated = root.getBoolean("baseRenovated");
         state.arenaDirty = root.getBoolean("arenaDirty");
@@ -148,6 +151,7 @@ final class TeamData extends SavedData {
             savedTraining.add(player);
         });
         root.put("training", savedTraining);
+        root.putBoolean("trainingFoodCosts", true);
         root.putBoolean("basePlaced", basePlaced);
         root.putBoolean("baseRenovated", baseRenovated);
         root.putBoolean("arenaDirty", arenaDirty);

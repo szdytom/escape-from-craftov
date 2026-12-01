@@ -31,7 +31,8 @@ public final class LootCrateBlock extends BaseEntityBlock {
         MIXED("mixed", 1, 1, 15, 15, 12),
         TACTICAL("tactical", 0.5, 1, 15.5, 15, 9),
         MATERIAL("material", 1, 1, 15, 15, 14),
-        AMMO("ammo", 1.5, 3, 14.5, 13, 13);
+        AMMO("ammo", 1.5, 3, 14.5, 13, 13),
+        FOOD("food", 1, 1, 15, 15, 10);
 
         private static final StringRepresentable.EnumCodec<Design> CODEC = StringRepresentable.fromEnum(Design::values);
         private final String name;

@@ -4,6 +4,7 @@ import com.mojang.logging.LogUtils;
 import com.tacz.guns.api.event.common.GunFireEvent;
 import com.tacz.guns.api.event.common.GunShootEvent;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -11,11 +12,14 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.ModifyDefaultComponentsEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
@@ -44,6 +48,7 @@ public final class Craftov {
 
     public Craftov(IEventBus modBus) {
         ITEMS.register(modBus);
+        modBus.addListener(EventPriority.LOWEST, Craftov::limitFoodStacks);
         EnemySupport.register(modBus);
         FieldTrader.register(modBus);
         modBus.addListener(RaidMap::register);
@@ -74,6 +79,16 @@ public final class Craftov {
         bus.addListener(game::entityJoin);
         bus.addListener((GunShootEvent event) -> game.gunShot(event));
         bus.addListener((GunFireEvent event) -> game.gunFired(event));
+    }
+
+    private static void limitFoodStacks(ModifyDefaultComponentsEvent event) {
+        // Vanilla recipes must be able to return their 8 cookies or 9 dried kelp in one stack.
+        event.getAllItems().filter(item -> item.components().has(DataComponents.FOOD)).forEach(item -> {
+            int limit = item == Items.COOKIE || item == Items.DRIED_KELP ? 16 : 4;
+            if (item.getDefaultMaxStackSize() > limit) {
+                event.modify(item, patch -> patch.set(DataComponents.MAX_STACK_SIZE, limit));
+            }
+        });
     }
 
     public static boolean canMineTrap(Player player, BlockPos pos) {
