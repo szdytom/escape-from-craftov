@@ -1,0 +1,20 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="MIT"
+[[mods]]
+modId="searchable_crates"
+version="1.0.0"
+displayName="Searchable Crates"
+description="Map-maker loot crates that reveal their contents one slot at a time."
+[[dependencies.searchable_crates]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.268,21.2)"
+ordering="NONE"
+side="BOTH"
+[[dependencies.searchable_crates]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1]"
+ordering="NONE"
+side="BOTH"

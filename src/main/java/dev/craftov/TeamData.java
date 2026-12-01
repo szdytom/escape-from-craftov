@@ -23,6 +23,7 @@ final class TeamData extends SavedData {
     final Set<UUID> clearOnLogin = new LinkedHashSet<>();
     private final List<SimpleContainer> pages = new ArrayList<>();
     long funds = -1;
+    int boughtChests;
     int quest;
     int progress;
     boolean basePlaced;
@@ -39,6 +40,7 @@ final class TeamData extends SavedData {
     private static TeamData load(CompoundTag root, HolderLookup.Provider registries) {
         var state = new TeamData();
         state.funds = root.contains("funds", Tag.TAG_LONG) ? root.getLong("funds") : -1;
+        state.boughtChests = Math.max(0, root.getInt("boughtChests"));
         state.quest = root.getInt("quest");
         state.progress = root.getInt("progress");
         state.basePlaced = root.getBoolean("basePlaced");
@@ -63,6 +65,7 @@ final class TeamData extends SavedData {
     @Override
     public CompoundTag save(CompoundTag root, HolderLookup.Provider registries) {
         root.putLong("funds", funds);
+        root.putInt("boughtChests", boughtChests);
         root.putInt("quest", quest);
         root.putInt("progress", progress);
         root.putBoolean("basePlaced", basePlaced);
@@ -74,7 +77,7 @@ final class TeamData extends SavedData {
         clearOnLogin.forEach(id -> pending.add(NbtUtils.createUUID(id)));
         root.put("clearOnLogin", pending);
         ListTag savedPages = new ListTag();
-        for (SimpleContainer page : pages) {
+        for (SimpleContainer page : hasLegacyItems() ? pages : List.<SimpleContainer>of()) {
             ListTag savedItems = new ListTag();
             for (int index = 0; index < PAGE_SIZE; index++) {
                 ItemStack stack = page.getItem(index);
@@ -106,11 +109,7 @@ final class TeamData extends SavedData {
         return pages.get(index);
     }
 
-    void deposit(ItemStack stack) {
-        for (SimpleContainer page : pages) {
-            stack = page.addItem(stack);
-            if (stack.isEmpty()) return;
-        }
-        if (!stack.isEmpty()) newPage().addItem(stack);
+    boolean hasLegacyItems() {
+        return pages.stream().anyMatch(page -> !page.isEmpty());
     }
 }

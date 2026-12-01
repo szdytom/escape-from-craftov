@@ -42,6 +42,8 @@ public final class Craftov {
         bus.addListener(game::login);
         bus.addListener(game::logout);
         bus.addListener(game::interact);
+        bus.addListener(game::breakBlock);
+        bus.addListener(game::placeBlock);
         bus.addListener(game::damage);
         bus.addListener(game::enemyHit);
         bus.addListener(game::death);

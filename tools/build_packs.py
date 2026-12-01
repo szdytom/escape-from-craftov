@@ -67,7 +67,7 @@ class Structure:
             key = (block, tuple(sorted(properties.items())))
             if key not in indexes:
                 indexes[key] = len(palette)
-                state = {"Name": (8, "minecraft:" + block)}
+                state = {"Name": (8, block if ":" in block else "minecraft:" + block)}
                 if properties:
                     state["Properties"] = (10, {name: (8, value) for name, value in properties.items()})
                 palette.append(state)
@@ -99,8 +99,9 @@ def lobby():
     s.box(12, 0, 12, 20, 0, 20, "gray_concrete")
     for x in range(14, 19):
         s.block(x, 0, 13, "yellow_concrete")
+    s.box(2, 0, 8, 11, 0, 21, "cyan_terracotta")
     stations = [
-        ("stash", 4, "barrel", "WAREHOUSE", "Shared storage"),
+        ("stash", 4, "cyan_terracotta", "STORAGE", "Cyan floor"),
         ("armorer", 10, "smithing_table", "ARMORY", "Weapons"),
         ("quartermaster", 16, "cartography_table", "SUPPLY", "Tools and ammo"),
         ("tasks", 22, "lectern", "CONTRACTS", "Team log"),
@@ -361,10 +362,8 @@ def module(role, name, w, d, design):
         "BONDED": [(c + 1, 1, d - 5), (c - 2, 1, d // 2)],
         "HIGH": [(c, 1, d // 2), (c - 2, 1, d // 2 - 2), (c + 2, 1, d // 2 + 2)],
     }[role]
-    for index, (x, y, z) in enumerate(loot):
-        s.block(x, y, z, "barrel", {"id": (8, "minecraft:barrel"),
-                                   "CustomName": (8, json.dumps("Bonded Armory Cache" if role == "HIGH" and index == 0
-                                                               else name))}, facing="up")
+    for x, y, z in loot:
+        s.block(x, y, z, "searchable_crates:loot_crate")
         if role != "HIGH" and not clear_at(s, x, y + 1, z):
             s.block(x, y + 1, z, "air")
 
@@ -471,13 +470,13 @@ def build(destination, world_preset=None):
     for name, entries, rolls in [
         ("staging", [("iron_nugget", 5, 4), ("copper_ingot", 4, 3), ("redstone", 1, 2)], 2),
         ("service", [("iron_nugget", 6, 4), ("copper_ingot", 6, 3), ("redstone", 3, 2),
-                     ("leather", 2, 2)], 2),
+                     ("leather", 2, 2), ("chest", 2, 1)], 2),
         ("freight", [("iron_ingot", 5, 3), ("copper_ingot", 4, 4), ("redstone", 3, 4),
-                     ("quartz", 3, 4), ("gold_ingot", 2, 2), ("amethyst_shard", 2, 3)], 3),
+                     ("quartz", 3, 4), ("gold_ingot", 2, 2), ("amethyst_shard", 2, 3), ("chest", 2, 1)], 3),
         ("security", [("gold_ingot", 5, 3), ("amethyst_shard", 5, 4), ("emerald", 3, 3),
-                      ("iron_ingot", 2, 4), ("diamond", 1, 1)], 3),
+                      ("iron_ingot", 2, 4), ("diamond", 1, 1), ("netherite_scrap", 1, 2)], 3),
         ("vault", [("diamond", 5, 3), ("emerald", 5, 4), ("gold_ingot", 3, 4),
-                   ("amethyst_shard", 2, 5)], 4),
+                   ("amethyst_shard", 2, 5), ("netherite_scrap", 2, 2), ("heart_of_the_sea", 1, 1)], 4),
     ]:
         gameplay[f"data/craftov/loot_table/yard/{name}.json"] = loot_table(entries, rolls)
 
@@ -488,6 +487,12 @@ def build(destination, world_preset=None):
         "starter": [gun("glock_17"), ammo("9mm", 24)],
         "cargo": "minecraft:echo_shard",
         "funds": 100,
+        "chest_price_step": 15,
+        "stack_limits": {
+            "minecraft:echo_shard": 1, "minecraft:heart_of_the_sea": 1,
+            "minecraft:diamond": 2, "minecraft:netherite_scrap": 2,
+            "minecraft:emerald": 3, "minecraft:gold_ingot": 4,
+        },
         "vendors": {
             "armorer": [
                 trade("GUN", "tacz:glock_17", 1, 24, 2),
@@ -505,6 +510,7 @@ def build(destination, world_preset=None):
                 trade("AMMO", "tacz:556x45", 18, 28, 0, 4),
                 trade("ITEM", "craftov:dressing", 2, 12, 2),
                 trade("ITEM", "minecraft:tnt", 1, 18, 3),
+                trade("ITEM", "minecraft:chest", 1, 20, 0),
             ],
         },
         "sell": {
@@ -512,6 +518,7 @@ def build(destination, world_preset=None):
             "minecraft:redstone": 2, "minecraft:quartz": 5, "minecraft:gold_nugget": 3,
             "minecraft:leather": 2, "minecraft:gold_ingot": 13, "minecraft:amethyst_shard": 7,
             "minecraft:emerald": 22, "minecraft:echo_shard": 12, "minecraft:diamond": 38,
+            "minecraft:netherite_scrap": 65, "minecraft:heart_of_the_sea": 86,
         },
         "loot": {
             "START": {"table": "craftov:yard/staging", "chance": 100,

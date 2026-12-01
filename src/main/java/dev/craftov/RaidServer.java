@@ -2,6 +2,7 @@ package dev.craftov;
 
 import com.tacz.guns.api.event.common.GunFireEvent;
 import com.tacz.guns.api.event.common.GunShootEvent;
+import dev.searchablecrates.SearchableCrates;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -39,12 +40,14 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.fml.LogicalSide;
+import net.neoforged.neoforge.common.util.TriState;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.level.ExplosionEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
@@ -238,18 +241,24 @@ final class RaidServer {
 
     void interact(PlayerInteractEvent.RightClickBlock event) {
         if (config == null || !(event.getEntity() instanceof ServerPlayer player)) return;
-        if (event.getHand() != InteractionHand.MAIN_HAND) return;
         BlockPos pos = event.getPos();
-        if (atBase(player) && !player.isSpectator()) {
-            for (var station : config.base().stations().entrySet()) {
-                if (station.getValue().equals(pos)) {
-                    consume(event);
-                    menu(player, station.getKey(), 0);
-                    return;
+        if (player.serverLevel() == base && !player.isSpectator()) {
+            if (atBase(player) && event.getHand() == InteractionHand.MAIN_HAND && !player.isShiftKeyDown()) {
+                for (var station : config.base().stations().entrySet()) {
+                    if (station.getValue().equals(pos)) {
+                        consume(event);
+                        if (station.getKey() != RaidConfig.Station.STASH || team.hasLegacyItems()) {
+                            menu(player, station.getKey(), 0);
+                        } else {
+                            message(player, "Place your own chests in the storage aisle to the left of the counters.");
+                        }
+                        return;
+                    }
                 }
             }
+            if (!player.isCreative() && !event.getItemStack().is(Items.CHEST)) event.setUseItem(TriState.FALSE);
         }
-        if (!isActive(player)) return;
+        if (event.getHand() != InteractionHand.MAIN_HAND || !isActive(player)) return;
         for (ArenaWorld.Exit exit : raid.site.exits()) {
             if (exit.lever().equals(pos)) {
                 consume(event);
@@ -257,9 +266,25 @@ final class RaidServer {
                 return;
             }
         }
-        if (event.getItemStack().is(Items.TNT)) {
+        if (event.getItemStack().is(Items.TNT) && !arena.getBlockState(pos).is(SearchableCrates.LOOT_CRATE.get())) {
             consume(event);
             primeTnt(player, event);
+        }
+    }
+
+    void breakBlock(BlockEvent.BreakEvent event) {
+        if (config == null || event.getLevel() != base || event.getPlayer().isCreative()) return;
+        if (!(event.getPlayer() instanceof ServerPlayer player && atBase(player)
+                && storagePosition(event.getPos()) && event.getState().is(Blocks.CHEST))) {
+            event.setCanceled(true);
+        }
+    }
+
+    void placeBlock(BlockEvent.EntityPlaceEvent event) {
+        if (config == null || event.getLevel() != base || !(event.getEntity() instanceof ServerPlayer player)
+                || player.isCreative()) return;
+        if (!atBase(player) || !storagePosition(event.getPos()) || !event.getPlacedBlock().is(Blocks.CHEST)) {
+            event.setCanceled(true);
         }
     }
 
@@ -355,6 +380,7 @@ final class RaidServer {
         for (BlockPos pos : event.getAffectedBlocks()) {
             if (pos.getY() > ArenaWorld.Y && ArenaWorld.inside(Vec3.atCenterOf(pos))
                     && !ArenaWorld.protectedByExit(pos, raid.site.exits())
+                    && !arena.getBlockState(pos).is(SearchableCrates.LOOT_CRATE.get())
                     && arena.getBlockState(pos).is(BREACHABLE)) allowed.add(pos.immutable());
         }
         event.getAffectedBlocks().clear();
@@ -465,6 +491,12 @@ final class RaidServer {
                 && pos.z > origin.getZ() && pos.z < origin.getZ() + 25;
     }
 
+    private boolean storagePosition(BlockPos pos) {
+        BlockPos local = pos.subtract(config.base().origin());
+        return local.getX() >= 2 && local.getX() <= 11 && local.getY() >= 1 && local.getY() <= 4
+                && local.getZ() >= 8 && local.getZ() <= 21;
+    }
+
     void menu(ServerPlayer player, RaidConfig.Station station, int page) {
         BlockPos pos = config.base().stations().get(station);
         if (!validMenu(player, pos)) return;
@@ -553,15 +585,28 @@ final class RaidServer {
     private void finish(boolean success) {
         Raid completed = raid;
         cancelCountdown();
+        var carriedOnCursor = new LinkedHashMap<UUID, ItemStack>();
         if (success) {
             var recovered = new ArrayList<ItemStack>();
             for (var entry : completed.members.entrySet()) {
                 if (entry.getValue().status != Status.ALIVE) continue;
                 ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
-                if (player != null) takeInventory(player).forEach(item -> recovered.add(item.stack));
+                if (player == null) continue;
+                ItemStack cursor = player.containerMenu.getCarried();
+                if (!cursor.isEmpty()) {
+                    carriedOnCursor.put(player.getUUID(), cursor);
+                    recovered.add(cursor);
+                    player.containerMenu.setCarried(ItemStack.EMPTY);
+                }
+                player.closeContainer();
+                var inventory = player.getInventory();
+                for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
+                    ItemStack stack = inventory.getItem(slot);
+                    if (!stack.isEmpty()) recovered.add(stack);
+                }
+                inventory.setChanged();
             }
             awardContract(completed, recovered);
-            recovered.forEach(team::deposit);
         }
 
         for (UUID id : completed.members.keySet()) {
@@ -573,7 +618,10 @@ final class RaidServer {
             UUID id = player.getUUID();
             if (completed.members.containsKey(id) || completed.spectators.contains(id)) {
                 returnToBase(player);
-                message(player, success ? "Squad extracted. Supplies are in the warehouse." : "Squad lost. The yard is closed.");
+                ItemStack cursor = carriedOnCursor.get(id);
+                if (cursor != null && !cursor.isEmpty()) player.getInventory().placeItemBackInInventory(cursor);
+                message(player, success ? "Squad extracted. Store your carried supplies in your chests."
+                        : "Squad lost. The yard is closed.");
             }
         }
 
@@ -583,6 +631,7 @@ final class RaidServer {
         team.arenaDirty = false;
         restockStarter();
         team.setDirty();
+        server.getPlayerList().saveAll();
         base.getDataStorage().save();
         Craftov.LOG.info("Craftov raid {} ended: {}", completed.seed, success ? "extracted" : "squad lost");
     }
@@ -651,7 +700,7 @@ final class RaidServer {
 
     private void returnToBase(ServerPlayer player) {
         restoreHealth(player);
-        move(player, base, Vec3.atBottomCenterOf(config.base().spawn()), GameType.ADVENTURE);
+        move(player, base, Vec3.atBottomCenterOf(config.base().spawn()), GameType.SURVIVAL);
     }
 
     private static void restoreHealth(ServerPlayer player) {

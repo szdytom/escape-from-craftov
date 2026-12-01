@@ -1,14 +1,18 @@
 package dev.craftov;
 
 import com.tacz.guns.api.TimelessAPI;
+import dev.searchablecrates.LootCrate;
+import dev.searchablecrates.SearchableCrates;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.Container;
@@ -234,34 +238,35 @@ final class ArenaWorld {
 
     private static void fill(ServerLevel level, RaidConfig.Rules rules, RaidLayout.Role role,
                              boolean prize, BlockPos pos, Random random) {
-        if (!(level.getBlockEntity(pos) instanceof Container chest)) {
+        // Older standalone world packs used a barrel at the same catalog position.
+        if (level.getBlockState(pos).is(Blocks.BARREL)) {
+            level.setBlock(pos, SearchableCrates.LOOT_CRATE.get().defaultBlockState(), Block.UPDATE_CLIENTS);
+        }
+        if (!(level.getBlockEntity(pos) instanceof LootCrate crate)) {
             throw new IllegalStateException("No loot container at " + pos);
         }
         var specification = rules.loot().get(role);
         var loot = level.getServer().reloadableRegistries().getLootTable(specification.table());
         var context = new LootParams.Builder(level).withParameter(LootContextParams.ORIGIN, Vec3.atCenterOf(pos))
                 .create(LootContextParamSets.CHEST);
-        loot.fill(chest, context, random.nextLong());
+        var contents = new ArrayList<ItemStack>();
+        if (prize) {
+            rules.addLoot(contents, new RaidConfig.Stack(RaidConfig.Kind.ITEM, rules.cargo(), 1).create());
+        }
         var items = specification.bonus();
+        long lootSeed = random.nextLong();
         if (random.nextInt(100) < specification.bonusChance()) {
             var reward = items.get(random.nextInt(items.size()));
-            placeItem(chest, reward.create(), random);
+            rules.addLoot(contents, reward.create());
             if (prize && reward.kind() == RaidConfig.Kind.GUN) {
                 var ammo = TimelessAPI.getCommonGunIndex(reward.id()).orElseThrow().getGunData().getAmmoId();
-                placeItem(chest, new RaidConfig.Stack(RaidConfig.Kind.AMMO, ammo, 24).create(), random);
+                rules.addLoot(contents, new RaidConfig.Stack(RaidConfig.Kind.AMMO, ammo, 24).create());
             }
         }
-        if (prize) {
-            placeItem(chest, new RaidConfig.Stack(RaidConfig.Kind.ITEM, rules.cargo(), 1).create(), random);
-        }
-    }
-
-    private static void placeItem(Container chest, ItemStack item, Random random) {
-        var free = new ArrayList<Integer>();
-        for (int slot = 0; slot < chest.getContainerSize(); slot++) {
-            if (chest.getItem(slot).isEmpty()) free.add(slot);
-        }
-        if (!free.isEmpty()) chest.setItem(free.get(random.nextInt(free.size())), item);
+        loot.getRandomItems(context, lootSeed).forEach(stack -> rules.addLoot(contents, stack));
+        var slots = contents.subList(0, Math.min(contents.size(), LootCrate.CAPACITY));
+        Collections.shuffle(slots, random);
+        crate.setLoot(slots, prize ? Component.translatable("container.craftov.armory_cache") : null);
     }
 
     static void lamp(ServerLevel level, Exit exit, boolean lit) {

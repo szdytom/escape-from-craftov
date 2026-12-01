@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Vec3i;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
@@ -37,14 +38,34 @@ record RaidConfig(Base base, Map<RaidLayout.Role, List<Module>> modules, Rules r
                 Map<Station, BlockPos> stations) {}
     record Module(ResourceLocation structure, RaidLayout.Footprint footprint,
                   List<BlockPos> loot, List<BlockPos> posts) {}
-    record Trade(Stack stack, int buy, int sell, int unlock) {}
+    private static final ResourceLocation CHEST = ResourceLocation.withDefaultNamespace("chest");
+
+    record Trade(Stack stack, int buy, int sell, int unlock) {
+        boolean isStorageChest() {
+            return stack.kind == Kind.ITEM && stack.id.equals(CHEST);
+        }
+    }
     record Loot(ResourceKey<LootTable> table, List<Stack> bonus, int bonusChance) {}
     record Enemy(Threat type, String name, ResourceLocation gun, ResourceLocation ammo, int magazine,
                  int health, int armor, int ammoDrop, int gunDropChance) {}
     record Quest(String id, String name, String description, Goal goal, int amount, int reward) {}
-    record Rules(List<Stack> starter, ResourceLocation cargo, long funds, Map<Station, List<Trade>> vendors,
-                 Map<ResourceLocation, Integer> sell, Map<RaidLayout.Role, Loot> loot,
-                 Map<Threat, Enemy> enemies, List<Quest> quests) {}
+    record Rules(List<Stack> starter, ResourceLocation cargo, long funds, int chestPriceStep,
+                 Map<Station, List<Trade>> vendors, Map<ResourceLocation, Integer> sell,
+                 Map<ResourceLocation, Integer> stackLimits, Map<RaidLayout.Role, Loot> loot,
+                 Map<Threat, Enemy> enemies, List<Quest> quests) {
+        void addLoot(List<ItemStack> contents, ItemStack stack) {
+            Integer limit = stackLimits.get(BuiltInRegistries.ITEM.getKey(stack.getItem()));
+            if (limit != null && limit < stack.getMaxStackSize()) {
+                stack.set(DataComponents.MAX_STACK_SIZE, limit);
+            }
+            int remaining = stack.getCount();
+            while (remaining > 0) {
+                int size = Math.min(remaining, stack.getMaxStackSize());
+                contents.add(stack.copyWithCount(size));
+                remaining -= size;
+            }
+        }
+    }
 
     record Stack(Kind kind, ResourceLocation id, int count) {
         ItemStack create() {
@@ -144,6 +165,8 @@ record RaidConfig(Base base, Map<RaidLayout.Role, List<Module>> modules, Rules r
 
     private static Rules loadRules(MinecraftServer server) throws IOException {
         JsonObject json = read(server, "district_rules");
+        int chestPriceStep = json.has("chest_price_step") ? number(json, "chest_price_step") : 15;
+        require(chestPriceStep > 0, "Invalid chest price step");
         var vendors = new EnumMap<Station, List<Trade>>(Station.class);
         for (Station station : List.of(Station.ARMORER, Station.QUARTERMASTER)) {
             var offers = new ArrayList<Trade>();
@@ -156,7 +179,12 @@ record RaidConfig(Base base, Map<RaidLayout.Role, List<Module>> modules, Rules r
                 require(buy > 0 && sell >= 0 && unlock >= 0, "Invalid trade prices");
                 Stack stack = stack(offer.getAsJsonObject("stack"));
                 require((long) sell * stack.count < buy, "Buy and resale form a profitable loop: " + stack.id);
-                offers.add(new Trade(stack, buy, sell, unlock));
+                var trade = new Trade(stack, buy, sell, unlock);
+                require(!trade.isStorageChest() || stack.count == 1, "Sell storage chests individually");
+                offers.add(trade);
+            }
+            if (station == Station.QUARTERMASTER && offers.stream().noneMatch(Trade::isStorageChest)) {
+                offers.add(new Trade(new Stack(Kind.ITEM, CHEST, 1), 20, 0, 0));
             }
             require(offers.size() <= 27, "Too many offers: " + station);
             vendors.put(station, List.copyOf(offers));
@@ -168,6 +196,17 @@ record RaidConfig(Base base, Map<RaidLayout.Role, List<Module>> modules, Rules r
                     "Invalid resale price: " + identifier);
             sell.put(identifier, entry.getValue().getAsInt());
         });
+        var stackLimits = new LinkedHashMap<ResourceLocation, Integer>();
+        if (json.has("stack_limits")) {
+            json.getAsJsonObject("stack_limits").entrySet().forEach(entry -> {
+                var identifier = ResourceLocation.parse(entry.getKey());
+                var item = BuiltInRegistries.ITEM.get(identifier);
+                int limit = entry.getValue().getAsInt();
+                require(item != Items.AIR && limit > 0 && limit <= item.getDefaultMaxStackSize(),
+                        "Invalid loot stack limit: " + identifier);
+                stackLimits.put(identifier, limit);
+            });
+        }
         var loot = new EnumMap<RaidLayout.Role, Loot>(RaidLayout.Role.class);
         for (var role : RaidLayout.Role.values()) {
             if (role == RaidLayout.Role.EXIT) continue;
@@ -203,8 +242,8 @@ record RaidConfig(Base base, Map<RaidLayout.Role, List<Module>> modules, Rules r
         require(!quests.isEmpty() && quests.size() <= 27, "Invalid contract count");
         var cargo = id(json, "cargo");
         new Stack(Kind.ITEM, cargo, 1).validate();
-        return new Rules(stacks(json, "starter"), cargo, json.get("funds").getAsLong(), vendors,
-                sell, loot, Map.copyOf(enemies), List.copyOf(quests));
+        return new Rules(stacks(json, "starter"), cargo, json.get("funds").getAsLong(), chestPriceStep, vendors,
+                sell, stackLimits, loot, Map.copyOf(enemies), List.copyOf(quests));
     }
 
     private static JsonObject read(MinecraftServer server, String file) throws IOException {

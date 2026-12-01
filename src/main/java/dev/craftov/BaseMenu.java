@@ -44,7 +44,12 @@ final class BaseMenu extends AbstractContainerMenu {
             int x = 8 + (slot % 9) * 18;
             int y = 18 + (slot / 9) * 18;
             if (isStash() && slot < TeamData.PAGE_SIZE) {
-                addSlot(new Slot(game.team().page(page), slot, x, y));
+                addSlot(new Slot(game.team().page(page), slot, x, y) {
+                    @Override
+                    public boolean mayPlace(ItemStack stack) {
+                        return false;
+                    }
+                });
             } else {
                 addSlot(new Slot(icons, slot, x, y) {
                     @Override
@@ -72,7 +77,7 @@ final class BaseMenu extends AbstractContainerMenu {
 
     static Component title(RaidConfig.Station station) {
         return Component.literal(switch (station) {
-            case STASH -> "Shared Warehouse";
+            case STASH -> "Old Warehouse (withdraw only)";
             case ARMORER -> "Yard Armory";
             case QUARTERMASTER -> "Quartermaster";
             case TASKS -> "Team Contracts";
@@ -80,29 +85,31 @@ final class BaseMenu extends AbstractContainerMenu {
         });
     }
 
-    private record MenuState(long funds, int quest, int progress, int pages, boolean running, boolean ready) {}
+    private record MenuState(long funds, int quest, int progress, int boughtChests, boolean running, boolean ready) {}
 
     private void refresh() {
         TeamData team = game.team();
-        var stateBeforeRefresh = new MenuState(team.funds, team.quest, team.progress, team.pageCount(),
+        var stateBeforeRefresh = new MenuState(team.funds, team.quest, team.progress, team.boughtChests,
                 game.running(), game.isReady(viewer));
         if (stateBeforeRefresh.equals(displayed)) return;
         displayed = stateBeforeRefresh;
         if (isStash()) {
             icons.setItem(BACK, page > 0 ? label(Items.ARROW, "Previous page") : ItemStack.EMPTY);
             icons.setItem(NEXT, page + 1 < team.pageCount() ? label(Items.ARROW, "Next page") : ItemStack.EMPTY);
-            icons.setItem(49, label(Items.BARREL, "Warehouse page " + (page + 1) + " / " + team.pageCount()));
+            icons.setItem(49, label(Items.BARREL, "Warehouse page " + (page + 1) + " / " + team.pageCount(),
+                    "Move your old supplies to your own chests."));
         } else if (isVendor()) {
             icons.setItem(4, label(Items.GOLD_INGOT, "Team funds: " + team.funds,
-                    "Left-click an offer to buy it into the shared warehouse.",
+                    "Left-click an offer to buy it into your inventory.",
                     "Right-click a carried item here to sell one."));
             List<RaidConfig.Trade> offers = game.rules().vendors().get(station);
             for (int index = 0; index < offers.size(); index++) {
                 var offer = offers.get(index);
                 var icon = offer.stack().create();
                 var available = team.quest >= offer.unlock();
-                decorate(icon, icon.getHoverName(), "Buy: " + offer.buy(),
-                        available ? "Delivered to the warehouse" : "Unlocks after contract " + offer.unlock());
+                decorate(icon, icon.getHoverName(), "Buy: " + price(offer),
+                        available ? offer.isStorageChest() ? "Each team purchase raises the price."
+                                : "Delivered to your inventory" : "Unlocks after contract " + offer.unlock());
                 icons.setItem(FIRST_OFFER + index, icon);
             }
         } else if (station == RaidConfig.Station.TASKS) {
@@ -186,14 +193,39 @@ final class BaseMenu extends AbstractContainerMenu {
             RaidServer.message(viewer, "Complete more contracts to buy this.");
             return;
         }
-        if (team.funds < offer.buy()) {
+        long price = price(offer);
+        if (team.funds < price) {
             RaidServer.message(viewer, "The team cannot afford this.");
             return;
         }
-        team.deposit(offer.stack().create());
-        team.funds -= offer.buy();
+        ItemStack purchase = offer.stack().create();
+        Inventory inventory = viewer.getInventory();
+        if (!fits(inventory, purchase)) {
+            RaidServer.message(viewer, "Make room in your inventory before buying this.");
+            return;
+        }
+        inventory.add(purchase);
+        team.funds -= price;
+        if (offer.isStorageChest() && team.boughtChests < Integer.MAX_VALUE) team.boughtChests++;
         team.setDirty();
-        RaidServer.message(viewer, "Purchase sent to the warehouse.");
+        RaidServer.message(viewer, "Purchase added to your inventory.");
+    }
+
+    private long price(RaidConfig.Trade offer) {
+        long increase = offer.isStorageChest() ? (long) game.rules().chestPriceStep() * game.team().boughtChests : 0;
+        return offer.buy() + increase;
+    }
+
+    private static boolean fits(Inventory inventory, ItemStack purchase) {
+        int remaining = purchase.getCount();
+        for (ItemStack item : inventory.items) {
+            if (item.isEmpty()) remaining -= inventory.getMaxStackSize(purchase);
+            else if (ItemStack.isSameItemSameComponents(item, purchase)) {
+                remaining -= Math.max(0, inventory.getMaxStackSize(item) - item.getCount());
+            }
+            if (remaining <= 0) return true;
+        }
+        return false;
     }
 
     private void sell(Slot slot) {
@@ -222,15 +254,12 @@ final class BaseMenu extends AbstractContainerMenu {
 
     @Override
     public ItemStack quickMoveStack(Player player, int index) {
-        if (!isStash() || index < 0 || index >= slots.size()) return ItemStack.EMPTY;
+        if (!isStash() || index < 0 || index >= TeamData.PAGE_SIZE) return ItemStack.EMPTY;
         Slot slot = slots.get(index);
         if (!slot.hasItem()) return ItemStack.EMPTY;
         ItemStack stack = slot.getItem();
         ItemStack original = stack.copy();
-        boolean moved = index < TeamData.PAGE_SIZE
-                ? moveItemStackTo(stack, TOP, slots.size(), true)
-                : index >= TOP && moveItemStackTo(stack, 0, TeamData.PAGE_SIZE, false);
-        if (!moved) return ItemStack.EMPTY;
+        if (!moveItemStackTo(stack, TOP, slots.size(), true)) return ItemStack.EMPTY;
         if (stack.isEmpty()) slot.setByPlayer(ItemStack.EMPTY);
         else slot.setChanged();
         slot.onTake(player, stack);

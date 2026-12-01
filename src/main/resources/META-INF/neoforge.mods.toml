@@ -3,7 +3,7 @@ loaderVersion="[4,)"
 license="All Rights Reserved"
 [[mods]]
 modId="craftov"
-version="0.3.1"
+version="0.4.0"
 displayName="Craftov Core"
 description="A cooperative extraction mode for singleplayer, LAN, and dedicated NeoForge servers."
 [[dependencies.craftov]]
@@ -11,6 +11,12 @@ modId="neoforge"
 type="required"
 versionRange="[21.1.268,21.2)"
 ordering="NONE"
+side="BOTH"
+[[dependencies.craftov]]
+modId="searchable_crates"
+type="required"
+versionRange="[1.0.0,2)"
+ordering="AFTER"
 side="BOTH"
 [[dependencies.craftov]]
 modId="minecraft"

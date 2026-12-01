@@ -3,8 +3,10 @@ plugins {
     id 'net.neoforged.moddev' version '2.0.148'
 }
 
+evaluationDependsOn(':searchable-crates')
+
 group = 'dev.craftov'
-version = '0.3.1'
+version = '0.4.0'
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
@@ -27,10 +29,12 @@ neoForge {
     }
     mods {
         craftov { sourceSet sourceSets.main }
+        searchable_crates { sourceSet project(':searchable-crates').sourceSets.main }
     }
 }
 
 dependencies {
+    implementation project(':searchable-crates')
     implementation 'curse.maven:timeless-and-classics-zero-1028108:9623169'
     testImplementation 'com.google.code.gson:gson:2.10.1'
 }
@@ -80,5 +84,7 @@ tasks.register('release', Copy) {
     group = 'build'
     dependsOn buildDatapacks, tasks.named('check')
     from(tasks.named('jar'))
+    from(project(':searchable-crates').tasks.named('jar'))
+    from(project(':searchable-crates').tasks.named('sourcesJar'))
     into('dist')
 }

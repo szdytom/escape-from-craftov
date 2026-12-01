@@ -10,23 +10,27 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 
 ROOT = Path(__file__).resolve().parents[1]
+CRATES = "searchable-crates-1.0.0"
 
 
 def install_guides(installer, tacz):
     mods = (ROOT / "模组清单.md").read_text(encoding="utf-8").split("## 从源码构建")[0]
     mods = mods.replace("[TaCZ 发布页]", f"[{tacz}](mods/{tacz}) · [TaCZ 发布页]")
-    mods = mods.replace("](dist/craftov-core-", "](mods/craftov-core-")
+    mods = mods.replace("](dist/", "](mods/")
     mods = mods.replace(
         "## 客户端安装\n\n",
         f"## 客户端安装\n\n用 Java 21 打开包内的 [NeoForge 安装程序](installer/{installer})，选 Install client。\n\n",
     )
     mods = mods.replace(
-        "用同版本的 NeoForge 安装专服，把两个 JAR 放进服务端的 `mods/`。",
+        "用同版本的 NeoForge 安装专服，把三个 JAR 放进服务端的 `mods/`。",
         "用包内的 NeoForge 安装程序选择 Install server。把包内 `mods/` 和 `world/` 复制到服务端目录。"
         "首次按提示确认 Minecraft EULA，再运行 `run.bat` 或 `run.sh`。",
     )
     packs = (ROOT / "数据包清单.md").read_text(encoding="utf-8").replace("](dist/", "](world/datapacks/")
-    return {"模组清单.md": mods, "数据包清单.md": packs}
+    crates = (ROOT / "searchable-crates/README.md").read_text(encoding="utf-8")
+    crates = crates.replace("](LICENSE)", "](extras/searchable-crates/LICENSE)")
+    crates += f"\n[Source JAR](extras/{CRATES}-sources.jar)\n"
+    return {"模组清单.md": mods, "数据包清单.md": packs, "Searchable Crates.md": crates}
 
 
 def checksum(stream):
@@ -62,11 +66,14 @@ def package(version, installer, tacz, output):
         f"installer/{installer.name}": installer,
         f"mods/{tacz.name}": tacz,
         f"mods/{core}": dist / core,
+        f"mods/{CRATES}.jar": dist / f"{CRATES}.jar",
+        f"extras/{CRATES}-sources.jar": dist / f"{CRATES}-sources.jar",
+        "extras/searchable-crates/LICENSE": ROOT / "searchable-crates/LICENSE",
         "world/datapacks/craftov_world.zip": dist / "craftov_world.zip",
         "world/datapacks/craftov_gameplay.zip": dist / "craftov_gameplay.zip",
     }
-    if len(binaries) != 5:
-        raise ValueError("TaCZ and Craftov Core must have distinct JAR names")
+    if len(binaries) != 8:
+        raise ValueError("Mod JARs must have distinct names")
     for source in binaries.values():
         if not source.is_file():
             raise ValueError(f"Required file is missing: {source}")
