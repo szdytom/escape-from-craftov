@@ -35,7 +35,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.level.storage.loot.LootTable;
 
-record RaidConfig(Base base, District yard, District cinder, Rules rules) {
+record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<CinderEnemy, Enemy> cinderEnemies) {
     static final List<Station> VENDOR_STATIONS = List.of(Station.ARMORER, Station.QUARTERMASTER);
     static final int MAX_TRADE_OFFERS = 27;
     static final int MAX_ATTACHMENT_PRICES = 4096;
@@ -44,7 +44,8 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules) {
     enum Kind { ITEM, GUN, AMMO, POTION, ATTACHMENT }
     enum Goal { EXTRACT, KILL, VISIT, CARGO, BREACH }
     enum Threat { LOOKOUT, PATROL, WARDEN, MARKSMAN }
-    enum WeaponStyle { STANDARD, SHOTGUN, BOLT_ACTION, CROSSBOW }
+    enum WeaponStyle { STANDARD, SHOTGUN, BOLT_ACTION, CROSSBOW, ROCKET }
+    enum CinderEnemy { PATROL, BELL_SENTRY, BRIDGE_GUARD, FURNACE_WARDEN, BOMBER }
 
     record Base(ResourceLocation structure, BlockPos origin, BlockPos spawn, Map<Station, BlockPos> stations) {}
     record Module(ResourceLocation structure, RaidLayout.Footprint footprint,
@@ -235,10 +236,13 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules) {
         require(server.getStructureManager().get(base.structure).isPresent(), "Missing base structure");
         var cinder = read(server, "cinder_layout");
         var rules = read(server, "district_rules");
+        var cinderEnemies = read(server, "cinder_enemies");
+        var profiles = new EnumMap<CinderEnemy, Enemy>(CinderEnemy.class);
+        for (var role : CinderEnemy.values()) profiles.put(role, enemy(cinderEnemies.getAsJsonObject(role.name())));
         return new RaidConfig(base, new District(loadModules(server, world, ArenaWorld.HEIGHT),
                 loadLoot(server, rules.getAsJsonObject("loot"))),
                 new District(loadModules(server, cinder, 16), loadLoot(server, cinder.getAsJsonObject("loot"))),
-                loadRules(rules));
+                loadRules(rules), Map.copyOf(profiles));
     }
 
     private static Map<RaidLayout.Role, List<Module>> loadModules(MinecraftServer server, JsonObject world,

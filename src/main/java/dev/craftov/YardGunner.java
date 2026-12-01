@@ -2,8 +2,11 @@ package dev.craftov;
 
 import com.tacz.guns.api.entity.IGunOperator;
 import com.tacz.guns.api.entity.ShootResult;
+import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -12,6 +15,7 @@ import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -30,6 +34,8 @@ import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.BellBlock;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -46,12 +52,16 @@ final class YardGunner extends PathfinderMob {
     private static final int RIVAL_CHASE_MARGIN = 5;
     private static final int RIVAL_SIGHT = 18;
     private static final int RIVAL_ENGAGEMENT_RANGE = 31;
+    private static final String BOMBER_AGGRESSOR = "craftov_bomber_aggressor";
+    private static final String BELL_RUNG = "craftov_bell_rung";
+    private static final String WARDEN_RETREAT = "craftov_warden_retreat";
     private static final int[][] COVER_OFFSETS = {
         {3, 0}, {-3, 0}, {0, 3}, {0, -3}, {5, 3}, {-5, 3}, {3, -5}, {-3, -5},
     };
 
     enum Faction {
-        SCAVENGERS(ChatFormatting.AQUA), FREIGHT_CREW(ChatFormatting.GOLD), SECURITY(ChatFormatting.RED);
+        SCAVENGERS(ChatFormatting.AQUA), FREIGHT_CREW(ChatFormatting.GOLD), SECURITY(ChatFormatting.RED),
+        BOMBERS(ChatFormatting.LIGHT_PURPLE);
 
         final ChatFormatting color;
 
@@ -77,6 +87,7 @@ final class YardGunner extends PathfinderMob {
                         standard.preferredRange, standard.fireRange, 24, 1, 22, 60, 2, standard.patrolPause);
                 case CROSSBOW -> new Tactics(standard.sight, standard.hearing, standard.leash,
                         17, 28, 12, 1, 10, 0, 0, standard.patrolPause);
+                case ROCKET -> new Tactics(55, 49, 48, 22, 34, 26, 1, 65, 68, 1.5F, 28);
             };
         }
     }
@@ -98,6 +109,9 @@ final class YardGunner extends PathfinderMob {
     private int nextRadio;
     private int nextNoise;
     private int nextRivalScan;
+    private RaidEncounters.Duty duty;
+    private BlockPos objective;
+    private RaidLayout.Rect movementArea;
 
     YardGunner(EntityType<? extends PathfinderMob> type, Level level) {
         super(type, level);
@@ -116,11 +130,18 @@ final class YardGunner extends PathfinderMob {
 
     void equip(RaidEncounters.Encounter encounter, boolean fresh) {
         var profile = encounter.profile();
+        duty = encounter.duty();
+        objective = encounter.objective();
+        movementArea = encounter.movementArea();
+        if (isBomber() && getMainHandItem().is(Items.CROSSBOW)) swapWeapons();
         weapon = fresh ? profile.chooseWeapon(getRandom()) : profile.weaponFor(getMainHandItem());
         tactics = Tactics.from(profile.type(), weapon == null ? RaidConfig.WeaponStyle.STANDARD : weapon.style());
         post = encounter.pos();
         deployment = encounter.deployment();
         waypoints = encounter.route();
+        if (duty == RaidEncounters.Duty.FURNACE_WARDEN && getPersistentData().getBoolean(WARDEN_RETREAT)) {
+            waypoints = List.of(objective);
+        }
         Faction faction = encounter.faction();
         entityData.set(FACTION, faction.ordinal());
         group = encounter.group();
@@ -133,14 +154,19 @@ final class YardGunner extends PathfinderMob {
             if (weapon instanceof RaidConfig.Gun) IGunOperator.fromLivingEntity(this).draw(this::getMainHandItem);
             return;
         }
-        setCustomName(Component.literal(profile.name()).withStyle(faction.color));
+        var name = duty == RaidEncounters.Duty.REGULAR ? Component.literal(profile.name())
+                : Component.translatableWithFallback("entity.craftov." + duty.name().toLowerCase(Locale.ROOT),
+                        profile.name());
+        setCustomName(name.withStyle(faction.color));
         setCanPickUpLoot(false);
         getAttribute(Attributes.MAX_HEALTH).setBaseValue(profile.health());
         getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(tactics.sight);
         setHealth(profile.health());
         setItemInHand(InteractionHand.MAIN_HAND, weapon.createWeapon(registryAccess(), getRandom()));
         setDropChance(EquipmentSlot.MAINHAND, 0);
-        if (getRandom().nextInt(100) < HEALING_POTION_CHANCE) {
+        if (isBomber()) {
+            setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.CROSSBOW));
+        } else if (getRandom().nextInt(100) < HEALING_POTION_CHANCE) {
             setItemInHand(InteractionHand.OFF_HAND, PotionContents.createItemStack(Items.POTION, Potions.HEALING));
         }
         setDropChance(EquipmentSlot.OFFHAND, 0);
@@ -149,11 +175,22 @@ final class YardGunner extends PathfinderMob {
             setItemSlot(EquipmentSlot.CHEST, new ItemStack(armor));
             setDropChance(EquipmentSlot.CHEST, 0);
         }
+        if (duty == RaidEncounters.Duty.BRIDGE_GUARD || duty == RaidEncounters.Duty.FURNACE_WARDEN
+                || duty == RaidEncounters.Duty.WARDEN_ESCORT) {
+            setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.CHAINMAIL_HELMET));
+            setDropChance(EquipmentSlot.HEAD, 0);
+        }
+        if (isBomber()) {
+            setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.GOLDEN_HELMET));
+            setDropChance(EquipmentSlot.HEAD, 0);
+        }
         if (weapon instanceof RaidConfig.Gun) IGunOperator.fromLivingEntity(this).draw(this::getMainHandItem);
     }
 
     @Override
     protected void registerGoals() {
+        goalSelector.addGoal(0, new BellGoal());
+        goalSelector.addGoal(0, new RetreatGoal());
         goalSelector.addGoal(1, new HealGoal());
         goalSelector.addGoal(2, new CombatGoal());
         goalSelector.addGoal(5, new PatrolGoal());
@@ -175,18 +212,35 @@ final class YardGunner extends PathfinderMob {
         if (!canSee(getTarget())) remember(point, false);
     }
 
-    boolean isRival(YardGunner other) {
+    boolean isFromOtherFaction(YardGunner other) {
         int faction = entityData.get(FACTION);
         int otherFaction = other.entityData.get(FACTION);
         return faction >= 0 && otherFaction >= 0 && faction != otherFaction;
     }
 
+    boolean isBomber() {
+        return duty == RaidEncounters.Duty.BOMBER;
+    }
+
+    private boolean isRival(YardGunner other) {
+        return isFromOtherFaction(other) && (!other.isBomber()
+                || (getPersistentData().hasUUID(BOMBER_AGGRESSOR)
+                    && getPersistentData().getUUID(BOMBER_AGGRESSOR).equals(other.getUUID())));
+    }
+
     void respondToHit(LivingEntity attacker) {
+        if (attacker instanceof YardGunner other && other.isBomber() && isFromOtherFaction(other)) {
+            noteBomberHit(other.getUUID());
+        }
         if (tactics == null || !isEligible(attacker)) return;
         if (canSee(attacker)) setTarget(attacker);
         boolean rival = attacker instanceof YardGunner;
         if (getTarget() == attacker || !canSee(getTarget())) remember(attacker.position(), rival);
         radio(attacker.position(), rival);
+    }
+
+    void noteBomberHit(UUID bomber) {
+        if (!isBomber()) getPersistentData().putUUID(BOMBER_AGGRESSOR, bomber);
     }
 
     private void remember(Vec3 point, boolean rival) {
@@ -196,6 +250,7 @@ final class YardGunner extends PathfinderMob {
     }
 
     private void radio(Vec3 point, boolean rival) {
+        if (duty == RaidEncounters.Duty.BELL_SENTRY && !getPersistentData().getBoolean(BELL_RUNG)) return;
         if (tickCount < nextRadio) return;
         nextRadio = tickCount + 65;
         for (YardGunner ally : level().getEntitiesOfClass(YardGunner.class, getBoundingBox().inflate(RADIO_RANGE),
@@ -315,7 +370,8 @@ final class YardGunner extends PathfinderMob {
         double dz = point.z - post.getZ() - 0.5;
         return point.x >= minX - margin && point.x < maxX + margin
                 && dx * dx + dz * dz <= tactics.leash * tactics.leash && ArenaWorld.inside(point)
-                && outsideShelter(point, 74);
+                && outsideShelter(point, 74) && (movementArea == null
+                || movementArea.contains(Mth.floor(point.x), Mth.floor(point.z)));
     }
 
     private boolean outsideShelter(Vec3 point, int radius) {
@@ -362,6 +418,112 @@ final class YardGunner extends PathfinderMob {
         Vec3 side = new Vec3(-toward.z, 0, toward.x).normalize().scale(4);
         return navigate(BlockPos.containing(chaseDestination(destination.add(side))), speed, true, true)
                 || navigate(BlockPos.containing(chaseDestination(destination.subtract(side))), speed, true, true);
+    }
+
+    void orderRetreat() {
+        if (duty == RaidEncounters.Duty.FURNACE_WARDEN) {
+            getPersistentData().putBoolean(WARDEN_RETREAT, true);
+            waypoints = List.of(objective);
+        }
+    }
+
+    private final class BellGoal extends Goal {
+        private int retry;
+        private int deadline;
+        private Vec3 contact;
+        private boolean rival;
+
+        BellGoal() {
+            setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
+        }
+
+        @Override
+        public boolean canUse() {
+            return duty == RaidEncounters.Duty.BELL_SENTRY && tickCount >= retry && canSee(getTarget())
+                    && !getPersistentData().getBoolean(BELL_RUNG) && level().getBlockState(objective).is(Blocks.BELL);
+        }
+
+        @Override
+        public boolean canContinueToUse() {
+            return tickCount < deadline && !getPersistentData().getBoolean(BELL_RUNG);
+        }
+
+        @Override
+        public void start() {
+            var target = getTarget();
+            contact = target.position();
+            rival = target instanceof YardGunner;
+            getNavigation().stop();
+            deadline = tickCount + 90;
+            for (var direction : Direction.Plane.HORIZONTAL) {
+                if (navigate(objective.relative(direction), 1.23, true, false)) break;
+            }
+        }
+
+        @Override
+        public void tick() {
+            if (distanceToSqr(Vec3.atCenterOf(objective)) > 5) return;
+            if (!(level().getBlockState(objective).getBlock() instanceof BellBlock bell)
+                    || !bell.attemptToRing(YardGunner.this, level(), objective, null)) return;
+            getPersistentData().putBoolean(BELL_RUNG, true);
+            var nearby = level().getEntitiesOfClass(YardGunner.class, getBoundingBox().inflate(RADIO_RANGE),
+                    ally -> ally.duty == RaidEncounters.Duty.REGULAR && ally.isAlive() && ally.faction() == faction()
+                            && ally.distanceToSqr(YardGunner.this) <= RADIO_RANGE * RADIO_RANGE
+                            && !ally.canSee(ally.getTarget()));
+            if (!nearby.isEmpty()) {
+                var closest = nearby.stream().min(Comparator.comparingDouble(YardGunner.this::distanceToSqr))
+                        .orElseThrow();
+                nearby.stream().filter(ally -> ally.group == closest.group).forEach(ally -> ally.remember(contact, rival));
+            }
+        }
+
+        @Override
+        public void stop() {
+            getNavigation().stop();
+            retry = tickCount + 60;
+        }
+    }
+
+    private final class RetreatGoal extends Goal {
+        private static final String COMPLETED = "craftov_warden_retreated";
+        private int deadline;
+        private int nextMove;
+
+        RetreatGoal() {
+            setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
+        }
+
+        @Override
+        public boolean canUse() {
+            return duty == RaidEncounters.Duty.FURNACE_WARDEN && getPersistentData().getBoolean(WARDEN_RETREAT)
+                    && !getPersistentData().getBoolean(COMPLETED);
+        }
+
+        @Override
+        public boolean canContinueToUse() {
+            return tickCount < deadline && distanceToSqr(Vec3.atBottomCenterOf(objective)) > 4;
+        }
+
+        @Override
+        public void start() {
+            deadline = tickCount + 90;
+            nextMove = tickCount;
+            level().playSound(null, blockPosition(), SoundEvents.BELL_BLOCK, SoundSource.HOSTILE, 2.0F, 0.8F);
+        }
+
+        @Override
+        public void tick() {
+            if (tickCount >= nextMove && getNavigation().isDone()) {
+                navigate(objective, 1.2, false, true);
+                nextMove = tickCount + 10;
+            }
+        }
+
+        @Override
+        public void stop() {
+            getNavigation().stop();
+            getPersistentData().putBoolean(COMPLETED, true);
+        }
     }
 
     private final class HealGoal extends Goal {
@@ -456,10 +618,24 @@ final class YardGunner extends PathfinderMob {
     }
 
     private void refillMagazine() {
-        if (weapon instanceof RaidConfig.Gun gun && gun.loadMagazine(getMainHandItem())) {
+        ItemStack firearm = isBomber() && getMainHandItem().is(Items.CROSSBOW) ? getOffhandItem() : getMainHandItem();
+        if (weapon instanceof RaidConfig.Gun gun && gun.loadMagazine(firearm)) {
             playSound(SoundEvents.IRON_TRAPDOOR_CLOSE, 0.45F, 1.6F);
         }
         reloadUntil = 0;
+    }
+
+    void readyPrimaryWeapon() {
+        if (isBomber() && getMainHandItem().is(Items.CROSSBOW)) {
+            swapWeapons();
+            IGunOperator.fromLivingEntity(this).draw(this::getMainHandItem);
+        }
+    }
+
+    private void swapWeapons() {
+        ItemStack previousMain = getMainHandItem();
+        setItemInHand(InteractionHand.MAIN_HAND, getOffhandItem());
+        setItemInHand(InteractionHand.OFF_HAND, previousMain);
     }
 
     private final class CombatGoal extends Goal {
@@ -467,6 +643,9 @@ final class YardGunner extends PathfinderMob {
         private int shotsInBurst;
         private int nextMove;
         private LivingEntity aimedAt;
+        private int nextLob;
+        private int lobAt;
+        private Vec3 lobTarget;
 
         CombatGoal() {
             setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
@@ -494,6 +673,8 @@ final class YardGunner extends PathfinderMob {
         public void stop() {
             if (weapon instanceof RaidConfig.Gun) IGunOperator.fromLivingEntity(YardGunner.this).aim(false);
             if (isChargingCrossbow()) stopUsingItem();
+            lobTarget = null;
+            readyPrimaryWeapon();
             getNavigation().stop();
         }
 
@@ -504,15 +685,18 @@ final class YardGunner extends PathfinderMob {
         @Override
         public void tick() {
             LivingEntity target = getTarget();
+            boolean visible = canSee(target);
+            if (isBomber() && lobTnt(visible)) return;
             ItemStack held = getMainHandItem();
             var operator = weapon instanceof RaidConfig.Gun ? IGunOperator.fromLivingEntity(YardGunner.this) : null;
             if (isChargingCrossbow() && getTicksUsingItem() >= CrossbowItem.getChargeDuration(held, YardGunner.this)) {
                 releaseUsingItem();
                 nextShot = tickCount + 8;
             }
-            boolean visible = canSee(target);
             double distance = visible ? distanceToSqr(target) : Double.POSITIVE_INFINITY;
             boolean firingRange = distance <= tactics.fireRange * tactics.fireRange;
+            int minimumRange = isBomber() ? 7 : 4;
+            boolean tooClose = distance < minimumRange * minimumRange;
             if (operator != null) operator.aim(firingRange && reloadUntil == 0);
 
             if (!visible) {
@@ -536,11 +720,11 @@ final class YardGunner extends PathfinderMob {
             if (reloadUntil != 0) return;
 
             if (tickCount >= nextMove && (distance > (tactics.preferredRange + 3) * (tactics.preferredRange + 3)
-                    || distance < 16)) {
+                    || tooClose)) {
                 nextMove = tickCount + 17 + getRandom().nextInt(7);
                 Vec3 offset = target.position().subtract(position());
                 Vec3 toward = new Vec3(offset.x, 0, offset.z).normalize();
-                if (distance < 16) {
+                if (tooClose) {
                     Vec3 point = position().subtract(toward.scale(4));
                     navigate(BlockPos.containing(point), 1.07, true, false);
                 } else {
@@ -549,7 +733,7 @@ final class YardGunner extends PathfinderMob {
                     investigate(new Vec3(point.x, target.getY(), point.z), 1.13);
                 }
             }
-            if (!firingRange || tickCount < nextShot) return;
+            if (!firingRange || tickCount < nextShot || (isBomber() && tooClose)) return;
 
             Vec3 eye = getEyePosition();
             Vec3 aim = target.getBoundingBox().getCenter().add(0, 0.27, 0);
@@ -602,6 +786,36 @@ final class YardGunner extends PathfinderMob {
                 operator.bolt();
                 nextShot = tickCount + 4;
             }
+        }
+
+        private boolean lobTnt(boolean visible) {
+            if (lobTarget != null) {
+                getLookControl().setLookAt(lobTarget.x, lobTarget.y + 3, lobTarget.z);
+                if (!visible && tickCount < lobAt) return true;
+                if (!visible) {
+                    var arc = RaidExplosives.lob(YardGunner.this, lobTarget);
+                    if (arc != null && RaidExplosives.launchTnt(YardGunner.this, arc.velocity(), arc.fuse())) {
+                        swing(InteractionHand.MAIN_HAND);
+                        nextLob = tickCount + 110;
+                    }
+                }
+                lobTarget = null;
+                readyPrimaryWeapon();
+                nextShot = Math.max(nextShot, tickCount + tactics.warmup);
+                return true;
+            }
+            if (visible || tickCount < nextLob || !trackingContact() || !getOffhandItem().is(Items.CROSSBOW)
+                    || clearSight(getEyePosition(), lastContact.add(0, 1, 0))) return false;
+            nextLob = tickCount + 20;
+            if (RaidExplosives.lob(YardGunner.this, lastContact) == null) return false;
+            getNavigation().stop();
+            IGunOperator.fromLivingEntity(YardGunner.this).aim(false);
+            swapWeapons();
+            level().playSound(null, blockPosition(), SoundEvents.CROSSBOW_LOADING_START.value(),
+                    SoundSource.HOSTILE, 0.8F, 0.8F);
+            lobTarget = lastContact;
+            lobAt = tickCount + 22;
+            return true;
         }
     }
 }

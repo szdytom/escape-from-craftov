@@ -14,9 +14,11 @@ import net.minecraft.world.phys.Vec3;
 final class RaidEncounters {
     record Post(RaidLayout.Building building, List<BlockPos> markers, List<BlockPos> route) {}
     private record Group(BlockPos anchor, List<BlockPos> positions, List<BlockPos> route, int floor) {}
+    enum Duty { REGULAR, BELL_SENTRY, BRIDGE_GUARD, FURNACE_WARDEN, WARDEN_ESCORT, BOMBER }
 
     record Encounter(RaidConfig.Enemy profile, YardGunner.Faction faction, BlockPos pos, List<BlockPos> route,
-                     int minX, int maxX, int group, BlockPos deployment) {
+                     int minX, int maxX, int group, BlockPos deployment, Duty duty,
+                     BlockPos objective, RaidLayout.Rect movementArea) {
         YardGunner create(ServerLevel level) {
             var enemy = EnemySupport.create(level);
             enemy.moveTo(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5, level.getRandom().nextInt(360), 0);
@@ -25,12 +27,17 @@ final class RaidEncounters {
         }
     }
 
-    static List<Encounter> plan(ServerLevel level, RaidConfig.Rules rules, RaidLayout.Layout layout,
+    static List<Encounter> plan(ServerLevel level, RaidConfig config, RaidDestination destination, RaidLayout.Layout layout,
                                 List<Post> posts, Map<RaidDevelopments.Parcel, List<BlockPos>> parcelPosts,
                                 BlockPos deployment, List<ArenaWorld.Exit> exits,
                                 int squadSize, Random random) {
         var result = new ArrayList<Encounter>();
         var occupied = new ArrayList<BlockPos>();
+        boolean cinder = destination == RaidDestination.CINDER;
+        var special = cinder ? CinderEncounters.plan(level, config, layout, posts, deployment, exits, random)
+                : List.<Encounter>of();
+        result.addAll(special);
+        special.stream().map(Encounter::pos).forEach(occupied::add);
         var lots = new ArrayList<>(layout.buildings().stream().map(RaidLayout.Building::bounds).toList());
         layout.parcels().stream().map(RaidDevelopments.Parcel::bounds).forEach(lots::add);
         int extra = squadSize - 1;
@@ -69,7 +76,14 @@ final class RaidEncounters {
                         groups, deployment, exits, random);
             }
             Collections.shuffle(groups, random);
-            allocate(rules, role, groups, quota, occupied, deployment, result);
+            int specialtyCount = 0;
+            for (var encounter : special) {
+                if (encounter.duty == Duty.BOMBER) continue;
+                var district = encounter.duty == Duty.FURNACE_WARDEN || encounter.duty == Duty.WARDEN_ESCORT
+                        ? RaidLayout.Role.HIGH : RaidLayout.district(encounter.pos.getX());
+                if (district == role) specialtyCount++;
+            }
+            allocate(config, cinder, role, groups, quota - specialtyCount, occupied, deployment, result);
         }
         return List.copyOf(result);
     }
@@ -203,24 +217,19 @@ final class RaidEncounters {
         return positions;
     }
 
-    private static boolean allowed(BlockPos point, BlockPos start, List<ArenaWorld.Exit> exits) {
+    static boolean allowed(BlockPos point, BlockPos start, List<ArenaWorld.Exit> exits) {
         if (distance(point, start.getX(), start.getZ()) < RaidLayout.START_BUFFER * RaidLayout.START_BUFFER) return false;
         var position = Vec3.atBottomCenterOf(point);
         return exits.stream().noneMatch(exit -> exit.zone().inflate(12, 4, 12).contains(position));
     }
 
-    private static void allocate(RaidConfig.Rules rules, RaidLayout.Role role, List<Group> groups, int quota,
+    private static void allocate(RaidConfig config, boolean cinder, RaidLayout.Role role, List<Group> groups, int quota,
                                  List<BlockPos> occupied, BlockPos start, List<Encounter> result) {
         int minX = role == RaidLayout.Role.SERVICE ? 0
                 : role == RaidLayout.Role.FREIGHT ? RaidLayout.FREIGHT_START : RaidLayout.BONDED_START;
         int maxX = role == RaidLayout.Role.SERVICE ? RaidLayout.FREIGHT_START
                 : role == RaidLayout.Role.FREIGHT ? RaidLayout.BONDED_START : ArenaWorld.EDGE;
-        var faction = switch (role) {
-            case SERVICE -> YardGunner.Faction.SCAVENGERS;
-            case FREIGHT -> YardGunner.Faction.FREIGHT_CREW;
-            case BONDED, HIGH -> YardGunner.Faction.SECURITY;
-            default -> throw new IllegalArgumentException("Cannot place enemies in " + role);
-        };
+        var faction = faction(role);
         int[] next = new int[groups.size()];
         int placed = 0;
         boolean progress = true;
@@ -237,8 +246,10 @@ final class RaidEncounters {
                             : site.route.stream().filter(point -> Math.abs(pos.getY() - point.getY()) <= 7).toList();
                     var waypoints = new ArrayList<>(route);
                     if (!waypoints.contains(pos)) waypoints.add(pos);
-                    result.add(new Encounter(rules.enemies().get(kind), faction, pos, List.copyOf(waypoints), minX, maxX,
-                            role.ordinal() * RaidLayout.EDGE + group, start));
+                    var profile = cinder && role == RaidLayout.Role.FREIGHT && kind != RaidConfig.Threat.LOOKOUT
+                            ? config.cinderEnemies().get(RaidConfig.CinderEnemy.PATROL) : config.rules().enemies().get(kind);
+                    result.add(new Encounter(profile, faction, pos, List.copyOf(waypoints), minX, maxX,
+                            role.ordinal() * RaidLayout.EDGE + group, start, Duty.REGULAR, null, null));
                     occupied.add(pos);
                     placed++;
                     progress = true;
@@ -247,6 +258,15 @@ final class RaidEncounters {
             }
         }
         if (placed < quota) Craftov.LOG.warn("Planned {} of {} requested {} enemies", placed, quota, role);
+    }
+
+    static YardGunner.Faction faction(RaidLayout.Role role) {
+        return switch (role) {
+            case SERVICE -> YardGunner.Faction.SCAVENGERS;
+            case FREIGHT -> YardGunner.Faction.FREIGHT_CREW;
+            case BONDED, HIGH -> YardGunner.Faction.SECURITY;
+            default -> throw new IllegalArgumentException("Cannot place enemies in " + role);
+        };
     }
 
     private static RaidConfig.Threat threat(RaidLayout.Role role, boolean elevated, int rank, int groupIndex) {
@@ -259,7 +279,7 @@ final class RaidEncounters {
         };
     }
 
-    private static boolean isWalkable(ServerLevel level, BlockPos pos) {
+    static boolean isWalkable(ServerLevel level, BlockPos pos) {
         return level.isEmptyBlock(pos) && level.isEmptyBlock(pos.above())
                 && level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP);
     }

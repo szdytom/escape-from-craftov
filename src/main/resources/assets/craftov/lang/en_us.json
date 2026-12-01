@@ -1,6 +1,13 @@
 {
   "container.craftov.armory_cache": "Bonded Armory Cache",
   "entity.craftov.raider": "Cargo Yard Gunner",
+  "entity.craftov.bell_sentry": "Bell Sentry",
+  "entity.craftov.bridge_guard": "Bridge Guard",
+  "entity.craftov.furnace_warden": "Furnace Warden",
+  "entity.craftov.warden_escort": "Warden's Escort",
+  "entity.craftov.bomber": "Bomber",
+  "item.craftov.warden_key": "Furnace Warden's Key",
+  "message.craftov.warden_cache_locked": "The cache is locked. Use the Furnace Warden's Key.",
   "generator.craftov.escape_from_craftov": "Escape from Craftov",
   "key.categories.craftov": "Escape from Craftov",
   "key.craftov.raid_map": "Open raid map",

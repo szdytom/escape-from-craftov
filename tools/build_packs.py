@@ -651,7 +651,11 @@ def cinder_module(role, name, w, d, design):
                         s.block(x + 1, height + 4, z + 1, "shroomlight")
             if role == "HIGH":
                 s.box(c - 3, 0, 7, c + 3, 0, d - 8, "gilded_blackstone")
-                loot = [(c, 1, d // 2), (c - 2, 1, d // 2 - 2), (c + 2, 1, d // 2 + 2)]
+                s.box(w - 6, 1, 8, w - 2, 4, 8, wall)
+                s.box(w - 6, 1, d - 8, w - 2, 4, d - 8, wall)
+                s.box(w - 6, 1, 8, w - 6, 4, d - 8, wall)
+                s.box(w - 6, 1, d // 2, w - 6, 3, d // 2 + 1, "air")
+                loot = [(c, 1, d // 2), (w - 4, 1, d // 2 + 1), (c + 2, 1, d // 2 + 2)]
 
     if temple:
         s.box(3, height + 1, 3, w - 4, height + 1, d - 4, stripe)
@@ -1058,6 +1062,23 @@ def build(destination, world_preset=None):
             {"id": "commission", "name": "Recovery Commission", "description": "Recover 2 more manifests. Progress carries over.",
              "goal": "CARGO", "amount": 2, "reward": 10000},
         ],
+    }
+
+    cinder_red_dot = {"chance": 100, "items": [item("ATTACHMENT", "tacz:sight_t2")]}
+    gameplay["data/craftov/craftov/cinder_enemies.json"] = {
+        "PATROL": {"type": "PATROL", "name": "Cinder Patrol", "health": 22, "armor": 1,
+                   "weapons": [{"gun": "tacz:hk_mp5a5", "weight": 50}, {"gun": "tacz:uzi", "weight": 15},
+                               {"gun": "tacz:m870", "weight": 20, "style": "SHOTGUN"},
+                               {"gun": "tacz:sks_tactical", "weight": 15}]},
+        "BELL_SENTRY": {"type": "PATROL", "name": "Bell Sentry", "health": 18, "armor": 1,
+                        "weapons": [{"gun": "tacz:hk_mp5a5", "weight": 55}, {"gun": "tacz:uzi", "weight": 45}]},
+        "BRIDGE_GUARD": {"type": "WARDEN", "name": "Bridge Guard", "health": 28, "armor": 2,
+                         "weapons": [{"gun": "tacz:type_81", "weight": 50}, {"gun": "tacz:ak47", "weight": 35},
+                                     {"gun": "tacz:m4a1", "weight": 15, "attachment_pool": cinder_red_dot}]},
+        "FURNACE_WARDEN": {"type": "WARDEN", "name": "Furnace Warden", "health": 44, "armor": 2,
+                           "weapons": [{"gun": "tacz:m4a1", "attachment_pool": cinder_red_dot}]},
+        "BOMBER": {"type": "WARDEN", "name": "Bomber", "health": 30, "armor": 1,
+                   "weapons": [{"gun": "tacz:rpg7", "style": "ROCKET"}]},
     }
 
     destination.mkdir(parents=True, exist_ok=True)

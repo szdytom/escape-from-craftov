@@ -21,6 +21,8 @@ public final class Craftov {
     private static final DeferredRegister<Item> ITEMS = DeferredRegister.create(Registries.ITEM, ID);
     static final DeferredHolder<Item, Item> CINDER_KEY = ITEMS.register("cinder_key",
             () -> new Item(new Item.Properties().stacksTo(1).fireResistant()));
+    static final DeferredHolder<Item, Item> WARDEN_KEY = ITEMS.register("warden_key",
+            () -> new Item(new Item.Properties().stacksTo(1).fireResistant()));
 
     public Craftov(IEventBus modBus) {
         ITEMS.register(modBus);

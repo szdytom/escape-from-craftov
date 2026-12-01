@@ -2,7 +2,9 @@ package dev.craftov;
 
 import com.tacz.guns.api.event.common.GunFireEvent;
 import com.tacz.guns.api.event.common.GunShootEvent;
+import com.tacz.guns.entity.EntityKineticBullet;
 import com.tacz.guns.init.ModAttributes;
+import dev.searchablecrates.LootCrate;
 import dev.searchablecrates.SearchableCrates;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -40,6 +42,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ChargedProjectiles;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
@@ -68,8 +71,7 @@ final class RaidServer {
     private static final int BASE_DEPTH = 25;
     private static final int EXTRACT_TICKS = 100;
     private static final String RAID_SEED = "craftov_raid_seed";
-    private static final String LAUNCHED_TNT = "craftov_launched_tnt";
-    private static final int LAUNCHED_TNT_FUSE = 40;
+    private static final String WARDEN_KEY = "craftov_warden_key";
     private static final long RECONNECT_MILLIS = 60_000;
     private static final TagKey<Block> BREACHABLE = TagKey.create(Registries.BLOCK, Craftov.id("breachable"));
     private static final ResourceLocation RAID_BULLET_RESISTANCE = Craftov.id("raid_bullet_resistance");
@@ -110,6 +112,8 @@ final class RaidServer {
         int kills;
         int breaches;
         boolean visited;
+        boolean wardenRetreat;
+        boolean wardenCacheUnlocked;
 
         Raid(long seed, RaidDestination destination) {
             this.seed = seed;
@@ -329,7 +333,13 @@ final class RaidServer {
             }
             if (!player.isCreative() && !event.getItemStack().is(Items.CHEST)) event.setUseItem(TriState.FALSE);
         }
-        if (event.getHand() != InteractionHand.MAIN_HAND || !isActive(player)) return;
+        if (!isActive(player)) return;
+        if (pos.equals(raid.site.wardenCache()) && !raid.wardenCacheUnlocked) {
+            consume(event);
+            if (event.getHand() == InteractionHand.MAIN_HAND) openWardenCache(player, event);
+            return;
+        }
+        if (event.getHand() != InteractionHand.MAIN_HAND) return;
         for (ArenaWorld.Exit exit : raid.site.exits()) {
             if (exit.lever().equals(pos)) {
                 consume(event);
@@ -341,6 +351,23 @@ final class RaidServer {
             consume(event);
             primeTnt(player, event);
         }
+    }
+
+    private void openWardenCache(ServerPlayer player, PlayerInteractEvent.RightClickBlock event) {
+        var pos = event.getPos();
+        for (var hand : InteractionHand.values()) {
+            var key = player.getItemInHand(hand);
+            if (!key.is(Craftov.WARDEN_KEY.get())) continue;
+            var data = key.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
+            if (!data.contains(WARDEN_KEY) || data.getLong(WARDEN_KEY) != raid.seed) continue;
+            if (arena.getBlockEntity(pos) instanceof LootCrate) {
+                key.shrink(1);
+                raid.wardenCacheUnlocked = true;
+                arena.getBlockState(pos).useWithoutItem(arena, player, event.getHitVec());
+                return;
+            }
+        }
+        player.displayClientMessage(Component.translatable("message.craftov.warden_cache_locked"), true);
     }
 
     void breakBlock(BlockEvent.BreakEvent event) {
@@ -400,25 +427,29 @@ final class RaidServer {
         InteractionHand hand = crossbow == player.getMainHandItem() ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
         if (crossbow != player.getItemInHand(hand)) return;
 
-        var tnt = new PrimedTnt(arena, player.getX(), player.getEyeY() - 0.45, player.getZ(), player);
-        tnt.setFuse(LAUNCHED_TNT_FUSE);
-        tnt.setDeltaMovement(player.getLookAngle().scale(1.35).add(0, 0.35, 0));
-        tnt.getPersistentData().putBoolean(LAUNCHED_TNT, true);
-        if (!arena.addFreshEntity(tnt)) return;
+        if (!RaidExplosives.launchTnt(player, player.getLookAngle().scale(1.35).add(0, 0.35, 0), 40)) return;
 
         crossbow.set(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.EMPTY);
         crossbow.hurtAndBreak(3, player, LivingEntity.getSlotForHand(hand));
         player.awardStat(Stats.ITEM_USED.get(Items.CROSSBOW));
         CriteriaTriggers.SHOT_CROSSBOW.trigger(player, crossbow);
-        arena.playSound(null, player.blockPosition(), SoundEvents.CROSSBOW_SHOOT, SoundSource.PLAYERS, 1, 0.75F);
-        arena.playSound(null, tnt.getX(), tnt.getY(), tnt.getZ(), SoundEvents.TNT_PRIMED, SoundSource.BLOCKS, 1, 1);
     }
 
     void damage(LivingIncomingDamageEvent event) {
         if (config == null) return;
         if (event.getEntity() instanceof ServerPlayer player && !isActive(player)) event.setCanceled(true);
+        var bomber = RaidExplosives.bomberOwner(event.getSource().getDirectEntity());
+        if (bomber != null) {
+            if (raid == null || raid.site == null || event.getEntity().level() != arena
+                    || protectedFromExplosive(event.getEntity().position())
+                    || bomber.equals(event.getEntity().getUUID())) {
+                event.setCanceled(true);
+                return;
+            }
+            event.setAmount(Math.min(event.getAmount(), 14.0F));
+        }
         if (event.getEntity() instanceof YardGunner victim && event.getSource().getEntity() instanceof YardGunner shooter) {
-            if (victim.isRival(shooter)) {
+            if (victim.isFromOtherFaction(shooter)) {
                 // Keep skirmishes local long enough for the squad to encounter them.
                 event.setAmount(event.getAmount() * 0.36F);
             } else {
@@ -453,8 +484,13 @@ final class RaidServer {
         if (raid == null || !(event.getEntity() instanceof YardGunner enemy) || event.getNewDamage() <= 0
                 || !raid.enemies.containsKey(enemy.getUUID())) return;
         Entity source = event.getSource().getEntity();
+        var bomber = RaidExplosives.bomberOwner(event.getSource().getDirectEntity());
+        if (bomber != null && source == null) {
+            enemy.noteBomberHit(bomber);
+            source = arena.getEntity(bomber);
+        }
         if (source instanceof ServerPlayer player && isActive(player)) enemy.respondToHit(player);
-        if (source instanceof YardGunner rival && enemy.isRival(rival)) enemy.respondToHit(rival);
+        if (source instanceof YardGunner rival && enemy.isFromOtherFaction(rival)) enemy.respondToHit(rival);
     }
 
     void death(LivingDeathEvent event) {
@@ -472,8 +508,17 @@ final class RaidServer {
         if (encounter == null) return;
         Entity killer = event.getSource().getEntity();
         if (killer instanceof ServerPlayer player && raid.members.containsKey(player.getUUID())) raid.kills++;
+        if (encounter.duty() == RaidEncounters.Duty.WARDEN_ESCORT && !raid.wardenRetreat) {
+            raid.wardenRetreat = true;
+            raid.enemies.forEach((uuid, planned) -> {
+                if (planned.duty() == RaidEncounters.Duty.FURNACE_WARDEN && arena.getEntity(uuid) instanceof YardGunner warden) {
+                    warden.orderRetreat();
+                }
+            });
+        }
 
         var loot = new ArrayList<ItemStack>();
+        gunner.readyPrimaryWeapon();
         var weapon = gunner.getMainHandItem();
         var loadout = encounter.profile().weaponFor(weapon);
         if (loadout != null) {
@@ -481,6 +526,12 @@ final class RaidServer {
         }
         loot.add(weapon);
         loot.add(gunner.getOffhandItem());
+        if (encounter.duty() == RaidEncounters.Duty.BOMBER) loot.add(new ItemStack(Items.TNT, 2));
+        if (encounter.duty() == RaidEncounters.Duty.FURNACE_WARDEN) {
+            var key = new ItemStack(Craftov.WARDEN_KEY.get());
+            CustomData.update(DataComponents.CUSTOM_DATA, key, data -> data.putLong(WARDEN_KEY, raid.seed));
+            loot.add(key);
+        }
         gunner.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
         gunner.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
         for (ItemStack stack : loot) {
@@ -489,11 +540,9 @@ final class RaidServer {
     }
 
     void startExplosion(ExplosionEvent.Start event) {
-        if (!(event.getExplosion().getDirectSourceEntity() instanceof PrimedTnt tnt)
-                || !tnt.getPersistentData().getBoolean(LAUNCHED_TNT)) return;
-        Vec3 center = event.getExplosion().center();
-        if (raid == null || raid.site == null || event.getLevel() != arena || !ArenaWorld.inside(center)
-                || ArenaWorld.protectedByExit(BlockPos.containing(center), raid.site.exits())) event.setCanceled(true);
+        if (!raidExplosive(event.getExplosion().getDirectSourceEntity())) return;
+        if (raid == null || raid.site == null || event.getLevel() != arena
+                || protectedFromExplosive(event.getExplosion().center())) event.setCanceled(true);
     }
 
     void detonate(ExplosionEvent.Detonate event) {
@@ -503,10 +552,11 @@ final class RaidServer {
             event.getAffectedEntities().clear();
             return;
         }
-        if (event.getExplosion().getDirectSourceEntity() instanceof PrimedTnt tnt
-                && tnt.getPersistentData().getBoolean(LAUNCHED_TNT)) {
-            event.getAffectedEntities().removeIf(entity -> !ArenaWorld.inside(entity.position())
-                    || ArenaWorld.protectedByExit(entity.blockPosition(), raid.site.exits()));
+        var explosive = event.getExplosion().getDirectSourceEntity();
+        if (raidExplosive(explosive)) {
+            var bomber = RaidExplosives.bomberOwner(explosive);
+            event.getAffectedEntities().removeIf(entity -> protectedFromExplosive(entity.position())
+                    || entity.getUUID().equals(bomber));
         }
         boolean damaged = false;
         var allowed = new ArrayList<BlockPos>();
@@ -520,6 +570,15 @@ final class RaidServer {
         for (BlockPos pos : allowed) damaged |= arena.destroyBlock(pos, false);
         if (damaged && event.getExplosion().getIndirectSourceEntity() instanceof ServerPlayer player
                 && raid.members.containsKey(player.getUUID())) raid.breaches++;
+    }
+
+    private static boolean raidExplosive(Entity entity) {
+        return RaidExplosives.bomberOwner(entity) != null || (entity instanceof PrimedTnt tnt
+                && tnt.getPersistentData().getBoolean(RaidExplosives.LAUNCHED_TNT));
+    }
+
+    private boolean protectedFromExplosive(Vec3 point) {
+        return !ArenaWorld.inside(point) || ArenaWorld.protectedByExit(BlockPos.containing(point), raid.site.exits());
     }
 
     void entityJoin(EntityJoinLevelEvent event) {
@@ -539,10 +598,17 @@ final class RaidServer {
             if (entity instanceof YardGunner gunner) {
                 var encounter = raid.enemies.get(gunner.getUUID());
                 if (encounter == null) event.setCanceled(true);
-                else gunner.equip(encounter, false);
+                else {
+                    gunner.equip(encounter, false);
+                    if (raid.wardenRetreat) gunner.orderRetreat();
+                }
             }
         } else {
             entity.getPersistentData().putLong(RAID_SEED, raid.seed);
+            if (entity instanceof EntityKineticBullet projectile
+                    && projectile.getOwner() instanceof YardGunner gunner && gunner.isBomber()) {
+                RaidExplosives.markBomberExplosive(projectile, gunner);
+            }
         }
     }
 
@@ -813,6 +879,7 @@ final class RaidServer {
                     || !arena.isPositionEntityTicking(encounter.pos())) continue;
             var gunner = encounter.create(arena);
             if (arena.addFreshEntity(gunner)) {
+                if (raid.wardenRetreat) gunner.orderRetreat();
                 raid.enemies.put(gunner.getUUID(), encounter);
                 pending.remove();
             }

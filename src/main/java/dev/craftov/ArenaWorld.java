@@ -36,7 +36,7 @@ final class ArenaWorld {
     static final int LAST_CHUNK = (EDGE - 1) >> 4;
     record Exit(BlockPos lever, BlockPos lamp, AABB zone) {}
     record Site(List<BlockPos> spawns, AABB highZone, List<Exit> exits, RaidLayout.Layout layout,
-                List<RaidEncounters.Encounter> encounters) {
+                List<RaidEncounters.Encounter> encounters, BlockPos wardenCache) {
         BlockPos spawn() { return spawns.getFirst(); }
     }
 
@@ -72,6 +72,7 @@ final class ArenaWorld {
         var placementRandom = RandomSource.create(seed);
         var exits = new ArrayList<Exit>();
         var posts = new ArrayList<RaidEncounters.Post>();
+        BlockPos wardenCache = null;
 
         for (var building : layout.buildings()) {
             var role = building.role();
@@ -93,6 +94,9 @@ final class ArenaWorld {
                         ? config.rules().starter() : List.of();
                 fill(level, config.rules(), district.loot().get(lootRole), prize, destination, includeKey, starter,
                         at(building, module.loot().get(i)), random);
+                if (role == RaidLayout.Role.HIGH && i == 1 && destination == RaidDestination.CINDER) {
+                    wardenCache = at(building, module.loot().get(i));
+                }
             }
             int center = building.size().width() / 2;
             if (role == RaidLayout.Role.EXIT) {
@@ -151,9 +155,9 @@ final class ArenaWorld {
                 throw new IllegalStateException("Obstructed deployment position at " + spawn);
             }
         }
-        var encounters = RaidEncounters.plan(level, config.rules(), layout, posts, parcelPosts,
+        var encounters = RaidEncounters.plan(level, config, destination, layout, posts, parcelPosts,
                 spawns.getFirst(), exits, squadSize, random);
-        return new Site(spawns, area(layout.high(), 2), List.copyOf(exits), layout, encounters);
+        return new Site(spawns, area(layout.high(), 2), List.copyOf(exits), layout, encounters, wardenCache);
     }
 
     private static void verifyDoor(ServerLevel level, RaidLayout.Building building, int depth) {
@@ -180,7 +184,7 @@ final class ArenaWorld {
         return at(building, local.getX(), local.getY(), local.getZ());
     }
 
-    private static BlockPos at(RaidLayout.Building building, int x, int y, int z) {
+    static BlockPos at(RaidLayout.Building building, int x, int y, int z) {
         var point = building.at(x, z);
         return new BlockPos(point.x(), building.y() + y, point.z());
     }

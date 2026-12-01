@@ -75,6 +75,7 @@ final class CraftovClient {
                 case SCAVENGERS -> SCAVENGERS;
                 case FREIGHT_CREW -> FREIGHT_CREW;
                 case SECURITY -> SECURITY;
+                case BOMBERS -> FREIGHT_CREW;
             };
             return skins.get(gunner.getUUID().hashCode() & 1);
         }
