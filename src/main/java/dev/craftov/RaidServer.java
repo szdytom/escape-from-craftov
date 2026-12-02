@@ -126,6 +126,8 @@ final class RaidServer {
         final Map<UUID, Member> members = new LinkedHashMap<>();
         final Map<UUID, RaidEncounters.Encounter> enemies = new LinkedHashMap<>();
         final List<RaidEncounters.Encounter> pendingEncounters = new ArrayList<>();
+        final Map<Integer, List<RaidEncounters.Encounter>> pendingMercenaries = new LinkedHashMap<>();
+        final Map<Integer, YardGunner.MercenarySquad> mercenarySquads = new LinkedHashMap<>();
         ArenaPreparation preparation;
         List<UUID> squad = List.of();
         int progressNotice;
@@ -621,7 +623,7 @@ final class RaidServer {
             event.setAmount(event.getAmount() * (1 + bonus / 100F));
         }
         if (event.getEntity() instanceof YardGunner victim && event.getSource().getEntity() instanceof YardGunner shooter) {
-            if (victim.isFromOtherFaction(shooter)) {
+            if (!victim.isFriendlyTo(shooter)) {
                 // Keep skirmishes local long enough for the squad to encounter them.
                 event.setAmount(event.getAmount() * 0.36F);
             } else {
@@ -705,7 +707,7 @@ final class RaidServer {
             source = arena.getEntity(bomber);
         }
         if (source instanceof ServerPlayer player && isActive(player)) enemy.respondToHit(player);
-        if (source instanceof YardGunner rival && enemy.isFromOtherFaction(rival)) enemy.respondToHit(rival);
+        if (source instanceof YardGunner rival && !enemy.isFriendlyTo(rival)) enemy.respondToHit(rival);
     }
 
     void death(LivingDeathEvent event) {
@@ -833,6 +835,8 @@ final class RaidServer {
                 if (encounter == null) event.setCanceled(true);
                 else {
                     gunner.equip(encounter, false);
+                    var mercenaries = raid.mercenarySquads.get(encounter.group());
+                    if (mercenaries != null) mercenaries.attach(gunner);
                     if (raid.wardenRetreat) gunner.orderRetreat();
                 }
             }
@@ -1074,7 +1078,13 @@ final class RaidServer {
             next.map = RaidMap.create(layout, next.site.exits(), next.destination, district)
                     .withObjectives(next.operations.markers()).withObjectives(supplies.markers());
             if (next.serviceBridge != null) next.map = next.map.withServiceBridge(layout.terrain(), next.serviceBridge);
-            next.pendingEncounters.addAll(next.site.encounters());
+            for (var encounter : next.site.encounters()) {
+                if (encounter.duty() == RaidEncounters.Duty.MERCENARY) {
+                    next.pendingMercenaries.computeIfAbsent(encounter.group(), unused -> new ArrayList<>()).add(encounter);
+                } else {
+                    next.pendingEncounters.add(encounter);
+                }
+            }
         } catch (RuntimeException failure) {
             Craftov.LOG.error("Could not assemble {} for seed {}", next.destination, next.seed, failure);
             cancelPreparation();
@@ -1099,7 +1109,7 @@ final class RaidServer {
             restoreHealth(player);
         }
         Craftov.LOG.info("Craftov {} raid {} started with {} participants and {} enemy positions",
-                next.destination, next.seed, squad.size(), next.pendingEncounters.size());
+                next.destination, next.seed, squad.size(), next.site.encounters().size());
     }
 
     private void cancelPreparation() {
@@ -1112,8 +1122,17 @@ final class RaidServer {
     }
 
     private void activateEncounters() {
-        if (raid.pendingEncounters.isEmpty()) return;
+        if (raid.pendingEncounters.isEmpty() && raid.pendingMercenaries.isEmpty()) return;
         var active = arena.players().stream().filter(this::isActive).toList();
+        if (active.isEmpty()) return;
+        var squads = raid.pendingMercenaries.values().iterator();
+        while (squads.hasNext()) {
+            var squad = squads.next();
+            var anchor = Vec3.atBottomCenterOf(squad.getFirst().pos());
+            if (active.stream().noneMatch(player -> player.distanceToSqr(anchor) < 112 * 112)
+                    || squad.stream().anyMatch(encounter -> !arena.isPositionEntityTicking(encounter.pos()))) continue;
+            if (activateMercenaries(squad)) squads.remove();
+        }
         var pending = raid.pendingEncounters.iterator();
         while (pending.hasNext()) {
             var encounter = pending.next();
@@ -1127,6 +1146,26 @@ final class RaidServer {
                 pending.remove();
             }
         }
+    }
+
+    private boolean activateMercenaries(List<RaidEncounters.Encounter> encounters) {
+        var squad = new YardGunner.MercenarySquad();
+        var spawned = new ArrayList<YardGunner>();
+        for (var encounter : encounters) {
+            var gunner = encounter.create(arena);
+            if (!arena.addFreshEntity(gunner)) {
+                spawned.forEach(Entity::discard);
+                return false;
+            }
+            spawned.add(gunner);
+        }
+        for (int i = 0; i < spawned.size(); i++) {
+            var gunner = spawned.get(i);
+            squad.attach(gunner);
+            raid.enemies.put(gunner.getUUID(), encounters.get(i));
+        }
+        raid.mercenarySquads.put(encounters.getFirst().group(), squad);
+        return true;
     }
 
     private void activateTrader() {

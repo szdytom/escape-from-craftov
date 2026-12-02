@@ -111,6 +111,7 @@ final class CraftovClient {
         private static final List<ResourceLocation> SCAVENGERS = skins("scavenger");
         private static final List<ResourceLocation> FREIGHT_CREW = skins("freight");
         private static final List<ResourceLocation> SECURITY = skins("security");
+        private static final ResourceLocation RAIDER = Craftov.id("textures/entity/gunner/raider.png");
 
         GunnerRenderer(EntityRendererProvider.Context context) {
             super(context, new GunnerModel(context.bakeLayer(ModelLayers.PLAYER)), 0.45F);
@@ -120,14 +121,14 @@ final class CraftovClient {
 
         @Override
         public ResourceLocation getTextureLocation(YardGunner gunner) {
-            var skins = switch (gunner.faction()) {
-                case null -> SCAVENGERS;
-                case SCAVENGERS -> SCAVENGERS;
-                case FREIGHT_CREW -> FREIGHT_CREW;
-                case SECURITY -> SECURITY;
-                case BOMBERS -> FREIGHT_CREW;
+            int variant = gunner.getUUID().hashCode() & 1;
+            return switch (gunner.faction()) {
+                case null -> SCAVENGERS.get(variant);
+                case SCAVENGERS -> SCAVENGERS.get(variant);
+                case FREIGHT_CREW, BOMBERS -> FREIGHT_CREW.get(variant);
+                case SECURITY -> SECURITY.get(variant);
+                case RAIDERS -> RAIDER;
             };
-            return skins.get(gunner.getUUID().hashCode() & 1);
         }
 
         private static List<ResourceLocation> skins(String faction) {

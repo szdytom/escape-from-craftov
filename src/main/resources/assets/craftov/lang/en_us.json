@@ -7,6 +7,7 @@
   "entity.craftov.furnace_warden": "Furnace Warden",
   "entity.craftov.warden_escort": "Warden's Escort",
   "entity.craftov.bomber": "Bomber",
+  "entity.craftov.mercenary": "Mercenary",
   "item.craftov.warden_key": "Furnace Warden's Key",
   "message.craftov.warden_cache_locked": "The cache is locked. Use the Furnace Warden's Key.",
   "generator.craftov.escape_from_craftov": "Escape from Craftov",

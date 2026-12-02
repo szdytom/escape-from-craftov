@@ -1,6 +1,7 @@
 package dev.craftov;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.function.Predicate;
@@ -13,19 +14,21 @@ final class RaidPatrols {
     static final int SITE_CLEARANCE = 24;
     static final int SPACING = 28;
     static final int WEST_SPACING = 40;
+    static final int MERCENARY_SPACING = 100;
+    static final int MERCENARY_SIZE = 3;
     private static final int MAX_WEST_PATROLS = 14;
     private static final int MAX_COMPANIONS = QUOTA / 4;
     private static final int[] WAYPOINT_OFFSETS = {-12, -6, 0, 6, 12, 6, 0, -6};
     private static final int FIRST_PATROL_GROUP = RaidLayout.Role.values().length * RaidLayout.EDGE;
 
-    record Patrol(BlockPos pos, List<BlockPos> route, int group) {}
+    record Patrol(BlockPos pos, List<BlockPos> route, int group, boolean mercenary) {}
 
     private record Candidate(BlockPos pos, List<BlockPos> route, RaidLayout.RoadKind kind) {
         boolean west() { return pos.getX() < RaidLayout.FREIGHT_START; }
     }
 
     static List<Patrol> plan(RaidLayout.Layout layout, BlockPos start, List<ArenaWorld.Exit> exits,
-                             List<BlockPos> sites, Predicate<BlockPos> walkable) {
+                             List<BlockPos> sites, List<RaidLayout.Role> mercenaryDistricts, Predicate<BlockPos> walkable) {
         var protectedLots = new ArrayList<RaidLayout.Rect>();
         layout.buildings().forEach(building -> protectedLots.add(building.bounds().expand(7)));
         layout.parcels().forEach(parcel -> protectedLots.add(parcel.bounds().expand(7)));
@@ -62,12 +65,17 @@ final class RaidPatrols {
 
         var patrols = new ArrayList<Patrol>();
         var companionPosts = new ArrayList<Patrol>();
-        int west = 0;
         int[] clearance = new int[candidates.size()];
         for (int i = 0; i < candidates.size(); i++) {
             var pos = candidates.get(i).pos();
             clearance[i] = sites.stream().mapToInt(site -> horizontalDistanceSquared(pos, site)).min()
                     .orElse(RaidLayout.EDGE * RaidLayout.EDGE);
+        }
+        addMercenaries(layout, start, exits, sites, mercenaryDistricts, candidates, clearance, patrols);
+        int west = 0;
+        for (var patrol : patrols) {
+            if (patrol.pos.getX() < RaidLayout.FREIGHT_START) west++;
+            updateClearance(candidates, clearance, patrol.pos);
         }
         while (patrols.size() < QUOTA) {
             int best = -1;
@@ -85,17 +93,12 @@ final class RaidPatrols {
             if (best < 0) break;
             var chosen = candidates.get(best);
             if (chosen.west()) west++;
-            var patrol = new Patrol(chosen.pos(), chosen.route(), FIRST_PATROL_GROUP + patrols.size());
+            var patrol = new Patrol(chosen.pos(), chosen.route(), FIRST_PATROL_GROUP + patrols.size(), false);
             patrols.add(patrol);
             if (!chosen.west() && chosen.kind.radius > 0) {
                 companionPosts.add(patrol);
             }
-            for (int i = 0; i < candidates.size(); i++) {
-                var candidate = candidates.get(i);
-                int delta = horizontalDistanceSquared(chosen.pos(), candidate.pos());
-                int minimum = chosen.west() || candidate.west() ? WEST_SPACING : SPACING;
-                clearance[i] = delta < minimum * minimum ? 0 : Math.min(clearance[i], delta);
-            }
+            updateClearance(candidates, clearance, chosen.pos);
         }
         // Fill remaining places in pairs on wider roads while keeping one gunner per group on narrow trails.
         int companions = 0;
@@ -111,11 +114,86 @@ final class RaidPatrols {
             if (alternate == null) continue;
             var route = patrol.route.stream().filter(pos -> pos.distSqr(alternate) <= 16 * 16).toList();
             if (route.stream().distinct().count() < 3) continue;
-            patrols.add(new Patrol(alternate, route, patrol.group));
+            patrols.add(new Patrol(alternate, route, patrol.group, false));
             occupied.add(alternate);
             companions++;
         }
         return List.copyOf(patrols);
+    }
+
+    static List<RaidLayout.Role> mercenaryDistricts(boolean cinder, int squadSize) {
+        var districts = new ArrayList<>(List.of(RaidLayout.Role.SERVICE, RaidLayout.Role.FREIGHT));
+        if (cinder || squadSize >= 3) districts.add(RaidLayout.Role.BONDED);
+        if (cinder && squadSize >= 2) districts.add(RaidLayout.Role.FREIGHT);
+        if (cinder && squadSize >= 3) districts.add(RaidLayout.Role.BONDED);
+        return districts;
+    }
+
+    private static void addMercenaries(RaidLayout.Layout layout, BlockPos start, List<ArenaWorld.Exit> exits,
+                                      List<BlockPos> sites, List<RaidLayout.Role> districts, List<Candidate> candidates,
+                                      int[] clearance, List<Patrol> patrols) {
+        var anchors = new ArrayList<BlockPos>();
+        for (var district : districts) {
+            Candidate best = null;
+            List<BlockPos> bestSpawns = List.of();
+            int bestScore = 0;
+            for (int i = 0; i < candidates.size(); i++) {
+                var candidate = candidates.get(i);
+                var anchor = candidate.pos;
+                if (RaidLayout.district(anchor.getX()) != district || clearance[i] < 32 * 32) continue;
+                int separation = anchors.stream().mapToInt(other -> horizontalDistanceSquared(anchor, other)).min()
+                        .orElse(RaidLayout.EDGE * RaidLayout.EDGE);
+                if (separation < MERCENARY_SPACING * MERCENARY_SPACING) continue;
+                int score = Math.min(clearance[i], separation) * (candidate.kind.radius > 0 ? 5 : 4);
+                if (score <= bestScore || !candidate.route.stream().allMatch(pos -> onMercenaryRoute(layout, pos, start, exits))) continue;
+                var spawns = new ArrayList<>(List.of(anchor));
+                for (var pos : candidate.route) {
+                    int distance = horizontalDistanceSquared(pos, anchor);
+                    if (distance < 4 * 4 || distance > 10 * 10
+                            || spawns.stream().anyMatch(other -> horizontalDistanceSquared(pos, other) < 4 * 4)
+                            || sites.stream().anyMatch(site -> horizontalDistanceSquared(pos, site) < SITE_CLEARANCE * SITE_CLEARANCE)) continue;
+                    spawns.add(pos);
+                    if (spawns.size() == MERCENARY_SIZE) break;
+                }
+                if (spawns.size() != MERCENARY_SIZE) continue;
+                best = candidate;
+                bestSpawns = spawns;
+                bestScore = score;
+            }
+            if (best == null) continue;
+            anchors.add(best.pos);
+            int group = FIRST_PATROL_GROUP + patrols.size();
+            var route = new ArrayList<>(best.route);
+            Collections.rotate(route, -route.indexOf(best.pos));
+            var sharedRoute = List.copyOf(route);
+            for (var pos : bestSpawns) patrols.add(new Patrol(pos, sharedRoute, group, true));
+        }
+    }
+
+    private static boolean onMercenaryRoute(RaidLayout.Layout layout, BlockPos pos, BlockPos start, List<ArenaWorld.Exit> exits) {
+        if (horizontalDistanceSquared(pos, start) < 140 * 140) return false;
+        if (exits.stream().anyMatch(exit -> exit.zone().inflate(28, 192, 28).contains(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5))) return false;
+        int x = pos.getX();
+        int z = pos.getZ();
+        var terrain = layout.terrain();
+        if (Math.abs(x - terrain.river(z)) < 24 || Math.abs(x - terrain.ridge(z)) < 24) return false;
+        var camp = layout.traderCamp();
+        if (camp != null && camp.bounds().expand(28).contains(x, z)) return false;
+        return switch (RaidLayout.district(x)) {
+            case SERVICE -> x < terrain.river(z);
+            case FREIGHT -> x > terrain.river(z) && (!terrain.cinder() || x < terrain.ridge(z));
+            case BONDED -> x > terrain.ridge(z);
+            default -> false;
+        };
+    }
+
+    private static void updateClearance(List<Candidate> candidates, int[] clearance, BlockPos pos) {
+        for (int i = 0; i < candidates.size(); i++) {
+            var candidate = candidates.get(i);
+            int delta = horizontalDistanceSquared(pos, candidate.pos());
+            int minimum = pos.getX() < RaidLayout.FREIGHT_START || candidate.west() ? WEST_SPACING : SPACING;
+            clearance[i] = delta < minimum * minimum ? 0 : Math.min(clearance[i], delta);
+        }
     }
 
     private static void addCandidates(List<Candidate> candidates, List<BlockPos> segment, RaidLayout.RoadKind kind) {

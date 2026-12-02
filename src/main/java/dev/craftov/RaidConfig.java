@@ -53,7 +53,7 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
     enum WeaponStyle { STANDARD, SMG, SEMI_RIFLE, BURST_RIFLE, SUPPORT, SHOTGUN, BOLT_ACTION, CROSSBOW, ROCKET }
     enum CinderEnemy { PATROL, BELL_SENTRY, BRIDGE_GUARD, FURNACE_WARDEN, BOMBER }
     enum Loadout { INDOOR_SCAVENGER, YARD_INDOOR, CINDER_INDOOR, CINDER_ROAD, CINDER_WARDEN, CINDER_MARKSMAN,
-        YARD_SUPPORT, CINDER_SUPPORT }
+        YARD_SUPPORT, CINDER_SUPPORT, MERCENARY }
 
     record Base(ResourceLocation structure, BlockPos origin, BlockPos spawn, Map<Station, BlockPos> stations) {}
     record Module(ResourceLocation structure, RaidLayout.Footprint footprint,

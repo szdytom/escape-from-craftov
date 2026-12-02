@@ -1192,6 +1192,11 @@ def build(destination, world_preset=None):
                                "weapons": [npc_gun("rpk", 45, style="SUPPORT", fire_mode="AUTO", max_spare_ammo=40),
                                            npc_gun("m249", 35, style="SUPPORT", max_spare_ammo=48),
                                            npc_gun("fn_evolys", 20, style="SUPPORT", max_spare_ammo=36)]},
+            "MERCENARY": {"type": "WARDEN", "name": "Mercenary", "health": 28, "armor": 2,
+                          "weapons": [npc_gun("m4a1", 12), npc_gun("g36k", 12), npc_gun("hk416d", 10),
+                                      npc_gun("aug", 10), npc_gun("m16a4", 10, style="BURST_RIFLE", fire_mode="BURST"),
+                                      npc_gun("ak47", 10), npc_gun("type_81", 10), npc_gun("sks_tactical", 10, style="SEMI_RIFLE"),
+                                      npc_gun("ump45", 8, style="SMG"), npc_gun("m1014", 8, style="SHOTGUN")]},
         },
     }
 

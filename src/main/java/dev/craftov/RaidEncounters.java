@@ -14,7 +14,7 @@ import net.minecraft.world.phys.Vec3;
 final class RaidEncounters {
     record Post(RaidLayout.Building building, List<BlockPos> markers, List<BlockPos> route) {}
     private record Group(List<BlockPos> positions, List<BlockPos> route, int floor, boolean building) {}
-    enum Duty { REGULAR, BELL_SENTRY, BRIDGE_GUARD, FURNACE_WARDEN, WARDEN_ESCORT, BOMBER }
+    enum Duty { REGULAR, BELL_SENTRY, BRIDGE_GUARD, FURNACE_WARDEN, WARDEN_ESCORT, BOMBER, MERCENARY }
 
     record Encounter(RaidConfig.Enemy profile, YardGunner.Faction faction, BlockPos pos, List<BlockPos> route,
                      int minX, int maxX, int group, BlockPos deployment, Duty duty,
@@ -81,7 +81,9 @@ final class RaidEncounters {
             }
             allocate(level, config, cinder, role, groups, quota - specialtyCount, occupied, deployment, result);
         }
-        var patrols = RaidPatrols.plan(layout, deployment, exits, result.stream().map(Encounter::pos).toList(),
+        var mercenary = config.rules().loadouts().get(RaidConfig.Loadout.MERCENARY);
+        var mercenaryDistricts = mercenary == null ? List.<RaidLayout.Role>of() : RaidPatrols.mercenaryDistricts(cinder, squadSize);
+        var patrols = RaidPatrols.plan(layout, deployment, exits, result.stream().map(Encounter::pos).toList(), mercenaryDistricts,
                 pos -> isWalkable(level, pos));
         if (patrols.size() < RaidPatrols.QUOTA) {
             Craftov.LOG.warn("Planned {} of {} requested road patrol gunners", patrols.size(), RaidPatrols.QUOTA);
@@ -89,11 +91,18 @@ final class RaidEncounters {
         var seenGroups = new HashSet<Integer>();
         var pairedGroups = new HashSet<Integer>();
         for (var patrol : patrols) {
-            if (!seenGroups.add(patrol.group())) pairedGroups.add(patrol.group());
+            if (!patrol.mercenary() && !seenGroups.add(patrol.group())) pairedGroups.add(patrol.group());
         }
         seenGroups.clear();
+        int mercenaryCount = 0;
         for (var patrol : patrols) {
             var role = RaidLayout.district(patrol.pos().getX());
+            if (patrol.mercenary()) {
+                result.add(new Encounter(mercenary, YardGunner.Faction.RAIDERS, patrol.pos(), patrol.route(),
+                        minX(role), maxX(role), patrol.group(), deployment, Duty.MERCENARY, null, null));
+                mercenaryCount++;
+                continue;
+            }
             boolean paired = pairedGroups.contains(patrol.group());
             var kind = role == RaidLayout.Role.SERVICE || !paired && role == RaidLayout.Role.FREIGHT && random.nextInt(3) == 0
                     ? RaidConfig.Threat.LOOKOUT : RaidConfig.Threat.PATROL;
@@ -107,6 +116,10 @@ final class RaidEncounters {
             }
             result.add(new Encounter(enemy, faction(role), patrol.pos(), patrol.route(),
                     minX(role), maxX(role), patrol.group(), deployment, Duty.REGULAR, null, null));
+        }
+        int squads = mercenaryCount / RaidPatrols.MERCENARY_SIZE;
+        if (squads < mercenaryDistricts.size()) {
+            Craftov.LOG.warn("Planned {} of {} requested mercenary squads", squads, mercenaryDistricts.size());
         }
         return List.copyOf(result);
     }

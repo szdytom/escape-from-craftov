@@ -19,6 +19,7 @@ public final class RaidLayoutCheck {
 
     public static void main(String[] args) throws Exception {
         require(RaidLayout.EDGE == 800, 0, "Both raid maps must cover 800 by 800 blocks");
+        checkRaiderRelations();
         var pool = loadFootprints();
         var cinderPool = loadFootprints("cinder_layout");
         var starts = new HashSet<Boolean>();
@@ -32,14 +33,16 @@ public final class RaidLayoutCheck {
             check(layout, seed);
             checkDamagedServiceBridge(layout, seed);
             checkManufacturingSites(layout, seed);
-            checkRoadPatrols(layout, seed);
+            checkRoadPatrols(layout, seed, (int) (index % 4) + 1);
+            if (index % 4 != 3) checkRoadPatrols(layout, seed, 4);
             starts.add(layout.start().door().z() < RaidLayout.EDGE / 2);
             passages.add(List.of(layout.bridgeZ(), layout.passZ()));
             traderLocations.add(layout.traderCamp().trader());
             var cinder = CinderLayout.generate(seed, cinderPool);
             checkExtent(cinder, seed);
             checkCinder(cinder, seed);
-            checkRoadPatrols(cinder, seed);
+            checkRoadPatrols(cinder, seed, (int) (index % 4) + 1);
+            if (index % 4 != 3) checkRoadPatrols(cinder, seed, 4);
             cinderStarts.add(cinder.start().door().z() < RaidLayout.EDGE / 2);
             if (index % 16 == 0) {
                 var repeat = RaidLayout.generate(seed, pool);
@@ -56,7 +59,19 @@ public final class RaidLayoutCheck {
         require(cinderStarts.size() == 2, 0, "Cinder layout never mirrors deployment");
         System.out.printf("Validated %d seeds each for Cargo Yard and Cinder Reach, including road grades, "
                 + "independent crossings, the service bridge gap, bridge-free trader access, safe extraction, "
-                + "road patrol capacity and Cargo Yard recipe sites.%n", SEEDS);
+                + "road patrol capacity, mercenary squads and Cargo Yard recipe sites.%n", SEEDS);
+    }
+
+    private static void checkRaiderRelations() {
+        var raiders = YardGunner.Faction.RAIDERS;
+        var relationships = Map.of(
+                YardGunner.Faction.SCAVENGERS, YardGunner.Attitude.HOSTILE,
+                YardGunner.Faction.SECURITY, YardGunner.Attitude.ALLIED,
+                YardGunner.Faction.FREIGHT_CREW, YardGunner.Attitude.NEUTRAL,
+                YardGunner.Faction.BOMBERS, YardGunner.Attitude.NEUTRAL,
+                raiders, YardGunner.Attitude.ALLIED);
+        relationships.forEach((other, attitude) -> require(raiders.attitudeTo(other) == attitude
+                && other.attitudeTo(raiders) == attitude, 0, "Incorrect mutual raider relation with " + other));
     }
 
     private static void checkExtent(RaidLayout.Layout layout, long seed) {
@@ -79,7 +94,7 @@ public final class RaidLayoutCheck {
         }
     }
 
-    private static void checkRoadPatrols(RaidLayout.Layout layout, long seed) {
+    private static void checkRoadPatrols(RaidLayout.Layout layout, long seed, int squadSize) {
         var start = new BlockPos(layout.spawn().x(), layout.start().y() + 1, layout.spawn().z());
         var exits = new ArrayList<ArenaWorld.Exit>();
         var sites = new ArrayList<BlockPos>();
@@ -98,10 +113,13 @@ public final class RaidLayoutCheck {
             sites.add(new BlockPos(crossing.west().x() + 21, 0, crossing.west().z()));
             sites.add(new BlockPos(crossing.east().x() - 21, 0, crossing.east().z()));
         }
-        var patrols = RaidPatrols.plan(layout, start, exits, sites, pos -> true);
+        boolean cinder = layout.terrain().cinder();
+        var districts = RaidPatrols.mercenaryDistricts(cinder, squadSize);
+        var patrols = RaidPatrols.plan(layout, start, exits, sites, districts, pos -> true);
         require(patrols.size() == RaidPatrols.QUOTA, seed,
-                "Road network supports only " + patrols.size() + " patrol gunners, Cinder=" + layout.terrain().cinder());
+                "Road network supports only " + patrols.size() + " patrol gunners, Cinder=" + cinder + ", players=" + squadSize);
         var groupSizes = new HashMap<Integer, Integer>();
+        var mercenaries = new HashMap<Integer, RaidPatrols.Patrol>();
         var spawns = new HashSet<BlockPos>();
         var roadPoints = new HashSet<RaidLayout.Point>();
         for (var road : layout.roads()) {
@@ -110,10 +128,20 @@ public final class RaidLayoutCheck {
         for (int i = 0; i < patrols.size(); i++) {
             var patrol = patrols.get(i);
             require(spawns.add(patrol.pos()), seed, "Patrols should have distinct spawns");
-            require(groupSizes.merge(patrol.group(), 1, Integer::sum) <= 2, seed, "Patrol group has more than two members");
+            int size = groupSizes.merge(patrol.group(), 1, Integer::sum);
+            require(size <= (patrol.mercenary() ? 3 : 2), seed, "Patrol group is too large");
+            var anchor = patrol.pos();
+            if (patrol.mercenary()) {
+                var leader = mercenaries.putIfAbsent(patrol.group(), patrol);
+                if (leader != null) require(patrol.route().equals(leader.route()), seed, "Mercenaries must share a route");
+                anchor = patrol.route().getFirst();
+                require(mercenaries.get(patrol.group()).pos().equals(anchor), seed, "Route must start at the mercenary anchor");
+                require(RaidEncounters.horizontalDistanceSquared(anchor, patrol.pos()) <= 10 * 10, seed,
+                        "Mercenary member is too far from its spawn group");
+            }
             require(patrol.route().stream().distinct().count() >= 3, seed, "Patrol has too few distinct waypoints");
             for (BlockPos point : patrol.route()) {
-                require(point.distSqr(patrol.pos()) <= 16 * 16 && RaidEncounters.allowed(point, start, exits)
+                require(point.distSqr(anchor) <= 16 * 16 && RaidEncounters.allowed(point, start, exits)
                         && RaidLayout.district(point.getX()) == RaidLayout.district(patrol.pos().getX())
                         && roadPoints.contains(new RaidLayout.Point(point.getX(), point.getZ())), seed,
                         "Patrol waypoint is outside its permitted path");
@@ -125,9 +153,22 @@ public final class RaidLayoutCheck {
                 if (patrol.group() == other.group()) continue;
                 int minimum = Math.min(patrol.pos().getX(), other.pos().getX()) < RaidLayout.FREIGHT_START
                         ? RaidPatrols.WEST_SPACING : RaidPatrols.SPACING;
-                if (groupSizes.get(patrol.group()) == 2 || groupSizes.get(other.group()) == 2) minimum = RaidPatrols.SITE_CLEARANCE;
+                if (size == 2 || groupSizes.get(other.group()) == 2) minimum = RaidPatrols.SITE_CLEARANCE;
                 require(RaidEncounters.horizontalDistanceSquared(patrol.pos(), other.pos()) >= minimum * minimum,
                         seed, "Patrols are too close horizontally");
+            }
+        }
+        int expected = cinder ? Math.min(5, squadSize + 2) : squadSize <= 2 ? 2 : 3;
+        require(mercenaries.size() == expected, seed, "Expected " + expected + " mercenary squads for "
+                + squadSize + " players, Cinder=" + cinder + ", got " + mercenaries.size());
+        var remainingDistricts = new ArrayList<>(districts);
+        for (var entry : mercenaries.entrySet()) {
+            require(groupSizes.get(entry.getKey()) == 3, seed, "Expected a complete mercenary squad");
+            var anchor = entry.getValue().pos();
+            require(remainingDistricts.remove(RaidLayout.district(anchor.getX())), seed, "Unexpected mercenary district");
+            for (var other : mercenaries.values()) {
+                require(other.pos().equals(anchor) || RaidEncounters.horizontalDistanceSquared(anchor, other.pos())
+                        >= RaidPatrols.MERCENARY_SPACING * RaidPatrols.MERCENARY_SPACING, seed, "Mercenary squads are too close");
             }
         }
     }

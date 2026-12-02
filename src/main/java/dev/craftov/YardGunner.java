@@ -4,8 +4,12 @@ import com.tacz.guns.api.entity.IGunOperator;
 import com.tacz.guns.api.entity.ShootResult;
 import java.util.Comparator;
 import java.util.EnumSet;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
@@ -18,6 +22,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
@@ -66,20 +71,34 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
     private static final int RIVAL_SIGHT = 18;
     private static final int RIVAL_ENGAGEMENT_RANGE = 31;
     private static final String BOMBER_AGGRESSOR = "craftov_bomber_aggressor";
+    private static final String MERCENARY_AGGRESSOR = "craftov_mercenary_aggressor";
     private static final String BELL_RUNG = "craftov_bell_rung";
     private static final String WARDEN_RETREAT = "craftov_warden_retreat";
     private static final int[][] COVER_OFFSETS = {
         {3, 0}, {-3, 0}, {0, 3}, {0, -3}, {5, 3}, {-5, 3}, {3, -5}, {-3, -5},
     };
 
+    enum Attitude { ALLIED, HOSTILE, NEUTRAL }
+
     enum Faction {
         SCAVENGERS(ChatFormatting.AQUA), FREIGHT_CREW(ChatFormatting.GOLD), SECURITY(ChatFormatting.RED),
-        BOMBERS(ChatFormatting.LIGHT_PURPLE);
+        BOMBERS(ChatFormatting.LIGHT_PURPLE), RAIDERS(ChatFormatting.GRAY);
 
         final ChatFormatting color;
 
         Faction(ChatFormatting color) {
             this.color = color;
+        }
+
+        Attitude attitudeTo(Faction other) {
+            if (other == null || this == other) return Attitude.ALLIED;
+            if (this != RAIDERS && other != RAIDERS) return Attitude.HOSTILE;
+            var counterpart = this == RAIDERS ? other : this;
+            return switch (counterpart) {
+                case SECURITY -> Attitude.ALLIED;
+                case SCAVENGERS -> Attitude.HOSTILE;
+                default -> Attitude.NEUTRAL;
+            };
         }
     }
 
@@ -139,6 +158,7 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
     private RaidEncounters.Duty duty;
     private BlockPos objective;
     private RaidLayout.Rect movementArea;
+    private MercenarySquad mercenarySquad;
 
     YardGunner(EntityType<? extends PathfinderMob> type, Level level) {
         super(type, level);
@@ -189,7 +209,7 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
         if (!fresh && isBomber()) restoreBomberWeapons(profile);
         weapon = fresh ? profile.chooseWeapon(getRandom()) : profile.weaponFor(getMainHandItem());
         tactics = Tactics.from(profile.type(), weapon == null ? RaidConfig.WeaponStyle.STANDARD : weapon.style());
-        post = encounter.pos();
+        post = isMercenary() ? encounter.route().getFirst() : encounter.pos();
         deployment = encounter.deployment();
         waypoints = encounter.route();
         if (duty == RaidEncounters.Duty.FURNACE_WARDEN && getPersistentData().getBoolean(WARDEN_RETREAT)) {
@@ -247,6 +267,7 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
     private int healingPotionChance(RaidConfig.Threat threat) {
         return switch (duty) {
             case FURNACE_WARDEN -> 40;
+            case MERCENARY -> 35;
             case BRIDGE_GUARD, WARDEN_ESCORT -> 30;
             case BOMBER -> 25;
             case REGULAR, BELL_SENTRY -> switch (threat) {
@@ -271,6 +292,7 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
         goalSelector.addGoal(0, new RetreatGoal());
         goalSelector.addGoal(1, new HealGoal());
         goalSelector.addGoal(2, new CombatGoal());
+        goalSelector.addGoal(5, new MercenaryPatrolGoal());
         goalSelector.addGoal(5, new PatrolGoal());
         goalSelector.addGoal(6, new LookAtPlayerGoal(this, Player.class, 10));
         goalSelector.addGoal(7, new RandomLookAroundGoal(this));
@@ -291,25 +313,45 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
         if (!hasVisibleContact()) remember(point, false);
     }
 
-    boolean isFromOtherFaction(YardGunner other) {
-        int faction = entityData.get(FACTION);
-        int otherFaction = other.entityData.get(FACTION);
-        return faction >= 0 && otherFaction >= 0 && faction != otherFaction;
+    boolean isFriendlyTo(YardGunner other) {
+        return attitudeTo(other) == Attitude.ALLIED;
+    }
+
+    private Attitude attitudeTo(YardGunner other) {
+        var ownFaction = faction();
+        return ownFaction == null ? Attitude.ALLIED : ownFaction.attitudeTo(other.faction());
     }
 
     boolean isBomber() {
         return duty == RaidEncounters.Duty.BOMBER;
     }
 
+    private boolean isMercenary() {
+        return duty == RaidEncounters.Duty.MERCENARY;
+    }
+
     private boolean isRival(YardGunner other) {
-        return isFromOtherFaction(other) && (!other.isBomber()
+        var attitude = attitudeTo(other);
+        if (attitude == Attitude.ALLIED) return false;
+        if (attitude == Attitude.NEUTRAL) {
+            if (isMercenary()) return mercenarySquad != null && mercenarySquad.aggressors.contains(other.getUUID());
+            return getPersistentData().hasUUID(MERCENARY_AGGRESSOR)
+                    && getPersistentData().getUUID(MERCENARY_AGGRESSOR).equals(other.getUUID());
+        }
+        return !other.isBomber()
                 || (getPersistentData().hasUUID(BOMBER_AGGRESSOR)
-                    && getPersistentData().getUUID(BOMBER_AGGRESSOR).equals(other.getUUID())));
+                    && getPersistentData().getUUID(BOMBER_AGGRESSOR).equals(other.getUUID()));
     }
 
     void respondToHit(LivingEntity attacker) {
-        if (attacker instanceof YardGunner other && other.isBomber() && isFromOtherFaction(other)) {
-            noteBomberHit(other.getUUID());
+        if (attacker instanceof YardGunner other) {
+            var attitude = attitudeTo(other);
+            if (attitude == Attitude.ALLIED) return;
+            if (other.isBomber()) noteBomberHit(other.getUUID());
+            if (attitude == Attitude.NEUTRAL) {
+                if (mercenarySquad != null) mercenarySquad.aggressors.add(other.getUUID());
+                else getPersistentData().putUUID(MERCENARY_AGGRESSOR, other.getUUID());
+            }
         }
         if (tactics == null) return;
         reaction.raiseAlert(80, tickCount);
@@ -323,6 +365,7 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
         if (!isBomber()) {
             reaction.raiseAlert(80, tickCount);
             getPersistentData().putUUID(BOMBER_AGGRESSOR, bomber);
+            if (mercenarySquad != null) mercenarySquad.aggressors.add(bomber);
         }
     }
 
@@ -697,7 +740,7 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
 
         @Override
         public boolean canUse() {
-            return tactics != null && tickCount >= nextPatrol && getTarget() == null && !trackingContact();
+            return tactics != null && !isMercenary() && tickCount >= nextPatrol && getTarget() == null && !trackingContact();
         }
 
         @Override
@@ -721,6 +764,98 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
         public void stop() {
             getNavigation().stop();
             nextPatrol = tickCount + tactics.patrolPause / 2 + getRandom().nextInt(tactics.patrolPause);
+        }
+    }
+
+    static final class MercenarySquad {
+        private static final int REGROUP_DISTANCE = 12;
+        private static final int REGROUP_TIMEOUT = 100;
+        private final Map<UUID, YardGunner> members = new LinkedHashMap<>();
+        private final Set<UUID> aggressors = new HashSet<>();
+        private UUID leader;
+        private int waypoint;
+        private long regroupUntil;
+
+        void attach(YardGunner gunner) {
+            members.put(gunner.getUUID(), gunner);
+            gunner.mercenarySquad = this;
+        }
+
+        private YardGunner leader(ServerLevel level) {
+            var current = members.get(leader);
+            if (available(level, current)) return current;
+            for (var member : members.values()) {
+                if (!available(level, member)) continue;
+                leader = member.getUUID();
+                regroupUntil = 0;
+                return member;
+            }
+            return null;
+        }
+
+        private boolean readyToAdvance(ServerLevel level, YardGunner current) {
+            boolean separated = false;
+            for (var member : members.values()) {
+                if (member == current || !available(level, member)) continue;
+                if (member.getTarget() != null || member.trackingContact()) return false;
+                separated |= member.distanceToSqr(current) > REGROUP_DISTANCE * REGROUP_DISTANCE;
+            }
+            if (!separated) {
+                regroupUntil = 0;
+                return true;
+            }
+            if (regroupUntil == 0) regroupUntil = level.getGameTime() + REGROUP_TIMEOUT;
+            return level.getGameTime() >= regroupUntil;
+        }
+
+        private static boolean available(ServerLevel level, YardGunner member) {
+            return member != null && member.isAlive() && level.isPositionEntityTicking(member.blockPosition());
+        }
+    }
+
+    private final class MercenaryPatrolGoal extends Goal {
+        MercenaryPatrolGoal() {
+            setFlags(EnumSet.of(Flag.MOVE));
+        }
+
+        @Override
+        public boolean canUse() {
+            return mercenarySquad != null && tickCount >= nextPatrol && getTarget() == null && !trackingContact();
+        }
+
+        @Override
+        public boolean requiresUpdateEveryTick() {
+            return true;
+        }
+
+        @Override
+        public void tick() {
+            if ((tickCount + getId()) % 8 != 0 || !(level() instanceof ServerLevel level)) return;
+            var squad = mercenarySquad;
+            var leader = squad.leader(level);
+            if (leader == null) return;
+            if (leader != YardGunner.this) {
+                if (distanceToSqr(leader) > 5 * 5) navigate(leader.blockPosition(), 1.0, false, true);
+                else getNavigation().stop();
+                return;
+            }
+            if (!getNavigation().isDone()) return;
+            if (!canMove(position(), false) && navigate(post, 0.9, false, true)) return;
+            if (!squad.readyToAdvance(level, leader)) return;
+            for (int i = 0; i < waypoints.size(); i++) {
+                var destination = waypoints.get(squad.waypoint);
+                if (distanceToSqr(Vec3.atBottomCenterOf(destination)) > 4
+                        && navigate(destination, 0.76, false, false)) {
+                    squad.regroupUntil = 0;
+                    return;
+                }
+                squad.waypoint = (squad.waypoint + 1) % waypoints.size();
+            }
+        }
+
+        @Override
+        public void stop() {
+            getNavigation().stop();
         }
     }
 
