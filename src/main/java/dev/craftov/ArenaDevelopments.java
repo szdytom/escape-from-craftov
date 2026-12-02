@@ -3,7 +3,9 @@ package dev.craftov;
 import dev.searchablecrates.LootCrateBlock;
 import dev.searchablecrates.SearchableCrates;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -28,7 +30,10 @@ final class ArenaDevelopments {
                 plot.placeTemplate("motor_pool");
                 plot.cache(14, 1, 21, SearchableCrates.MATERIAL_CRATE.get());
             }
-            case ALLOTMENTS -> plot.placeTemplate("allotments");
+            case ALLOTMENTS -> {
+                plot.placeTemplate("allotments");
+                plot.cache(44, 1, 19, SearchableCrates.FOOD_CRATE.get());
+            }
             case DISTRIBUTION -> distribution(plot);
             case RAIL_TERMINAL -> {
                 plot.placeTemplate("rail_terminal");
@@ -37,10 +42,17 @@ final class ArenaDevelopments {
             case TANK_FARM -> {
                 plot.placeTemplate("tank_farm");
                 plot.cache(40, 1, 29, SearchableCrates.AMMO_CRATE.get());
+                plot.cache(42, 1, 10, SearchableCrates.MATERIAL_CRATE.get());
+                plot.cache(15, 1, 29, SearchableCrates.LOOT_CRATE.get());
             }
             case SECURITY_YARD -> securityYard(plot);
-            case UTILITIES -> plot.placeTemplate("utilities");
+            case UTILITIES -> {
+                plot.placeTemplate("utilities");
+                plot.cache(9, 1, 20, SearchableCrates.MATERIAL_CRATE.get());
+            }
         }
+        plot.barrels.stream().filter(pos -> level.getBlockState(pos).is(SearchableCrates.LOOT_BARREL.get()))
+                .forEach(plot.loot::add);
         return new Structures(List.copyOf(plot.loot), List.copyOf(plot.posts));
     }
 
@@ -219,6 +231,7 @@ final class ArenaDevelopments {
         private final RaidDevelopments.Parcel site;
         private final BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
         private final List<BlockPos> loot = new ArrayList<>();
+        private final Set<BlockPos> barrels = new LinkedHashSet<>();
         private final List<BlockPos> posts = new ArrayList<>();
 
         Plot(ServerLevel level, RaidDevelopments.Parcel site) {
@@ -228,7 +241,7 @@ final class ArenaDevelopments {
 
         void placeTemplate(String name) {
             var origin = site.local(0, 0);
-            ArenaWorld.placeDevelopment(level, name, new BlockPos(origin.x(), site.y(), origin.z()), site.front());
+            barrels.addAll(ArenaWorld.placeDevelopment(level, name, new BlockPos(origin.x(), site.y(), origin.z()), site.front()));
         }
 
         void walls(int x, int low, int z, int ex, int high, int ez, Block block) {
@@ -292,6 +305,11 @@ final class ArenaDevelopments {
                 throw new IllegalArgumentException(site.kind() + " block outside parcel at " + x + "," + z);
             }
             cursor.set(point.x(), site.y() + y, point.z());
+            if (state.is(Blocks.BARREL)) {
+                var facing = state.getValue(BlockStateProperties.FACING);
+                state = SearchableCrates.LOOT_BARREL.get().defaultBlockState().setValue(BlockStateProperties.FACING, facing);
+                barrels.add(cursor.immutable());
+            }
             level.setBlock(cursor, state, Block.UPDATE_CLIENTS);
         }
     }

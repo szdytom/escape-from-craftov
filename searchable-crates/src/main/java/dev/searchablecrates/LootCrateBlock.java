@@ -18,11 +18,12 @@ import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.DirectionProperty;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
-public final class LootCrateBlock extends BaseEntityBlock {
+public class LootCrateBlock extends BaseEntityBlock {
     private static final MapCodec<LootCrateBlock> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
             Design.CODEC.fieldOf("design").forGetter(block -> block.design), propertiesCodec()
     ).apply(instance, LootCrateBlock::new));
@@ -32,7 +33,8 @@ public final class LootCrateBlock extends BaseEntityBlock {
         TACTICAL("tactical", 0.5, 1, 15.5, 15, 9),
         MATERIAL("material", 1, 1, 15, 15, 14),
         AMMO("ammo", 1.5, 3, 14.5, 13, 13),
-        FOOD("food", 1, 1, 15, 15, 10);
+        FOOD("food", 1, 1, 15, 15, 10),
+        BARREL("barrel", 0, 0, 16, 16, 16);
 
         private static final StringRepresentable.EnumCodec<Design> CODEC = StringRepresentable.fromEnum(Design::values);
         private final String name;
@@ -56,11 +58,11 @@ public final class LootCrateBlock extends BaseEntityBlock {
     LootCrateBlock(Design design, Properties properties) {
         super(properties);
         this.design = design;
-        registerDefaultState(defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.NORTH));
+        registerDefaultState(defaultBlockState().setValue(facingProperty(), Direction.NORTH));
     }
 
     @Override
-    protected MapCodec<LootCrateBlock> codec() {
+    protected MapCodec<? extends LootCrateBlock> codec() {
         return CODEC;
     }
 
@@ -76,23 +78,26 @@ public final class LootCrateBlock extends BaseEntityBlock {
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-        builder.add(BlockStateProperties.HORIZONTAL_FACING);
+        builder.add(facingProperty());
+    }
+
+    DirectionProperty facingProperty() {
+        return BlockStateProperties.HORIZONTAL_FACING;
     }
 
     @Override
     protected BlockState rotate(BlockState state, Rotation rotation) {
-        return state.setValue(BlockStateProperties.HORIZONTAL_FACING,
-                rotation.rotate(state.getValue(BlockStateProperties.HORIZONTAL_FACING)));
+        return state.setValue(facingProperty(), rotation.rotate(state.getValue(facingProperty())));
     }
 
     @Override
     protected BlockState mirror(BlockState state, Mirror mirror) {
-        return rotate(state, mirror.getRotation(state.getValue(BlockStateProperties.HORIZONTAL_FACING)));
+        return rotate(state, mirror.getRotation(state.getValue(facingProperty())));
     }
 
     @Override
     protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
-        return state.getValue(BlockStateProperties.HORIZONTAL_FACING).getAxis() == Direction.Axis.X
+        return state.getValue(facingProperty()).getAxis() == Direction.Axis.X
                 ? design.eastWest : design.northSouth;
     }
 

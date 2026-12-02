@@ -91,8 +91,8 @@ record TraderCamp(Point gate, Facing front, int y, int approachLength) {
                 && !terrain.road(x, z) && !terrain.yard(x, z);
     }
 
-    void place(ServerLevel level) {
+    List<BlockPos> place(ServerLevel level) {
         var origin = at(-HALF_WIDTH, 0);
-        ArenaWorld.placeDevelopment(level, "trader_camp", new BlockPos(origin.x(), y, origin.z()), front);
+        return ArenaWorld.placeDevelopment(level, "trader_camp", new BlockPos(origin.x(), y, origin.z()), front);
     }
 }

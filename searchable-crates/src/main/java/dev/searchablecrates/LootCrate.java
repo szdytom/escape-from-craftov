@@ -30,17 +30,19 @@ import net.minecraft.world.phys.Vec3;
 public final class LootCrate extends BlockEntity {
     public static final int CAPACITY = 27;
     private static final int DEFAULT_SEARCH_TICKS = 14;
+    private static final int BARREL_SEARCH_TICKS = 8;
     private static final int MAX_REMEMBERED_PLAYERS = 64;
     private final SimpleContainer items = new SimpleContainer(CAPACITY);
     private final Map<UUID, Integer> revealed = new LinkedHashMap<>();
     private ResourceKey<LootTable> lootTable;
     private long seed;
-    private int searchTicks = DEFAULT_SEARCH_TICKS;
+    private int searchTicks;
     private Component name;
     private int revision;
 
     LootCrate(BlockPos pos, BlockState state) {
         super(SearchableCrates.CRATE_ENTITY.get(), pos, state);
+        searchTicks = defaultSearchTicks();
         items.addListener(ignored -> setChanged());
     }
 
@@ -83,6 +85,10 @@ public final class LootCrate extends BlockEntity {
         return searchTicks;
     }
 
+    private int defaultSearchTicks() {
+        return getBlockState().getBlock() instanceof LootBarrelBlock ? BARREL_SEARCH_TICKS : DEFAULT_SEARCH_TICKS;
+    }
+
     int revealed(UUID viewer) {
         return revealed.getOrDefault(viewer, 0);
     }
@@ -115,7 +121,7 @@ public final class LootCrate extends BlockEntity {
         lootTable = table == null ? null : ResourceKey.create(Registries.LOOT_TABLE, table);
         seed = tag.getLong("LootTableSeed");
         searchTicks = tag.contains("SearchTicks", Tag.TAG_ANY_NUMERIC)
-                ? Mth.clamp(tag.getInt("SearchTicks"), 1, 200) : DEFAULT_SEARCH_TICKS;
+                ? Mth.clamp(tag.getInt("SearchTicks"), 1, 200) : defaultSearchTicks();
         String customName = tag.getString("CustomName");
         name = customName.isBlank() ? null : parseCustomNameSafe(customName, registries);
         for (int i = 0; i < CAPACITY; i++) items.getItems().set(i, ItemStack.EMPTY);

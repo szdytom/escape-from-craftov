@@ -10,7 +10,7 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-CRATES = "searchable-crates-1.2.1"
+CRATES = "searchable-crates-1.3.0"
 WEIGHT = "craftov-weight-1.0.1"
 WEIGHT_RULES = "src/main/resources/data/craftov_weight/weight_rules.json"
 

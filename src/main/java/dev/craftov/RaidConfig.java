@@ -409,9 +409,14 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
         var loot = new EnumMap<RaidLayout.Role, DistrictLoot>(RaidLayout.Role.class);
         var foodCrate = SearchableCrates.FOOD_CRATE.getId();
         var foodTable = ResourceKey.create(Registries.LOOT_TABLE, Craftov.id("food_crate"));
+        var barrel = SearchableCrates.LOOT_BARREL.getId();
+        var barrelFallback = new Loot(ResourceKey.create(Registries.LOOT_TABLE, Craftov.id("yard/staging_barrel")), List.of());
         for (var role : RaidLayout.Role.values()) {
-            if (role == RaidLayout.Role.EXIT) continue;
             JsonObject entry = json.getAsJsonObject(role.name());
+            if (role == RaidLayout.Role.EXIT && entry == null) {
+                loot.put(role, new DistrictLoot(barrelFallback, Map.of()));
+                continue;
+            }
             var variants = new LinkedHashMap<ResourceLocation, Loot>();
             if (entry.has("variants")) {
                 entry.getAsJsonObject("variants").entrySet().forEach(variant -> {
@@ -422,6 +427,7 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
             }
             // Older standalone packs omit the food crate variant.
             variants.putIfAbsent(foodCrate, new Loot(foodTable, List.of()));
+            variants.putIfAbsent(barrel, barrelFallback);
             loot.put(role, new DistrictLoot(loot(server, entry), Map.copyOf(variants)));
         }
         return Map.copyOf(loot);

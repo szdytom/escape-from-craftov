@@ -241,6 +241,78 @@ CRATE_LAYOUTS = {
     "archive": ("tactical", "material", "loot"),
 }
 
+# Additional crates sit in work areas and along storage aisles.
+YARD_EXTRA_CRATES = {
+    "cottage": ((3, 6), (13, 8)),
+    "garage": ((5, 13), (12, 9)),
+    "fuel": ((4, 5), (12, 8)),
+    "garden": ((6, 11), (15, 10)),
+    "shed": ((4, 12), (8, 4)),
+    "siding": ((9, 6), (9, 20), (13, 13)),
+    "containers": ((16, 9), (4, 18), (13, 12)),
+    "hall": ((19, 18), (19, 8), (8, 13)),
+    "crane": ((16, 8), (3, 6), (7, 12)),
+    "cold": ((5, 11), (3, 15), (13, 10)),
+    "barracks": ((11, 8), (13, 11), (13, 17), (3, 16)),
+    "scanners": ((4, 6), (13, 8), (4, 12), (11, 18)),
+    "tower": ((13, 6), (4, 4), (11, 9), (4, 12)),
+    "depot": ((16, 9), (4, 17), (13, 12), (7, 12)),
+    "relay": ((4, 11), (4, 6), (3, 14), (10, 11)),
+    "vault": ((3, 6), (17, 8), (3, 20), (14, 13), (16, 20)),
+    "sealed": ((3, 5), (19, 5), (7, 13), (15, 13), (8, 18)),
+    "archive": ((15, 7), (12, 13), (6, 13), (4, 5), (3, 18)),
+}
+
+CINDER_EXTRA_CRATES = {
+    "nursery": ((3, 5), (12, 5)),
+    "shrine": ((13, 8), (4, 15)),
+    "watch": ((12, 13), (5, 4)),
+    "ossuary": ((4, 17), (12, 7)),
+    "kilns": ((6, 4), (17, 10)),
+    "survey": ((11, 8), (4, 12)),
+    "forge": ((18, 20), (3, 6), (8, 12)),
+    "exchange": ((17, 9), (4, 6), (4, 18)),
+    "quartz": ((15, 10), (19, 8), (4, 17)),
+    "slag": ((13, 3), (8, 9), (10, 16)),
+    "reservoir": ((14, 8), (8, 18), (13, 12)),
+    "pilgrim": ((12, 8), (3, 20), (6, 13)),
+    "docks": ((4, 6), (15, 19), (7, 12)),
+    "battery": ((13, 11), (19, 8), (3, 16), (8, 12)),
+    "bastion": ((3, 18), (18, 8), (15, 12), (8, 12)),
+    "reliquary": ((4, 16), (14, 7), (13, 11), (6, 11)),
+    "belfry": ((17, 18), (13, 15), (3, 18), (4, 5)),
+    "redoubt": ((19, 8), (3, 18), (13, 12), (8, 12)),
+    "tribunal": ((3, 6), (17, 8), (7, 12), (12, 13)),
+    "citadel": ((4, 21), (17, 14), (7, 5), (9, 14), (22, 21)),
+}
+
+EXTRA_CRATE_TYPES = {
+    "SERVICE": ("material", "ammo"),
+    "FREIGHT": ("material", "ammo", "loot"),
+    "BONDED": ("material", "ammo", "tactical", "loot"),
+    "HIGH": ("loot", "ammo", "material", "tactical", "food"),
+}
+
+
+def add_extra_crates(s, role, design, positions, y, loot):
+    if role not in EXTRA_CRATE_TYPES:
+        return
+    for (x, z), kind in zip(positions[design], EXTRA_CRATE_TYPES[role], strict=True):
+        if (s.blocks.get((x, y - 1, z), ("air",))[0] in ("air", "water", "lava")
+                or any(s.blocks.get((x, height, z), ("air",))[0] != "air" for height in (y, y + 1))):
+            raise ValueError((design, (x, y, z), "no clear, supported space for crate"))
+        s.block(x, y, z, f"searchable_crates:{kind}_crate", facing="north")
+        loot.append((x, y, z))
+
+
+def searchable_barrels(s):
+    positions = []
+    for pos, (block, properties, _) in s.blocks.items():
+        if block == "barrel":
+            s.block(*pos, "searchable_crates:loot_barrel", facing=properties.get("facing", "north"))
+            positions.append(pos)
+    return positions
+
 
 def clear_at(s, x, y, z):
     return s.blocks.get((x, y, z), ("air",))[0] in ("air", "rail")
@@ -414,6 +486,7 @@ def module(role, name, w, d, design):
             s.block(x, y + 1, z, "air")
 
     raised = design == "siding" or role == "HIGH"
+    add_extra_crates(s, role, design, YARD_EXTRA_CRATES, 2 if raised else 1, loot)
     if raised:
         # The roadway is at grade; crates and patrols stand on the raised floor.
         if s.blocks[c, 1, 2][0] != "polished_andesite_stairs" or any(
@@ -470,7 +543,7 @@ def module(role, name, w, d, design):
             for x, y, z in posts
         ):
             raise ValueError((name, "invalid enemy posts", posts))
-    return s, loot, posts
+    return s, loot + searchable_barrels(s), posts
 
 
 CINDER_MODULES = {
@@ -545,6 +618,7 @@ def finish_cinder_module(s, name, role, c, w, d, loot, design):
         kind = "food" if index == 1 and role in ("SERVICE", "FREIGHT", "BONDED") else "loot"
         s.block(x, y, z, f"searchable_crates:{kind}_crate")
         s.block(x, y + 1, z, "air")
+    add_extra_crates(s, role, design, CINDER_EXTRA_CRATES, 1, loot)
     console_x, floor, console_z = (
         cinder_structures.terminal_controls(design, w, d) if role in ("START", "EXIT") else (c, 0, 6)
     )
@@ -576,7 +650,7 @@ def finish_cinder_module(s, name, role, c, w, d, loot, design):
                 posts.append((x, 1, z))
         if len(posts) < 3:
             raise ValueError((name, "missing enemy posts", posts))
-    return s, loot, posts
+    return s, loot + searchable_barrels(s), posts
 
 
 def item(kind, name, count=1):
@@ -616,6 +690,46 @@ def loot_table(entries, rolls, extra_pools):
     return {"type": "minecraft:chest", "pools": pools}
 
 
+def barrel_loot(gameplay, district):
+    profiles = {
+        "yard": [
+            ("staging", [("stick", 4, 3), ("string", 4, 2), ("glass_bottle", 3, 2), ("bread", 1, 2)]),
+            ("service", [("iron_nugget", 5, 3), ("paper", 4, 3), ("leather", 3, 2), ("coal", 4, 3),
+                         ("feather", 3, 2), ("baked_potato", 2, 2)]),
+            ("freight", [("copper_ingot", 4, 2), ("redstone", 4, 2), ("gunpowder", 4, 2), ("leather", 3, 2),
+                         ("glass", 3, 3), ("iron_nugget", 5, 4)]),
+            ("security", [("iron_nugget", 4, 4), ("quartz", 3, 2), ("amethyst_shard", 2, 1),
+                          ("gold_nugget", 4, 3), ("redstone", 4, 2), ("gunpowder", 3, 3)]),
+        ],
+        "cinder": [
+            ("staging", [("stick", 4, 3), ("glass_bottle", 4, 2), ("charcoal", 3, 2), ("bread", 1, 2)]),
+            ("service", [("gold_nugget", 3, 2), ("quartz", 1, 1), ("charcoal", 4, 3), ("glass_bottle", 4, 3),
+                         ("glowstone_dust", 4, 3), ("magma_cream", 3, 2)]),
+            ("freight", [("gold_nugget", 4, 3), ("quartz", 2, 2), ("glowstone_dust", 5, 3),
+                         ("charcoal", 3, 3), ("magma_cream", 4, 2), ("gunpowder", 3, 2)]),
+            ("security", [("gold_nugget", 4, 4), ("quartz", 4, 2), ("glowstone_dust", 4, 3),
+                          ("magma_cream", 3, 2), ("blaze_powder", 3, 2), ("amethyst_shard", 2, 1)]),
+        ],
+    }[district]
+    result = {}
+    for name, entries in profiles:
+        path = f"{district}/{name}_barrel"
+        extra = [(0.30, ("glass_bottle", "string", "bread"))] if name != "staging" else []
+        gameplay[f"data/craftov/loot_table/{path}.json"] = {
+            "type": "minecraft:chest",
+            "pools": [{
+                "rolls": 1,
+                "conditions": [{"condition": "minecraft:random_chance", "chance": 0.50}],
+                "entries": [{"type": "minecraft:loot_table", "value": loot_table(entries, 1, extra)}],
+            }],
+        }
+        result[name] = {"table": "craftov:" + path}
+    return {
+        "START": result["staging"], "EXIT": result["staging"], "SERVICE": result["service"],
+        "FREIGHT": result["freight"], "BONDED": result["security"],
+    }
+
+
 def crate_loot(gameplay, pistol_sights):
     storage = {"service": [(0.01, ("chest",))], "freight": [(0.02, ("chest",))]}
     armor = {
@@ -625,14 +739,14 @@ def crate_loot(gameplay, pistol_sights):
     }
     for name, entries, rolls in [
         ("staging", [("iron_nugget", 5, 4), ("copper_ingot", 4, 3), ("redstone", 1, 2)], 1),
-        ("service", [("iron_nugget", 6, 4), ("copper_ingot", 6, 3), ("redstone", 3, 2), ("paper", 4, 3),
-                     ("leather", 2, 2)], 2),
-        ("freight", [("iron_ingot", 5, 2), ("copper_ingot", 4, 3), ("redstone", 3, 4),
-                     ("quartz", 3, 4), ("gold_ingot", 2, 2), ("amethyst_shard", 2, 3)], 3),
+        ("service", [("iron_nugget", 6, 5), ("copper_ingot", 6, 3), ("redstone", 3, 3), ("paper", 4, 4),
+                     ("leather", 3, 3)], 3),
+        ("freight", [("iron_ingot", 5, 3), ("copper_ingot", 4, 4), ("redstone", 3, 5),
+                     ("quartz", 3, 4), ("gold_ingot", 2, 2), ("amethyst_shard", 2, 4)], 4),
         ("security", [("gold_ingot", 5, 3), ("amethyst_shard", 5, 4), ("emerald", 3, 2),
-                      ("iron_ingot", 2, 4), ("diamond", 1, 1), ("netherite_scrap", 1, 1)], 3),
+                      ("iron_ingot", 2, 4), ("diamond", 1, 1), ("netherite_scrap", 1, 1)], 4),
         ("vault", [("diamond", 5, 1), ("emerald", 5, 2), ("gold_ingot", 3, 3),
-                   ("amethyst_shard", 2, 4), ("netherite_scrap", 2, 1), ("heart_of_the_sea", 1, 1)], 4),
+                   ("amethyst_shard", 2, 4), ("netherite_scrap", 2, 1), ("heart_of_the_sea", 1, 1)], 5),
     ]:
         extras = storage.get(name, [])
         gear = armor.get(name, [])
@@ -641,7 +755,7 @@ def crate_loot(gameplay, pistol_sights):
         if name in ("service", "freight", "security"):
             gameplay[f"{path}_material.json"] = loot_table(entries, rolls + 1, extras)
             gameplay[f"{path}_tactical.json"] = loot_table(entries, rolls - 1, extras + gear)
-            gameplay[f"{path}_ammo.json"] = loot_table(entries, 1, extras)
+            gameplay[f"{path}_ammo.json"] = loot_table(entries, 2, extras)
 
     common_material = ("minecraft:glass_bottle", "minecraft:coal", "minecraft:feather", "minecraft:flint",
                        "minecraft:string", "minecraft:stick", "minecraft:gunpowder", "minecraft:sand")
@@ -684,27 +798,27 @@ def crate_loot(gameplay, pistol_sights):
     ))
     healing = item("POTION", HEALING_POTION)
     healing_pair = item("POTION", HEALING_POTION, 2)
-    rifle_ammo = (ammo("762x39", 24), ammo("556x45", 24), ammo("9mm", 28))
+    rifle_ammo = (ammo("762x39", 28), ammo("556x45", 30), ammo("9mm", 36))
+    pistol_ammo = (ammo("9mm", 24), ammo("9mm", 36))
     return {
         "START": profile("staging", bonus=[ammo("9mm", 12), healing],
                          ammo=profile("staging", pool([ammo("9mm", 12)], rolls=1), pool([healing], extra_chance=40))),
-        "SERVICE": profile("service", pool(early, extra_chance=40), chance=55,
-                           bonus=[ammo("9mm", 12), healing, ordinary("tnt"), gun("glock_17")],
+        "SERVICE": profile("service", pool(early, extra_chance=45), chance=65,
+                           bonus=[ammo("9mm", 18), healing, ordinary("tnt"), gun("glock_17")],
                            material=profile("service_material"),
-                           ammo=profile("service_ammo", pool([ammo("9mm", 18), ammo("9mm", 24)], rolls=1),
-                                        pool([healing], extra_chance=25)),
+                           ammo=profile("service_ammo", pool(pistol_ammo, rolls=1), pool([healing], extra_chance=35)),
                            tactical=profile("service_tactical", pool(early, rolls=1, extra_chance=40),
                                             bonus=[gun("glock_17"), healing], chance=45)),
-        "FREIGHT": profile("freight", pool(freight, extra_chance=60), chance=75,
-                           bonus=[ammo("9mm", 24), ammo("762x39", 15), healing_pair, ordinary("tnt", 2),
+        "FREIGHT": profile("freight", pool(freight, extra_chance=65), chance=80,
+                           bonus=[ammo("9mm", 36), ammo("762x39", 24), healing_pair, ordinary("tnt", 2),
                                   gun("hk_mp5a5"), ordinary("leather_chestplate")],
                            material=profile("freight_material"),
-                           ammo=profile("freight_ammo", pool(rifle_ammo, rolls=1, extra_chance=50),
+                           ammo=profile("freight_ammo", pool(rifle_ammo, rolls=1, extra_chance=65),
                                         pool([healing], extra_chance=25)),
                            tactical=profile("freight_tactical", pool(freight, rolls=1, extra_chance=80),
                                             bonus=[gun("hk_mp5a5"), ordinary("leather_chestplate"), healing_pair], chance=60)),
         "BONDED": profile("security", pool(bonded, extra_chance=75), chance=65,
-                           bonus=[ammo("762x39", 24), ammo("556x45", 24), item("POTION", HEALING_POTION, 3),
+                           bonus=[ammo("762x39", 32), ammo("556x45", 36), item("POTION", HEALING_POTION, 3),
                                   ordinary("iron_helmet"), gun("sks_tactical")],
                            material=profile("security_material"),
                            ammo=profile("security_ammo", pool(rifle_ammo, rolls=2, extra_chance=40),
@@ -802,6 +916,7 @@ def build(destination, world_preset=None):
     for name, (size, builder) in development_structures.PARCELS.items():
         parcel = Structure(*size)
         builder(parcel)
+        searchable_barrels(parcel)
         world[f"data/craftov/structure/development/{name}.nbt"] = parcel.encode()
     yard = {
         "type": "minecraft:overworld",
@@ -869,40 +984,72 @@ def build(destination, world_preset=None):
     cinder_loot = {}
     for role, rolls, chance, bonus, entries in [
         ("START", 1, 100, [fire_resistance], [("quartz", 3, 2), ("gold_nugget", 2, 3)]),
-        ("SERVICE", 2, 66, [fire_resistance, ammo("9mm", 18), item("POTION", HEALING_POTION)],
-         [("quartz", 5, 4), ("gold_nugget", 4, 6), ("gold_ingot", 1, 2)]),
-        ("FREIGHT", 3, 75, [fire_resistance, ammo("762x39", 18), ammo("556x45", 18), gun("hk_mp5a5")],
-         [("quartz", 5, 5), ("gold_ingot", 4, 3), ("gold_nugget", 3, 8), ("netherite_scrap", 1, 1)]),
-        ("BONDED", 3, 80, [ammo("762x39", 24), item("POTION", HEALING_POTION, 2), gun("sks_tactical")],
+        ("SERVICE", 3, 75, [fire_resistance, ammo("9mm", 24), item("POTION", HEALING_POTION)],
+         [("quartz", 5, 4), ("gold_nugget", 4, 7), ("gold_ingot", 1, 2), ("glowstone_dust", 2, 4)]),
+        ("FREIGHT", 4, 80, [fire_resistance, ammo("762x39", 24), ammo("556x45", 24), gun("hk_mp5a5")],
+         [("quartz", 5, 5), ("gold_ingot", 4, 3), ("gold_nugget", 3, 8), ("netherite_scrap", 1, 1),
+          ("magma_cream", 2, 4)]),
+        ("BONDED", 4, 85, [ammo("762x39", 32), item("POTION", HEALING_POTION, 2), gun("sks_tactical")],
          [("gold_ingot", 5, 3), ("quartz", 3, 6), ("diamond", 2, 1), ("netherite_scrap", 2, 1)]),
-        ("HIGH", 4, 100, [gun("ak47"), gun("m4a1"), ordinary("iron_chestplate")],
+        ("HIGH", 5, 100, [gun("ak47"), gun("m4a1"), ordinary("iron_chestplate")],
          [("gold_ingot", 5, 4), ("netherite_scrap", 3, 2), ("diamond", 3, 1), ("quartz", 3, 6)]),
     ]:
         key = role.lower()
-        gameplay[f"data/craftov/loot_table/cinder/{key}.json"] = loot_table(entries, rolls, ())
+        path = f"data/craftov/loot_table/cinder/{key}"
+        gameplay[f"{path}.json"] = loot_table(entries, rolls, ())
         if role in ("SERVICE", "FREIGHT", "BONDED", "HIGH"):
             supplies = ("minecraft:magma_cream", "minecraft:glowstone_dust", "minecraft:glass_bottle")
             if role != "SERVICE":
                 supplies += ("craftov:heat_catalyst", "craftov:refined_alloy")
-            add_manufacturing_loot(gameplay[f"data/craftov/loot_table/cinder/{key}.json"], 0.55, supplies)
+            add_manufacturing_loot(gameplay[f"{path}.json"], 0.65, supplies)
         cinder_loot[role] = {"table": f"craftov:cinder/{key}", "chance": chance, "bonus": bonus}
+        if role in ("SERVICE", "FREIGHT", "BONDED"):
+            variants = {}
+            for kind, draws in (("material", rolls + 1), ("ammo", 2), ("tactical", rolls - 1)):
+                gameplay[f"{path}_{kind}.json"] = loot_table(entries, draws, ())
+                variants[f"searchable_crates:{kind}_crate"] = {"table": f"craftov:cinder/{key}_{kind}"}
+            add_manufacturing_loot(gameplay[f"{path}_material.json"], 1.0, supplies)
+            ammo_choices = {
+                "SERVICE": [ammo("9mm", 24), ammo("9mm", 36)],
+                "FREIGHT": [ammo("9mm", 36), ammo("762x39", 28), ammo("556x45", 30)],
+                "BONDED": [ammo("762x39", 36), ammo("556x45", 42), ammo("30_06", 12)],
+            }[role]
+            variants["searchable_crates:ammo_crate"]["pools"] = [
+                {"items": ammo_choices, "rolls": 1, "extra_chance": {"SERVICE": 0, "FREIGHT": 60, "BONDED": 85}[role]},
+                {"items": [fire_resistance, item("POTION", HEALING_POTION)], "rolls": 0, "extra_chance": 35},
+            ]
+            attachments = {
+                "SERVICE": [*pistol_sights, "tacz:light_extended_mag_1"],
+                "FREIGHT": ["tacz:sight_552", "tacz:grip_magpul_afg_2", "tacz:stock_moe"],
+                "BONDED": ["tacz:scope_acog_ta31", "tacz:muzzle_silencer_socom_rc1", "tacz:extended_mag_1"],
+            }[role]
+            variants["searchable_crates:tactical_crate"].update(chance=chance, bonus=bonus, pools=[
+                {"items": [item("ATTACHMENT", attachment) for attachment in attachments], "rolls": 1,
+                 "extra_chance": 50 if role == "BONDED" else 0},
+            ])
+            cinder_loot[role]["variants"] = variants
     yard_loot = crate_loot(gameplay, pistol_sights)
     gameplay["data/craftov/loot_table/food_crate.json"] = loot_table([
-        ("baked_potato", 6, 3), ("apple", 5, 3), ("cooked_chicken", 5, 3), ("sweet_berries", 4, 3),
-        ("cooked_cod", 4, 3), ("cooked_beef", 3, 3), ("pumpkin_pie", 3, 3), ("golden_carrot", 3, 3),
-    ], 2, ())
+        ("baked_potato", 6, 4), ("apple", 5, 4), ("cooked_chicken", 5, 4), ("sweet_berries", 4, 4),
+        ("cooked_cod", 4, 4), ("cooked_beef", 3, 4), ("pumpkin_pie", 3, 4), ("golden_carrot", 3, 4),
+    ], 3, ())
     food_variant = {"searchable_crates:food_crate": {"table": "craftov:food_crate"}}
-    for role in ("SERVICE", "FREIGHT", "BONDED"):
-        yard_loot[role]["variants"].update(food_variant)
-        cinder_loot[role]["variants"] = food_variant
+    for district, loot in (("yard", yard_loot), ("cinder", cinder_loot)):
+        barrels = barrel_loot(gameplay, district)
+        loot["EXIT"] = barrels["EXIT"]
+        for role in ("START", "SERVICE", "FREIGHT", "BONDED"):
+            variants = loot[role].setdefault("variants", {})
+            variants["searchable_crates:loot_barrel"] = barrels[role]
+            if role != "START":
+                variants.update(food_variant)
     world["data/craftov/craftov/cinder_layout.json"] = {"modules": cinder_modules, "loot": cinder_loot}
 
     gameplay["data/craftov/craftov/district_rules.json"] = {
         "starter": [gun("glock_17"), ammo("9mm", 24), ordinary("bread", 4)],
         "cargo": "minecraft:echo_shard",
         "currency_scale": 100,
-        "funds": 10000,
-        "chest_price_step": 3500,
+        "funds": 14000,
+        "chest_price_step": 6000,
         "bullet_resistance": 0.60,
         "raid_exhaustion_per_minute": 4.0,
         "stack_limits": {
@@ -912,60 +1059,60 @@ def build(destination, world_preset=None):
         },
         "vendors": {
             "armorer": [
-                trade("GUN", "tacz:glock_17", 1, 3200, 1100),
-                trade("GUN", "tacz:hk_mp5a5", 1, 12500, 4250, 1),
-                trade("GUN", "tacz:ak47", 1, 23000, 7800, 3),
-                trade("GUN", "tacz:sks_tactical", 1, 18000, 6100, 2),
-                trade("GUN", "tacz:m4a1", 1, 28000, 9500, 4),
-                *[trade("ATTACHMENT", sight, 1, 1800, 600) for sight in pistol_sights],
-                trade("ITEM", "minecraft:leather_helmet", 1, 1600, 600),
-                trade("ITEM", "minecraft:leather_chestplate", 1, 2800, 1050),
-                trade("ITEM", "minecraft:leather_leggings", 1, 2400, 900),
-                trade("ITEM", "minecraft:leather_boots", 1, 1400, 525),
-                trade("ITEM", "minecraft:iron_helmet", 1, 6800, 2500, 2),
-                trade("ITEM", "minecraft:iron_chestplate", 1, 11500, 4250, 2),
-                trade("ITEM", "minecraft:iron_leggings", 1, 9800, 3650, 2),
-                trade("ITEM", "minecraft:iron_boots", 1, 6200, 2300, 2),
-                trade("GUN", "tacz:cz75", 1, 2700, 950),
-                trade("GUN", "tacz:uzi", 1, 10500, 3600, 1),
-                trade("GUN", "tacz:m870", 1, 14000, 4800, 1),
-                trade("GUN", "tacz:type_81", 1, 19500, 6700, 3),
-                trade("GUN", "tacz:m700", 1, 21000, 7200, 3),
-                trade("ITEM", "minecraft:crossbow", 1, 3200, 1100),
+                trade("GUN", "tacz:glock_17", 1, 4200, 1200),
+                trade("GUN", "tacz:hk_mp5a5", 1, 18000, 5000, 1),
+                trade("GUN", "tacz:ak47", 1, 41000, 11000, 3),
+                trade("GUN", "tacz:sks_tactical", 1, 30000, 8000, 2),
+                trade("GUN", "tacz:m4a1", 1, 54000, 14500, 4),
+                *[trade("ATTACHMENT", sight, 1, 2500, 650) for sight in pistol_sights],
+                trade("ITEM", "minecraft:leather_helmet", 1, 2100, 650),
+                trade("ITEM", "minecraft:leather_chestplate", 1, 3700, 1150),
+                trade("ITEM", "minecraft:leather_leggings", 1, 3100, 950),
+                trade("ITEM", "minecraft:leather_boots", 1, 1850, 575),
+                trade("ITEM", "minecraft:iron_helmet", 1, 12000, 3100, 2),
+                trade("ITEM", "minecraft:iron_chestplate", 1, 20500, 5300, 2),
+                trade("ITEM", "minecraft:iron_leggings", 1, 17500, 4600, 2),
+                trade("ITEM", "minecraft:iron_boots", 1, 11000, 2900, 2),
+                trade("GUN", "tacz:cz75", 1, 3600, 1050),
+                trade("GUN", "tacz:uzi", 1, 15000, 4200, 1),
+                trade("GUN", "tacz:m870", 1, 21000, 5600, 1),
+                trade("GUN", "tacz:type_81", 1, 34000, 9100, 3),
+                trade("GUN", "tacz:m700", 1, 39000, 10400, 3),
+                trade("ITEM", "minecraft:crossbow", 1, 3800, 1100),
             ],
             "quartermaster": [
-                trade("AMMO", "tacz:9mm", 24, 1400, 20),
-                trade("AMMO", "tacz:762x39", 16, 2400, 50, 2),
-                trade("AMMO", "tacz:556x45", 18, 2800, 55, 4),
-                trade("POTION", HEALING_POTION, 2, 1200, 210),
-                trade("ITEM", "minecraft:tnt", 1, 1800, 625),
-                trade("ITEM", "minecraft:chest", 1, 8000, 0),
-                trade("AMMO", "tacz:12g", 10, 1800, 0, 1),
-                trade("AMMO", "tacz:30_06", 10, 2500, 0, 3),
-                trade("ITEM", "minecraft:arrow", 16, 600, 0),
-                trade("ITEM", "minecraft:bread", 1, 400, 40),
-                trade("POTION", "craftov_weight:load_boost", 1, 900, 300),
-                trade("POTION", "craftov_weight:long_load_boost", 1, 1500, 500, 1),
-                trade("POTION", "craftov_weight:strong_load_boost", 1, 1800, 600, 2),
+                trade("AMMO", "tacz:9mm", 24, 2100, 25),
+                trade("AMMO", "tacz:762x39", 16, 5600, 95, 2),
+                trade("AMMO", "tacz:556x45", 18, 8000, 120, 4),
+                trade("POTION", HEALING_POTION, 2, 2400, 325),
+                trade("ITEM", "minecraft:tnt", 1, 3400, 800),
+                trade("ITEM", "minecraft:chest", 1, 14000, 0),
+                trade("AMMO", "tacz:12g", 10, 3600, 90, 1),
+                trade("AMMO", "tacz:30_06", 10, 7500, 200, 3),
+                trade("ITEM", "minecraft:arrow", 16, 950, 8),
+                trade("ITEM", "minecraft:bread", 1, 650, 60),
+                trade("POTION", "craftov_weight:load_boost", 1, 1800, 425),
+                trade("POTION", "craftov_weight:long_load_boost", 1, 3500, 850, 1),
+                trade("POTION", "craftov_weight:strong_load_boost", 1, 5800, 1500, 2),
             ],
         },
         "sell": {
             "minecraft:iron_nugget": 100, "minecraft:copper_ingot": 400, "minecraft:iron_ingot": 900,
-            "minecraft:iron_block": 8100, "minecraft:gold_block": 10530,
+            "minecraft:iron_block": 8100, "minecraft:gold_block": 14580,
             "minecraft:heavy_weighted_pressure_plate": 900,
-            "minecraft:redstone": 300, "minecraft:quartz": 500, "minecraft:gold_nugget": 130,
-            "minecraft:leather": 200, "minecraft:gold_ingot": 1170, "minecraft:amethyst_shard": 600,
+            "minecraft:redstone": 300, "minecraft:quartz": 500, "minecraft:gold_nugget": 180,
+            "minecraft:leather": 200, "minecraft:gold_ingot": 1620, "minecraft:amethyst_shard": 800,
             "minecraft:blaze_powder": 50, "minecraft:gunpowder": 40, "minecraft:wheat": 45,
-            "craftov:refined_alloy": 300, "craftov:heat_catalyst": 350,
-            "minecraft:emerald": 1600, "minecraft:echo_shard": 1200, "minecraft:diamond": 3000,
-            "minecraft:netherite_scrap": 4800, "minecraft:heart_of_the_sea": 6500,
+            "craftov:refined_alloy": 500, "craftov:heat_catalyst": 650,
+            "minecraft:emerald": 2450, "minecraft:echo_shard": 1800, "minecraft:diamond": 5400,
+            "minecraft:netherite_scrap": 9000, "minecraft:heart_of_the_sea": 12000,
         },
         "attachment_sell": {
-            "tacz:sight_t2": 750, "tacz:sight_552": 750, "tacz:sight_okp7": 650,
-            "tacz:grip_magpul_afg_2": 650, "tacz:grip_vertical_ranger": 650, "tacz:stock_moe": 800,
-            "tacz:light_extended_mag_1": 750, "tacz:extended_mag_1": 1000,
-            "tacz:muzzle_brake_cyclone_d2": 800, "tacz:muzzle_silencer_socom_rc1": 1700,
-            "tacz:scope_acog_ta31": 1500, "tacz:scope_elcan_4x": 1600,
+            "tacz:sight_t2": 950, "tacz:sight_552": 950, "tacz:sight_okp7": 800,
+            "tacz:grip_magpul_afg_2": 850, "tacz:grip_vertical_ranger": 850, "tacz:stock_moe": 1100,
+            "tacz:light_extended_mag_1": 850, "tacz:extended_mag_1": 1750,
+            "tacz:muzzle_brake_cyclone_d2": 1200, "tacz:muzzle_silencer_socom_rc1": 3500,
+            "tacz:scope_acog_ta31": 2800, "tacz:scope_elcan_4x": 3200,
         },
         "loot": yard_loot,
         "enemies": [

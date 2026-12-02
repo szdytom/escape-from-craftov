@@ -18,24 +18,24 @@ final class TraderStock {
             new Offer(stack(RaidConfig.Kind.ITEM, "minecraft:blaze_rod", 2),
                     new ItemCost(Items.IRON_INGOT, 1), 100, 1),
             new Offer(stack(RaidConfig.Kind.ATTACHMENT, "tacz:scope_reap_ir", 1),
-                    new ItemCost(Items.IRON_INGOT, 18), 2500, 1),
+                    new ItemCost(Items.IRON_INGOT, 30), 5200, 1),
             new Offer(stack(RaidConfig.Kind.ITEM, "minecraft:enchanted_golden_apple", 1),
-                    new ItemCost(Items.IRON_INGOT, 15), 2100, 1));
+                    new ItemCost(Items.IRON_INGOT, 24), 3600, 1));
     private static final List<GunSupply> WEAPONS = List.of(
-            gun("hk_mp7a1", 31, 6700, "46x30", 24, 4, 36),
-            gun("p90", 33, 7200, "57x28", 24, 4, 36),
-            gun("vector45", 29, 6300, "45acp", 24, 4, 36),
-            gun("ak74m", 36, 7800, "545x39", 24, 4, 36),
-            gun("mcx_spear_lt", 40, 8700, "300blk", 24, 5, 45),
-            gun("scar_h", 44, 9600, "308", 18, 5, 58));
+            gun("hk_mp7a1", 43, 9500, "46x30", 24, 6, 65),
+            gun("p90", 46, 10300, "57x28", 24, 6, 65),
+            gun("vector45", 41, 9000, "45acp", 24, 6, 65),
+            gun("ak74m", 52, 12000, "545x39", 24, 7, 80),
+            gun("mcx_spear_lt", 59, 13700, "300blk", 24, 8, 110),
+            gun("scar_h", 64, 15500, "308", 18, 9, 170));
     private static final List<Offer> ATTACHMENTS = List.of(
-            attachment("sight_552", 4),
-            attachment("grip_magpul_afg_2", 3),
-            attachment("extended_mag_1", 5),
-            attachment("light_extended_mag_1", 4),
-            attachment("muzzle_silencer_socom_rc1", 8),
-            attachment("scope_acog_ta31", 7),
-            attachment("scope_elcan_4x", 8));
+            attachment("sight_552", 5),
+            attachment("grip_magpul_afg_2", 4),
+            attachment("extended_mag_1", 7),
+            attachment("light_extended_mag_1", 5),
+            attachment("muzzle_silencer_socom_rc1", 12),
+            attachment("scope_acog_ta31", 10),
+            attachment("scope_elcan_4x", 11));
 
     private record Offer(RaidConfig.Stack item, ItemCost cost, int resale, int stock) {
         MerchantOffer create() {

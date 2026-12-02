@@ -15,6 +15,7 @@ import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
@@ -25,6 +26,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.RedstoneLampBlock;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
@@ -40,18 +42,27 @@ final class ArenaWorld {
         BlockPos spawn() { return spawns.getFirst(); }
     }
 
-    static void place(ServerLevel level, net.minecraft.resources.ResourceLocation structure,
+    static void place(ServerLevel level, ResourceLocation structure,
                       BlockPos anchor, Rotation rotation, RandomSource random) {
         var placement = new StructurePlaceSettings().setRotation(rotation)
                 .setRandom(random).setIgnoreEntities(true);
+        place(level, structure, anchor, placement, random);
+    }
+
+    private static StructureTemplate place(ServerLevel level, ResourceLocation structure,
+                                           BlockPos anchor, StructurePlaceSettings placement, RandomSource random) {
         var template = level.getServer().getStructureManager().get(structure).orElseThrow();
         if (!template.placeInWorld(level, anchor, anchor, placement, random, Block.UPDATE_CLIENTS)) {
             throw new IllegalStateException("Could not place " + structure + " at " + anchor);
         }
+        return template;
     }
 
-    static void placeDevelopment(ServerLevel level, String name, BlockPos origin, RaidLayout.Facing front) {
-        place(level, Craftov.id("development/" + name), origin, rotation(front), RandomSource.create(origin.asLong()));
+    static List<BlockPos> placeDevelopment(ServerLevel level, String name, BlockPos origin, RaidLayout.Facing front) {
+        var placement = new StructurePlaceSettings().setRotation(rotation(front)).setIgnoreEntities(true);
+        var template = place(level, Craftov.id("development/" + name), origin, placement, RandomSource.create(origin.asLong()));
+        return template.filterBlocks(origin, placement, SearchableCrates.LOOT_BARREL.get()).stream()
+                .map(StructureTemplate.StructureBlockInfo::pos).toList();
     }
 
     private static Rotation rotation(RaidLayout.Facing front) {
@@ -168,7 +179,13 @@ final class ArenaWorld {
             }
         }
         var camp = layout.traderCamp();
-        if (camp != null) camp.place(level);
+        if (camp != null) {
+            var role = RaidLayout.Role.SERVICE;
+            for (var barrel : camp.place(level)) {
+                fill(level, config.rules(), district.loot().get(role), false, destination, false, List.of(), barrel,
+                        random, manufacturing, null, role);
+            }
+        }
         var encounters = RaidEncounters.plan(level, config, destination, layout, posts, parcelPosts,
                 spawns.getFirst(), exits, squadSize, random);
         var traps = RaidTraps.place(level, layout, seed, encounters);
