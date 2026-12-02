@@ -55,16 +55,16 @@ final class CinderLayout {
     private record Plot(int x, int z, Facing front, int junction) {}
 
     private static final List<List<Plot>> SITES = List.of(
-            List.of(new Plot(64, 110, Facing.EAST, 0), new Plot(119, 150, Facing.WEST, 1),
-                    new Plot(114, 233, Facing.WEST, 2), new Plot(65, 308, Facing.EAST, 2),
-                    new Plot(116, 371, Facing.WEST, 4), new Plot(64, 478, Facing.EAST, 5)),
-            List.of(new Plot(281, 92, Facing.SOUTH, 0), new Plot(329, 133, Facing.WEST, 0),
-                    new Plot(277, 214, Facing.EAST, 1), new Plot(331, 290, Facing.WEST, 2),
-                    new Plot(280, 367, Facing.EAST, 3), new Plot(331, 451, Facing.WEST, 4),
-                    new Plot(287, 508, Facing.EAST, 5)),
-            List.of(new Plot(525, 128, Facing.WEST, 0), new Plot(470, 217, Facing.EAST, 1),
-                    new Plot(544, 211, Facing.WEST, 1), new Plot(463, 309, Facing.EAST, 3),
-                    new Plot(537, 404, Facing.WEST, 4), new Plot(477, 475, Facing.EAST, 5)));
+            List.of(new Plot(85, 147, Facing.EAST, 0), new Plot(159, 200, Facing.WEST, 1),
+                    new Plot(152, 311, Facing.WEST, 2), new Plot(87, 411, Facing.EAST, 2),
+                    new Plot(155, 495, Facing.WEST, 4), new Plot(85, 637, Facing.EAST, 5)),
+            List.of(new Plot(375, 123, Facing.SOUTH, 0), new Plot(439, 177, Facing.WEST, 0),
+                    new Plot(369, 285, Facing.EAST, 1), new Plot(441, 387, Facing.WEST, 2),
+                    new Plot(373, 489, Facing.EAST, 3), new Plot(441, 601, Facing.WEST, 4),
+                    new Plot(383, 677, Facing.EAST, 5)),
+            List.of(new Plot(700, 171, Facing.WEST, 0), new Plot(627, 289, Facing.EAST, 1),
+                    new Plot(725, 281, Facing.WEST, 1), new Plot(617, 412, Facing.EAST, 3),
+                    new Plot(716, 539, Facing.WEST, 4), new Plot(636, 633, Facing.EAST, 5)));
 
     private Layout build() {
         var west = new ArrayList<Point>();
@@ -76,19 +76,19 @@ final class CinderLayout {
         RoadKind[] eastBridges = {RoadKind.FOOTBRIDGE, RoadKind.HIGHWAY_BRIDGE, RoadKind.FORTRESS_BRIDGE,
                 RoadKind.SERVICE_BRIDGE, RoadKind.FOOTBRIDGE, RoadKind.FORTRESS_BRIDGE};
         for (int i = 0; i < westBridges.length; i++) {
-            int z = 107 + i * 78 + random.nextInt(-7, 8);
-            int secondZ = z + (i % 2 == 0 ? 14 : -11);
-            west.add(junction(106, z));
-            middle.add(junction(302, (z + secondZ) / 2));
-            east.add(junction(493, secondZ));
+            int z = 143 + i * 104 + random.nextInt(-7, 8);
+            int secondZ = z + (i % 2 == 0 ? 19 : -15);
+            west.add(junction(141, z));
+            middle.add(junction(403, (z + secondZ) / 2));
+            east.add(junction(657, secondZ));
             crossing(z, false, westBridges[i]);
             crossing(secondZ, true, eastBridges[i]);
         }
 
-        var start = site(Role.START, Role.SERVICE, 64, 55, Facing.EAST);
-        var westExit = site(Role.EXIT, Role.SERVICE, 83, 548, Facing.EAST);
-        var eastExit = site(Role.EXIT, Role.BONDED, 476, 542, Facing.NORTH);
-        var keep = site(Role.HIGH, Role.BONDED, 539, 316, Facing.WEST);
+        var start = site(Role.START, Role.SERVICE, 85, 73, Facing.EAST);
+        var westExit = site(Role.EXIT, Role.SERVICE, 111, 731, Facing.EAST);
+        var eastExit = site(Role.EXIT, Role.BONDED, 635, 723, Facing.NORTH);
+        var keep = site(Role.HIGH, Role.BONDED, 719, 421, Facing.WEST);
         var districts = new ArrayList<List<Building>>();
         for (int i = 0; i < BANKS.size(); i++) {
             var bank = BANKS.get(i);
@@ -138,7 +138,7 @@ final class CinderLayout {
     private void crossing(int z, boolean second, RoadKind kind) {
         z = mapZ(z);
         int x = second ? terrain.ridge(z) : terrain.river(z);
-        int half = second ? 48 : 52;
+        int half = second ? 64 : 69;
         var west = new Point(x - half, z);
         var east = new Point(x + half, z);
         crossings.add(new Crossing(west, east, kind));

@@ -7,6 +7,11 @@ import struct
 import zipfile
 from pathlib import Path
 
+from cargo_structures import (CANAL_DECK, BONDED_BUILDINGS, EXTRACTIONS, FREIGHT_BUILDINGS, HIGH_BUILDINGS,
+                              SERVICE_BUILDINGS, extraction_controls, landmark, dispatch_bay, west_checkpoint)
+import cinder_structures
+import development_structures
+
 NAMESPACE = "craftov"
 PACK_FORMAT = 48
 DATA_VERSION = 3955
@@ -84,49 +89,99 @@ class Structure:
 def lobby():
     s = Structure(33, 9, 25)
     s.box(0, 0, 0, 32, 7, 24, "air")
-    s.box(0, 0, 0, 32, 0, 24, "oak_log", axis="z")
-    s.box(0, 1, 0, 32, 6, 0, "polished_andesite")
-    s.box(0, 1, 24, 32, 6, 24, "polished_andesite")
-    s.box(0, 1, 0, 0, 6, 24, "polished_andesite")
-    s.box(32, 1, 0, 32, 6, 24, "polished_andesite")
+    s.box(0, 0, 0, 32, 0, 24, "polished_andesite")
     s.box(0, 7, 0, 32, 7, 24, "oak_planks")
-    s.box(1, 1, 1, 31, 1, 1, "polished_andesite")
-    s.box(1, 1, 23, 31, 1, 23, "polished_andesite")
-    for x in (4, 10, 16, 22, 28):
-        s.box(x, 6, 4, x, 6, 20, "spruce_planks")
-        for z in (4, 8, 12, 16, 20):
+    for z in (0, 24):
+        s.box(0, 1, z, 32, 6, z, "oak_planks")
+        s.box(0, 1, z, 32, 1, z, "polished_andesite")
+        for x in (1, 6, 11, 16, 21, 26, 31):
+            s.box(x, 1, z, x, 6, z, "stripped_spruce_log")
+    for x in (0, 32):
+        s.box(x, 1, 1, x, 6, 23, "oak_planks")
+        s.box(x, 1, 1, x, 1, 23, "polished_andesite")
+        for z in (1, 6, 12, 18, 23):
+            s.box(x, 1, z, x, 6, z, "stripped_spruce_log")
+    for z in (3, 8, 13, 18, 23):
+        s.box(1, 6, z, 31, 6, z, "stripped_spruce_log", axis="x")
+        for x in (3, 8, 13, 19, 25, 30):
             s.block(x, 5, z, "lantern", hanging="true", waterlogged="false")
-        s.box(x, 1, 3, x, 3, 3, "polished_andesite")
-    s.box(12, 0, 12, 20, 0, 20, "gray_concrete")
-    for x in range(14, 19):
-        s.block(x, 0, 13, "yellow_concrete")
-    s.box(2, 0, 8, 11, 0, 21, "cyan_terracotta")
-    # Offset the floor lights from the ceiling beams to cover the spaces between them.
-    for x in (1, 7, 13, 19, 25, 31):
-        for z in (3, 9, 15, 21):
+
+    s.box(12, 0, 8, 23, 0, 20, "polished_andesite")
+    s.box(13, 0, 9, 22, 0, 19, "smooth_stone")
+    s.box(14, 0, 10, 21, 0, 18, "polished_andesite")
+    for x in (13, 22):
+        for z in (9, 19):
             s.block(x, 0, z, "sea_lantern")
-    for z in (10, 13):
-        s.block(3, 1, z, "chest", facing="south", type="right", waterlogged="false")
-        s.block(4, 1, z, "chest", facing="south", type="left", waterlogged="false")
+    for x in (16, 19):
+        s.block(x, 7, 11, "shroomlight")
+        s.block(x, 7, 16, "shroomlight")
+    for x in (4, 9, 16, 22, 28):
+        s.block(x, 0, 6, "sea_lantern")
+
+    lobby_warehouse(s)
+    for x in (2, 4, 6, 8):
+        s.box(x, 1, 3, x, 3, 3, "stripped_spruce_log")
+        s.block(x, 0, 4, "spruce_planks")
     stations = [
-        ("stash", 4, "cyan_terracotta", "STORAGE", "Cyan floor"),
         ("armorer", 10, "smithing_table", "ARMORY", "Weapons"),
         ("quartermaster", 16, "cartography_table", "SUPPLY", "Tools and ammo"),
         ("tasks", 22, "lectern", {"translate": "quest.craftov.board"}, ""),
         ("departure", 28, "lodestone", "DEPLOYMENT", "Squad ready"),
     ]
     for _, x, block, title, subtitle in stations:
+        s.box(x - 1, 1, 3, x + 1, 4, 3, "oak_planks")
+        s.box(x - 1, 1, 3, x - 1, 4, 3, "stripped_spruce_log")
+        s.box(x + 1, 1, 3, x + 1, 4, 3, "stripped_spruce_log")
         s.block(x, 1, 4, block)
+        s.block(x + 1, 1, 4, "spruce_slab", type="top")
+        s.block(x - 1, 1, 4, "spruce_trapdoor", facing="south", half="top", open="true")
         s.sign(x, 3, 4, title, subtitle)
+        s.block(x, 5, 3, "lantern", hanging="true", waterlogged="false")
+
+    for z in (10, 16, 21):
+        s.box(26, 1, z, 30, 1, z, "spruce_slab", type="top")
+        s.block(30, 2, z, "lantern")
+    s.box(29, 1, 11, 29, 1, 14, "spruce_stairs", facing="east")
+    s.box(29, 1, 17, 29, 1, 19, "spruce_stairs", facing="east")
     lobby_back_wall(s)
     return s, {name: [x, 1, 4] for name, x, _, _, _ in stations}
 
 
+def lobby_warehouse(s):
+    s.box(1, 0, 7, 9, 0, 22, "spruce_planks")
+    s.box(2, 0, 9, 3, 0, 20, "cyan_concrete")
+    s.box(7, 0, 9, 8, 0, 20, "cyan_concrete")
+    s.box(1, 1, 7, 10, 6, 7, "oak_planks")
+    s.box(10, 1, 7, 10, 6, 23, "oak_planks")
+    s.box(10, 1, 10, 10, 3, 12, "air")
+    s.box(10, 4, 10, 10, 4, 12, "stripped_spruce_log", axis="z")
+    s.box(10, 0, 10, 10, 0, 12, "spruce_planks")
+    for z in (7, 9, 13, 18, 23):
+        s.box(10, 1, z, 10, 6, z, "stripped_spruce_log")
+    for x in (1, 4, 7, 10):
+        s.box(x, 1, 7, x, 6, 7, "stripped_spruce_log")
+    s.sign(11, 4, 11, "WAREHOUSE", "Shared storage", facing="east")
+    for z in (9, 15, 21):
+        for x in (2, 8):
+            s.block(x, 0, z, "sea_lantern")
+        s.block(5, 7, z, "shroomlight")
+    for z in (10, 14, 18):
+        for x in (2, 7):
+            s.block(x, 1, z, "chest", facing="south", type="right", waterlogged="false")
+            s.block(x + 1, 1, z, "chest", facing="south", type="left", waterlogged="false")
+    s.box(2, 1, 21, 3, 1, 21, "spruce_slab", type="top")
+    s.block(1, 1, 21, "barrel", facing="east")
+    s.block(9, 1, 21, "barrel", facing="west")
+    s.box(3, 3, 23, 7, 3, 23, "spruce_slab", type="top")
+    for x in (3, 4, 6, 7):
+        s.block(x, 4, 23, "barrel", facing="north")
+
+
 def lobby_back_wall(s):
-    s.box(1, 2, 23, 17, 5, 23, "oak_planks")
+    s.box(11, 2, 23, 31, 5, 23, "oak_planks")
     shelf_patterns = ((0, 1, 3, 5), (0, 2, 3, 4, 5), (0, 1, 2, 4), (1, 2, 3, 4))
     for y in range(2, 5):
-        for x in range(2, 17):
+        for x in (12, 13, 14, 15, 16, 26, 27, 28, 29, 30):
             slots = shelf_patterns[(x + y) % len(shelf_patterns)]
             books = [{"Slot": (1, slot), "id": (8, "minecraft:book"), "count": (3, 1)} for slot in slots]
             s.block(x, y, 23, "chiseled_bookshelf", {
@@ -135,33 +190,33 @@ def lobby_back_wall(s):
                 "Items": (9, (10, books)),
             }, facing="north", **{f"slot_{slot}_occupied": "true" for slot in slots})
 
-    s.box(22, 0, 21, 28, 0, 23, "bricks")
-    s.block(25, 0, 20, "sea_lantern")
-    s.box(22, 1, 22, 28, 1, 23, "bricks")
-    s.box(22, 2, 22, 23, 3, 23, "bricks")
-    s.box(27, 2, 22, 28, 3, 23, "bricks")
-    s.box(22, 2, 24, 28, 4, 24, "bricks")
-    s.box(22, 4, 22, 28, 4, 23, "bricks")
-    s.box(24, 5, 23, 26, 6, 24, "bricks")
+    s.box(18, 0, 21, 24, 0, 23, "bricks")
+    s.block(21, 0, 20, "sea_lantern")
+    s.box(18, 1, 22, 24, 1, 23, "bricks")
+    s.box(18, 2, 22, 19, 3, 23, "bricks")
+    s.box(23, 2, 22, 24, 3, 23, "bricks")
+    s.box(18, 2, 24, 24, 4, 24, "bricks")
+    s.box(18, 4, 22, 24, 4, 23, "bricks")
+    s.box(20, 5, 23, 22, 6, 24, "bricks")
     # Close off the firebox so players cannot walk onto the lit campfire.
-    s.box(24, 2, 22, 26, 3, 22, "glass")
-    s.block(25, 2, 23, "campfire", facing="north", lit="true", signal_fire="false", waterlogged="false")
+    s.box(20, 2, 22, 22, 3, 22, "glass")
+    s.block(21, 2, 23, "campfire", facing="north", lit="true", signal_fire="false", waterlogged="false")
 
 
 MODULES = {
-    "START": (("West Checkpoint", 13, 11, "checkpoint"), ("Dispatch Bay", 15, 11, "dispatch")),
-    "EXIT": (("Road Gate", 13, 11, "gate"), ("Rail Ramp", 17, 11, "rail"), ("Canal Gate", 11, 12, "canal")),
-    "SERVICE": (("Break Room", 11, 13, "cottage"), ("Motor Workshop", 15, 12, "garage"),
-                ("Fuel Island", 11, 15, "fuel"), ("Pipe Garden", 13, 16, "garden"),
-                ("Tool Shed", 9, 12, "shed")),
-    "FREIGHT": (("Rail Siding", 13, 17, "siding"), ("Container Row", 13, 19, "containers"),
-                ("Sorting Hall", 17, 14, "hall"), ("Crane Bay", 15, 16, "crane"),
-                ("Cold Store", 11, 14, "cold")),
-    "BONDED": (("Guard Barracks", 13, 15, "barracks"), ("Scanner Court", 17, 13, "scanners"),
-               ("Watch Platform", 11, 17, "tower"), ("Walled Depot", 15, 17, "depot"),
-               ("Security Relay", 9, 15, "relay")),
-    "HIGH": (("Bonded Vault", 19, 19, "vault"), ("Sealed Freight", 21, 17, "sealed"),
-             ("Customs Archive", 17, 21, "archive")),
+    "START": (("West Checkpoint", 17, 18, "checkpoint"), ("Dispatch Bay", 19, 20, "dispatch")),
+    "EXIT": (("Road Gate", 17, 18, "gate"), ("Rail Ramp", 15, 25, "rail"), ("Canal Gate", 19, 20, "canal")),
+    "SERVICE": (("Break Room", 17, 21, "cottage"), ("Motor Workshop", 19, 20, "garage"),
+                ("Fuel Island", 17, 23, "fuel"), ("Pipe Garden", 19, 22, "garden"),
+                ("Tool Shed", 13, 17, "shed")),
+    "FREIGHT": (("Rail Siding", 23, 27, "siding"), ("Container Row", 21, 25, "containers"),
+                ("Sorting Hall", 23, 26, "hall"), ("Crane Bay", 21, 25, "crane"),
+                ("Cold Store", 17, 23, "cold")),
+    "BONDED": (("Guard Barracks", 17, 23, "barracks"), ("Scanner Court", 19, 25, "scanners"),
+               ("Watch Platform", 17, 18, "tower"), ("Walled Depot", 21, 24, "depot"),
+               ("Security Relay", 15, 20, "relay")),
+    "HIGH": (("Bonded Vault", 23, 26, "vault"), ("Sealed Freight", 23, 27, "sealed"),
+             ("Customs Archive", 19, 27, "archive")),
 }
 
 DISTRICTS = {
@@ -190,190 +245,75 @@ def clear_at(s, x, y, z):
     return s.blocks.get((x, y, z), ("air",))[0] in ("air", "rail")
 
 
-def shell(s, x1, z1, x2, z2, center, wall, roof, height=4, gabled=False, rear=False):
-    for y in range(1, height + 1):
-        s.box(x1, y, z1, x2, y, z1, wall)
-        s.box(x1, y, z2, x2, y, z2, wall)
-        s.box(x1, y, z1, x1, y, z2, wall)
-        s.box(x2, y, z1, x2, y, z2, wall)
-    for z in (z1, z2) if rear else (z1,):
-        s.box(center - 1, 1, z, center + 1, 3, z, "air")
-    for z in range(z1 + 2, z2 - 1, 3):
-        s.block(x1, 2, z, "glass")
-        s.block(x2, 2, z, "glass")
-    if gabled:
-        for x in range(x1 - 1, x2 + 2):
-            y = height + 1 + (min(x - x1 + 1, x2 + 1 - x) // 2)
-            facing = "east" if x < center else "west"
-            s.box(x, y, z1 - 1, x, y, z2 + 1, "spruce_stairs", facing=facing)
-            if y > height + 1:
-                s.box(x, height + 1, z1, x, y - 1, z1, wall)
-                s.box(x, height + 1, z2, x, y - 1, z2, wall)
-    else:
-        s.box(x1 - 1, height + 1, z1, x2 + 1, height + 1, z2, roof)
+def passable_at(s, x, y, z):
+    block, props, _ = s.blocks.get((x, y, z), ("air", {}, None))
+    return block in ("air", "rail") or (block.endswith("_door") and props.get("open") == "true")
 
 
-def awning(s, x1, z1, x2, z2, height, material):
-    for x in (x1, x2):
-        for z in (z1, z2):
-            s.box(x, 1, z, x, height - 1, z, "stripped_spruce_wood")
-    s.box(x1, height, z1, x2, height, z2, material)
-    s.block((x1 + x2) // 2, height - 1, (z1 + z2) // 2, "lantern", hanging="true")
+def control_floor(design):
+    return {"canal": CANAL_DECK, "rail": 1}.get(design, 0)
 
 
-def crates(s, x1, z1, x2, z2, height, material):
-    s.box(x1, 1, z1, x2, height, z2, material)
-    for x in (x1, x2):
-        s.box(x, 1, z1, x, 1, z2, "stripped_spruce_wood", axis="z")
+def control_depth(design, depth):
+    return depth - 5 if design == "gate" else 6
 
 
-def build_service(s, design, c, w, d):
-    if design == "cottage":
-        shell(s, 1, 3, w - 2, d - 2, c, "bricks", "spruce_planks", gabled=True)
-        s.box(2, 0, 4, w - 3, 0, d - 3, "spruce_planks")
-        s.box(2, 1, 5, 2, 1, 8, "bookshelf")
-        s.box(w - 4, 1, d - 4, w - 3, 1, d - 3, "white_concrete")
-    elif design == "garage":
-        shell(s, 1, 3, w - 3, d - 2, c, "gray_concrete", "stone_bricks")
-        awning(s, 2, 1, w - 4, 4, 4, "cyan_concrete")
-        crates(s, 2, 6, 4, d - 3, 2, "yellow_concrete")
-        s.box(w - 3, 0, d - 5, w - 1, 0, d - 1, "andesite")
-    elif design == "fuel":
-        awning(s, 1, 3, w - 2, 9, 4, "white_concrete")
-        for x in (c - 2, c + 2):
-            s.block(x, 1, 6, "yellow_concrete")
-            s.block(x, 2, 6, "polished_blackstone")
-        crates(s, 1, d - 4, 3, d - 2, 2, "brown_concrete")
-    elif design == "garden":
-        for x, z, width in ((1, 4, 3), (w - 4, 8, 3), (2, d - 5, 4)):
-            s.box(x, 1, z, x + width - 1, 1, z + 2, "moss_block")
-            s.box(x + 1, 2, z, x + width - 1, 2, z + 1, "flowering_azalea_leaves", persistent="true")
-        s.box(w - 3, 1, 2, w - 3, 1, 6, "copper_block")
-    else:
-        shell(s, 1, 4, w - 2, d - 2, c, "spruce_planks", "spruce_planks", 3, gabled=True)
-        s.box(1, 0, 2, w - 2, 0, 3, "spruce_planks")
-        s.block(2, 1, d - 3, "crafting_table")
-
-
-def build_freight(s, design, c, w, d):
-    if design == "siding":
-        for x in (2, w - 3):
-            s.box(x, 0, 2, x, 0, d - 2, "spruce_planks")
-            s.box(x, 1, 2, x, 1, d - 2, "rail", shape="north_south")
-        crates(s, w - 6, 7, w - 4, 12, 3, "green_concrete")
-        awning(s, 1, d - 6, c - 1, d - 2, 4, "polished_andesite")
-    elif design == "containers":
-        crates(s, 1, 3, 3, 10, 3, "orange_concrete")
-        crates(s, w - 4, 5, w - 2, 13, 4, "light_blue_concrete")
-        crates(s, 2, 13, 4, d - 3, 2, "gray_concrete")
-    elif design == "hall":
-        shell(s, 1, 4, w - 2, d - 2, c, "white_concrete", "stone_bricks", 6)
-        crates(s, 2, 7, 5, d - 3, 3, "orange_concrete")
-        crates(s, w - 6, 8, w - 3, 10, 2, "brown_concrete")
-        s.box(6, 4, d - 3, w - 7, 4, d - 3, "stripped_spruce_wood", axis="x")
-    elif design == "crane":
-        for x in (2, w - 3):
-            s.box(x, 1, 6, x, 6, 6, "yellow_concrete")
-        s.box(1, 7, 6, w - 2, 7, 6, "yellow_concrete")
-        s.box(c - 2, 4, 6, c - 2, 6, 6, "chain")
-        s.box(1, 0, 8, w - 2, 0, d - 2, "spruce_planks")
-        crates(s, 2, 9, 5, d - 3, 3, "gray_concrete")
-    else:
-        shell(s, 1, 3, w - 2, d - 2, c, "light_blue_concrete", "polished_andesite", 5)
-        crates(s, 2, d - 6, 3, d - 3, 2, "white_concrete")
-        s.box(w - 3, 1, 6, w - 3, 3, 8, "packed_ice")
-
-
-def build_bonded(s, design, c, w, d):
-    if design in ("barracks", "relay"):
-        shell(s, 1, 3, w - 2, d - 2, c, "bricks", "deepslate_tiles", 5)
-        for z in range(6, d - 3, 3):
-            s.box(2, 1, z, 3, 1, z, "gray_concrete")
-        if design == "relay":
-            s.box(c, 7, d - 4, c, 8, d - 4, "iron_block")
-            s.block(c, 9, d - 4, "redstone_block")
-    elif design == "scanners":
-        for z in (4, d - 4):
-            awning(s, c - 3, z, c + 3, z + 1, 4, "red_concrete")
-        s.box(2, 1, 3, 2, 2, d - 3, "polished_deepslate")
-        s.box(w - 3, 1, 5, w - 3, 2, d - 3, "polished_deepslate")
-    elif design == "tower":
-        for x in (1, w - 2):
-            for z in (d - 8, d - 3):
-                s.box(x, 1, z, x, 4, z, "polished_deepslate")
-        s.box(1, 4, d - 8, w - 2, 4, d - 2, "deepslate_tiles")
-        awning(s, 1, d - 8, w - 2, d - 2, 8, "red_concrete")
-        for x in (1, w - 2):
-            for z in (d - 8, d - 2):
-                s.box(x, 1, z, x, 7, z, "polished_deepslate")
-        for step in range(4):
-            s.block(2, 1 + step, d - 12 + step, "stone_brick_stairs", facing="south")
-            for y in range(1, step + 1):
-                s.block(2, y, d - 12 + step, "stone_bricks")
-    else:
-        s.box(1, 1, 3, 1, 3, d - 2, "deepslate_bricks")
-        s.box(w - 2, 1, 5, w - 2, 3, d - 2, "deepslate_bricks")
-        s.box(1, 1, d - 2, w - 2, 3, d - 2, "deepslate_bricks")
-        crates(s, 2, 7, 4, 10, 3, "red_concrete")
-        awning(s, w - 6, 8, w - 3, d - 3, 5, "polished_deepslate")
-
-
-def build_high(s, design, c, w, d):
-    shell(s, 1, 2, w - 2, d - 3, c, "polished_deepslate", "deepslate_tiles",
-          height=5 if design == "archive" else 6, rear=True)
-    for z, opening in ((6, c - 3), (d - 6, c + 3)):
-        for x in range(2, w - 2):
-            if abs(x - opening) > 1 and abs(x - c) != 1:
-                s.box(x, 1, z, x, 3, z, "red_concrete")
-    if design == "archive":
-        for x in (3, 5, w - 6, w - 4):
-            s.box(x, 1, 8, x, 2, d - 9, "bookshelf")
-    elif design == "sealed":
-        crates(s, 2, 8, 5, d - 8, 3, "green_concrete")
-        crates(s, w - 6, 8, w - 3, d - 8, 3, "orange_concrete")
-    else:
-        for x in (3, w - 4):
-            s.box(x, 1, 8, x, 4, d - 8, "iron_bars")
-    s.box(c - 2, 0, d // 2 - 2, c + 2, 0, d // 2 + 2, "red_concrete")
-
-
-def terminal(s, role, design, c, w, d):
-    if role == "START":
-        s.box(1, 1, 1, 1, 4, d - 2, "stone_bricks")
-        s.box(w - 2, 1, 1, w - 2, 4, d - 2, "stone_bricks")
-        s.box(1, 1, d - 2, w - 2, 4, d - 2, "stone_bricks")
-        s.box(1, 5, 1, w - 2, 5, d - 2, "mossy_stone_bricks")
-        s.box(1, 1, 3, w - 5, 4, 3, "polished_deepslate")
-        s.box(w - 4, 1, 5, w - 2, 4, 5, "polished_deepslate")
-        s.box(c - 2, 0, 4, c + 2, 0, 8, "smooth_stone")
-        s.block(c - 2, 4, 7, "lantern", hanging="true", waterlogged="false")
-        s.block(c + 2, 4, 2, "lantern", hanging="true", waterlogged="false")
-        return
-    s.box(1, 0, 2, w - 2, 0, d - 2, "lime_concrete")
-    awning(s, 1, 3, w - 2, d - 2, 4, "green_concrete")
-    s.block(c, 1, 6, "lodestone")
-    s.block(c, 2, 6, "lever", face="floor", facing="north", powered="false")
-    s.block(c - 1, 1, 6, "redstone_lamp", lit="false")
-    if design == "rail":
-        s.box(2, 0, 1, 2, 0, d - 2, "spruce_planks")
-        s.box(2, 1, 1, 2, 1, d - 2, "rail", shape="north_south")
-    elif design == "canal":
-        s.box(w - 4, 0, 3, w - 3, 0, d - 3, "cyan_terracotta")
-
-
-def check_access(s, name, role, c, w, d, loot):
-    queue = [(c, 0)]
+def check_access(s, name, role, c, w, d, loot, control_floor=0, console_z=6, walk_floor=0, console_x=None):
+    if walk_floor:
+        for x in range(c - 1, c + 2):
+            stair, props, _ = s.blocks[x, walk_floor, 1]
+            if not stair.endswith("_stairs") or props.get("facing") != "south":
+                raise ValueError((name, "missing entry step", x))
+            if any(not clear_at(s, x, y, z) for y in (walk_floor + 1, walk_floor + 2) for z in (1, 2)):
+                raise ValueError((name, "blocked entry step", x))
+    queue = [(c, 2 if walk_floor else 0)]
     reached = set(queue)
     for x, z in queue:
         for dx, dz in ((0, 1), (1, 0), (0, -1), (-1, 0)):
             tx, tz = x + dx, z + dz
-            if (0 <= tx < w and 0 <= tz < d and (tx, tz) not in reached
-                    and clear_at(s, tx, 1, tz) and clear_at(s, tx, 2, tz)):
+            if (
+                0 <= tx < w
+                and 0 <= tz < d
+                and (tx, tz) not in reached
+                and (not walk_floor or (tz >= 2 and not clear_at(s, tx, walk_floor, tz)))
+                and all(passable_at(s, tx, y, tz) for y in (walk_floor + 1, walk_floor + 2))
+            ):
                 reached.add((tx, tz))
                 queue.append((tx, tz))
     if role == "HIGH" and (c, d - 1) not in reached:
         raise ValueError((name, "rear entrance cannot be reached"))
-    if role == "EXIT" and (c, 5) not in reached:
+    if walk_floor:
+        if role == "EXIT" and (console_x, console_z - 1) not in reached:
+            raise ValueError((name, "extraction controls cannot be approached across platform"))
+    elif control_floor == 1:
+        if (c, 1) not in reached or s.blocks[c, 1, 2][:2] != ("polished_andesite_stairs", {"facing": "south"}):
+            raise ValueError((name, "missing platform approach"))
+        for z in range(2, console_z):
+            if not all(clear_at(s, c, y, z) for y in (2, 3)) or clear_at(s, c, 1, z):
+                raise ValueError((name, "blocked boarding lane", z))
+    elif control_floor:
+        # Follow the paved landing, each riser and the deck up to the console.
+        stair_x = c + 4
+        quay = [(c, z) for z in range(4)] + [(x, 3) for x in range(c + 1, stair_x + 1)]
+        if any(
+            (x, z) not in reached
+            or s.blocks.get((x, 0, z), ("air",))[0] not in ("dark_prismarine", "polished_andesite", "stone_bricks")
+            for x, z in quay
+        ):
+            raise ValueError((name, "missing dry route to stair foot"))
+        route = [(stair_x, y, 3 + y) for y in range(1, control_floor + 1)]
+        route += [(stair_x, control_floor, z) for z in (6, 7)]
+        route += [(x, control_floor, 7) for x in range(c, stair_x)]
+        for x, y, z in route:
+            floor = s.blocks.get((x, y, z), ("air",))[0]
+            stairs = z in range(4, 4 + control_floor)
+            if (
+                (stairs and (floor != "spruce_stairs" or s.blocks[x, y, z][1].get("facing") != "south"))
+                or (not stairs and floor != "spruce_planks")
+                or not all(clear_at(s, x, y + dy, z) for dy in (1, 2))
+            ):
+                raise ValueError((name, "broken deck approach", x, y, z))
+    elif role == "EXIT" and (c, console_z - 1) not in reached:
         raise ValueError((name, "extraction lever cannot be reached"))
     if role == "START" and not all((x, z) in reached for x in range(c - 1, c + 2) for z in range(4, 7)):
         raise ValueError((name, "deployment area cannot be reached"))
@@ -384,33 +324,86 @@ def check_access(s, name, role, c, w, d, loot):
 
 
 def module(role, name, w, d, design):
-    s = Structure(w, 10, d)
+    s = Structure(w, 16, d)
     c = w // 2
     color, floor, label = DISTRICTS[role]
     s.box(1, 0, 2, w - 2, 0, d - 3, floor)
     s.box(2, 0, 1, w - 3, 0, d - 2, floor)
-    s.box(c - 1, 0, 0, c + 1, 0, 2, color)
-    for x in (c - 2, c + 2):
-        s.box(x, 1, 1, x, 2, 1, color)
-    s.sign(c - 2, 2, 0, name, label, facing="north")
-    s.block(c + 2, 3, 1, "lantern")
+    s.box(c - 1, 0, 0, c + 1, 0, 2, floor)
+    s.block(c, 0, 0, color)
     if role == "HIGH":
-        s.box(c - 1, 0, d - 3, c + 1, 0, d - 1, color)
-        s.box(c + 2, 1, d - 2, c + 2, 2, d - 2, color)
-        s.sign(c + 2, 2, d - 1, name, label)
-    if role in ("START", "EXIT"):
-        terminal(s, role, design, c, w, d)
+        s.box(c - 1, 0, d - 3, c + 1, 0, d - 1, floor)
+        s.block(c, 0, d - 1, color)
+    if role == "START":
+        if design == "checkpoint":
+            west_checkpoint(s, w, d)
+        else:
+            dispatch_bay(s, w, d)
+    elif role == "EXIT":
+        EXTRACTIONS[design](s, w, d)
+        extraction_controls(s, c, control_floor(design), control_depth(design, d))
+        if design == "canal":
+            s.sign(w - 2, 3, 3, name, label, facing="north")
+    elif role == "SERVICE":
+        SERVICE_BUILDINGS[design](s, w, d)
+    elif role == "FREIGHT":
+        FREIGHT_BUILDINGS[design](s, w, d)
+    elif role == "BONDED":
+        BONDED_BUILDINGS[design](s, w, d)
     else:
-        {"SERVICE": build_service, "FREIGHT": build_freight,
-         "BONDED": build_bonded, "HIGH": build_high}[role](s, design, c, w, d)
+        HIGH_BUILDINGS[design](s, w, d)
+    if role not in ("START", "EXIT", "HIGH") and design not in ("siding", "containers", "tower"):
+        landmark(s, name, label, color, design, w, d)
 
     loot = {
-        "START": [(c + 3, 1, 6)], "EXIT": [],
+        "START": [(c + 3, 1, 6)],
+        "EXIT": [],
         "SERVICE": [(c + 2, 1, d - 3), (c - 1, 1, d // 2)],
         "FREIGHT": [(c + 2, 1, d - 4), (c - 2, 1, d // 2)],
         "BONDED": [(c + 1, 1, d - 5), (c - 2, 1, d // 2)],
         "HIGH": [(c, 1, d // 2), (c - 2, 1, d // 2 - 2), (c + 2, 1, d // 2 + 2)],
     }[role]
+    # These furnished templates reserve actual shelf and receiving-desk positions.
+    if design == "checkpoint":
+        loot = [(4, 1, d - 4)]
+    elif design == "dispatch":
+        loot = [(w - 4, 1, 10)]
+    elif design == "cottage":
+        loot = [(5, 1, d - 4), (c + 1, 1, d - 4)]
+    elif design == "fuel":
+        loot = [(3, 1, d - 5), (w - 4, 1, d - 6)]
+    elif design == "garden":
+        loot = [(c + 1, 1, d - 4), (c + 3, 1, d - 4)]
+    elif design == "shed":
+        loot = [(3, 1, 6), (w - 4, 1, 10)]
+    elif design == "garage":
+        loot = [(w - 4, 1, 4), (3, 1, 8)]
+    elif design == "siding":
+        loot = [(w - 4, 2, 12), (w - 4, 2, 19)]
+    elif design == "containers":
+        loot = [(3, 1, 11), (w - 4, 1, 17)]
+    elif design == "crane":
+        loot = [(4, 1, d - 5), (c + 1, 1, d - 4)]
+    elif design == "cold":
+        loot = [(w - 5, 1, 7), (w - 5, 1, 18)]
+    elif design == "barracks":
+        loot = [(c - 2, 1, d - 4), (3, 1, 9)]
+    elif design == "scanners":
+        loot = [(4, 1, d - 4), (w - 5, 1, d - 4)]
+    elif design == "tower":
+        loot = [(6, 1, 9), (w - 4, 1, d - 4)]
+    elif design == "depot":
+        loot = [(4, 1, 7), (c + 2, 1, d - 3)]
+    elif design == "relay":
+        loot = [(w - 4, 1, 7), (c + 2, 1, d - 4)]
+    elif design == "vault":
+        loot = [(c - 1, 2, 16), (c - 1, 2, 9), (w - 5, 2, d - 7)]
+    elif design == "sealed":
+        loot = [(4, 2, d - 7), (w - 5, 2, d - 7), (c + 2, 2, 12)]
+    elif design == "archive":
+        loot = [(w - 6, 2, d - 7), (4, 2, d - 7), (c - 3, 2, 6)]
+    elif design == "hall":
+        loot = [(7, 1, 5), (6, 1, d - 3)]
     crate_types = CRATE_LAYOUTS.get(design, ())
     if len(crate_types) != len(loot):
         raise ValueError((name, "crate types do not match loot positions"))
@@ -419,40 +412,80 @@ def module(role, name, w, d, design):
         if role != "HIGH" and not clear_at(s, x, y + 1, z):
             s.block(x, y + 1, z, "air")
 
-    reached = check_access(s, name, role, c, w, d, loot)
+    raised = design == "siding" or role == "HIGH"
+    if raised:
+        # The roadway is at grade; crates and patrols stand on the raised floor.
+        if s.blocks[c, 1, 2][0] != "polished_andesite_stairs" or any(
+            not clear_at(s, c, y, z) for z in (0, 1, 2) for y in (2, 3)
+        ):
+            raise ValueError((name, "blocked loading stair"))
+        reached = {(c, 3)}
+        queue = [(c, 3)]
+        for x, z in queue:
+            for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                tx, tz = x + dx, z + dz
+                if (
+                    (tx, tz) not in reached
+                    and not clear_at(s, tx, 1, tz)
+                    and all(passable_at(s, tx, y, tz) for y in (2, 3))
+                ):
+                    reached.add((tx, tz))
+                    queue.append((tx, tz))
+        if role == "HIGH" and ((c, d - 4) not in reached or s.blocks[c, 1, d - 3][1].get("facing") != "north"):
+            raise ValueError((name, "blocked rear stair"))
+        if not all(
+            any((x + dx, z + dz) in reached for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1))) for x, y, z in loot
+        ):
+            raise ValueError((name, "inaccessible loading shelf"))
+    else:
+        reached = check_access(s, name, role, c, w, d, loot, control_floor(design), control_depth(design, d))
     posts = []
     if role not in ("START", "EXIT"):
         if design == "tower":
             posts.append((c, 5, d - 4))
-        options = [(c + 2, 1, d - 4), (c - 2, 1, 5), (c, 1, d - 3), (c + 1, 1, 4),
-                   (c - 1, 1, d // 2 + 1), (c, 1, 3), (c, 1, d // 2 - 1),
-                   (w - 3, 1, d - 4)]
+        options = [
+            (c + 2, 1, d - 4),
+            (c - 2, 1, 5),
+            (c, 1, d - 6 if role == "HIGH" else d - 3),
+            (c + 1, 1, 4),
+            (c - 1, 1, d // 2 + 1),
+            (c, 1, 3),
+            (c, 1, d // 2 - 1),
+            (w - 3, 1, d - 4),
+        ]
         for x, y, z in options:
-            if ((x, z) in reached and s.blocks.get((x, y, z), ("air",))[0] == "air"
-                    and all(abs(x - a) + abs(y - b) + abs(z - c) >= 4 for a, b, c in posts)):
+            if raised:
+                y = 2
+            if (
+                (x, z) in reached
+                and s.blocks.get((x, y, z), ("air",))[0] == "air"
+                and all(abs(x - a) + abs(y - b) + abs(z - c) >= 4 for a, b, c in posts)
+            ):
                 posts.append((x, y, z))
             if len(posts) == 3:
                 break
-        if len(posts) < 3 or any(not clear_at(s, x, y, z) or not clear_at(s, x, y + 1, z)
-                                 or clear_at(s, x, y - 1, z) for x, y, z in posts):
+        if len(posts) < 3 or any(
+            not clear_at(s, x, y, z) or not clear_at(s, x, y + 1, z) or clear_at(s, x, y - 1, z)
+            for x, y, z in posts
+        ):
             raise ValueError((name, "invalid enemy posts", posts))
     return s, loot, posts
 
 
 CINDER_MODULES = {
-    "START": [("Ember Gate", 15, 13, "gate")],
-    "EXIT": [("Ash Lift", 15, 13, "lift"), ("Iron Sluice", 15, 13, "sluice")],
-    "SERVICE": [("Spore Station", 15, 17, "nursery"), ("Cinder Shrine", 17, 15, "shrine"),
-                ("Ash Watch", 15, 15, "watch"), ("Broken Ossuary", 15, 17, "ossuary"),
-                ("Ash Kilns", 17, 15, "kilns"), ("Basalt Survey", 13, 17, "survey")],
-    "FREIGHT": [("Magma Foundry", 19, 17, "forge"), ("Chain Exchange", 17, 19, "exchange"),
-                ("Quartz Works", 19, 17, "quartz"), ("Slag Sluice", 17, 19, "slag"),
-                ("Ember Reservoir", 19, 19, "reservoir"), ("Pilgrim Vault", 17, 19, "pilgrim"),
-                ("Obsidian Docks", 19, 17, "docks")],
-    "BONDED": [("Obsidian Battery", 19, 17, "battery"), ("Blackstone Bastion", 19, 19, "bastion"),
-               ("Soul Reliquary", 17, 19, "reliquary"), ("Cracked Belfry", 17, 19, "belfry"),
-               ("Iron Redoubt", 19, 17, "redoubt"), ("Ash Tribunal", 19, 19, "tribunal")],
-    "HIGH": [("Cinder Citadel", 21, 21, "citadel")],
+    "START": [("Ember Gate", 19, 17, "gate")],
+    "EXIT": [("Ash Lift", 15, 17, "lift"), ("Iron Sluice", 17, 21, "sluice")],
+    "SERVICE": [("Spore Station", 17, 21, "nursery"), ("Cinder Shrine", 19, 21, "shrine"),
+                ("Ash Watch", 17, 19, "watch"), ("Broken Ossuary", 15, 23, "ossuary"),
+                ("Ash Kilns", 21, 23, "kilns"), ("Basalt Survey", 17, 19, "survey")],
+    "FREIGHT": [("Magma Foundry", 23, 25, "forge"), ("Chain Exchange", 21, 25, "exchange"),
+                ("Quartz Works", 23, 23, "quartz"), ("Slag Sluice", 19, 25, "slag"),
+                ("Ember Reservoir", 23, 25, "reservoir"), ("Pilgrim Vault", 17, 27, "pilgrim"),
+                ("Obsidian Docks", 21, 25, "docks")],
+    "BONDED": [("Obsidian Battery", 23, 23, "battery"), ("Blackstone Bastion", 23, 25, "bastion"),
+               ("Soul Reliquary", 19, 23, "reliquary"), ("Cracked Belfry", 21, 25, "belfry"),
+               ("Iron Redoubt", 23, 25, "redoubt"), ("Ash Tribunal", 21, 25, "tribunal")],
+    "HIGH": [("Cinder Citadel", 27, 29, "citadel")],
 }
 
 
@@ -461,266 +494,84 @@ def cinder_sign(s, name, x, y, z):
            facing="north")
 
 
-def cinder_annex(role, name, w, d, design):
-    s = Structure(w, 16, d)
-    c = w // 2
-    brick = "polished_blackstone_bricks"
-    trim = "cracked_nether_bricks"
-    for z in range(d):
-        for x in range(w):
-            material = brick if 1 <= x < w - 1 and 1 <= z < d - 1 else "blackstone"
-            if (x + 3 * z) % 13 == 0:
-                material = trim
-            s.block(x, 0, z, material)
-    s.box(c - 1, 0, 0, c + 1, 0, d - 2, "polished_blackstone")
-    for x in (c - 3, c + 3):
-        s.box(x, 1, 1, x, 3, 1, brick)
-        s.block(x, 4, 1, "soul_lantern")
-    cinder_sign(s, name, c - 3, 2, 0)
-
-    if design == "ossuary":
-        for z in (5, 9, 13):
-            for side in (-1, 1):
-                x = c + side * 5
-                s.box(x, 1, z, x, 3, z, "bone_block")
-                s.box(x - side, 4, z, x - side, 5, z, "bone_block")
-            s.box(c - 3, 6, z, c + 3, 6, z, "bone_block", axis="x")
-        s.box(2, 1, d - 3, 4, 2, d - 2, "chiseled_polished_blackstone")
-    elif design == "kilns":
-        for x in (3, w - 4):
-            for z in (6, 11):
-                s.box(x - 1, 1, z - 1, x + 1, 3, z + 1, "nether_bricks")
-                s.box(x, 4, z, x, 7 + (z % 2), z, "basalt")
-                inward = x + (1 if x < c else -1)
-                s.block(inward, 1, z, "blast_furnace", facing="east" if x < c else "west", lit="true")
-    elif design == "survey":
-        for x in (2, w - 3):
-            for z in (4, d - 5):
-                height = 5 + (x + z) % 4
-                s.box(x, 1, z, x, height, z, "polished_basalt")
-                s.block(x, height + 1, z, "amethyst_block")
-        s.box(c - 2, 0, d - 7, c + 2, 0, d - 3, "quartz_bricks")
-        for x in (c - 2, c + 2):
-            s.block(x, 1, d - 6, "soul_lantern")
-    elif design in ("slag", "reservoir"):
-        depth = d - 5
-        for x in (2, w - 5):
-            s.box(x, 0, 5, x + 2, 0, depth, "magma_block")
-            s.box(x, 1, 5, x + 2, 1, depth, "orange_stained_glass")
-            for z in (5, 9, depth):
-                s.box(x, 1, z, x + 2, 1, z, "nether_bricks")
-            if design == "reservoir":
-                for z in (6, depth - 1):
-                    s.box(x, 2, z, x + 2, 5, z + 1, brick)
-                s.box(x, 6, 5, x + 2, 6, depth, "red_nether_bricks")
-            else:
-                s.box(x, 2, depth, x + 2, 6, depth, "basalt")
-                s.block(x + 1, 5, depth - 1, "shroomlight")
-    elif design in ("pilgrim", "tribunal"):
-        for z in (4, 8, 12, d - 3):
-            for x in (2, w - 3):
-                s.box(x, 1, z, x, 5, z, "quartz_pillar" if design == "pilgrim" else "polished_basalt")
-                s.block(x, 6, z, "red_nether_bricks")
-            s.box(3, 6, z, w - 4, 6, z, "nether_bricks")
-            s.block(c, 5, z, "soul_lantern", hanging="true", waterlogged="false")
-        if design == "pilgrim":
-            s.box(4, 7, 3, w - 5, 7, d - 2, trim)
-            s.box(c - 1, 8, 3, c + 1, 8, d - 2, "red_nether_bricks")
-        else:
-            for x in (3, w - 5):
-                s.box(x, 1, 5, x + 1, 1, d - 5, brick)
-    elif design == "docks":
-        for z in (4, d - 4):
-            for x in (2, w - 3):
-                s.box(x, 1, z, x, 7, z, "obsidian")
-            s.box(2, 7, z, w - 3, 7, z, brick)
-            for x in (4, w - 5):
-                s.box(x, 3, z, x, 6, z, "chain")
-                s.block(x, 2, z, "lantern", hanging="true", waterlogged="false")
-        s.box(2, 7, 5, 5, 7, d - 5, "warped_planks")
-    elif design in ("belfry", "redoubt"):
-        for x in (2, w - 4):
-            s.box(x, 1, d - 6, x + 1, 7, d - 3, brick)
-            s.box(x, 1, 5, x + 1, 2, 7, "cracked_polished_blackstone_bricks")
-        s.box(2, 7, d - 6, w - 3, 7, d - 3, "nether_bricks")
-        if design == "belfry":
-            for x in (4, w - 5):
-                s.box(x, 8, d - 6, x, 12, d - 3, "chiseled_polished_blackstone")
-            s.box(4, 13, d - 7, w - 5, 13, d - 2, "red_nether_bricks")
-            s.box(c, 10, d - 5, c, 12, d - 5, "chain")
-            s.block(c, 9, d - 5, "gilded_blackstone")
-        else:
-            for x in range(2, w - 2, 2):
-                s.block(x, 8, d - 6, "nether_bricks")
-            for x in (2, w - 3):
-                s.box(x, 1, 4, x, 3, d - 6, brick)
-                s.block(x, 4, 5, "lantern")
-
-    loot = [(c - 2, 1, d // 2), (c + 2, 1, d - 4)]
-    return finish_cinder_module(s, name, role, c, w, d, loot)
-
-
 def cinder_module(role, name, w, d, design):
-    if design in ("ossuary", "kilns", "survey", "slag", "reservoir", "pilgrim", "docks", "belfry", "redoubt", "tribunal"):
-        return cinder_annex(role, name, w, d, design)
-    temple = design in ("shrine", "reliquary")
-    fortress = design in ("battery", "bastion", "citadel")
-    terminal_site = role in ("START", "EXIT")
-    wall = "nether_bricks" if fortress or temple else "polished_blackstone_bricks"
-    trim = "chiseled_polished_blackstone" if fortress else "polished_basalt"
-    stripe = "warped_planks" if design in ("nursery", "lift", "sluice", "reliquary") else "red_nether_bricks"
-    height = 7 if fortress else 6 if temple or terminal_site else 5
-    s = Structure(w, 16, d)
+    height = {"citadel": 24, "belfry": 17}.get(design, 16)
+    s = Structure(w, height, d)
     c = w // 2
-    s.box(0, 0, 0, w - 1, 0, d - 1, "blackstone")
-    s.box(1, 0, 1, w - 2, 0, d - 2, wall)
-    for x in (c - 2, c + 2):
-        s.box(x, 0, 0, x, 0, d - 1, stripe)
-    for x in (1, w - 2):
-        for z in range(2, d - 1, 4):
-            s.box(x, 1, z, x, height, z, trim)
-            s.block(x, height + 1, z, stripe)
-    if design not in ("nursery", "exchange", "battery"):
-        s.box(1, 1, 1, 1, height - 1, d - 2, wall)
-        s.box(w - 2, 1, 1, w - 2, height - 1, d - 2, wall)
-        for z in range(4, d - 3, 4):
-            for x in (1, w - 2):
-                s.box(x, 2, z, x, 3, z + 1, "air")
-        s.box(1, height, 1, w - 2, height, d - 2, wall)
+    if role in ("START", "EXIT"):
+        loot = cinder_structures.terminal(s, role, design, w, d)
+    elif role == "HIGH":
+        loot = cinder_structures.cinder_citadel(s, w, d)
     else:
-        for x in (1, w - 5):
-            s.box(x, height, 1, x + 3, height, d - 2, stripe)
-    for z in (1, d - 2) if role == "HIGH" else (1,):
-        s.box(1, 1, z, w - 2, height - 1, z, wall)
-        s.box(c - 2, 1, z, c + 2, 3, z, "air")
-        s.box(c - 2, 4, z, c + 2, 4, z, stripe)
-        for x in (c - 3, c + 3):
-            s.box(x, 1, z, x, height, z, trim)
-            s.block(x, 4, 0 if z == 1 else d - 1, "shroomlight")
-    cinder_sign(s, name, c - 3, 2, 0)
-    if role != "HIGH":
-        s.box(1, 1, d - 2, w - 2, height - 1, d - 2, wall)
-    for x in (3, w - 4):
-        for z in (4, d - 5):
-            s.block(x, 0, z, "shroomlight" if design in ("forge", "nursery") else "glowstone")
-
-    if role == "START":
-        s.box(2, 1, 4, 4, 3, 4, trim)
-        s.box(w - 5, 1, 9, w - 3, 3, 9, trim)
-        loot = [(c + 3, 1, 6)]
-    elif role == "EXIT":
-        terminal(s, role, "cinder", c, w, d)
-        s.box(1, 0, 2, w - 2, 0, d - 2, "warped_planks")
-        s.box(1, 4, 3, w - 2, 4, d - 2, wall)
-        if design == "lift":
-            for x in (3, w - 4):
-                s.box(x, 1, 5, x, 9, 5, "chain")
-        else:
-            for x in (3, w - 4):
-                s.box(x, 1, 7, x, 3, 8, "crying_obsidian")
-        loot = []
-    else:
-        loot = [(c + 2, 1, d - 4), (c - 2, 1, d // 2)]
-        if design == "nursery":
-            for x, bed, plant in [(3, "crimson_nylium", "crimson_roots"), (w - 5, "warped_nylium", "warped_fungus")]:
-                s.box(x, 0, 5, x + 1, 0, d - 5, bed)
-                for z in range(5, d - 4, 2):
-                    s.block(x, 1, z, plant)
-        elif temple:
-            for x in (3, w - 4):
-                for z in (5, d - 5):
-                    s.box(x, 1, z, x, 3, z, "quartz_pillar")
-                    s.block(x, 4, z, "soul_lantern")
-            s.box(c - 3, 1, d - 4, c - 1, 1, d - 3, "crying_obsidian")
-        elif design in ("forge", "quartz", "exchange"):
-            material = {"forge": "blast_furnace", "quartz": "quartz_bricks", "exchange": "warped_hyphae"}[design]
-            for x in (3, w - 4):
-                s.box(x, 1, 5, x + 1, 2, 7, material)
-                s.box(x, 1, d - 6, x + 1, 3, d - 5, "chain" if design == "exchange" else trim)
-            if design == "forge":
-                s.box(3, 0, 8, 4, 0, d - 7, "magma_block")
-                s.box(3, 1, 8, 4, 1, d - 7, "orange_stained_glass")
-        else:
-            for x in (3, w - 6):
-                for z in (5, d - 6):
-                    s.box(x, 1, z, x + 2, 2, z + 1, "blackstone" if fortress else "polished_basalt")
-            if design in ("citadel", "watch", "bastion"):
-                for x in (1, w - 4):
-                    for z in (1, d - 4):
-                        s.box(x, height, z, x + 2, height + 3, z + 2, wall)
-                        s.block(x + 1, height + 4, z + 1, "shroomlight")
-            if role == "HIGH":
-                s.box(c - 3, 0, 7, c + 3, 0, d - 8, "gilded_blackstone")
-                s.box(w - 6, 1, 8, w - 2, 4, 8, wall)
-                s.box(w - 6, 1, d - 8, w - 2, 4, d - 8, wall)
-                s.box(w - 6, 1, 8, w - 6, 4, d - 8, wall)
-                s.box(w - 6, 1, d // 2, w - 6, 3, d // 2 + 1, "air")
-                loot = [(c, 1, d // 2), (w - 4, 1, d // 2 + 1), (c + 2, 1, d // 2 + 2)]
-
-    if temple:
-        s.box(3, height + 1, 3, w - 4, height + 1, d - 4, stripe)
-        s.box(5, height + 2, 5, w - 6, height + 2, d - 6, wall)
-        s.box(c - 1, height + 3, d // 2 - 1, c + 1, height + 4, d // 2 + 1, "crying_obsidian")
-        s.block(c, height + 5, d // 2, "shroomlight")
-    elif design == "forge":
-        for x in (4, w - 5):
-            for z in (6, d - 6):
-                s.box(x - 1, height, z - 1, x + 1, height + 2, z + 1, "blackstone")
-                s.box(x, height + 3, z, x, height + 5, z, "polished_basalt")
-                s.block(x, height + 6, z, "magma_block")
-    elif design == "exchange":
-        for z in (4, d - 5):
-            s.box(2, height + 2, z, w - 3, height + 2, z, "polished_basalt")
-            for x in (2, w - 3):
-                s.box(x, height + 1, z, x, height + 2, z, "red_nether_bricks")
-            s.box(c, height - 1, z, c, height + 1, z, "chain")
-            s.block(c, height - 2, z, "lantern", hanging="true", waterlogged="false")
-    elif design in ("bastion", "citadel"):
-        for x in range(5, w - 5, 2):
-            for z in (1, d - 2):
-                s.block(x, height + 1, z, stripe)
-        for z in range(5, d - 5, 2):
-            for x in (1, w - 2):
-                s.block(x, height + 1, z, stripe)
-        if design == "citadel":
-            s.box(c - 4, 8, 6, c + 4, 10, d - 7, "polished_blackstone_bricks")
-            s.box(c - 3, 11, 7, c + 3, 12, d - 8, "nether_bricks")
-            s.box(c - 2, 13, 8, c + 2, 13, d - 9, "red_nether_bricks")
-            s.box(c, 14, 9, c, 14, d - 10, "chiseled_polished_blackstone")
-            for z in (6, d - 7):
-                s.box(c - 1, 9, z, c + 1, 9, z, "gilded_blackstone")
-                s.block(c, 10, z, "shroomlight")
-            for z in (2, d - 4):
-                for x in (0, w - 2):
-                    s.box(x, 1, z, x + 1, 3, z + 1, "blackstone")
-                    s.box(x, 4, z, x + 1, 5, z, "chiseled_polished_blackstone")
-
-    if design in ("watch", "quartz", "forge", "bastion"):
-        door = d // 2 + 1
-        s.box(w - 2, 1, door - 1, w - 2, 3, door + 1, "air")
-        s.box(w - 2, 4, door - 1, w - 2, 4, door + 1, "red_nether_bricks")
-        s.block(w - 1, 0, door, "chiseled_polished_blackstone")
-    if not terminal_site:
-        for x in (2, w - 3):
-            for z in (3, d - 4):
-                s.block(x, 1, z, "chiseled_polished_blackstone")
-                s.block(x, 2, z, "soul_lantern" if temple else "lantern")
-
-    return finish_cinder_module(s, name, role, c, w, d, loot)
+        builder = {
+            "SERVICE": cinder_structures.service,
+            "FREIGHT": cinder_structures.freight,
+            "BONDED": cinder_structures.bonded,
+        }
+        loot = builder[role](s, design, w, d)
+    # North-facing plaques sit on the gatehouse, jamb or corner pier actually present in each design.
+    sign = {
+        "gate": (c - 4, 2, 1),
+        "lift": (c - 3, 2, 1),
+        "sluice": (c - 5, 2, 0),
+        "nursery": (c - 3, 2, 1),
+        "shrine": (c - 3, 2, 1),
+        "watch": (c - 2, 2, 1),
+        "ossuary": (3, 2, 2),
+        "kilns": (c - 3, 2, 1),
+        "survey": (c - 3, 2, 1),
+        "forge": (c - 3, 2, 1),
+        "quartz": (c - 3, 2, 1),
+        "exchange": (2, 2, 3),
+        "slag": (2, 2, 2),
+        "reservoir": (c - 2, 2, 2),
+        "pilgrim": (2, 1, 1),
+        "docks": (2, 2, 2),
+        "battery": (2, 2, 1),
+        "bastion": (c - 3, 2, 1),
+        "reliquary": (c - 3, 2, 1),
+        "belfry": (2, 2, 2),
+        "redoubt": (c - 3, 2, 1),
+        "tribunal": (c - 3, 2, 1),
+        "citadel": (c - 3, 2, 1),
+    }[design]
+    cinder_sign(s, name, *sign)
+    return finish_cinder_module(s, name, role, c, w, d, loot, design)
 
 
-def finish_cinder_module(s, name, role, c, w, d, loot):
+def finish_cinder_module(s, name, role, c, w, d, loot, design):
     for index, (x, y, z) in enumerate(loot):
         kind = "food" if index == 1 and role in ("SERVICE", "FREIGHT", "BONDED") else "loot"
         s.block(x, y, z, f"searchable_crates:{kind}_crate")
         s.block(x, y + 1, z, "air")
-    reached = check_access(s, name, role, c, w, d, loot)
+    console_x, floor, console_z = (
+        cinder_structures.terminal_controls(design, w, d) if role in ("START", "EXIT") else (c, 0, 6)
+    )
+    reached = check_access(s, name, role, c, w, d, loot, floor, console_z, walk_floor=floor, console_x=console_x)
     if role == "START" and not all((x, z) in reached for x in (c, c + 1) for z in (6, 7)):
         raise ValueError((name, "deployment slots cannot be reached"))
     posts = []
     if role not in ("START", "EXIT"):
-        for x, z in [(c, 4), (c + 3, d // 2), (c - 3, d - 5), (c, d - 3), (c - 3, 4), (c + 3, d - 4)]:
-            if (x, z) in reached and all(abs(x - px) + abs(z - pz) >= 4 for px, _, pz in posts):
+        candidates = [(c, 4), (c + 3, d // 2), (c - 3, d - 5), (c, d - 3), (c - 3, 4), (c + 3, d - 4)]
+        fallback = [
+            (c, d // 2),
+            (c - 1, d // 2),
+            (c + 1, d // 2),
+            (c, 2),
+            (c, d - 6),
+            (c, d - 2),
+            (c - 2, d // 2 + 3),
+            (c + 2, 7),
+        ]
+        for index, (x, z) in enumerate(candidates + fallback):
+            if index >= len(candidates) and len(posts) >= 3:
+                break
+            if (
+                (x, z) in reached
+                and not clear_at(s, x, 0, z)
+                and all(clear_at(s, x, y, z) for y in (1, 2))
+                and all(abs(x - px) + abs(z - pz) >= 4 for px, _, pz in posts)
+            ):
                 posts.append((x, 1, z))
         if len(posts) < 3:
             raise ValueError((name, "missing enemy posts", posts))
@@ -917,6 +768,10 @@ def build(destination, world_preset=None):
     }
     base, stations = lobby()
     world["data/craftov/structure/base.nbt"] = base.encode()
+    for name, (size, builder) in development_structures.PARCELS.items():
+        parcel = Structure(*size)
+        builder(parcel)
+        world[f"data/craftov/structure/development/{name}.nbt"] = parcel.encode()
     yard = {
         "type": "minecraft:overworld",
         "generator": {"type": "minecraft:flat", "settings": {"biome": "minecraft:the_void",
@@ -935,7 +790,7 @@ def build(destination, world_preset=None):
         "effects": "minecraft:the_nether", "infiniburn": "#minecraft:infiniburn_nether",
         "fixed_time": 18000, "ultrawarm": True, "natural": False, "coordinate_scale": 1.0,
         "bed_works": False, "respawn_anchor_works": False, "has_raids": False,
-        "has_skylight": False, "has_ceiling": False, "piglin_safe": True, "ambient_light": 0.24,
+        "has_skylight": False, "has_ceiling": False, "piglin_safe": True, "ambient_light": 0.36,
         "min_y": 0, "height": 192, "logical_height": 192, "monster_spawn_light_level": 0,
         "monster_spawn_block_light_limit": 0,
     }
@@ -947,6 +802,9 @@ def build(destination, world_preset=None):
             world[f"data/craftov/structure/settlement/{key}.nbt"] = template.encode()
             modules.append({"id": f"craftov:settlement/{key}", "role": role, "size": template.size,
                             "loot": loot, "posts": posts})
+            if role == "EXIT":
+                modules[-1]["control_floor"] = control_floor(design)
+                modules[-1]["control_depth"] = control_depth(design, depth)
     world["data/craftov/craftov/settlement_layout.json"] = {
         "base": {"structure": "craftov:base", "origin": [-16, 180, -12], "spawn": [16, 1, 17],
                  "stations": stations},
@@ -969,8 +827,14 @@ def build(destination, world_preset=None):
             key = name.lower().replace(" ", "_")
             template, loot, posts = cinder_module(role, name, width, depth, design)
             world[f"data/craftov/structure/cinder/{key}.nbt"] = template.encode()
-            cinder_modules.append({"id": f"craftov:cinder/{key}", "role": role, "size": template.size,
-                                   "loot": loot, "posts": posts})
+            entry = {"id": f"craftov:cinder/{key}", "role": role, "size": template.size,
+                     "loot": loot, "posts": posts}
+            if role == "START":
+                entry["deployment_floor"] = 1
+            if role == "EXIT":
+                entry["control_x"], entry["control_floor"], entry["control_depth"] = cinder_structures.terminal_controls(
+                    design, width, depth)
+            cinder_modules.append(entry)
     cinder_loot = {}
     for role, rolls, chance, bonus, entries in [
         ("START", 1, 100, [fire_resistance], [("quartz", 3, 2), ("gold_nugget", 2, 3)]),

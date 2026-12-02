@@ -21,48 +21,35 @@ final class BaseMenu extends AbstractContainerMenu {
     private static final int TOP = 54;
     private static final int FIRST_OFFER = 9;
     private static final int EXCHANGE = 6;
-    private static final int BACK = 45;
-    private static final int NEXT = 53;
 
     private final ServerPlayer viewer;
     private final RaidServer game;
     private final RaidConfig.Station station;
     private final BlockPos block;
-    private final int page;
     private MenuState displayed;
     private final SimpleContainer icons = new SimpleContainer(TOP);
 
     BaseMenu(int id, Inventory inventory, ServerPlayer viewer, RaidServer game,
-             RaidConfig.Station station, BlockPos block, int page) {
+             RaidConfig.Station station, BlockPos block) {
         super(MenuType.GENERIC_9x6, id);
         this.viewer = viewer;
         this.game = game;
         this.station = station;
         this.block = block;
-        this.page = page;
         for (int slot = 0; slot < TOP; slot++) {
             int x = 8 + (slot % 9) * 18;
             int y = 18 + (slot / 9) * 18;
-            if (isStash() && slot < TeamData.PAGE_SIZE) {
-                addSlot(new Slot(game.team().page(page), slot, x, y) {
-                    @Override
-                    public boolean mayPlace(ItemStack stack) {
-                        return false;
-                    }
-                });
-            } else {
-                addSlot(new Slot(icons, slot, x, y) {
-                    @Override
-                    public boolean mayPickup(Player player) {
-                        return false;
-                    }
+            addSlot(new Slot(icons, slot, x, y) {
+                @Override
+                public boolean mayPickup(Player player) {
+                    return false;
+                }
 
-                    @Override
-                    public boolean mayPlace(ItemStack stack) {
-                        return false;
-                    }
-                });
-            }
+                @Override
+                public boolean mayPlace(ItemStack stack) {
+                    return false;
+                }
+            });
         }
         for (int row = 0; row < 3; row++) {
             for (int column = 0; column < 9; column++) {
@@ -77,7 +64,6 @@ final class BaseMenu extends AbstractContainerMenu {
 
     static Component title(RaidConfig.Station station) {
         return switch (station) {
-            case STASH -> Component.literal("Old Warehouse (withdraw only)");
             case ARMORER -> Component.literal("Yard Armory");
             case QUARTERMASTER -> Component.literal("Quartermaster");
             case TASKS -> Component.translatable("quest.craftov.board");
@@ -94,12 +80,7 @@ final class BaseMenu extends AbstractContainerMenu {
                 game.running(), game.preparing(), game.isReady(viewer), team.cinderUnlocked, game.activeDestination());
         if (stateBeforeRefresh.equals(displayed)) return;
         displayed = stateBeforeRefresh;
-        if (isStash()) {
-            icons.setItem(BACK, page > 0 ? label(Items.ARROW, "Previous page") : ItemStack.EMPTY);
-            icons.setItem(NEXT, page + 1 < team.pageCount() ? label(Items.ARROW, "Next page") : ItemStack.EMPTY);
-            icons.setItem(49, label(Items.BARREL, "Warehouse page " + (page + 1) + " / " + team.pageCount(),
-                    "Move your old supplies to your own chests."));
-        } else if (isVendor()) {
+        if (isVendor()) {
             icons.setItem(4, label(Items.GOLD_INGOT, "Team funds: " + team.funds,
                     "Left-click an offer to buy it into your inventory.",
                     "Right-click a carried item here to sell one."));
@@ -190,7 +171,7 @@ final class BaseMenu extends AbstractContainerMenu {
     @Override
     public void clicked(int slot, int button, ClickType click, Player player) {
         if (!stillValid(player)) return;
-        if (slot >= 0 && slot < TOP && (!isStash() || slot >= TeamData.PAGE_SIZE)) {
+        if (slot >= 0 && slot < TOP) {
             if (getCarried().isEmpty()) {
                 if (isVendor() && (click == ClickType.PICKUP || click == ClickType.QUICK_MOVE)) {
                     if (station == RaidConfig.Station.QUARTERMASTER && slot == EXCHANGE) {
@@ -218,10 +199,7 @@ final class BaseMenu extends AbstractContainerMenu {
     }
 
     private void action(int slot) {
-        if (isStash()) {
-            if (slot == BACK && page > 0) game.menu(viewer, station, page - 1);
-            if (slot == NEXT && page + 1 < game.team().pageCount()) game.menu(viewer, station, page + 1);
-        } else if (station == RaidConfig.Station.DEPARTURE) {
+        if (station == RaidConfig.Station.DEPARTURE) {
             if (game.running()) {
                 if (slot == 22) game.observe(viewer);
             } else if (slot == 20) {
@@ -287,20 +265,7 @@ final class BaseMenu extends AbstractContainerMenu {
 
     @Override
     public ItemStack quickMoveStack(Player player, int index) {
-        if (!isStash() || index < 0 || index >= TeamData.PAGE_SIZE) return ItemStack.EMPTY;
-        Slot slot = slots.get(index);
-        if (!slot.hasItem()) return ItemStack.EMPTY;
-        ItemStack stack = slot.getItem();
-        ItemStack original = stack.copy();
-        if (!moveItemStackTo(stack, TOP, slots.size(), true)) return ItemStack.EMPTY;
-        if (stack.isEmpty()) slot.setByPlayer(ItemStack.EMPTY);
-        else slot.setChanged();
-        slot.onTake(player, stack);
-        return original;
-    }
-
-    private boolean isStash() {
-        return station == RaidConfig.Station.STASH;
+        return ItemStack.EMPTY;
     }
 
     private boolean isVendor() {

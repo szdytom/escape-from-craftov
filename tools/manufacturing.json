@@ -1,4 +1,10 @@
 {
+  "stations": {
+    "workbench": [2, 1, 4],
+    "index": [4, 1, 4],
+    "brewing": [6, 1, 4],
+    "gunsmith": [8, 1, 4]
+  },
   "recipes": [
     {
       "id": "ammo_9mm",

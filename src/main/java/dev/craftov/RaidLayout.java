@@ -6,10 +6,10 @@ import java.util.Map;
 import java.util.Random;
 
 final class RaidLayout {
-    static final int EDGE = 600;
-    static final int FREIGHT_START = 204;
-    static final int BONDED_START = 397;
-    static final int START_BUFFER = 92;
+    static final int EDGE = 800;
+    static final int FREIGHT_START = 272;
+    static final int BONDED_START = 529;
+    static final int START_BUFFER = 123;
 
     enum Role { START, EXIT, SERVICE, FREIGHT, BONDED, HIGH }
     enum RoadKind {
@@ -155,50 +155,50 @@ final class RaidLayout {
         }
 
         Layout build() {
-            var start = site(Role.START, 62, 77, Facing.EAST, 11);
-            var safeExit = site(Role.EXIT, 82, 512, horizontal(), 10);
-            var westFork = around(118, 176, 12);
-            var marshTurn = around(126, 296, 12);
-            var extractionFork = around(110, 422, 13);
-            var highwayBridge = crossing(261 + random.nextInt(54), RoadKind.HIGHWAY_BRIDGE, 36);
-            var serviceBridge = crossing(110 + random.nextInt(31), RoadKind.SERVICE_BRIDGE, 34);
-            var footbridge = crossing(439 + random.nextInt(41), RoadKind.FOOTBRIDGE, 33);
-            var freightJunction = around(293, 292, 15);
-            var switchyard = around(331, 409, 14);
-            int passZ = mapZ(random.nextBoolean() ? 168 + random.nextInt(48) : 360 + random.nextInt(55));
+            var start = site(Role.START, 83, 103, Facing.EAST, 11);
+            var safeExit = site(Role.EXIT, 109, 683, horizontal(), 10);
+            var westFork = around(157, 235, 12);
+            var marshTurn = around(168, 395, 12);
+            var extractionFork = around(147, 563, 13);
+            var highwayBridge = crossing(348 + random.nextInt(72), RoadKind.HIGHWAY_BRIDGE, 48);
+            var serviceBridge = crossing(147 + random.nextInt(41), RoadKind.SERVICE_BRIDGE, 45);
+            var footbridge = crossing(585 + random.nextInt(55), RoadKind.FOOTBRIDGE, 44);
+            var freightJunction = around(391, 389, 15);
+            var switchyard = around(441, 545, 14);
+            int passZ = mapZ(random.nextBoolean() ? 224 + random.nextInt(64) : 480 + random.nextInt(73));
             int ridgeX = terrain.ridge(passZ);
-            var passWest = new Point(ridgeX - 25, passZ);
-            var passEast = new Point(ridgeX + 25, passZ);
-            var bondedHill = around(474, 242, 14);
-            var quarryRoad = around(475, 420, 13);
-            var high = site(Role.HIGH, 526, 310, horizontal(), 14);
-            var deepExit = site(Role.EXIT, 535, 510, horizontal(), 10);
+            var passWest = new Point(ridgeX - 34, passZ);
+            var passEast = new Point(ridgeX + 34, passZ);
+            var bondedHill = around(632, 323, 14);
+            var quarryRoad = around(633, 560, 13);
+            var high = site(Role.HIGH, 701, 413, horizontal(), 14);
+            var deepExit = site(Role.EXIT, 713, 680, horizontal(), 10);
             var reserved = new ArrayList<>(buildings.stream().map(building -> building.bounds().expand(13)).toList());
             reserved.addAll(bridgeClearances);
             for (var junction : List.of(westFork, marshTurn, extractionFork, freightJunction, switchyard,
                     passWest, passEast, bondedHill, quarryRoad, approach(high), high.rear().step(high.front.opposite(), 9))) {
                 reserved.add(Rect.between(junction, junction).expand(11));
             }
-            var depotSite = reserve(RaidDevelopments.Kind.DISTRIBUTION, Role.FREIGHT, 310, 341, Facing.NORTH, reserved);
-            var switchSite = reserve(RaidDevelopments.Kind.RAIL_TERMINAL, Role.FREIGHT, 304, 465, Facing.EAST, reserved);
-            var bondedSite = reserve(RaidDevelopments.Kind.SECURITY_YARD, Role.BONDED, 516, 360, Facing.NORTH, reserved);
-            var hamletSite = reserve(RaidDevelopments.Kind.SERVICE_ROW, Role.SERVICE, 95, 217, Facing.EAST, reserved);
+            var depotSite = reserve(RaidDevelopments.Kind.DISTRIBUTION, Role.FREIGHT, 413, 455, Facing.NORTH, reserved);
+            var switchSite = reserve(RaidDevelopments.Kind.RAIL_TERMINAL, Role.FREIGHT, 405, 620, Facing.EAST, reserved);
+            var bondedSite = reserve(RaidDevelopments.Kind.SECURITY_YARD, Role.BONDED, 688, 480, Facing.NORTH, reserved);
+            var hamletSite = reserve(RaidDevelopments.Kind.SERVICE_ROW, Role.SERVICE, 127, 289, Facing.EAST, reserved);
 
-            var repair = site(Role.SERVICE, 126, 126, horizontal(), 11);
-            var woodland = site(Role.SERVICE, 56, 280, horizontal(), 12);
-            var wharf = site(Role.SERVICE, 132, 250, horizontal(), 9);
-            var turbines = site(Role.SERVICE, 59, 397, horizontal(), 12);
-            var roadside = site(Role.SERVICE, 134, 468, horizontal(), 11);
-            var siding = site(Role.FREIGHT, 282, 140, horizontal(), 11);
-            var dryDock = site(Role.FREIGHT, 324, 227, horizontal(), 10);
-            var freight = site(Role.FREIGHT, 267, 390, horizontal(), 11);
-            var loading = site(Role.FREIGHT, 276, 465, horizontal(), 10);
-            var coldStore = site(Role.FREIGHT, 327, 516, horizontal(), 10);
-            var watch = site(Role.BONDED, 470, 134, horizontal(), 10);
-            var gatehouse = site(Role.BONDED, 455, 323, horizontal(), 10);
-            var relay = site(Role.BONDED, 535, 199, horizontal(), 11);
-            var quarry = site(Role.BONDED, 548, 421, horizontal(), 9);
-            var depot = site(Role.BONDED, 476, 509, horizontal(), 12);
+            var repair = site(Role.SERVICE, 168, 168, horizontal(), 11);
+            var woodland = site(Role.SERVICE, 75, 373, horizontal(), 12);
+            var wharf = site(Role.SERVICE, 176, 333, horizontal(), 9);
+            var turbines = site(Role.SERVICE, 79, 529, horizontal(), 12);
+            var roadside = site(Role.SERVICE, 179, 624, horizontal(), 11);
+            var siding = site(Role.FREIGHT, 376, 187, horizontal(), 11);
+            var dryDock = site(Role.FREIGHT, 432, 303, horizontal(), 10);
+            var freight = site(Role.FREIGHT, 356, 520, horizontal(), 11);
+            var loading = site(Role.FREIGHT, 368, 620, horizontal(), 10);
+            var coldStore = site(Role.FREIGHT, 436, 688, horizontal(), 10);
+            var watch = site(Role.BONDED, 627, 179, horizontal(), 10);
+            var gatehouse = site(Role.BONDED, 607, 431, horizontal(), 10);
+            var relay = site(Role.BONDED, 713, 265, horizontal(), 11);
+            var quarry = site(Role.BONDED, 731, 561, horizontal(), 9);
+            var depot = site(Role.BONDED, 635, 679, horizontal(), 12);
 
             routes.drive(start);
             routes.drive(safeExit);

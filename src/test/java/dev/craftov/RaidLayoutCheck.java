@@ -16,6 +16,7 @@ public final class RaidLayoutCheck {
     private static final int SEEDS = 128;
 
     public static void main(String[] args) throws Exception {
+        require(RaidLayout.EDGE == 800, 0, "Both raid maps must cover 800 by 800 blocks");
         checkRoadsideEncounters();
         var pool = loadFootprints();
         var cinderPool = loadFootprints("cinder_layout");
@@ -26,12 +27,14 @@ public final class RaidLayoutCheck {
         for (long index = 0; index < SEEDS; index++) {
             long seed = (index % 2 == 0 ? index : -index) * 0x9E3779B97F4A7C15L;
             var layout = RaidLayout.generate(seed, pool);
+            checkExtent(layout, seed);
             check(layout, seed);
             checkManufacturingSites(layout, seed);
             starts.add(layout.start().door().z() < RaidLayout.EDGE / 2);
             passages.add(List.of(layout.bridgeZ(), layout.passZ()));
             traderLocations.add(layout.traderCamp().trader());
             var cinder = CinderLayout.generate(seed, cinderPool);
+            checkExtent(cinder, seed);
             checkCinder(cinder, seed);
             cinderStarts.add(cinder.start().door().z() < RaidLayout.EDGE / 2);
             if (index % 16 == 0) {
@@ -49,6 +52,16 @@ public final class RaidLayoutCheck {
         require(cinderStarts.size() == 2, 0, "Cinder layout never mirrors deployment");
         System.out.printf("Validated %d seeds each for Cargo Yard and Cinder Reach, including road grades, "
                 + "independent crossings, bridge-free trader access, safe extraction and Cargo Yard recipe sites.%n", SEEDS);
+    }
+
+    private static void checkExtent(RaidLayout.Layout layout, long seed) {
+        int edge = RaidLayout.EDGE;
+        var spawn = layout.spawn();
+        var westExit = layout.exits().getFirst().door();
+        var eastExit = layout.exits().getLast().door();
+        require(spawn.x() < edge / 4 && eastExit.x() > edge * 3 / 4
+                        && Math.abs(westExit.z() - spawn.z()) > edge * 3 / 5,
+                seed, "Deployment and extraction should span the expanded districts");
     }
 
     private static void checkManufacturingSites(RaidLayout.Layout layout, long seed) {
@@ -124,7 +137,7 @@ public final class RaidLayoutCheck {
         require(lava >= RaidLayout.EDGE * RaidLayout.EDGE * 0.30
                 && cover.containsAll(List.of(RaidTerrain.Surface.CRIMSON, RaidTerrain.Surface.WARPED,
                 RaidTerrain.Surface.BASALT, RaidTerrain.Surface.SOUL)), seed, "Cinder terrain lacks lava or biomes");
-        require(aroundAsh > underCanopy * 1.9 && terrain.trees().size() < 650
+        require(aroundAsh > underCanopy * 1.9 && terrain.trees().size() < RaidLayout.EDGE * RaidLayout.EDGE * (650.0 / 360_000)
                 && terrain.trees().stream().anyMatch(RaidTerrain.Tree::pine)
                 && terrain.trees().stream().anyMatch(tree -> !tree.pine()), seed, "Cinder fungal stands should be sparse");
         for (var road : layout.roads()) {

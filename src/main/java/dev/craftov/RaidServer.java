@@ -154,13 +154,19 @@ final class RaidServer {
             if (actionLevel == null) {
                 throw new IOException("Missing Craftov action dimension. Enable craftov_world.zip.");
             }
+            if (starting.getLevel(RaidDestination.CINDER.dimension) == null) {
+                throw new IOException("Missing Cinder Reach dimension. Create a new Craftov world.");
+            }
             config = RaidConfig.load(server);
             manufacturing = Manufacturing.load(server, config.base());
         } catch (IOException | RuntimeException failure) {
             throw new IllegalStateException("Could not initialize Craftov: " + failure.getMessage(), failure);
         }
         team = TeamData.get(base);
-        team.initializeFunds(config.rules().funds(), config.rules().currencyScale());
+        if (!team.currentFormat()) {
+            throw new IllegalStateException("This Craftov save predates the rebuilt maps. Create a new Craftov world.");
+        }
+        team.initializeFunds(config.rules().funds());
         QuestBook.install();
         prices = TradePrices.from(config.rules(), team.boughtChests);
         if (!team.basePlaced) {
@@ -168,10 +174,6 @@ final class RaidServer {
                     RandomSource.create(1L));
             team.basePlaced = true;
         }
-        if (!team.baseRenovated && config.base().structure().equals(Craftov.id("base"))) {
-            team.baseRenovated = BaseRenovation.apply(base, config.base());
-        }
-        if (config.base().structure().equals(Craftov.id("base"))) BaseRenovation.renameTaskBoard(base, config.base());
         manufacturing.placeStations(base, team);
         boolean interrupted = team.arenaDirty || !team.inFlight.isEmpty();
         if (interrupted) {
@@ -356,10 +358,8 @@ final class RaidServer {
                         consume(event);
                         if (station.getKey() == RaidConfig.Station.TASKS) {
                             QuestBook.open(team, player);
-                        } else if (station.getKey() != RaidConfig.Station.STASH || team.hasLegacyItems()) {
-                            menu(player, station.getKey(), 0);
                         } else {
-                            message(player, "Place your own chests inside the base.");
+                            menu(player, station.getKey());
                         }
                         return;
                     }
@@ -840,11 +840,11 @@ final class RaidServer {
                 && local.getZ() > 0 && local.getZ() < BASE_DEPTH - 1;
     }
 
-    void menu(ServerPlayer player, RaidConfig.Station station, int page) {
+    private void menu(ServerPlayer player, RaidConfig.Station station) {
         BlockPos pos = config.base().stations().get(station);
         if (!validMenu(player, pos)) return;
         player.openMenu(new SimpleMenuProvider((id, inventory, ignored) ->
-                new BaseMenu(id, inventory, player, this, station, pos, page), BaseMenu.title(station)));
+                new BaseMenu(id, inventory, player, this, station, pos), BaseMenu.title(station)));
     }
 
     boolean validMenu(ServerPlayer player, BlockPos pos) {
@@ -915,8 +915,6 @@ final class RaidServer {
         var next = new Raid(base.getRandom().nextLong(), destination);
         next.squad = squad.stream().map(ServerPlayer::getUUID).toList();
         arena = server.getLevel(destination.dimension);
-        // A saved world made with the original preset already has the reusable yard arena.
-        if (arena == null) arena = server.getLevel(RaidDestination.YARD.dimension);
         next.preparation = new ArenaPreparation(arena, config.district(destination), destination, next.seed);
         raid = next;
         ready.clear();
@@ -1166,7 +1164,7 @@ final class RaidServer {
         if (Operations.complete(team, order, uuid)) {
             if (order.personal()) updateCarryCapacity(player);
             if (order.funds() > 0) team.credit(order.funds());
-            if (order.id().equals(Operations.OPEN)) manufacturing.claimStarter(player, team);
+            if (order.id().equals(Operations.OPEN)) manufacturing.giveStarter(player);
             for (RaidConfig.Stack stack : order.supplies()) {
                 for (int remaining = stack.count(); remaining > 0;) {
                     ItemStack supply = stack.create();

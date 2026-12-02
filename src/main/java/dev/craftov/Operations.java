@@ -159,22 +159,12 @@ final class Operations {
         for (String milestone : VENDOR_MILESTONES) {
             if (complete(team, milestone)) tier++;
         }
-        return Math.max(tier, team.legacyVendorTier);
+        return tier;
     }
 
     static int trainingLevel(TeamData team, UUID player, String training) {
         if (complete(team, order(training + "_2"), player)) return 2;
         return complete(team, order(training + "_1"), player) ? 1 : 0;
-    }
-
-    static void migrateTrainingFood(TeamData team, UUID player) {
-        for (Order order : ORDERS) {
-            Objective food = OBJECTIVES.get(order.id + "_food");
-            if (food == null) continue;
-            boolean previouslyComplete = order.objectives.stream().filter(goal -> goal != food)
-                    .allMatch(goal -> progress(team, order, goal, player) >= goal.target);
-            if (previouslyComplete) team.objective(player, food.id, food.target);
-        }
     }
 
     private static void main(String id, int x, int y, Item icon, String before, int funds, Objective... objectives) {

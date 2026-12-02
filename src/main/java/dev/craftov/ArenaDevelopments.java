@@ -9,11 +9,10 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.RailBlock;
+import net.minecraft.world.level.block.LanternBlock;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
-import net.minecraft.world.level.block.state.properties.RailShape;
 
 final class ArenaDevelopments {
     private static final Block MASONRY = Blocks.STONE_BRICKS;
@@ -25,13 +24,22 @@ final class ArenaDevelopments {
         var plot = new Plot(level, site);
         switch (site.kind()) {
             case SERVICE_ROW -> serviceRow(plot);
-            case MOTOR_POOL -> motorPool(plot);
-            case ALLOTMENTS -> allotments(plot);
+            case MOTOR_POOL -> {
+                plot.placeTemplate("motor_pool");
+                plot.cache(14, 1, 21, SearchableCrates.MATERIAL_CRATE.get());
+            }
+            case ALLOTMENTS -> plot.placeTemplate("allotments");
             case DISTRIBUTION -> distribution(plot);
-            case RAIL_TERMINAL -> railTerminal(plot);
-            case TANK_FARM -> tankFarm(plot);
+            case RAIL_TERMINAL -> {
+                plot.placeTemplate("rail_terminal");
+                plot.cache(16, 1, 33, SearchableCrates.AMMO_CRATE.get());
+            }
+            case TANK_FARM -> {
+                plot.placeTemplate("tank_farm");
+                plot.cache(40, 1, 29, SearchableCrates.AMMO_CRATE.get());
+            }
             case SECURITY_YARD -> securityYard(plot);
-            case UTILITIES -> utilities(plot);
+            case UTILITIES -> plot.placeTemplate("utilities");
         }
         return new Structures(List.copyOf(plot.loot), List.copyOf(plot.posts));
     }
@@ -43,40 +51,23 @@ final class ArenaDevelopments {
         p.fill(2, 1, 24, 13, 1, 24, Blocks.MOSSY_COBBLESTONE_WALL);
         p.fill(19, 1, 24, 29, 1, 24, Blocks.OAK_FENCE);
         p.fill(34, 1, 25, 45, 1, 25, Blocks.MOSSY_COBBLESTONE_WALL);
-        vehicle(p, 7, 3, Blocks.BLUE_TERRACOTTA);
-        vehicle(p, 38, 3, Blocks.OXIDIZED_COPPER);
+        p.fill(2, 0, 6, 45, 0, 11, Blocks.STONE_BRICKS);
+        for (int x : new int[]{4, 13, 20, 29, 36, 43}) {
+            p.put(x, 1, 8, Blocks.BARREL);
+            p.put(x, 2, 8, Blocks.POTTED_FERN);
+        }
         lamp(p, 18, 8);
         lamp(p, 32, 8);
-    }
-
-    private static void motorPool(Plot p) {
-        p.fill(2, 0, 2, 45, 0, 28, Blocks.LIGHT_GRAY_CONCRETE);
-        shed(p, 3, 11, 23, 24, Blocks.POLISHED_ANDESITE, Blocks.DEEPSLATE_TILES, false);
-        for (int x : new int[]{30, 36, 42}) {
-            p.fill(x - 1, 0, 9, x - 1, 0, 23, Blocks.WHITE_CONCRETE);
-            vehicle(p, x, 12, x == 36 ? Blocks.RED_TERRACOTTA : Blocks.LIGHT_GRAY_TERRACOTTA);
-        }
-        p.fill(30, 1, 26, 42, 1, 29, Blocks.COBBLESTONE_WALL);
-        p.cache(14, 1, 21, SearchableCrates.MATERIAL_CRATE.get());
-    }
-
-    private static void allotments(Plot p) {
-        p.fill(6, 0, 6, 47, 0, 30, Blocks.DIRT);
-        for (int z = 7; z < 30; z += 4) {
-            p.fill(7, 0, z, 44, 0, z, Blocks.COARSE_DIRT);
-            p.fill(7, 0, z + 1, 44, 0, z + 1, Blocks.MUD);
-            p.fill(7, 0, z + 2, 44, 0, z + 2, Blocks.MOSS_BLOCK);
-        }
-        p.fill(7, 0, 20, 44, 0, 20, Blocks.MUD_BRICKS);
-        house(p, 48, 16, 55, 25, TIMBER, Blocks.BRICKS);
-        p.fill(9, 1, 32, 15, 1, 33, Blocks.HAY_BLOCK);
-        p.fill(28, 1, 32, 41, 1, 32, Blocks.OAK_FENCE);
     }
 
     private static void distribution(Plot p) {
         fence(p, false);
         ArenaArchitecture.distributionBuildings(p);
         house(p, 59, 4, 69, 11, Blocks.BRICKS, Blocks.MUD_BRICKS);
+        p.fill(60, 1, 9, 64, 1, 9, Blocks.SPRUCE_SLAB);
+        p.put(64, 1, 9, Blocks.CARTOGRAPHY_TABLE);
+        p.put(60, 1, 10, Blocks.BOOKSHELF);
+        p.put(67, 1, 10, Blocks.BARREL);
         p.fill(30, 0, 7, 30, 0, 37, Blocks.YELLOW_TERRACOTTA);
         p.fill(46, 0, 13, 46, 0, 44, Blocks.YELLOW_TERRACOTTA);
         for (int z : new int[]{12, 26, 40}) {
@@ -84,76 +75,61 @@ final class ArenaDevelopments {
         }
         container(p, 40, 27, 4, 10, Blocks.BLUE_TERRACOTTA);
         container(p, 40, 39, 4, 8, Blocks.TERRACOTTA);
-        vehicle(p, 8, 3, Blocks.WHITE_TERRACOTTA);
-        vehicle(p, 45, 4, Blocks.BLUE_TERRACOTTA);
+        p.fill(59, 5, 4, 69, 5, 11, Blocks.BRICKS);
+        p.fill(58, 6, 3, 70, 6, 12, Blocks.SMOOTH_STONE_SLAB);
+        p.fill(58, 7, 3, 70, 10, 12, Blocks.AIR);
+        p.fill(60, 2, 4, 62, 3, 4, Blocks.GLASS);
+        p.fill(66, 2, 4, 68, 3, 4, Blocks.GLASS);
+        p.fill(63, 1, 4, 65, 3, 4, Blocks.AIR);
+        p.fill(63, 4, 2, 65, 4, 3, Blocks.SMOOTH_STONE_SLAB);
+        p.hangingLantern(64, 3, 3);
+        p.put(61, 2, 9, Blocks.LANTERN);
+        p.fill(67, 1, 3, 69, 1, 3, Blocks.OAK_LEAVES);
+        lamp(p, 39, 19);
         lamp(p, 31, 11);
         lamp(p, 46, 35);
-    }
-
-    private static void railTerminal(Plot p) {
-        fence(p, false);
-        ArenaArchitecture.railwayBuildings(p);
-        for (int z : new int[]{9, 16}) {
-            p.fill(3, 0, z - 1, 58, 0, z + 1, Blocks.GRAVEL);
-            for (int x = 4; x <= 56; x++) {
-                if (x % 3 == 0) p.fill(x, 0, z - 1, x, 0, z + 1, TIMBER);
-                p.rail(x, z);
-            }
-        }
-        container(p, 9, 14, 15, 5, Blocks.RED_TERRACOTTA);
-        container(p, 34, 7, 15, 5, Blocks.GRAY_TERRACOTTA);
-        p.fill(4, 1, 21, 58, 1, 21, Blocks.SMOOTH_STONE);
-        p.fill(51, 1, 25, 58, 2, 26, TIMBER);
-        p.fill(6, 1, 18, 10, 3, 19, Blocks.YELLOW_CONCRETE);
-        p.fill(6, 4, 18, 22, 4, 18, Blocks.YELLOW_CONCRETE);
-    }
-
-    private static void tankFarm(Plot p) {
-        fence(p, false);
-        tank(p, 12, 18, 7);
-        tank(p, 31, 19, 8);
-        tank(p, 21, 26, 5);
-        p.fill(11, 2, 8, 39, 2, 8, Blocks.WEATHERED_COPPER);
-        p.fill(39, 2, 8, 39, 2, 20, Blocks.WEATHERED_COPPER);
-        for (int x : new int[]{11, 18, 25, 32, 39}) p.fill(x, 1, 8, x, 2, 8, Blocks.ANDESITE_WALL);
-        lamp(p, 42, 24);
-        p.cache(40, 1, 29, SearchableCrates.AMMO_CRATE.get());
     }
 
     private static void securityYard(Plot p) {
         fence(p, true);
         ArenaArchitecture.inspectionHall(p);
         ArenaArchitecture.gatehouse(p);
-        shed(p, 43, 12, 61, 39, Blocks.POLISHED_ANDESITE, Blocks.DEEPSLATE_TILES, false);
-        house(p, 5, 4, 15, 11, MASONRY, Blocks.DEEPSLATE_TILES);
-        p.fill(30, 1, 10, 36, 1, 10, Blocks.POLISHED_DEEPSLATE_WALL);
+        shed(p, 43, 12, 61, 39, Blocks.POLISHED_ANDESITE, Blocks.DEEPSLATE_TILES);
+        // Open the vehicle shed toward the inspection lane. Retain the rear supply wall and the service benches.
+        p.fill(44, 1, 12, 60, 5, 12, Blocks.AIR);
+        p.fill(43, 1, 14, 43, 5, 36, Blocks.AIR);
+        for (int z : new int[]{13, 21, 29, 37}) {
+            p.fill(43, 1, z, 43, 6, z, Blocks.POLISHED_ANDESITE);
+            p.stair(43, 1, z - 1, Blocks.STONE_BRICK_STAIRS, RaidLayout.Facing.SOUTH);
+            p.hangingLantern(44, 5, z + 1);
+        }
+        p.fill(5, 0, 4, 16, 0, 12, Blocks.SMOOTH_STONE);
+        p.fill(6, 1, 5, 6, 1, 11, Blocks.OAK_LEAVES);
+        p.fill(45, 6, 18, 60, 6, 18, Blocks.POLISHED_DEEPSLATE);
+        for (int x : new int[]{48, 54, 59}) p.hangingLantern(x, 5, 18);
+        p.fill(58, 1, 20, 58, 2, 28, Blocks.BARREL);
+        p.put(47, 1, 35, Blocks.SMITHING_TABLE);
+        for (int x : new int[]{47, 51, 55, 59}) p.fill(x, 0, 4, x, 0, 9, Blocks.WHITE_CONCRETE);
+        p.fill(31, 0, 3, 33, 0, 13, Blocks.GRAY_CONCRETE);
         p.fill(35, 1, 14, 35, 2, 33, Blocks.IRON_BARS);
         p.fill(35, 1, 17, 35, 2, 20, Blocks.AIR);
         p.fill(35, 1, 25, 35, 2, 28, Blocks.AIR);
         p.fill(36, 1, 37, 41, 2, 38, Blocks.GRAY_CONCRETE);
         p.fill(4, 1, 42, 15, 2, 43, Blocks.POLISHED_DEEPSLATE);
-        container(p, 20, 5, 5, 8, Blocks.GREEN_TERRACOTTA);
+        p.fill(20, 0, 10, 27, 0, 13, Blocks.STONE_BRICKS);
         vehicle(p, 52, 5, Blocks.GRAY_TERRACOTTA);
         lamp(p, 33, 11);
         lamp(p, 38, 37);
         p.cache(51, 1, 24, SearchableCrates.AMMO_CRATE.get());
     }
 
-    private static void utilities(Plot p) {
-        fence(p, false);
-        house(p, 5, 13, 15, 24, MASONRY, Blocks.DEEPSLATE_TILES);
-        for (int x : new int[]{22, 30}) {
-            p.fill(x, 1, 10, x + 4, 4, 16, Blocks.POLISHED_ANDESITE);
-            p.fill(x + 1, 5, 11, x + 1, 7, 15, Blocks.IRON_BARS);
-            p.fill(x + 3, 5, 11, x + 3, 7, 15, Blocks.LIGHTNING_ROD);
-        }
-        p.fill(23, 1, 20, 34, 1, 23, Blocks.EXPOSED_COPPER);
-        lamp(p, 32, 23);
-    }
-
     private static void house(Plot p, int x, int z, int ex, int ez, Block wall, Block roof) {
         p.fill(x, 0, z, ex, 0, ez, MASONRY);
         p.walls(x, 1, z, ex, 4, ez, wall);
+        p.walls(x, 1, z, ex, 1, ez, MASONRY);
+        for (int column : new int[]{x, ex}) {
+            for (int row : new int[]{z, ez}) p.fill(column, 2, row, column, 4, row, Blocks.POLISHED_ANDESITE);
+        }
         p.fill(x + 2, 2, z, x + 3, 3, z, Blocks.GRAY_STAINED_GLASS_PANE);
         p.fill(ex - 3, 2, ez, ex - 2, 3, ez, Blocks.GLASS_PANE);
         int door = (x + ex) / 2;
@@ -161,18 +137,24 @@ final class ArenaDevelopments {
         for (int column = x - 1; column <= ex + 1; column++) {
             int rise = Math.min(3, Math.min(column - x + 1, ex + 1 - column) / 2);
             p.fill(column, 5 + rise, z - 1, column, 5 + rise, ez + 1, roof);
+            p.fill(column, 5, z, column, 4 + rise, z, wall);
+            p.fill(column, 5, ez, column, 4 + rise, ez, wall);
         }
         p.fill(ex - 2, 5, ez - 2, ex - 1, 8, ez - 1, Blocks.BRICKS);
+        int beam = (z + ez) / 2;
+        p.fill(x + 1, 4, beam, ex - 1, 4, beam, TIMBER);
+        p.hangingLantern(door, 3, beam);
     }
 
-    private static void shed(Plot p, int x, int z, int ex, int ez, Block wall, Block roof, boolean sideDoor) {
+    private static void shed(Plot p, int x, int z, int ex, int ez, Block wall, Block roof) {
         p.fill(x, 0, z, ex, 0, ez, Blocks.SMOOTH_STONE);
         p.walls(x, 1, z, ex, 6, ez, wall);
         int loading = (x + ex) / 2;
         p.fill(loading - 3, 1, z, loading + 3, 4, z, Blocks.AIR);
-        if (sideDoor) {
-            int side = (z + ez) / 2;
-            p.fill(ex, 1, side - 2, ex, 4, side + 2, Blocks.AIR);
+        p.fill(x, 5, z - 1, ex, 5, z - 1, Blocks.POLISHED_ANDESITE_SLAB);
+        for (int column : new int[]{x, loading - 4, loading + 4, ex}) {
+            p.fill(column, 2, z - 1, column, 6, z - 1, Blocks.STONE_BRICKS);
+            p.put(column, 1, z - 1, Blocks.POLISHED_DEEPSLATE);
         }
         p.fill(x + 2, 4, z, loading - 5, 5, z, Blocks.GRAY_STAINED_GLASS_PANE);
         p.fill(loading + 5, 4, ez, ex - 2, 5, ez, Blocks.GRAY_STAINED_GLASS_PANE);
@@ -186,6 +168,11 @@ final class ArenaDevelopments {
         for (int aisle = x + 3; aisle < ex - 4; aisle += 7) {
             p.fill(aisle, 1, z + 6, aisle + 1, 2, Math.min(ez - 7, z + 13), TIMBER);
             if (ez - z >= 20) p.fill(aisle, 1, ez - 10, aisle + 1, 3, ez - 6, Blocks.BROWN_TERRACOTTA);
+        }
+        for (int row = z + 3; row < ez; row += 6) {
+            p.fill(x + 1, 6, row, ex - 1, 6, row, Blocks.POLISHED_DEEPSLATE);
+            p.hangingLantern(loading - 4, 5, row);
+            p.hangingLantern(loading + 4, 5, row);
         }
     }
 
@@ -210,21 +197,6 @@ final class ArenaDevelopments {
         p.fill(x, 1, z, x + w - 1, 3, z + d - 1, shell);
         p.fill(x + 1, 3, z, x + w - 2, 3, z + d - 1, Blocks.GRAY_CONCRETE);
         p.fill(x + 1, 1, z, x + w - 2, 2, z, Blocks.POLISHED_ANDESITE);
-    }
-
-    private static void tank(Plot p, int x, int z, int radius) {
-        for (int dx = -radius; dx <= radius; dx++) {
-            for (int dz = -radius; dz <= radius; dz++) {
-                int d2 = dx * dx + dz * dz;
-                if (d2 > radius * radius) continue;
-                p.put(x + dx, 7, z + dz, Blocks.SMOOTH_STONE);
-                if (d2 >= (radius - 1) * (radius - 1)) {
-                    p.fill(x + dx, 1, z + dz, x + dx, 6, z + dz, Blocks.POLISHED_ANDESITE);
-                    p.put(x + dx, 5, z + dz, Blocks.LIGHT_GRAY_TERRACOTTA);
-                }
-            }
-        }
-        p.fill(x - 1, 8, z - 1, x + 1, 8, z + 1, Blocks.WEATHERED_CUT_COPPER);
     }
 
     private static void vehicle(Plot p, int x, int z, Block color) {
@@ -252,6 +224,11 @@ final class ArenaDevelopments {
         Plot(ServerLevel level, RaidDevelopments.Parcel site) {
             this.level = level;
             this.site = site;
+        }
+
+        void placeTemplate(String name) {
+            var origin = site.local(0, 0);
+            ArenaWorld.placeDevelopment(level, name, new BlockPos(origin.x(), site.y(), origin.z()), site.front());
         }
 
         void walls(int x, int low, int z, int ex, int high, int ez, Block block) {
@@ -287,6 +264,14 @@ final class ArenaDevelopments {
         }
 
         void stair(int x, int y, int z, Block block, RaidLayout.Facing facing) {
+            put(x, y, z, block.defaultBlockState().setValue(StairBlock.FACING, rotated(facing)));
+        }
+
+        void hangingLantern(int x, int y, int z) {
+            put(x, y, z, Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true));
+        }
+
+        private Direction rotated(RaidLayout.Facing facing) {
             Direction direction = switch (facing) {
                 case NORTH -> Direction.NORTH;
                 case EAST -> Direction.EAST;
@@ -294,13 +279,7 @@ final class ArenaDevelopments {
                 case WEST -> Direction.WEST;
             };
             for (int rotation = 0; rotation < site.front().ordinal(); rotation++) direction = direction.getClockWise();
-            put(x, y, z, block.defaultBlockState().setValue(StairBlock.FACING, direction));
-        }
-
-        void rail(int x, int z) {
-            boolean eastWest = site.front() == RaidLayout.Facing.NORTH || site.front() == RaidLayout.Facing.SOUTH;
-            put(x, 1, z, Blocks.RAIL.defaultBlockState().setValue(RailBlock.SHAPE,
-                    eastWest ? RailShape.EAST_WEST : RailShape.NORTH_SOUTH));
+            return direction;
         }
 
         void put(int x, int y, int z, Block block) {

@@ -306,7 +306,6 @@
   "manufacturing.craftov.field_book": "The field trader sometimes sells a copy for %s iron ingots.",
   "manufacturing.craftov.base_book": "Left-click to buy the recipe for %s.",
   "manufacturing.craftov.book_bought": "Knowledge Book purchased. Hold it and right-click to register it.",
-  "manufacturing.craftov.starter_pickup": "Claim first extraction crafting supplies",
   "manufacturing.craftov.starter_claimed": "Received the 9mm recipe and materials. Hold the book and right-click to register it.",
   "manufacturing.craftov.progress": "Recipes learned · %s / %s",
   "manufacturing.craftov.learned": "Learned",

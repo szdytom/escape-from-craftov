@@ -306,7 +306,6 @@
   "manufacturing.craftov.field_book": "流浪商人偶尔出售抄本，售价 %s 铁锭。",
   "manufacturing.craftov.base_book": "左键购买配方，售价 %s 资金。",
   "manufacturing.craftov.book_bought": "已购买知识之书。手持书右键登记。",
-  "manufacturing.craftov.starter_pickup": "领取首次撤离的制造补给",
   "manufacturing.craftov.starter_claimed": "获得 9mm 弹药配方和试做材料。手持书右键登记。",
   "manufacturing.craftov.progress": "已登记 %s / %s",
   "manufacturing.craftov.learned": "已登记",

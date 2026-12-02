@@ -9,6 +9,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.ai.village.poi.PoiManager;
+import net.minecraft.world.entity.ai.village.poi.PoiRecord;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FenceBlock;
@@ -57,6 +59,11 @@ final class ArenaSurface {
         // The arena owns these sections. Replace each palette before the chunk is exposed to players.
         var oldLights = new ArrayList<BlockPos>();
         var position = chunk.getPos();
+        var pois = level.getPoiManager();
+        // Bulk section replacement bypasses the ordinary block-change notifications for old workstations.
+        var previousPois = pois.getInChunk(type -> true, position, PoiManager.Occupancy.ANY)
+                .map(PoiRecord::getPos).filter(pos -> pos.getY() >= LOW && pos.getY() <= HIGH).toList();
+        previousPois.forEach(pois::remove);
         var sections = chunk.getSections();
         var previousTop = new int[256];
         for (int i = 0; i < previousTop.length; i++) {

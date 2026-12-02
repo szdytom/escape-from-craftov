@@ -295,15 +295,8 @@ final class Manufacturing {
         return recipes.get(keys.getFirst().getPath());
     }
 
-    boolean canClaimStarter(TeamData team) {
-        return !team.starterRecipeClaimed && Operations.complete(team, Operations.OPEN);
-    }
-
-    void claimStarter(ServerPlayer player, TeamData team) {
-        if (!canClaimStarter(team)) return;
+    void giveStarter(ServerPlayer player) {
         Recipe recipe = recipes.get(STARTER);
-        team.starterRecipeClaimed = true;
-        team.setDirty();
         give(player, recipe.book(), 1);
         recipe.inputs.forEach(input -> give(player, input.create(), input.count()));
         tell(player, "starter_claimed");

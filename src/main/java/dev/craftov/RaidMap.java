@@ -45,7 +45,7 @@ record RaidMap(byte[] terrain, List<RaidMap.Site> sites, RaidDestination destina
     record Site(Kind kind, RaidLayout.Rect bounds, RaidLayout.Point anchor, String name) {}
 
     static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar("3").optional()
+        event.registrar("4").optional()
                 .playToClient(TYPE, CODEC, (map, context) -> RaidMapClient.receive(map))
                 .playToClient(RaidMapPlayers.TYPE, RaidMapPlayers.CODEC, (players, context) -> RaidMapClient.receive(players));
     }

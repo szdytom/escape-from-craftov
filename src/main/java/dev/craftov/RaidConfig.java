@@ -46,7 +46,7 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
     static final int MAX_TRADE_OFFERS = 27;
     static final int MAX_ATTACHMENT_PRICES = 4096;
 
-    enum Station { STASH, ARMORER, QUARTERMASTER, TASKS, DEPARTURE }
+    enum Station { ARMORER, QUARTERMASTER, TASKS, DEPARTURE }
     enum Kind { ITEM, GUN, AMMO, POTION, ATTACHMENT }
     enum Threat { LOOKOUT, PATROL, WARDEN, MARKSMAN }
     enum WeaponStyle { STANDARD, SHOTGUN, BOLT_ACTION, CROSSBOW, ROCKET }
@@ -54,10 +54,9 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
 
     record Base(ResourceLocation structure, BlockPos origin, BlockPos spawn, Map<Station, BlockPos> stations) {}
     record Module(ResourceLocation structure, RaidLayout.Footprint footprint,
-                  List<BlockPos> loot, List<BlockPos> posts) {}
+                  List<BlockPos> loot, List<BlockPos> posts, int deploymentFloor, int controlX, int controlFloor, int controlDepth) {}
     record District(Map<RaidLayout.Role, List<Module>> modules, Map<RaidLayout.Role, DistrictLoot> loot) {}
     private static final ResourceLocation CHEST = ResourceLocation.withDefaultNamespace("chest");
-    private static final ResourceLocation HEALING_POTION = ResourceLocation.withDefaultNamespace("strong_healing");
 
     record Trade(Stack stack, int buy, int sell, int unlock) {
         boolean isCurrency() {
@@ -157,7 +156,7 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
             return new Stack(Kind.ITEM, ARROW, random.nextIntBetweenInclusive(8, 14));
         }
     }
-    record Rules(List<Stack> starter, ResourceLocation cargo, long funds, int currencyScale, int chestPriceStep,
+    record Rules(List<Stack> starter, ResourceLocation cargo, long funds, int chestPriceStep,
                  double bulletResistance, float raidExhaustionPerMinute,
                  Map<Station, List<Trade>> vendors, Map<ResourceLocation, Integer> sell,
                  Map<ResourceLocation, Integer> attachmentSell, Map<ResourceLocation, Integer> stackLimits,
@@ -257,14 +256,14 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
         var cinderEnemies = read(server, "cinder_enemies");
         var profiles = new EnumMap<CinderEnemy, Enemy>(CinderEnemy.class);
         for (var role : CinderEnemy.values()) profiles.put(role, enemy(cinderEnemies.getAsJsonObject(role.name())));
-        return new RaidConfig(base, new District(loadModules(server, world, ArenaWorld.HEIGHT),
+        return new RaidConfig(base, new District(loadModules(server, world, 24, 16, 28),
                 loadLoot(server, rules.getAsJsonObject("loot"))),
-                new District(loadModules(server, cinder, 16), loadLoot(server, cinder.getAsJsonObject("loot"))),
+                new District(loadModules(server, cinder, 27, 24, 29), loadLoot(server, cinder.getAsJsonObject("loot"))),
                 loadRules(rules), Map.copyOf(profiles));
     }
 
     private static Map<RaidLayout.Role, List<Module>> loadModules(MinecraftServer server, JsonObject world,
-                                                                int maxHeight) {
+                                                                int maxWidth, int maxHeight, int maxDepth) {
         var modules = new EnumMap<RaidLayout.Role, List<Module>>(RaidLayout.Role.class);
         for (JsonElement value : world.getAsJsonArray("modules")) {
             JsonObject module = value.getAsJsonObject();
@@ -274,12 +273,6 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
             Vec3i size = template.getSize();
             require(size.equals(pos(module.get("size"))), "Template size differs from catalog: " + structure);
             var role = RaidLayout.Role.valueOf(str(module, "role"));
-            int maxWidth = role == RaidLayout.Role.HIGH ? 21 : 19;
-            int maxDepth = switch (role) {
-                case START, EXIT -> 13;
-                case HIGH -> 21;
-                default -> 19;
-            };
             require(size.getX() >= 9 && size.getX() <= maxWidth && size.getZ() >= 9 && size.getZ() <= maxDepth
                     && size.getY() > 3 && size.getY() <= maxHeight, "Incorrect dimensions for " + structure);
             var loot = modulePoints(module, "loot", size, structure);
@@ -291,8 +284,16 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
                 default -> 1;
             };
             require(posts.size() >= requiredPosts, "Missing enemy posts: " + structure);
+            int deploymentFloor = module.has("deployment_floor") ? module.get("deployment_floor").getAsInt() : 0;
+            int controlX = module.has("control_x") ? module.get("control_x").getAsInt() : size.getX() / 2;
+            require(deploymentFloor >= 0 && deploymentFloor + 2 < size.getY(), "Invalid deployment floor: " + structure);
+            require(controlX > 0 && controlX < size.getX() - 1, "Invalid control position: " + structure);
+            int controlFloor = module.has("control_floor") ? module.get("control_floor").getAsInt() : 0;
+            int controlDepth = module.has("control_depth") ? module.get("control_depth").getAsInt() : 6;
+            require(controlDepth > 0 && controlDepth < size.getZ() - 1, "Invalid control depth: " + structure);
+            require(controlFloor >= 0 && controlFloor + 2 < size.getY(), "Invalid control floor: " + structure);
             modules.computeIfAbsent(role, ignored -> new ArrayList<>()).add(new Module(structure,
-                    new RaidLayout.Footprint(size.getX(), size.getZ()), loot, posts));
+                    new RaidLayout.Footprint(size.getX(), size.getZ()), loot, posts, deploymentFloor, controlX, controlFloor, controlDepth));
         }
         for (RaidLayout.Role role : RaidLayout.Role.values()) {
             require(modules.containsKey(role), "Missing module role " + role);
@@ -400,7 +401,7 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
         require(enemies.size() == Threat.values().length, "Missing enemy profile");
         var cargo = id(json, "cargo");
         new Stack(Kind.ITEM, cargo, 1).validate();
-        return new Rules(stacks(json, "starter"), cargo, funds, currencyScale, chestPriceStep, bulletResistance,
+        return new Rules(stacks(json, "starter"), cargo, funds, chestPriceStep, bulletResistance,
                 raidExhaustionPerMinute, vendors, sell, Map.copyOf(attachmentSell), stackLimits, Map.copyOf(enemies));
     }
 
@@ -530,9 +531,7 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
         var kind = Kind.valueOf(str(json, "kind"));
         var id = id(json, "id");
         int count = number(json, "count");
-        // Existing worlds may still have an older standalone gameplay pack enabled.
-        var stack = kind == Kind.ITEM && id.equals(Craftov.id("dressing"))
-                ? new Stack(Kind.POTION, HEALING_POTION, count) : new Stack(kind, id, count);
+        var stack = new Stack(kind, id, count);
         stack.validate();
         return stack;
     }

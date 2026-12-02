@@ -6,8 +6,6 @@ import java.util.List;
 import java.util.Random;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
 
 import static dev.craftov.RaidLayout.*;
 
@@ -25,7 +23,7 @@ record TraderCamp(Point gate, Facing front, int y, int approachLength) {
     }
 
     Point trader() {
-        return at(4, 4);
+        return at(-2, 7);
     }
 
     BlockPos traderPosition() {
@@ -94,37 +92,7 @@ record TraderCamp(Point gate, Facing front, int y, int approachLength) {
     }
 
     void place(ServerLevel level) {
-        // Striped A-frame canopy, open at the front, with a clear path to the trader beside it.
-        for (int depth = 3; depth <= 9; depth++) {
-            for (int sideways = -5; sideways <= 1; sideways++) {
-                int roof = 6 - Math.abs(sideways + 2);
-                set(level, sideways, roof, depth, depth == 3 || depth == 9 ? Blocks.GREEN_WOOL : Blocks.WHITE_WOOL);
-            }
-        }
-        for (int sideways = -4; sideways <= 0; sideways++) {
-            for (int height = 1; height < 6 - Math.abs(sideways + 2); height++) {
-                set(level, sideways, height, 9, Blocks.GREEN_WOOL);
-            }
-        }
-        for (int depth = 3; depth <= 9; depth += 3) {
-            for (int height = 1; height <= 2; height++) {
-                set(level, -5, height, depth, Blocks.SPRUCE_FENCE);
-                set(level, 1, height, depth, Blocks.SPRUCE_FENCE);
-            }
-        }
-        set(level, -2, 5, 5, Blocks.GLOWSTONE);
-        set(level, -2, 5, 7, Blocks.GLOWSTONE);
-        set(level, 2, 1, 4, Blocks.CRAFTING_TABLE);
-        set(level, 4, 1, 6, Blocks.SPRUCE_FENCE);
-        set(level, 4, 2, 6, Blocks.GLOWSTONE);
-    }
-
-    private void set(ServerLevel level, int sideways, int height, int depth, Block material) {
-        level.setBlock(block(sideways, height, depth), material.defaultBlockState(), Block.UPDATE_ALL);
-    }
-
-    private BlockPos block(int sideways, int height, int depth) {
-        var point = at(sideways, depth);
-        return new BlockPos(point.x(), y + height, point.z());
+        var origin = at(-HALF_WIDTH, 0);
+        ArenaWorld.placeDevelopment(level, "trader_camp", new BlockPos(origin.x(), y, origin.z()), front);
     }
 }

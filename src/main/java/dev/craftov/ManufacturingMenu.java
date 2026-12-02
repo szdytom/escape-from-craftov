@@ -22,7 +22,6 @@ final class ManufacturingMenu extends AbstractContainerMenu {
     private static final int PAGE_SIZE = 36;
     private static final int BREWING = 0;
     private static final int GUNSMITH = 2;
-    private static final int STARTER = 4;
     private static final int HELP = 8;
     private static final int BACK = 45;
     private static final int NEXT = 53;
@@ -37,7 +36,7 @@ final class ManufacturingMenu extends AbstractContainerMenu {
     private MenuState rendered;
 
     private record MenuState(int learned, boolean brewing, boolean gunsmith, int fuel,
-                             boolean starter, List<Boolean> availability) {}
+                             List<Boolean> availability) {}
 
     ManufacturingMenu(int id, Inventory inventory, ServerPlayer viewer, RaidServer game,
                       Manufacturing manufacturing, Manufacturing.Station station, int page) {
@@ -75,8 +74,7 @@ final class ManufacturingMenu extends AbstractContainerMenu {
         TeamData team = game.team();
         int learned = (int) recipes.stream().filter(recipe -> team.learnedRecipes.contains(recipe.id())).count();
         var state = new MenuState(learned, team.brewingInstalled, team.gunsmithInstalled,
-                team.brewingFuel, manufacturing.canClaimStarter(team),
-                recipes.stream().map(recipe -> recipe.available(team)).toList());
+                team.brewingFuel, recipes.stream().map(recipe -> recipe.available(team)).toList());
         if (state.equals(rendered)) return;
         rendered = state;
         if (station == Manufacturing.Station.INDEX) {
@@ -84,7 +82,6 @@ final class ManufacturingMenu extends AbstractContainerMenu {
                     line(team.brewingInstalled ? "station_ready" : "brewing_offer", Manufacturing.BREWING_PRICE)));
             display.setItem(GUNSMITH, label(Items.SMITHING_TABLE, Manufacturing.Station.GUNSMITH.title(),
                     line(team.gunsmithInstalled ? "station_ready" : "gunsmith_offer", Manufacturing.GUNSMITH_PRICE)));
-            display.setItem(STARTER, state.starter ? label(Items.CHEST, line("starter_pickup")) : ItemStack.EMPTY);
             display.setItem(HELP, label(Items.KNOWLEDGE_BOOK, line("progress", state.learned(), recipes.size()),
                     line("register_hint"), line("workbench_hint")));
         } else if (station == Manufacturing.Station.BREWING) {
@@ -170,7 +167,6 @@ final class ManufacturingMenu extends AbstractContainerMenu {
             switch (slot) {
                 case BREWING -> manufacturing.install(viewer, game.team(), Manufacturing.Station.BREWING);
                 case GUNSMITH -> manufacturing.install(viewer, game.team(), Manufacturing.Station.GUNSMITH);
-                case STARTER -> manufacturing.claimStarter(viewer, game.team());
                 default -> { }
             }
         }

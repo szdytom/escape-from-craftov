@@ -32,7 +32,6 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 final class ArenaWorld {
-    static final int HEIGHT = 10;
     static final int EDGE = RaidLayout.EDGE;
     static final int LAST_CHUNK = (EDGE - 1) >> 4;
     record Exit(BlockPos lever, BlockPos lamp, AABB zone) {}
@@ -49,6 +48,19 @@ final class ArenaWorld {
         if (!template.placeInWorld(level, anchor, anchor, placement, random, Block.UPDATE_CLIENTS)) {
             throw new IllegalStateException("Could not place " + structure + " at " + anchor);
         }
+    }
+
+    static void placeDevelopment(ServerLevel level, String name, BlockPos origin, RaidLayout.Facing front) {
+        place(level, Craftov.id("development/" + name), origin, rotation(front), RandomSource.create(origin.asLong()));
+    }
+
+    private static Rotation rotation(RaidLayout.Facing front) {
+        return switch (front) {
+            case NORTH -> Rotation.NONE;
+            case EAST -> Rotation.CLOCKWISE_90;
+            case SOUTH -> Rotation.CLOCKWISE_180;
+            case WEST -> Rotation.COUNTERCLOCKWISE_90;
+        };
     }
 
     static void discardEntities(ServerLevel level) {
@@ -79,13 +91,7 @@ final class ArenaWorld {
         for (var building : layout.buildings()) {
             var role = building.role();
             var module = district.modules().get(role).get(building.variant());
-            Rotation rotation = switch (building.front()) {
-                case NORTH -> Rotation.NONE;
-                case EAST -> Rotation.CLOCKWISE_90;
-                case SOUTH -> Rotation.CLOCKWISE_180;
-                case WEST -> Rotation.COUNTERCLOCKWISE_90;
-            };
-            place(level, module.structure(), at(building, 0, 0, 0), rotation, placementRandom);
+            place(level, module.structure(), at(building, 0, 0, 0), rotation(building.front()), placementRandom);
             verifyDoor(level, building, 0);
             if (role == RaidLayout.Role.HIGH) verifyDoor(level, building, building.size().depth() - 1);
 
@@ -103,8 +109,8 @@ final class ArenaWorld {
             }
             int center = building.size().width() / 2;
             if (role == RaidLayout.Role.EXIT) {
-                var lever = at(building, center, 2, 6);
-                var lamp = at(building, center - 1, 1, 6);
+                var lever = at(building, module.controlX(), module.controlFloor() + 2, module.controlDepth());
+                var lamp = at(building, module.controlX() - 1, module.controlFloor() + 1, module.controlDepth());
                 if (!level.getBlockState(lever).is(Blocks.LEVER)
                         || !level.getBlockState(lamp).is(Blocks.REDSTONE_LAMP)) {
                     throw new IllegalStateException("Incomplete extraction controls at " + lever);
@@ -153,8 +159,9 @@ final class ArenaWorld {
         }
         var start = layout.start();
         int center = start.size().width() / 2;
-        var spawns = List.of(at(start, center, 1, 6), at(start, center + 1, 1, 6),
-                at(start, center, 1, 7), at(start, center + 1, 1, 7));
+        int spawnY = district.modules().get(start.role()).get(start.variant()).deploymentFloor() + 1;
+        var spawns = List.of(at(start, center, spawnY, 6), at(start, center + 1, spawnY, 6),
+                at(start, center, spawnY, 7), at(start, center + 1, spawnY, 7));
         for (var spawn : spawns) {
             if (!level.isEmptyBlock(spawn) || !level.isEmptyBlock(spawn.above()) || level.isEmptyBlock(spawn.below())) {
                 throw new IllegalStateException("Obstructed deployment position at " + spawn);
@@ -201,10 +208,6 @@ final class ArenaWorld {
                              boolean prize, RaidDestination destination, boolean includeKey,
                              List<RaidConfig.Stack> starter, BlockPos pos, Random random,
                              ManufacturingLoot manufacturing, Manufacturing.Source source, RaidLayout.Role role) {
-        // Older standalone world packs used a barrel at the same catalog position.
-        if (level.getBlockState(pos).is(Blocks.BARREL)) {
-            level.setBlock(pos, SearchableCrates.LOOT_CRATE.get().defaultBlockState(), Block.UPDATE_CLIENTS);
-        }
         if (!(level.getBlockEntity(pos) instanceof LootCrate crate)) {
             throw new IllegalStateException("No loot container at " + pos);
         }

@@ -11,8 +11,8 @@ final class RaidTerrain {
     static final int WATER = 62;
     static final int TOP = 159;
     private static final int[][] CALDERAS = {
-            {30, 200, 40, 63}, {37, 399, 43, 58}, {304, 37, 54, 36}, {307, 566, 59, 35},
-            {549, 49, 50, 44}, {572, 550, 44, 48}, {584, 307, 29, 45}, {21, 562, 23, 30}
+            {40, 267, 53, 84}, {49, 532, 57, 77}, {405, 49, 72, 48}, {409, 755, 79, 47},
+            {732, 65, 67, 59}, {763, 733, 59, 64}, {779, 409, 39, 60}, {28, 749, 31, 40}
     };
 
     enum Surface {
@@ -46,11 +46,11 @@ final class RaidTerrain {
         Arrays.fill(grade, (short) -1);
         for (int z = 0; z < EDGE; z++) {
             if (cinder) {
-                river[z] = RaidLayout.FREIGHT_START + (int) (22 * wave(11, z / 104.0) + 10 * wave(13, z / 48.0));
-                ridge[z] = RaidLayout.BONDED_START + (int) (20 * wave(17, z / 117.0) + 10 * wave(19, z / 50.0));
+                river[z] = RaidLayout.FREIGHT_START + (int) (29 * wave(11, z / 139.0) + 13 * wave(13, z / 64.0));
+                ridge[z] = RaidLayout.BONDED_START + (int) (27 * wave(17, z / 156.0) + 13 * wave(19, z / 67.0));
             } else {
-                river[z] = RaidLayout.FREIGHT_START + (int) (25 * wave(11, z / 127.0) + 13 * wave(13, z / 54.0));
-                ridge[z] = RaidLayout.BONDED_START + (int) (29 * wave(17, z / 126.0) + 8 * wave(19, z / 51.0));
+                river[z] = RaidLayout.FREIGHT_START + (int) (33 * wave(11, z / 169.0) + 17 * wave(13, z / 72.0));
+                ridge[z] = RaidLayout.BONDED_START + (int) (39 * wave(17, z / 168.0) + 11 * wave(19, z / 91.0));
             }
         }
         for (int z = 0; z < EDGE; z++) {
@@ -67,7 +67,7 @@ final class RaidTerrain {
         double hills = noise(37, x, z, 83);
         double hillsDetail = noise(41, x, z, 31);
         double texture = noise(43, x, z, 10);
-        double east = Math.max(0.0, (x - 285) / 315.0);
+        double east = Math.max(0.0, (x - 380) / 420.0);
         double ground = 76 + 8 * region + 8 * hills + 3 * hillsDetail + 1.6 * texture
                 + east * (5 + 7 * Math.abs(hills));
         int outer = Math.min(Math.min(x, EDGE - 1 - x), Math.min(z, EDGE - 1 - z));
@@ -77,11 +77,11 @@ final class RaidTerrain {
         ground += foothills * (4 + 5 * hillsDetail)
                 + Math.max(0.0, 1.0 - ridgeline / (13 + 2 * hills)) * (17 + 4 * hillsDetail);
         int riverGap = Math.abs(x - river[z]);
-        int channel = 12 + (int) (5 * (1 + wave(23, z / 68.0)));
+        int channel = 16 + (int) (7 * (1 + wave(23, z / 91.0)));
         if (riverGap < channel) {
             ground = WATER - 2 - 5 * Math.sqrt(1.0 - (double) riverGap / channel) + texture;
-        } else if (riverGap < channel + 11) {
-            double bank = (double) (riverGap - channel) / 11;
+        } else if (riverGap < channel + 15) {
+            double bank = (double) (riverGap - channel) / 15;
             ground = (WATER - 1) + bank * (Math.max(76, ground) - WATER + 1);
         }
         height[cell] = (short) Math.round(ground);
@@ -91,7 +91,7 @@ final class RaidTerrain {
         else if (ridgeline < 6 + 4 * hillsDetail || ground > 98 + 9 * hillsDetail + 4 * texture
                 || riverGap < channel + 7) surface = texture < 0.20 ? Surface.ROCK : Surface.GRAVEL;
         else if (canopy > -0.09) surface = Surface.FOREST;
-        else if (x >= 255 && hillsDetail + region < -0.15) surface = Surface.SCRUB;
+        else if (x >= 340 && hillsDetail + region < -0.15) surface = Surface.SCRUB;
         else surface = Surface.MEADOW;
         surfaces[cell] = (byte) surface.ordinal();
     }
@@ -101,10 +101,10 @@ final class RaidTerrain {
         double ledge = noise(37, x, z, 64);
         double detail = noise(41, x, z, 21);
         double scree = noise(43, x, z, 8);
-        double easternHeights = smooth(Math.clamp((x - 400) / 65.0, 0, 1));
+        double easternHeights = smooth(Math.clamp((x - 533) / 87.0, 0, 1));
         double earth = 81 + 8 * region + 11 * ledge + 4 * detail + 1.8 * scree + 5 * easternHeights;
-        double broadRavine = (Math.abs(x - river[z]) - 31 - 6 * wave(23, z / 62.0)) / 13;
-        double splitRavine = (Math.abs(x - ridge[z]) - 28 - 5 * wave(25, z / 77.0)) / 12;
+        double broadRavine = (Math.abs(x - river[z]) - 41 - 8 * wave(23, z / 83.0)) / 17;
+        double splitRavine = (Math.abs(x - ridge[z]) - 37 - 7 * wave(25, z / 103.0)) / 16;
         double shore = Math.min(broadRavine, splitRavine) + 0.19 * detail + 0.09 * scree;
         int localZ = mirrored ? EDGE - 1 - z : z;
         for (var basin : CALDERAS) {
@@ -125,9 +125,9 @@ final class RaidTerrain {
     private Surface cinderCover(int x, int z, int floor, double region, double ledge, double detail) {
         if (floor <= WATER + 1) return Surface.LAVA_SHORE;
         double spores = noise(49, x, z, 77) + 0.30 * noise(53, x, z, 29);
-        if (floor > 94 + 5 * detail || x > 315 && ledge + detail * 0.4 > 0.32) return Surface.BASALT;
-        if (x < 330 && spores > 0.46) return Surface.CRIMSON;
-        if (x >= 215 && spores < -0.48) return Surface.WARPED;
+        if (floor > 94 + 5 * detail || x > 420 && ledge + detail * 0.4 > 0.32) return Surface.BASALT;
+        if (x < 440 && spores > 0.46) return Surface.CRIMSON;
+        if (x >= 287 && spores < -0.48) return Surface.WARPED;
         if (region + ledge * 0.35 < -0.23) return Surface.SOUL;
         return Surface.ASHFALL;
     }
@@ -352,7 +352,7 @@ final class RaidTerrain {
                 int pz = z + (int) (5 * scatter(67, x, z));
                 var surface = surface(px, pz);
                 double chance = switch (surface) {
-                    case FOREST -> px < 200 ? 0.38 : 0.27;
+                    case FOREST -> px < 267 ? 0.38 : 0.27;
                     case MEADOW -> 0.020;
                     case CRIMSON -> 0.23;
                     case WARPED -> 0.22;
