@@ -49,12 +49,14 @@ final class RaidTraps {
 
         var random = new Random(seed ^ 0xC7A970FL);
         var traps = new HashSet<BlockPos>();
+        var patrolWaypoints = encounters.stream().flatMap(encounter -> encounter.route().stream()).distinct().toList();
         for (var district : candidates.values()) {
             Collections.shuffle(district, random);
             int remaining = 3 + random.nextInt(2);
             for (var tnt : district) {
                 if (traps.stream().anyMatch(other -> other.distSqr(tnt) < MIN_SPACING * MIN_SPACING)
-                        || encounters.stream().anyMatch(encounter -> encounter.pos().distSqr(tnt) < 8 * 8)) continue;
+                        || encounters.stream().anyMatch(encounter -> encounter.pos().distSqr(tnt) < 8 * 8)
+                        || patrolWaypoints.stream().anyMatch(point -> RaidEncounters.horizontalDistanceSquared(point, tnt) < 4 * 4)) continue;
                 var plate = tnt.above();
                 var ground = level.getBlockState(tnt);
                 if (!ground.isCollisionShapeFullBlock(level, tnt)

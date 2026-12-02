@@ -6,18 +6,19 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.AABB;
 
 public final class RaidLayoutCheck {
     private static final int SEEDS = 128;
 
     public static void main(String[] args) throws Exception {
         require(RaidLayout.EDGE == 800, 0, "Both raid maps must cover 800 by 800 blocks");
-        checkRoadsideEncounters();
         var pool = loadFootprints();
         var cinderPool = loadFootprints("cinder_layout");
         var starts = new HashSet<Boolean>();
@@ -31,12 +32,14 @@ public final class RaidLayoutCheck {
             check(layout, seed);
             checkDamagedServiceBridge(layout, seed);
             checkManufacturingSites(layout, seed);
+            checkRoadPatrols(layout, seed);
             starts.add(layout.start().door().z() < RaidLayout.EDGE / 2);
             passages.add(List.of(layout.bridgeZ(), layout.passZ()));
             traderLocations.add(layout.traderCamp().trader());
             var cinder = CinderLayout.generate(seed, cinderPool);
             checkExtent(cinder, seed);
             checkCinder(cinder, seed);
+            checkRoadPatrols(cinder, seed);
             cinderStarts.add(cinder.start().door().z() < RaidLayout.EDGE / 2);
             if (index % 16 == 0) {
                 var repeat = RaidLayout.generate(seed, pool);
@@ -52,8 +55,8 @@ public final class RaidLayoutCheck {
         require(traderLocations.size() > SEEDS / 2, 0, "Trader locations should vary across raids");
         require(cinderStarts.size() == 2, 0, "Cinder layout never mirrors deployment");
         System.out.printf("Validated %d seeds each for Cargo Yard and Cinder Reach, including road grades, "
-                + "independent crossings, the service bridge gap, bridge-free trader access, safe extraction "
-                + "and Cargo Yard recipe sites.%n", SEEDS);
+                + "independent crossings, the service bridge gap, bridge-free trader access, safe extraction, "
+                + "road patrol capacity and Cargo Yard recipe sites.%n", SEEDS);
     }
 
     private static void checkExtent(RaidLayout.Layout layout, long seed) {
@@ -76,23 +79,63 @@ public final class RaidLayoutCheck {
         }
     }
 
-    private static void checkRoadsideEncounters() {
-        var site = encounter(170, 20, 1, YardGunner.Faction.SCAVENGERS);
-        var blocked = encounter(193, 100, 2, YardGunner.Faction.SCAVENGERS);
-        var scavenger = encounter(194, 20, 2, YardGunner.Faction.SCAVENGERS);
-        var sameGroup = encounter(90, 20, 2, YardGunner.Faction.SCAVENGERS);
-        var nearbyFreight = encounter(241, 100, 601, YardGunner.Faction.FREIGHT_CREW);
-        var freight = encounter(242, 20, 601, YardGunner.Faction.FREIGHT_CREW);
-        var nearbyPatrol = encounter(273, 20, 602, YardGunner.Faction.FREIGHT_CREW);
-        var patrol = encounter(274, 20, 602, YardGunner.Faction.FREIGHT_CREW);
-        var candidates = List.of(blocked, scavenger, sameGroup, nearbyFreight, freight, nearbyPatrol, patrol);
-        require(RaidEncounters.selectRoadsideEncounters(candidates, List.of(site))
-                .equals(List.of(scavenger, freight, patrol)), 0, "Roadside spawns should be solitary and spaced horizontally");
+    private static void checkRoadPatrols(RaidLayout.Layout layout, long seed) {
+        var start = new BlockPos(layout.spawn().x(), layout.start().y() + 1, layout.spawn().z());
+        var exits = new ArrayList<ArenaWorld.Exit>();
+        var sites = new ArrayList<BlockPos>();
+        for (var building : layout.buildings()) {
+            var bounds = building.bounds();
+            if (building.role() == RaidLayout.Role.EXIT) {
+                var area = new AABB(bounds.minX(), building.y(), bounds.minZ(), bounds.maxX(), building.y() + 5, bounds.maxZ());
+                exits.add(new ArenaWorld.Exit(BlockPos.ZERO, BlockPos.ZERO, area));
+            } else if (building.role() != RaidLayout.Role.START) {
+                addSiteCorners(sites, bounds);
+            }
+        }
+        layout.parcels().forEach(parcel -> addSiteCorners(sites, parcel.bounds()));
+        for (var crossing : layout.crossings()) {
+            if (crossing.kind() != RaidLayout.RoadKind.FORTRESS_BRIDGE) continue;
+            sites.add(new BlockPos(crossing.west().x() + 21, 0, crossing.west().z()));
+            sites.add(new BlockPos(crossing.east().x() - 21, 0, crossing.east().z()));
+        }
+        var patrols = RaidPatrols.plan(layout, start, exits, sites, pos -> true);
+        require(patrols.size() == RaidPatrols.QUOTA, seed,
+                "Road network supports only " + patrols.size() + " patrol gunners, Cinder=" + layout.terrain().cinder());
+        var groupSizes = new HashMap<Integer, Integer>();
+        var spawns = new HashSet<BlockPos>();
+        var roadPoints = new HashSet<RaidLayout.Point>();
+        for (var road : layout.roads()) {
+            if (!road.kind().bridge() && road.kind() != RaidLayout.RoadKind.DRIVE) roadPoints.addAll(road.points());
+        }
+        for (int i = 0; i < patrols.size(); i++) {
+            var patrol = patrols.get(i);
+            require(spawns.add(patrol.pos()), seed, "Patrols should have distinct spawns");
+            require(groupSizes.merge(patrol.group(), 1, Integer::sum) <= 2, seed, "Patrol group has more than two members");
+            require(patrol.route().stream().distinct().count() >= 3, seed, "Patrol has too few distinct waypoints");
+            for (BlockPos point : patrol.route()) {
+                require(point.distSqr(patrol.pos()) <= 16 * 16 && RaidEncounters.allowed(point, start, exits)
+                        && RaidLayout.district(point.getX()) == RaidLayout.district(patrol.pos().getX())
+                        && roadPoints.contains(new RaidLayout.Point(point.getX(), point.getZ())), seed,
+                        "Patrol waypoint is outside its permitted path");
+            }
+            require(sites.stream().allMatch(site -> RaidEncounters.horizontalDistanceSquared(patrol.pos(), site)
+                    >= RaidPatrols.SITE_CLEARANCE * RaidPatrols.SITE_CLEARANCE), seed, "Patrol too close to a site");
+            for (int j = 0; j < i; j++) {
+                var other = patrols.get(j);
+                if (patrol.group() == other.group()) continue;
+                int minimum = Math.min(patrol.pos().getX(), other.pos().getX()) < RaidLayout.FREIGHT_START
+                        ? RaidPatrols.WEST_SPACING : RaidPatrols.SPACING;
+                if (groupSizes.get(patrol.group()) == 2 || groupSizes.get(other.group()) == 2) minimum = RaidPatrols.SITE_CLEARANCE;
+                require(RaidEncounters.horizontalDistanceSquared(patrol.pos(), other.pos()) >= minimum * minimum,
+                        seed, "Patrols are too close horizontally");
+            }
+        }
     }
 
-    private static RaidEncounters.Encounter encounter(int x, int y, int group, YardGunner.Faction faction) {
-        return new RaidEncounters.Encounter(null, faction, new BlockPos(x, y, 100), List.of(),
-                0, RaidLayout.EDGE, group, BlockPos.ZERO, RaidEncounters.Duty.REGULAR, null, null);
+    private static void addSiteCorners(List<BlockPos> sites, RaidLayout.Rect bounds) {
+        for (int x : new int[] {bounds.minX(), bounds.maxX() - 1}) {
+            for (int z : new int[] {bounds.minZ(), bounds.maxZ() - 1}) sites.add(new BlockPos(x, 0, z));
+        }
     }
 
     static Map<RaidLayout.Role, List<RaidLayout.Footprint>> loadFootprints() throws Exception {
