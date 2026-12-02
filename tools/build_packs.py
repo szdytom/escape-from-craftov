@@ -665,6 +665,10 @@ def gun(name):
     return item("GUN", "tacz:" + name)
 
 
+def npc_gun(name, weight=1, **options):
+    return {"gun": "tacz:" + name, "weight": weight, **options}
+
+
 def ammo(name, count):
     return item("AMMO", "tacz:" + name, count)
 
@@ -814,6 +818,7 @@ def crate_loot(gameplay, pistol_sights):
                                   gun("hk_mp5a5"), ordinary("leather_chestplate")],
                            material=profile("freight_material"),
                            ammo=profile("freight_ammo", pool(rifle_ammo, rolls=1, extra_chance=65),
+                                        pool([ammo("45acp", 12)], extra_chance=35),
                                         pool([healing], extra_chance=25)),
                            tactical=profile("freight_tactical", pool(freight, rolls=1, extra_chance=80),
                                             bonus=[gun("hk_mp5a5"), ordinary("leather_chestplate"), healing_pair], chance=60)),
@@ -1028,6 +1033,11 @@ def build(destination, world_preset=None):
                  "extra_chance": 50 if role == "BONDED" else 0},
             ])
             cinder_loot[role]["variants"] = variants
+    precision_ammo = [ammo("792x57", 6), ammo("762x54", 8), ammo("338", 5), ammo("308", 10)]
+    cinder_loot["BONDED"]["pools"] = [
+        {"items": [ammo("58x42", 12), ammo("545x39", 12), *precision_ammo], "rolls": 0, "extra_chance": 30},
+    ]
+    cinder_loot["HIGH"]["pools"] = [{"items": precision_ammo, "rolls": 0, "extra_chance": 75}]
     yard_loot = crate_loot(gameplay, pistol_sights)
     gameplay["data/craftov/loot_table/food_crate.json"] = loot_table([
         ("baked_potato", 6, 4), ("apple", 5, 4), ("cooked_chicken", 5, 4), ("sweet_berries", 4, 4),
@@ -1078,6 +1088,9 @@ def build(destination, world_preset=None):
                 trade("GUN", "tacz:m870", 1, 21000, 5600, 1),
                 trade("GUN", "tacz:type_81", 1, 34000, 9100, 3),
                 trade("GUN", "tacz:m700", 1, 39000, 10400, 3),
+                trade("GUN", "tacz:m9a4", 1, 3000, 1050),
+                trade("GUN", "tacz:m1897", 1, 12800, 4300, 1),
+                trade("GUN", "tacz:g36k", 1, 25000, 8400, 4),
                 trade("ITEM", "minecraft:crossbow", 1, 3800, 1100),
             ],
             "quartermaster": [
@@ -1089,6 +1102,7 @@ def build(destination, world_preset=None):
                 trade("ITEM", "minecraft:chest", 1, 14000, 0),
                 trade("AMMO", "tacz:12g", 10, 3600, 90, 1),
                 trade("AMMO", "tacz:30_06", 10, 7500, 200, 3),
+                trade("AMMO", "tacz:45acp", 16, 1700, 25, 2),
                 trade("ITEM", "minecraft:arrow", 16, 950, 8),
                 trade("ITEM", "minecraft:bread", 1, 650, 60),
                 trade("POTION", "craftov_weight:load_boost", 1, 1800, 425),
@@ -1114,47 +1128,85 @@ def build(destination, world_preset=None):
             "tacz:muzzle_brake_cyclone_d2": 1200, "tacz:muzzle_silencer_socom_rc1": 3500,
             "tacz:scope_acog_ta31": 2800, "tacz:scope_elcan_4x": 3200,
         },
+        "gun_sell": {"tacz:" + name: price for name, price in {
+            "m9a4": 1050, "p320": 1350, "m1911": 1250,
+            "db_short": 2150, "m1897": 4300, "m1014": 5200, "spas_12": 5600,
+            "ump45": 4600, "b93r": 1700, "tec_9": 2750,
+            "m16a1": 7000, "m16a4": 8100, "g36k": 8400, "hk416d": 9200,
+            "aug": 8700, "qbz_95": 8100, "ak12": 8500,
+            "kar98": 6300, "svd": 8500, "ai_awp": 10400, "mk14": 9100, "scar_mk20": 9800,
+            "rpk": 8800, "m249": 10100, "fn_evolys": 10900,
+        }.items()},
         "loot": yard_loot,
         "enemies": [
             {"type": "LOOKOUT", "name": "Yard Lookout", "health": 16, "armor": 0,
              "weapons": [
-                 {"gun": "tacz:glock_17", "weight": 55,
+                 {"gun": "tacz:glock_17", "weight": 35,
                   "attachment_pool": {"chance": 20, "items": [item("ATTACHMENT", sight) for sight in pistol_sights]}},
-                 {"gun": "tacz:cz75", "weight": 25},
-                 {"item": "minecraft:crossbow", "weight": 20},
+                 npc_gun("cz75", 25), npc_gun("m9a4", 25),
+                 {"item": "minecraft:crossbow", "weight": 15},
              ]},
             {"type": "PATROL", "name": "Freight Patrol", "health": 22, "armor": 1,
              "weapons": [
-                 {"gun": "tacz:hk_mp5a5", "weight": 50},
-                 {"gun": "tacz:uzi", "weight": 20},
-                 {"gun": "tacz:m870", "weight": 15, "style": "SHOTGUN"},
-                 {"item": "minecraft:crossbow", "weight": 15},
+                 npc_gun("hk_mp5a5", 30, style="SMG"), npc_gun("uzi", 20, style="SMG"),
+                 npc_gun("ump45", 20, style="SMG"), npc_gun("m870", 20, style="SHOTGUN"),
+                 {"item": "minecraft:crossbow", "weight": 10},
              ]},
             {"type": "WARDEN", "name": "Bonded Warden", "health": 26, "armor": 2,
              "weapons": [
-                 {"gun": "tacz:ak47", "weight": 50},
-                 {"gun": "tacz:m4a1", "weight": 30},
-                 {"gun": "tacz:type_81", "weight": 20},
+                 npc_gun("ak47", 30), npc_gun("type_81", 25), npc_gun("m4a1", 15),
+                 npc_gun("m16a1", 15), npc_gun("m16a4", 15, style="BURST_RIFLE", fire_mode="BURST"),
              ]},
             {"type": "MARKSMAN", "name": "Customs Marksman", "health": 22, "armor": 1,
              "weapons": [
-                 {"gun": "tacz:sks_tactical", "weight": 65},
-                 {"gun": "tacz:m700", "weight": 35, "style": "BOLT_ACTION"},
+                 npc_gun("sks_tactical", 65, style="SEMI_RIFLE"), npc_gun("m700", 35, style="BOLT_ACTION"),
              ]},
         ],
+        "loadouts": {
+            "INDOOR_SCAVENGER": {"type": "LOOKOUT", "name": "Indoor Lookout", "health": 16, "armor": 0,
+                                 "weapons": [npc_gun("glock_17", 30), npc_gun("m9a4", 20),
+                                             npc_gun("db_short", 20, style="SHOTGUN"), npc_gun("m1911", 15),
+                                             {"item": "minecraft:crossbow", "weight": 15}]},
+            "YARD_INDOOR": {"type": "PATROL", "name": "Freight Close Guard", "health": 22, "armor": 1,
+                            "weapons": [npc_gun("m870", 35, style="SHOTGUN"), npc_gun("m1897", 25, style="SHOTGUN"),
+                                        npc_gun("hk_mp5a5", 20, style="SMG"), npc_gun("ump45", 20, style="SMG")]},
+            "CINDER_INDOOR": {"type": "PATROL", "name": "Cinder Close Guard", "health": 22, "armor": 1,
+                              "weapons": [npc_gun("m1014", 35, style="SHOTGUN"), npc_gun("spas_12", 30, style="SHOTGUN"),
+                                          npc_gun("tec_9", 20, style="SMG"), npc_gun("b93r", 15, style="SMG")]},
+            "CINDER_ROAD": {"type": "PATROL", "name": "Cinder Road Patrol", "health": 22, "armor": 1,
+                            "weapons": [npc_gun("sks_tactical", 30, style="SEMI_RIFLE"), npc_gun("g36k", 20),
+                                        npc_gun("tec_9", 20, style="SMG"), npc_gun("uzi", 15, style="SMG"),
+                                        npc_gun("m1014", 15, style="SHOTGUN")]},
+            "CINDER_WARDEN": {"type": "WARDEN", "name": "Cinder Warden", "health": 26, "armor": 2,
+                              "weapons": [npc_gun("g36k", 25), npc_gun("aug", 25), npc_gun("hk416d", 20),
+                                          npc_gun("qbz_95", 15, max_spare_ammo=24),
+                                          npc_gun("ak12", 15, max_spare_ammo=24)]},
+            "CINDER_MARKSMAN": {"type": "MARKSMAN", "name": "Cinder Marksman", "health": 22, "armor": 1,
+                                "weapons": [npc_gun("svd", 20, style="SEMI_RIFLE"), npc_gun("sks_tactical", 20, style="SEMI_RIFLE"),
+                                            npc_gun("mk14", 15, style="SEMI_RIFLE"), npc_gun("scar_mk20", 15, style="SEMI_RIFLE"),
+                                            npc_gun("m700", 10, style="BOLT_ACTION"), npc_gun("kar98", 10, style="BOLT_ACTION"),
+                                            npc_gun("ai_awp", 10, style="BOLT_ACTION")]},
+            "YARD_SUPPORT": {"type": "WARDEN", "name": "Armory Support Gunner", "health": 26, "armor": 2,
+                             "weapons": [npc_gun("rpk", style="SUPPORT", fire_mode="AUTO", max_spare_ammo=40)]},
+            "CINDER_SUPPORT": {"type": "WARDEN", "name": "Bridge Support Gunner", "health": 28, "armor": 2,
+                               "weapons": [npc_gun("rpk", 45, style="SUPPORT", fire_mode="AUTO", max_spare_ammo=40),
+                                           npc_gun("m249", 35, style="SUPPORT", max_spare_ammo=48),
+                                           npc_gun("fn_evolys", 20, style="SUPPORT", max_spare_ammo=36)]},
+        },
     }
 
     cinder_red_dot = {"chance": 100, "items": [item("ATTACHMENT", "tacz:sight_t2")]}
     gameplay["data/craftov/craftov/cinder_enemies.json"] = {
         "PATROL": {"type": "PATROL", "name": "Cinder Patrol", "health": 22, "armor": 1,
-                   "weapons": [{"gun": "tacz:hk_mp5a5", "weight": 50}, {"gun": "tacz:uzi", "weight": 15},
-                               {"gun": "tacz:m870", "weight": 20, "style": "SHOTGUN"},
-                               {"gun": "tacz:sks_tactical", "weight": 15}]},
+                   "weapons": [npc_gun("sks_tactical", 30, style="SEMI_RIFLE"), npc_gun("hk_mp5a5", 25, style="SMG"),
+                               npc_gun("m1014", 20, style="SHOTGUN"), npc_gun("tec_9", 15, style="SMG"),
+                               npc_gun("uzi", 10, style="SMG")]},
         "BELL_SENTRY": {"type": "PATROL", "name": "Bell Sentry", "health": 18, "armor": 1,
-                        "weapons": [{"gun": "tacz:hk_mp5a5", "weight": 55}, {"gun": "tacz:uzi", "weight": 45}]},
+                        "weapons": [npc_gun("hk_mp5a5", 30, style="SMG"), npc_gun("b93r", 30, style="SMG"),
+                                    npc_gun("p320", 20), npc_gun("tec_9", 20, style="SMG")]},
         "BRIDGE_GUARD": {"type": "WARDEN", "name": "Bridge Guard", "health": 28, "armor": 2,
-                         "weapons": [{"gun": "tacz:type_81", "weight": 50}, {"gun": "tacz:ak47", "weight": 35},
-                                     {"gun": "tacz:m4a1", "weight": 15, "attachment_pool": cinder_red_dot}]},
+                         "weapons": [npc_gun("type_81", 35), npc_gun("ak47", 25), npc_gun("aug", 20),
+                                     npc_gun("m4a1", 20, attachment_pool=cinder_red_dot)]},
         "FURNACE_WARDEN": {"type": "WARDEN", "name": "Furnace Warden", "health": 44, "armor": 2,
                            "weapons": [{"gun": "tacz:m4a1", "attachment_pool": cinder_red_dot}]},
         "BOMBER": {"type": "WARDEN", "name": "Bomber", "health": 30, "armor": 1,

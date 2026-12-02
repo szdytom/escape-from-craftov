@@ -32,6 +32,7 @@ final class CinderEncounters {
             }
         }
         var bridges = CinderBridge.in(layout);
+        int supportBridge = bridges.isEmpty() ? -1 : random.nextInt(bridges.size());
         for (int i = 0; i < bridges.size(); i++) {
             var bridge = bridges.get(i);
             var post = bridge.posts().get(1);
@@ -46,7 +47,9 @@ final class CinderEncounters {
                 var bounds = bridge.bounds();
                 var aisle = side > 0 ? new RaidLayout.Rect(bounds.minX() + 8, z + 3, bounds.maxX() - 8, z + 7)
                         : new RaidLayout.Rect(bounds.minX() + 8, z - 6, bounds.maxX() - 8, z - 2);
-                encounters.add(onPost(config, RaidConfig.CinderEnemy.BRIDGE_GUARD, Duty.BRIDGE_GUARD,
+                var guard = config.cinderEnemies().get(RaidConfig.CinderEnemy.BRIDGE_GUARD);
+                if (i == supportBridge) guard = config.rules().loadout(RaidConfig.Loadout.CINDER_SUPPORT, guard);
+                encounters.add(onPost(guard, Duty.BRIDGE_GUARD,
                         gallery.getFirst(), List.copyOf(gallery), start, null, aisle, encounters.size()));
             }
             if (i == 0 || i == bridges.size() - 1) {
@@ -89,7 +92,7 @@ final class CinderEncounters {
         if (spawn == null) return;
         level.setBlock(bell, Blocks.BELL.defaultBlockState().setValue(BellBlock.ATTACHMENT, BellAttachType.FLOOR),
                 Block.UPDATE_CLIENTS);
-        encounters.add(onPost(config, RaidConfig.CinderEnemy.BELL_SENTRY, Duty.BELL_SENTRY, spawn,
+        encounters.add(onPost(config.cinderEnemies().get(RaidConfig.CinderEnemy.BELL_SENTRY), Duty.BELL_SENTRY, spawn,
                 List.of(spawn), start, bell, null, encounters.size()));
     }
 
@@ -114,10 +117,10 @@ final class CinderEncounters {
         }
     }
 
-    private static Encounter onPost(RaidConfig config, RaidConfig.CinderEnemy profile, Duty duty, BlockPos spawn,
+    private static Encounter onPost(RaidConfig.Enemy profile, Duty duty, BlockPos spawn,
                                     List<BlockPos> route, BlockPos start, BlockPos objective,
                                     RaidLayout.Rect movementArea, int index) {
-        return new Encounter(config.cinderEnemies().get(profile), RaidEncounters.faction(RaidLayout.district(spawn.getX())),
+        return new Encounter(profile, RaidEncounters.faction(RaidLayout.district(spawn.getX())),
                 spawn, route, 0, ArenaWorld.EDGE, -2 - index, start, duty, objective, movementArea);
     }
 

@@ -95,6 +95,12 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
             };
             return switch (style) {
                 case STANDARD -> standard;
+                case SMG -> standard.withWeapon(14, 30, 12, 3, 5, 34, 5);
+                case SEMI_RIFLE -> standard.withWeapon(standard.preferredRange + 5, standard.fireRange,
+                        15, 2, 14, 35, 3);
+                case BURST_RIFLE -> standard.withWeapon(standard.preferredRange, standard.fireRange,
+                        13, 3, 5, 42, 4);
+                case SUPPORT -> standard.withWeapon(28, 46, 23, 5, 4, 64, 6);
                 case SHOTGUN -> standard.withWeapon(9, 14, 16, 1, 12, 50, 5);
                 case BOLT_ACTION -> standard.withWeapon(standard.preferredRange, standard.fireRange,
                         24, 1, 22, 60, 2);

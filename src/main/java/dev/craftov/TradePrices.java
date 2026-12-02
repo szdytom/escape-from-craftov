@@ -1,6 +1,7 @@
 package dev.craftov;
 
 import com.tacz.guns.api.item.IAttachment;
+import com.tacz.guns.api.item.IGun;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -20,7 +21,8 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer> materials,
-                   Map<ResourceLocation, Integer> attachmentPrices, int chestStep, int boughtChests)
+                   Map<ResourceLocation, Integer> attachmentPrices, Map<ResourceLocation, Integer> gunPrices,
+                   int chestStep, int boughtChests)
         implements CustomPacketPayload {
     static final Type<TradePrices> TYPE = new Type<>(Craftov.id("trade_prices"));
     private static final StreamCodec<FriendlyByteBuf, TradePrices> CODEC =
@@ -31,11 +33,12 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
     static TradePrices from(RaidConfig.Rules rules, int boughtChests) {
         var offers = RaidConfig.VENDOR_STATIONS.stream()
                 .flatMap(station -> rules.vendors().get(station).stream()).toList();
-        return new TradePrices(offers, Map.copyOf(rules.sell()), rules.attachmentSell(), rules.chestPriceStep(), boughtChests);
+        return new TradePrices(offers, Map.copyOf(rules.sell()), rules.attachmentSell(), rules.gunSell(),
+                rules.chestPriceStep(), boughtChests);
     }
 
     static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar("3").optional().playToClient(TYPE, CODEC, (prices, context) -> CraftovClient.prices(prices));
+        event.registrar("4").optional().playToClient(TYPE, CODEC, (prices, context) -> CraftovClient.prices(prices));
     }
 
     @Override
@@ -73,6 +76,10 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
         }
         if (stack.getItem() instanceof IAttachment attachment) {
             Integer price = attachmentPrices.get(attachment.getAttachmentId(stack));
+            if (price != null) return price;
+        }
+        if (stack.getItem() instanceof IGun gun) {
+            Integer price = gunPrices.get(gun.getGunId(stack));
             if (price != null) return price;
         }
         Integer price = materials.get(BuiltInRegistries.ITEM.getKey(stack.getItem()));
@@ -115,6 +122,7 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
         });
         buffer.writeMap(materials, FriendlyByteBuf::writeResourceLocation, FriendlyByteBuf::writeVarInt);
         buffer.writeMap(attachmentPrices, FriendlyByteBuf::writeResourceLocation, FriendlyByteBuf::writeVarInt);
+        buffer.writeMap(gunPrices, FriendlyByteBuf::writeResourceLocation, FriendlyByteBuf::writeVarInt);
         buffer.writeVarInt(chestStep);
         buffer.writeVarInt(boughtChests);
     }
@@ -132,7 +140,10 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
         Map<ResourceLocation, Integer> attachmentPrices = buffer.readMap(
                 FriendlyByteBuf.limitValue(HashMap::new, RaidConfig.MAX_ATTACHMENT_PRICES),
                 FriendlyByteBuf::readResourceLocation, FriendlyByteBuf::readVarInt);
-        return new TradePrices(List.copyOf(offers), Map.copyOf(materials), Map.copyOf(attachmentPrices),
+        Map<ResourceLocation, Integer> gunPrices = buffer.readMap(
+                FriendlyByteBuf.limitValue(HashMap::new, RaidConfig.MAX_GUN_PRICES),
+                FriendlyByteBuf::readResourceLocation, FriendlyByteBuf::readVarInt);
+        return new TradePrices(List.copyOf(offers), Map.copyOf(materials), Map.copyOf(attachmentPrices), Map.copyOf(gunPrices),
                 buffer.readVarInt(), buffer.readVarInt());
     }
 }

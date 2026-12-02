@@ -45,12 +45,15 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
     static final List<Station> VENDOR_STATIONS = List.of(Station.ARMORER, Station.QUARTERMASTER);
     static final int MAX_TRADE_OFFERS = 27;
     static final int MAX_ATTACHMENT_PRICES = 4096;
+    static final int MAX_GUN_PRICES = 4096;
 
     enum Station { ARMORER, QUARTERMASTER, TASKS, DEPARTURE }
     enum Kind { ITEM, GUN, AMMO, POTION, ATTACHMENT }
     enum Threat { LOOKOUT, PATROL, WARDEN, MARKSMAN }
-    enum WeaponStyle { STANDARD, SHOTGUN, BOLT_ACTION, CROSSBOW, ROCKET }
+    enum WeaponStyle { STANDARD, SMG, SEMI_RIFLE, BURST_RIFLE, SUPPORT, SHOTGUN, BOLT_ACTION, CROSSBOW, ROCKET }
     enum CinderEnemy { PATROL, BELL_SENTRY, BRIDGE_GUARD, FURNACE_WARDEN, BOMBER }
+    enum Loadout { INDOOR_SCAVENGER, YARD_INDOOR, CINDER_INDOOR, CINDER_ROAD, CINDER_WARDEN, CINDER_MARKSMAN,
+        YARD_SUPPORT, CINDER_SUPPORT }
 
     record Base(ResourceLocation structure, BlockPos origin, BlockPos spawn, Map<Station, BlockPos> stations) {}
     record Module(ResourceLocation structure, RaidLayout.Footprint footprint,
@@ -91,6 +94,12 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
             }
             return null;
         }
+
+        Enemy withStyle(WeaponStyle style) {
+            var matching = weapons.stream().filter(weapon -> weapon.style() == style).toList();
+            if (matching.isEmpty()) return this;
+            return new Enemy(type, name, health, armor, matching, matching.stream().mapToInt(Weapon::weight).sum());
+        }
     }
 
     sealed interface Weapon permits Gun, Crossbow {
@@ -102,7 +111,8 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
     }
 
     record Gun(Stack item, ResourceLocation ammo, int magazine, boolean chambered, FireMode fireMode,
-               int weight, WeaponStyle style, int attachmentChance, List<Stack> attachments) implements Weapon {
+               int weight, WeaponStyle style, int attachmentChance, List<Stack> attachments,
+               int maxSpareAmmo) implements Weapon {
         @Override
         public ItemStack createWeapon(HolderLookup.Provider registries, RandomSource random) {
             ItemStack weapon = gunBuilder(item.id, fireMode).build();
@@ -128,7 +138,8 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
             boolean extra = random.nextInt(10) == 0;
             int minimum = (int) Math.ceil(magazine * (extra ? 2.5 : 1.5));
             int maximum = (int) Math.floor(magazine * (extra ? 3.0 : 2.3));
-            return new Stack(Kind.AMMO, ammo, random.nextIntBetweenInclusive(minimum, maximum));
+            int count = random.nextIntBetweenInclusive(Math.min(minimum, maxSpareAmmo), Math.min(maximum, maxSpareAmmo));
+            return new Stack(Kind.AMMO, ammo, count);
         }
     }
 
@@ -159,8 +170,12 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
     record Rules(List<Stack> starter, ResourceLocation cargo, long funds, int chestPriceStep,
                  double bulletResistance, float raidExhaustionPerMinute,
                  Map<Station, List<Trade>> vendors, Map<ResourceLocation, Integer> sell,
-                 Map<ResourceLocation, Integer> attachmentSell, Map<ResourceLocation, Integer> stackLimits,
-                 Map<Threat, Enemy> enemies) {
+                 Map<ResourceLocation, Integer> attachmentSell, Map<ResourceLocation, Integer> gunSell,
+                 Map<ResourceLocation, Integer> stackLimits, Map<Threat, Enemy> enemies, Map<Loadout, Enemy> loadouts) {
+        Enemy loadout(Loadout loadout, Enemy fallback) {
+            return loadouts.getOrDefault(loadout, fallback);
+        }
+
         void addLoot(List<ItemStack> contents, ItemStack stack) {
             Integer limit = stackLimits.get(BuiltInRegistries.ITEM.getKey(stack.getItem()));
             if (limit != null && limit < stack.getMaxStackSize()) {
@@ -393,16 +408,41 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
                 stackLimits.put(identifier, limit);
             });
         }
+        var gunSell = new LinkedHashMap<ResourceLocation, Integer>();
+        if (json.has("gun_sell")) {
+            json.getAsJsonObject("gun_sell").entrySet().forEach(entry -> {
+                var identifier = ResourceLocation.parse(entry.getKey());
+                int price = entry.getValue().getAsInt();
+                require(TimelessAPI.getCommonGunIndex(identifier).isPresent() && price > 0,
+                        "Invalid gun resale price " + identifier);
+                gunSell.put(identifier, price);
+            });
+            require(gunSell.size() <= MAX_GUN_PRICES, "Too many gun resale prices");
+            for (var offers : vendors.values()) {
+                for (var offer : offers) {
+                    if (offer.stack.kind == Kind.GUN && offer.sell == 0) {
+                        int price = gunSell.getOrDefault(offer.stack.id, 0);
+                        require((long) price * offer.stack.count < offer.buy, "Buy and resale form a profitable loop: " + offer.stack.id);
+                    }
+                }
+            }
+        }
         var enemies = new EnumMap<Threat, Enemy>(Threat.class);
         for (JsonElement value : json.getAsJsonArray("enemies")) {
             var enemy = enemy(value.getAsJsonObject());
             require(enemies.put(enemy.type, enemy) == null, "Duplicate enemy profile " + enemy.type);
         }
         require(enemies.size() == Threat.values().length, "Missing enemy profile");
+        var loadouts = new EnumMap<Loadout, Enemy>(Loadout.class);
+        if (json.has("loadouts")) {
+            json.getAsJsonObject("loadouts").entrySet().forEach(entry ->
+                    loadouts.put(Loadout.valueOf(entry.getKey()), enemy(entry.getValue().getAsJsonObject())));
+        }
         var cargo = id(json, "cargo");
         new Stack(Kind.ITEM, cargo, 1).validate();
         return new Rules(stacks(json, "starter"), cargo, funds, chestPriceStep, bulletResistance,
-                raidExhaustionPerMinute, vendors, sell, Map.copyOf(attachmentSell), stackLimits, Map.copyOf(enemies));
+                raidExhaustionPerMinute, vendors, sell, Map.copyOf(attachmentSell), Map.copyOf(gunSell), stackLimits,
+                Map.copyOf(enemies), Map.copyOf(loadouts));
     }
 
     private static Map<RaidLayout.Role, DistrictLoot> loadLoot(MinecraftServer server, JsonObject json) {
@@ -499,7 +539,11 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
         int magazine = entry.has("magazine") ? number(entry, "magazine") : data.getAmmoAmount();
         new Stack(Kind.AMMO, ammoId, 1).validate();
         require(magazine > 0 && !data.getFireModeSet().isEmpty(), "Invalid enemy weapon " + gunId);
-        var fireMode = preferredFireMode(data.getFireModeSet());
+        var fireMode = entry.has("fire_mode") ? FireMode.valueOf(str(entry, "fire_mode"))
+                : preferredFireMode(data.getFireModeSet());
+        require(data.getFireModeSet().contains(fireMode), "Unsupported enemy fire mode " + fireMode + " for " + gunId);
+        int maxSpareAmmo = entry.has("max_spare_ammo") ? number(entry, "max_spare_ammo") : Integer.MAX_VALUE;
+        require(maxSpareAmmo > 0, "Invalid enemy spare ammo cap for " + gunId);
 
         var pool = entry.getAsJsonObject("attachment_pool");
         int chance = pool == null ? 0 : number(pool, "chance");
@@ -515,7 +559,7 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
             }
         }
         return new Gun(new Stack(Kind.GUN, gunId, 1), ammoId, magazine, data.getBolt() != Bolt.OPEN_BOLT,
-                fireMode, weight, style, chance, attachments);
+                fireMode, weight, style, chance, attachments, maxSpareAmmo);
     }
 
     static JsonObject read(MinecraftServer server, String file) throws IOException {
