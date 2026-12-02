@@ -10,6 +10,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
@@ -27,6 +28,7 @@ final class ManufacturingLoot {
 
     private final List<Manufacturing.Recipe> recipes;
     private final RaidDestination destination;
+    private final Set<String> pendingObjectives;
     private final Random random;
     private final EnumMap<Source, Source> parcelSources = new EnumMap<>(Source.class);
     private final EnumSet<Source> visited = EnumSet.noneOf(Source.class);
@@ -34,12 +36,13 @@ final class ManufacturingLoot {
     private boolean randomBookPlaced;
 
     ManufacturingLoot(Manufacturing manufacturing, TeamData team, RaidDestination destination,
-                      RaidLayout.Layout layout, long seed) {
+                      RaidLayout.Layout layout, long seed, Set<String> pendingObjectives) {
         recipes = manufacturing.recipes().stream()
                 .filter(recipe -> recipe.available(team) && !team.learnedRecipes.contains(recipe.id()))
                 .filter(recipe -> recipe.source().destination == destination
                         || recipe.random() && recipe.source() == Source.BASE).toList();
         this.destination = destination;
+        this.pendingObjectives = pendingObjectives;
         random = new Random(seed ^ 0xaefc7259c23d4637L);
         if (destination == RaidDestination.YARD) {
             for (var kind : RaidDevelopments.Kind.values()) {
@@ -91,7 +94,7 @@ final class ManufacturingLoot {
                     .filter(recipe -> parcelSources.getOrDefault(recipe.source(), recipe.source()) == source).toList();
             for (var manuscript : manuscripts) {
                 contents.add(manuscript.book());
-                if (manuscript.objective() != null) {
+                if (manuscript.objective() != null && pendingObjectives.contains(manuscript.objective())) {
                     var point = new RaidLayout.Point(pos.getX(), pos.getZ());
                     markers.add(new RaidMap.Site(RaidMap.Kind.OBJECTIVE, RaidLayout.Rect.between(point, point),
                             point, manuscript.objective()));

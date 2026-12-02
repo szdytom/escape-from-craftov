@@ -22,12 +22,14 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.IntTag;
 import net.minecraft.nbt.NumericTag;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -85,10 +87,9 @@ public final class QuestBook {
         var display = QuestDisplay.createDefault(new GroupDisplay(order.group(), position));
         display.setTitle(title(order.id()));
         display.setIcon(new ItemQuestIcon(order.icon()));
-        String subtitle = PREFIX + order.id() + ".reward";
-        display.setSubtitle(order.funds() > 0
-                ? Component.translatable("quest.craftov.shared_reward", order.funds(), Component.translatable(subtitle))
-                : Component.translatable(subtitle));
+        Component funds = order.funds() > 0
+                ? Component.translatable("quest.craftov.shared_reward", order.funds()) : CommonComponents.EMPTY;
+        display.setSubtitle(Component.translatable(PREFIX + order.id() + ".reward", funds));
         Map<String, QuestTask<?, ?, ?>> tasks = new LinkedHashMap<>();
         for (Operations.Objective objective : order.objectives()) {
             tasks.put(objective.id(), new Task(objective.id(), objective.target(), objective.icon(), objective.submits()));
@@ -107,10 +108,41 @@ public final class QuestBook {
         return Component.translatable("objective.craftov." + id);
     }
 
+    public static boolean isSideQuest(String questId) {
+        var order = Operations.byQuestId(questId);
+        return order != null && order.side();
+    }
+
+    public static List<String> overview(String questId, QuestDisplay display) {
+        var order = Operations.byQuestId(questId);
+        if (order == null) return display.description();
+        var lines = new ArrayList<String>();
+        lines.add("# " + Component.translatable(PREFIX + "overview.objectives").getString());
+        for (Operations.Objective task : order.objectives()) {
+            lines.add("- " + objective(task.id()).getString());
+        }
+        if (!order.id().equals(Operations.CINDER) && order.objectives().stream().anyMatch(Operations.Objective::submits)) {
+            lines.add(Component.translatable(PREFIX + "overview.at_base").getString());
+        }
+        lines.add("# " + Component.translatable(PREFIX + "overview.rewards").getString());
+        lines.add(display.subtitle().getString());
+        return lines;
+    }
+
     public static Quest definition(String questId) {
-        if (!questId.startsWith("craftov_")) return null;
-        var order = Operations.order(questId.substring("craftov_".length()));
+        var order = Operations.byQuestId(questId);
         return order == null ? null : create(order, 0, 0);
+    }
+
+    static Map<String, ModUtils.QuestStatus> statuses(TeamData team, UUID player) {
+        var statuses = new LinkedHashMap<String, ModUtils.QuestStatus>();
+        for (var order : Operations.orders()) {
+            var status = Operations.complete(team, order, player) ? ModUtils.QuestStatus.COMPLETED_CLAIMED
+                    : Operations.ready(team, order, player) ? ModUtils.QuestStatus.IN_PROGRESS
+                    : ModUtils.QuestStatus.LOCKED;
+            statuses.put(order.questId(), status);
+        }
+        return statuses;
     }
 
     static void open(TeamData team, ServerPlayer player) {
@@ -151,12 +183,7 @@ public final class QuestBook {
         var taskData = new CompoundTag();
         for (String id : updates) taskData.put(id, progresses.getProgress(id).save());
         var statuses = new CompoundTag();
-        for (var order : Operations.orders()) {
-            var status = progresses.isComplete(order.questId()) ? ModUtils.QuestStatus.COMPLETED_CLAIMED
-                    : Operations.ready(team, order, player.getUUID()) ? ModUtils.QuestStatus.IN_PROGRESS
-                    : ModUtils.QuestStatus.LOCKED;
-            statuses.putString(order.questId(), status.name());
-        }
+        statuses(team, player.getUUID()).forEach((id, status) -> statuses.putString(id, status.name()));
         PacketDistributor.sendToPlayer(player, new Update(taskData, statuses));
         PinnedQuestHandler.syncIfChanged(player, updates);
         for (String id : completed) {

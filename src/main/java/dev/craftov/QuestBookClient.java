@@ -61,6 +61,7 @@ final class QuestBookClient {
             tree.content.quests().putAll(statuses);
             tree.init(client, tree.width, tree.height);
         } else if (client.screen instanceof AbstractQuestScreen detail) {
+            detail.content().quests().putAll(statuses);
             detail.updateProgress();
         }
     }

@@ -9,10 +9,13 @@
     "ServerPlayerRecipesMixin",
     "CrafterBlockMixin",
     "BrewingStandMixin",
-    "GunSmithTableMixin"
+    "GunSmithTableMixin",
+    "QuestStatusesMixin"
   ],
   "client": [
-    "PinnedQuestDecodeMixin"
+    "PinnedQuestDecodeMixin",
+    "QuestOverviewMixin",
+    "SideQuestTreeMixin"
   ],
   "injectors": {
     "defaultRequire": 1

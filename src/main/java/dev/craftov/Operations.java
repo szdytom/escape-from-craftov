@@ -6,8 +6,10 @@ import com.tacz.guns.api.item.IGun;
 import com.tacz.guns.api.item.attachment.AttachmentType;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
 import net.minecraft.core.component.DataComponents;
@@ -29,6 +31,7 @@ final class Operations {
     static final String MAIN = "主线";
     static final String SIDE = "支线";
     static final String TRAINING = "个人训练";
+    static final String QUEST_PREFIX = "craftov_";
     static final List<String> GROUPS = List.of(MAIN, SIDE, TRAINING);
     static final List<String> VENDOR_MILESTONES = List.of(WEST, BONDED, ARMORY, FINAL);
 
@@ -36,6 +39,7 @@ final class Operations {
     private static final Map<String, Order> BY_ID = new LinkedHashMap<>();
     private static final Map<String, Objective> OBJECTIVES = new LinkedHashMap<>();
     private static final Map<String, Order> OBJECTIVE_ORDERS = new LinkedHashMap<>();
+    private static final Map<String, List<Order>> PREREQUISITES = new LinkedHashMap<>();
 
     record Objective(String id, int target, Item icon, Predicate<ItemStack> cost) {
         boolean submits() { return cost != null; }
@@ -44,8 +48,9 @@ final class Operations {
     record Order(String id, String group, int x, int y, Item icon, List<String> dependencies,
                  List<Objective> objectives, int funds, List<RaidConfig.Stack> supplies) {
         boolean personal() { return group.equals(TRAINING); }
+        boolean side() { return group.equals(SIDE); }
         String questId() { return questId(id); }
-        static String questId(String id) { return "craftov_" + id; }
+        static String questId(String id) { return QUEST_PREFIX + id; }
     }
 
     static {
@@ -63,60 +68,60 @@ final class Operations {
         add(FINAL, MAIN, 144, 168, Items.OBSIDIAN, List.of(ARMORY, "cinder_survey"), 8000, List.of(),
                 field("cinder_freight", Items.OBSIDIAN));
 
-        side("med_count", 0, 0, Items.GLASS_BOTTLE, OPEN, 0, supplies(potion(2)),
-                cost("med_potions", 2, Items.POTION, Operations::healing),
-                cost("med_bottles", 3, Items.GLASS_BOTTLE));
-        side("wobbly_stool", 64, 0, Items.SCAFFOLDING, OPEN, 2500, List.of(),
+        side("wobbly_stool", 0, 0, Items.SCAFFOLDING, List.of(OPEN), 2500, List.of(),
                 cost("stool_copper", 4, Items.COPPER_INGOT), cost("stool_leather", 2, Items.LEATHER));
-        side("warehouse_labels", 128, 0, Items.CHEST, "wobbly_stool", 0,
+        side("warehouse_labels", 48, 0, Items.CHEST, List.of("wobbly_stool"), 0,
                 supplies(vanilla("chest", 1), ammo("9mm", 24)), field("base_chest", Items.CHEST),
                 cost("warehouse_paper", 3, Items.PAPER));
-        side("hot_return", 192, 0, Items.BLAZE_POWDER, CINDER, 1800,
-                supplies(new RaidConfig.Stack(RaidConfig.Kind.POTION,
-                        ResourceLocation.withDefaultNamespace("fire_resistance"), 2)), field("hot_return", Items.PAPER));
+        side("bridge_plates", 0, 80, Items.OAK_SIGN, List.of(WEST), 3600, List.of(),
+                field("bridge_road", Items.OAK_SIGN), field("bridge_service", Items.OAK_SIGN),
+                field("bridge_foot", Items.OAK_SIGN));
+        side("overdue_parcel", 48, 80, Items.BARREL, List.of("bridge_plates", "rail_survey"), 4200, List.of(),
+                field("rail_delivery", Items.BARREL));
+        side("mismatched_seal", 96, 40, Items.BOOK, List.of("warehouse_labels", "overdue_parcel"), 3500, List.of(),
+                field("seal_a", Items.PAPER), field("seal_b", Items.PAPER), field("seal_c", Items.PAPER),
+                field("wrong_manifest", Items.BOOK));
 
-        side("missing_stock", 0, 64, Items.TRIPWIRE_HOOK, WEST, 0, List.of(),
+        side("brew_manual", 144, 0, Items.KNOWLEDGE_BOOK, List.of("mismatched_seal"), 0, List.of(),
+                field("learn_healing", Items.KNOWLEDGE_BOOK));
+        side("med_count", 192, 0, Items.GLASS_BOTTLE, List.of("brew_manual"), 0, supplies(potion(2)),
+                cost("med_potions", 2, Items.POTION, Operations::healing),
+                cost("med_bottles", 3, Items.GLASS_BOTTLE));
+        side("lost_property", 240, 0, Items.LEATHER_HELMET, List.of("med_count"), 1300, List.of(),
+                field("chief_hat", Items.LEATHER_HELMET));
+        side("lost_radio", 288, 0, Items.NOTE_BLOCK, List.of("lost_property"), 2800, List.of(),
+                field("lost_radio", Items.NOTE_BLOCK));
+        side("do_not_sell", 336, 0, Items.WRITABLE_BOOK, List.of("lost_radio", BONDED), 2000,
+                supplies(vanilla("writable_book", 1)), field("discarded_log", Items.WRITABLE_BOOK));
+        side("old_guns", 144, 80, Items.CROSSBOW, List.of("mismatched_seal"), 1500,
+                supplies(ammo("9mm", 48), vanilla("arrow", 16)),
+                cost("old_pistol", 1, Items.IRON_INGOT, stack -> recoveredWeapon(stack) && pistol(stack)),
+                cost("old_crossbow", 1, Items.CROSSBOW, stack -> recoveredWeapon(stack) && stack.is(Items.CROSSBOW)));
+        side("range_test", 192, 80, Items.TARGET, List.of("old_guns"), 2400, supplies(ammo("9mm", 24)),
+                field("pistol_test", Items.TARGET));
+        side("loading_test", 240, 80, Items.TARGET, List.of("range_test"), 3200, supplies(ammo("12g", 10)),
+                field("shotgun_test", Items.TARGET));
+        side("ammo_manual", 288, 80, Items.KNOWLEDGE_BOOK, List.of("loading_test", "first_manifest"), 0, List.of(),
+                field("learn_762x39", Items.KNOWLEDGE_BOOK));
+        side("missing_stock", 336, 80, Items.TRIPWIRE_HOOK, List.of("ammo_manual"), 0, List.of(),
                 cost("spare_grip", 1, Items.STICK, stack -> attachment(stack, AttachmentType.GRIP)),
                 cost("spare_stock", 1, Items.TRIPWIRE_HOOK, stack -> attachment(stack, AttachmentType.STOCK)),
                 field("stock_choice", Items.TARGET));
-        side("old_guns", 64, 64, Items.CROSSBOW, OPEN, 1500, supplies(ammo("9mm", 48), vanilla("arrow", 16)),
-                cost("old_pistol", 1, Items.IRON_INGOT, stack -> recoveredWeapon(stack) && pistol(stack)),
-                cost("old_crossbow", 1, Items.CROSSBOW, stack -> recoveredWeapon(stack) && stack.is(Items.CROSSBOW)));
-        side("range_test", 128, 64, Items.TARGET, WEST, 2400, supplies(ammo("9mm", 24)),
-                field("pistol_test", Items.TARGET));
-        side("loading_test", 192, 64, Items.TARGET, "range_test", 3200, supplies(ammo("12g", 10)),
-                field("shotgun_test", Items.TARGET));
-        side("knocking_east", 256, 64, Items.TNT, BONDED, 3000, supplies(vanilla("tnt", 2)),
-                field("east_breach", Items.TNT));
+        side("knocking_east", 384, 40, Items.TNT, List.of("do_not_sell", "missing_stock"), 3000,
+                supplies(vanilla("tnt", 2)), field("east_breach", Items.TNT));
 
-        side("overdue_parcel", 0, 128, Items.BARREL, OPEN, 4200, List.of(),
-                field("rail_delivery", Items.BARREL));
-        side("bridge_plates", 64, 128, Items.OAK_SIGN, OPEN, 3600, List.of(),
-                field("bridge_road", Items.OAK_SIGN), field("bridge_service", Items.OAK_SIGN),
-                field("bridge_foot", Items.OAK_SIGN));
-        side("mismatched_seal", 128, 128, Items.BOOK, WEST, 3500, List.of(),
-                field("seal_a", Items.PAPER), field("seal_b", Items.PAPER), field("seal_c", Items.PAPER),
-                field("wrong_manifest", Items.BOOK));
-        side("empty_truck", 192, 128, Items.MINECART, BONDED, 4200, List.of(),
+        side("empty_truck", 432, 0, Items.MINECART, List.of("knocking_east"), 4200, List.of(),
                 field("empty_truck", Items.MINECART));
-
-        side("lost_property", 0, 192, Items.LEATHER_HELMET, OPEN, 1300, List.of(),
-                field("chief_hat", Items.LEATHER_HELMET));
-        side("lost_radio", 64, 192, Items.NOTE_BLOCK, "lost_property", 2800, List.of(),
-                field("lost_radio", Items.NOTE_BLOCK));
-        side("display_samples", 128, 192, Items.AMETHYST_SHARD, CINDER, 4000, supplies(vanilla("item_frame", 3)),
-                cost("display_amethyst", 2, Items.AMETHYST_SHARD), cost("display_quartz", 4, Items.QUARTZ),
-                cost("display_iron", 6, Items.IRON_NUGGET));
-        side("slow_clock", 192, 192, Items.CLOCK, CINDER, 4000, supplies(vanilla("clock", 1)),
+        side("hot_return", 480, 0, Items.BLAZE_POWDER, List.of("empty_truck", CINDER), 1800,
+                supplies(new RaidConfig.Stack(RaidConfig.Kind.POTION,
+                        ResourceLocation.withDefaultNamespace("fire_resistance"), 2)), field("hot_return", Items.PAPER));
+        side("slow_clock", 528, 0, Items.CLOCK, List.of("hot_return"), 4000, supplies(vanilla("clock", 1)),
                 field("belfry_clock", Items.CLOCK), field("dock_log", Items.BOOK));
-        side("do_not_sell", 256, 192, Items.WRITABLE_BOOK, BONDED, 2000, supplies(vanilla("writable_book", 1)),
-                field("discarded_log", Items.WRITABLE_BOOK));
-        side("brew_manual", 0, 256, Items.KNOWLEDGE_BOOK, WEST, 0, List.of(),
-                field("learn_healing", Items.KNOWLEDGE_BOOK));
-        side("ammo_manual", 64, 256, Items.KNOWLEDGE_BOOK, "first_manifest", 0, List.of(),
-                field("learn_762x39", Items.KNOWLEDGE_BOOK));
-        side("catalyst_manual", 128, 256, Items.KNOWLEDGE_BOOK, CINDER, 0, List.of(),
+        side("catalyst_manual", 432, 80, Items.KNOWLEDGE_BOOK, List.of("knocking_east", CINDER), 0, List.of(),
                 field("learn_strong_load", Items.KNOWLEDGE_BOOK));
+        side("display_samples", 480, 80, Items.AMETHYST_SHARD, List.of("catalyst_manual"), 4000,
+                supplies(vanilla("item_frame", 3)), cost("display_amethyst", 2, Items.AMETHYST_SHARD),
+                cost("display_quartz", 4, Items.QUARTZ), cost("display_iron", 6, Items.IRON_NUGGET));
 
         add(FIRST_PERSONAL, TRAINING, 0, 64, Items.COMPASS, List.of(OPEN), 0, List.of(),
                 field("personal_extract", Items.COMPASS));
@@ -137,11 +142,26 @@ final class Operations {
 
     static List<Order> orders() { return List.copyOf(ORDERS); }
     static Order order(String id) { return BY_ID.get(id); }
+    static Order byQuestId(String id) {
+        return id.startsWith(QUEST_PREFIX) ? order(id.substring(QUEST_PREFIX.length())) : null;
+    }
     static Objective objective(String id) { return OBJECTIVES.get(id); }
     static Order orderFor(String objective) { return OBJECTIVE_ORDERS.get(objective); }
 
     static boolean ready(TeamData team, Order order, UUID player) {
-        return order.dependencies.stream().allMatch(id -> complete(team, order(id), player));
+        // An old save may have finished a later job before its new prerequisites.
+        return PREREQUISITES.get(order.id()).stream().allMatch(dep -> complete(team, dep, player));
+    }
+
+    static Set<String> pendingSharedObjectives(TeamData team) {
+        var pending = new LinkedHashSet<String>();
+        for (Order order : ORDERS) {
+            if (order.personal() || !ready(team, order, null)) continue;
+            for (Objective objective : order.objectives()) {
+                if (progress(team, order, objective, null) < objective.target()) pending.add(objective.id());
+            }
+        }
+        return Set.copyOf(pending);
     }
 
     static boolean complete(TeamData team, Order order, UUID player) {
@@ -171,9 +191,9 @@ final class Operations {
         add(id, MAIN, x, y, icon, before == null ? List.of() : List.of(before), funds, List.of(), objectives);
     }
 
-    private static void side(String id, int x, int y, Item icon, String before, int funds,
+    private static void side(String id, int x, int y, Item icon, List<String> before, int funds,
                              List<RaidConfig.Stack> supplies, Objective... objectives) {
-        add(id, SIDE, x, y, icon, List.of(before), funds, supplies, objectives);
+        add(id, SIDE, x, y, icon, before, funds, supplies, objectives);
     }
 
     private static void training(String id, int x, int y, Item icon, String before, int iron, int amount, Item material,
@@ -186,8 +206,16 @@ final class Operations {
 
     private static void add(String id, String group, int x, int y, Item icon, List<String> before, int funds,
                             List<RaidConfig.Stack> supplies, Objective... objectives) {
+        var prerequisites = new LinkedHashSet<Order>();
+        for (String dependency : before) {
+            var prerequisite = order(dependency);
+            if (prerequisite == null) throw new IllegalStateException("Unknown prerequisite " + dependency + " for " + id);
+            prerequisites.add(prerequisite);
+            prerequisites.addAll(PREREQUISITES.get(dependency));
+        }
         var order = new Order(id, group, x, y, icon, before, List.of(objectives), funds, supplies);
         if (BY_ID.putIfAbsent(id, order) != null) throw new IllegalStateException("Duplicate quest " + id);
+        PREREQUISITES.put(id, List.copyOf(prerequisites));
         ORDERS.add(order);
         for (Objective objective : objectives) {
             if (OBJECTIVES.putIfAbsent(objective.id, objective) != null) {

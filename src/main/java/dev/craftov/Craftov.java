@@ -3,6 +3,8 @@ package dev.craftov;
 import com.mojang.logging.LogUtils;
 import com.tacz.guns.api.event.common.GunFireEvent;
 import com.tacz.guns.api.event.common.GunShootEvent;
+import earth.terrarium.heracles.common.utils.ModUtils;
+import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
@@ -102,6 +104,10 @@ public final class Craftov {
 
     public static boolean managesManufacturing(MinecraftServer server) {
         return GAME.managesManufacturing(server);
+    }
+
+    public static void applyQuestStatuses(ServerPlayer player, Map<String, ModUtils.QuestStatus> statuses) {
+        GAME.applyQuestStatuses(player, statuses);
     }
 
     public static boolean allowsVanillaCrafting(Level level, ResourceLocation id) {

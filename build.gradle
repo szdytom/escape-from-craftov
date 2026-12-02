@@ -70,8 +70,14 @@ def checkGunnerReaction = tasks.register('checkGunnerReaction', JavaExec) {
     mainClass = 'dev.craftov.GunnerReactionCheck'
 }
 
+def checkQuestProgression = tasks.register('checkQuestProgression', JavaExec) {
+    group = 'verification'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.craftov.QuestProgressionCheck'
+}
+
 tasks.named('check') {
-    dependsOn checkRaidLayouts, checkGunnerReaction
+    dependsOn checkRaidLayouts, checkGunnerReaction, checkQuestProgression
 }
 
 tasks.withType(AbstractArchiveTask).configureEach {

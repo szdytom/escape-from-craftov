@@ -33,18 +33,18 @@ final class FieldOperations {
     private final ServerLevel level;
     private final Layout layout;
     private final RaidConfig.District district;
-    private final TeamData team;
+    private final Set<String> pending;
     private final Map<BlockPos, Target> targets = new LinkedHashMap<>();
     private final Set<BlockPos> used = new HashSet<>();
     private final Set<String> completed = new HashSet<>();
     private boolean eastBreach;
 
-    FieldOperations(ServerLevel level, ArenaWorld.Site site, RaidConfig.District district, TeamData team,
+    FieldOperations(ServerLevel level, ArenaWorld.Site site, RaidConfig.District district, Set<String> pending,
                     RaidDestination destination, long seed) {
         this.level = level;
         this.layout = site.layout();
         this.district = district;
-        this.team = team;
+        this.pending = pending;
         this.destination = destination;
         this.seed = seed;
         if (destination == RaidDestination.YARD) yard();
@@ -93,9 +93,8 @@ final class FieldOperations {
         take("dock_log", building("obsidian_docks"));
     }
 
-    private boolean pending(String objective) {
-        var order = Operations.orderFor(objective);
-        return Operations.ready(team, order, null) && team.objective(null, objective) == 0;
+    boolean pending(String objective) {
+        return pending.contains(objective);
     }
 
     private void take(String objective, Point point) {
@@ -263,26 +262,29 @@ final class FieldOperations {
 
     void kill(RaidEncounters.Encounter encounter, BlockPos pos, net.minecraft.resources.ResourceLocation gunId) {
         if (destination != RaidDestination.YARD) return;
-        if (encounter.profile().type() == RaidConfig.Threat.PATROL && district(pos.getX()) == Role.FREIGHT
+        if (pending("pistol_test") && encounter.profile().type() == RaidConfig.Threat.PATROL && district(pos.getX()) == Role.FREIGHT
                 && Operations.pistol(gunId)) completed.add("pistol_test");
-        if (parcel(DISTRIBUTION).bounds().expand(24).contains(pos.getX(), pos.getZ()) && Operations.shotgun(gunId)) {
+        if (pending("shotgun_test") && parcel(DISTRIBUTION).bounds().expand(24).contains(pos.getX(), pos.getZ())
+                && Operations.shotgun(gunId)) {
             completed.add("shotgun_test");
         }
     }
 
     void breach(BlockPos pos) {
-        if (destination == RaidDestination.YARD && district(pos.getX()) == Role.BONDED) eastBreach = true;
+        if (pending("east_breach") && destination == RaidDestination.YARD && district(pos.getX()) == Role.BONDED) {
+            eastBreach = true;
+        }
     }
 
     Set<String> extract(boolean east, List<ItemStack> recovered) {
         var earned = new HashSet<>(completed);
-        if (destination == RaidDestination.YARD) earned.add("yard_extract");
+        if (destination == RaidDestination.YARD && pending("yard_extract")) earned.add("yard_extract");
         if (east && eastBreach) earned.add("east_breach");
         if (!east) earned.remove("empty_truck");
         for (ItemStack stack : recovered) {
             if (!isDocument(stack)) continue;
             String id = documentId(stack);
-            if (Operations.objective(id) != null && (east || !id.equals("cinder_freight"))) earned.add(id);
+            if (pending(id) && (east || !id.equals("cinder_freight"))) earned.add(id);
             stack.setCount(0);
         }
         return earned;

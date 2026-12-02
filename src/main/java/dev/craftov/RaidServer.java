@@ -8,6 +8,7 @@ import dev.craftovweight.CraftovWeight;
 import dev.craftovweight.WeightContent;
 import dev.searchablecrates.LootCrate;
 import dev.searchablecrates.SearchableCrates;
+import earth.terrarium.heracles.common.utils.ModUtils;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -231,7 +232,6 @@ final class RaidServer {
         updateCarryCapacity(player);
         prices.sendTo(player);
         syncCraftingBook(player);
-        QuestBook.sync(team, player, false);
         UUID id = player.getUUID();
         if (team.clearOnLogin.remove(id)) {
             takeInventory(player);
@@ -239,8 +239,11 @@ final class RaidServer {
         }
         if (raid == null || raid.site == null) {
             returnToBase(player);
+            reconcileRecipeObjectives(player);
+            QuestBook.sync(team, player, false);
             return;
         }
+        QuestBook.sync(team, player, false);
         Member member = raid.members.get(id);
         if (member != null && member.status == Status.DISCONNECTED) {
             if (member.reconnectUntil > System.currentTimeMillis()) {
@@ -418,6 +421,10 @@ final class RaidServer {
         return instance != null && instance == server && manufacturing != null;
     }
 
+    void applyQuestStatuses(ServerPlayer player, Map<String, ModUtils.QuestStatus> statuses) {
+        if (team != null && player.server == server) statuses.putAll(QuestBook.statuses(team, player.getUUID()));
+    }
+
     boolean readManufacturingBook(ServerPlayer player, ItemStack book) {
         if (!managesManufacturing(player.getServer()) || player.isSpectator()) return false;
         if (!atBase(player)) {
@@ -436,7 +443,10 @@ final class RaidServer {
             return true;
         }
         team.setDirty();
-        if (recipe.objective() != null && advance(player, recipe.objective(), 1)) syncQuests();
+        if (recipe.objective() != null) {
+            advance(player, recipe.objective(), 1);
+            syncQuests(player);
+        }
         var unlocked = Component.translatable("manufacturing.craftov.team_registered", title);
         server.getPlayerList().broadcastSystemMessage(unlocked, false);
         return true;
@@ -488,7 +498,7 @@ final class RaidServer {
         if (!atBase(player) || !insideBaseWalls(event.getPos()) || !event.getPlacedBlock().is(Blocks.CHEST)) {
             event.setCanceled(true);
         } else if (advance(player, "base_chest", 1)) {
-            syncQuests();
+            syncQuests(player);
         }
     }
 
@@ -944,11 +954,13 @@ final class RaidServer {
                 }
                 return;
             }
-            var supplies = new ManufacturingLoot(manufacturing, team, next.destination, layout, next.seed);
+            var pendingObjectives = Operations.pendingSharedObjectives(team);
+            var supplies = new ManufacturingLoot(manufacturing, team, next.destination, layout, next.seed,
+                    pendingObjectives);
             next.site = ArenaWorld.placeSites(arena, config, next.destination, layout, next.seed, squad.size(),
                     !team.cinderUnlocked, supplies);
             var district = config.district(next.destination);
-            next.operations = new FieldOperations(arena, next.site, district, team, next.destination, next.seed);
+            next.operations = new FieldOperations(arena, next.site, district, pendingObjectives, next.destination, next.seed);
             next.map = RaidMap.create(layout, next.site.exits(), next.destination, district)
                     .withObjectives(next.operations.markers()).withObjectives(supplies.markers());
             next.pendingEncounters.addAll(next.site.encounters());
@@ -1047,7 +1059,7 @@ final class RaidServer {
             }
             objectives = completed.operations.extract(east, recovered);
             if (!extracted.isEmpty() && completed.destination == RaidDestination.YARD
-                    && Operations.ready(team, Operations.order(Operations.CINDER), null) && !team.cinderUnlocked) {
+                    && completed.operations.pending("cinder_key") && !team.cinderUnlocked) {
                 for (ItemStack stack : recovered) {
                     if (!stack.is(Craftov.CINDER_KEY.get())) continue;
                     stack.shrink(1);
@@ -1075,14 +1087,15 @@ final class RaidServer {
 
         if (!extracted.isEmpty()) {
             ServerPlayer recipient = extracted.getFirst();
+            boolean trainingReady = Operations.ready(team, Operations.order(Operations.FIRST_PERSONAL), null);
             for (Operations.Order order : Operations.orders()) {
                 if (order.personal()) continue;
                 for (Operations.Objective objective : order.objectives()) {
                     if (objectives.contains(objective.id())) advance(recipient, objective.id(), 1);
                 }
             }
-            extracted.forEach(player -> advance(player, "personal_extract", 1));
-            syncQuests();
+            if (trainingReady) extracted.forEach(player -> advance(player, "personal_extract", 1));
+            syncQuests(recipient);
         }
         raid = null;
         ArenaWorld.discardEntities(arena);
@@ -1126,7 +1139,7 @@ final class RaidServer {
             ItemStack reward = new RaidConfig.Stack(RaidConfig.Kind.ATTACHMENT, sight, 1).create();
             if (advance(player, id, 1)) {
                 player.getInventory().placeItemBackInInventory(reward);
-                syncQuests();
+                syncQuests(player);
             }
             return;
         }
@@ -1150,7 +1163,7 @@ final class RaidServer {
         }
         inventory.setChanged();
         player.containerMenu.broadcastChanges();
-        if (advance(player, id, submitted)) syncQuests();
+        if (advance(player, id, submitted)) syncQuests(player);
     }
 
     private boolean advance(ServerPlayer player, String id, int amount) {
@@ -1183,7 +1196,28 @@ final class RaidServer {
         return true;
     }
 
-    private void syncQuests() {
+    private void reconcileRecipeObjectives(ServerPlayer player) {
+        // Books remain discoverable and usable at their manufacturing milestones.
+        var registered = new LinkedHashMap<String, Integer>();
+        for (var recipe : manufacturing.recipes()) {
+            String id = recipe.objective();
+            if (id != null && Operations.orderFor(id).side() && team.learnedRecipes.contains(recipe.id())) {
+                registered.merge(id, 1, Integer::sum);
+            }
+        }
+        boolean changed;
+        do {
+            changed = false;
+            for (var registration : registered.entrySet()) {
+                String id = registration.getKey();
+                int outstanding = registration.getValue() - team.objective(null, id);
+                if (outstanding > 0) changed |= advance(player, id, outstanding);
+            }
+        } while (changed);
+    }
+
+    private void syncQuests(ServerPlayer recipient) {
+        reconcileRecipeObjectives(recipient);
         for (ServerPlayer player : server.getPlayerList().getPlayers()) QuestBook.sync(team, player, true);
     }
 
