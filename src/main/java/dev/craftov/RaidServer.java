@@ -53,6 +53,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ChargedProjectiles;
 import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.GameRules;
@@ -368,8 +369,9 @@ final class RaidServer {
         BlockPos pos = event.getPos();
         if (player.serverLevel() == base && !player.isSpectator()) {
             var workstation = manufacturing.station(pos);
-            if (workstation != null && atBase(player)) {
-                if (useManufacturingStation(event, player, workstation)) return;
+            if (workstation != null && workstation != Manufacturing.Station.WORKBENCH && atBase(player)) {
+                useManufacturingStation(event, player, workstation);
+                return;
             }
             if (atBase(player) && event.getHand() == InteractionHand.MAIN_HAND && !player.isShiftKeyDown()) {
                 for (var station : config.base().stations().entrySet()) {
@@ -416,31 +418,33 @@ final class RaidServer {
         }
     }
 
-    private boolean useManufacturingStation(PlayerInteractEvent.RightClickBlock event, ServerPlayer player,
-                                            Manufacturing.Station station) {
-        if (station == Manufacturing.Station.WORKBENCH && !player.isShiftKeyDown()) return false;
+    private void useManufacturingStation(PlayerInteractEvent.RightClickBlock event, ServerPlayer player,
+                                         Manufacturing.Station station) {
         consume(event);
-        if (event.getHand() != InteractionHand.MAIN_HAND) return true;
-        if (station == Manufacturing.Station.INDEX && event.getItemStack().is(Craftov.RECIPE_BOOK.get())) {
-            readManufacturingBook(player, event.getItemStack());
-        } else if (station.installed(team)) {
+        if (event.getHand() != InteractionHand.MAIN_HAND) return;
+        if (station.installed(team)) {
             openManufacturing(player, station, 0);
         } else if (station == Manufacturing.Station.BREWING) {
             Manufacturing.tell(player, "brewing_offer", Manufacturing.BREWING_PRICE);
         } else {
             Manufacturing.tell(player, "gunsmith_offer", Manufacturing.GUNSMITH_PRICE);
         }
-        return true;
     }
 
     void openManufacturing(ServerPlayer player, Manufacturing.Station station, int page) {
-        if (!validMenu(player, manufacturing.position(station)) || !station.installed(team)) return;
+        if (station == Manufacturing.Station.WORKBENCH || !station.installed(team)
+                || !validMenu(player, manufacturing.position(station))) return;
         player.openMenu(new SimpleMenuProvider((id, inventory, ignored) ->
                 new ManufacturingMenu(id, inventory, player, this, manufacturing, station, page), station.title()));
     }
 
     boolean managesManufacturing(MinecraftServer instance) {
         return instance != null && instance == server && manufacturing != null;
+    }
+
+    boolean allowsPlayerCrafting(ServerPlayer player, ResourceLocation id) {
+        return !managesManufacturing(player.getServer()) || Manufacturing.basic(id)
+                || manufacturing.learnedWorkbenchRecipe(team, id);
     }
 
     void applyQuestStatuses(ServerPlayer player, Map<String, ModUtils.QuestStatus> statuses) {
@@ -460,11 +464,24 @@ final class RaidServer {
             return false;
         }
         var title = recipe.output().displayName();
+        List<RecipeHolder<?>> workbenchRecipes = List.of();
+        if (recipe.station() == Manufacturing.Station.WORKBENCH) {
+            var holder = server.getRecipeManager().byKey(Craftov.id(recipe.id()));
+            if (holder.isEmpty() || !(holder.get().value() instanceof CraftingRecipe)) {
+                Manufacturing.tell(player, "recipe_unavailable", title);
+                return false;
+            }
+            workbenchRecipes = List.of(holder.get());
+        }
         if (!team.learnedRecipes.add(recipe.id())) {
+            if (!workbenchRecipes.isEmpty()) player.awardRecipes(workbenchRecipes);
             Manufacturing.tell(player, "already_registered", title);
             return true;
         }
         team.setDirty();
+        if (!workbenchRecipes.isEmpty()) {
+            for (ServerPlayer member : server.getPlayerList().getPlayers()) member.awardRecipes(workbenchRecipes);
+        }
         if (recipe.objective() != null) {
             advance(player, recipe.objective(), 1);
             syncQuests(player);
@@ -476,12 +493,12 @@ final class RaidServer {
 
     private void syncCraftingBook(ServerPlayer player) {
         var locked = new ArrayList<RecipeHolder<?>>();
-        var basics = new ArrayList<RecipeHolder<?>>();
+        var unlocked = new ArrayList<RecipeHolder<?>>();
         for (var recipe : server.getRecipeManager().getAllRecipesFor(RecipeType.CRAFTING)) {
-            (Manufacturing.basic(recipe.id()) ? basics : locked).add(recipe);
+            (allowsPlayerCrafting(player, recipe.id()) ? unlocked : locked).add(recipe);
         }
         player.resetRecipes(locked);
-        player.awardRecipes(basics);
+        player.awardRecipes(unlocked);
     }
 
     private void openWardenCache(ServerPlayer player, PlayerInteractEvent.RightClickBlock event) {

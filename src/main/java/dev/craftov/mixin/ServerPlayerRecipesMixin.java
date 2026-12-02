@@ -13,9 +13,9 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 abstract class ServerPlayerRecipesMixin {
     @ModifyVariable(method = "awardRecipes", at = @At("HEAD"), argsOnly = true)
     private Collection<RecipeHolder<?>> craftov$filterRecipeAwards(Collection<RecipeHolder<?>> recipes) {
-        var level = ((ServerPlayer) (Object) this).serverLevel();
-        if (!Craftov.managesManufacturing(level.getServer())) return recipes;
+        var player = (ServerPlayer) (Object) this;
+        if (!Craftov.managesManufacturing(player.getServer())) return recipes;
         return recipes.stream().filter(recipe -> !(recipe.value() instanceof CraftingRecipe)
-                || Craftov.allowsVanillaCrafting(level, recipe.id())).toList();
+                || Craftov.allowsPlayerCrafting(player, recipe.id())).toList();
     }
 }

@@ -9,6 +9,7 @@
     {
       "id": "ammo_9mm",
       "station": "WORKBENCH",
+      "stack_size": 60,
       "output": {"kind": "AMMO", "id": "tacz:9mm", "count": 24},
       "inputs": [
         {"kind": "ITEM", "id": "minecraft:copper_ingot", "count": 1},
@@ -22,6 +23,7 @@
     {
       "id": "ammo_12g",
       "station": "WORKBENCH",
+      "stack_size": 36,
       "output": {"kind": "AMMO", "id": "tacz:12g", "count": 10},
       "inputs": [
         {"kind": "ITEM", "id": "minecraft:iron_ingot", "count": 1},
@@ -260,6 +262,7 @@
     {
       "id": "supply_arrows",
       "station": "WORKBENCH",
+      "pattern": ["ABC"],
       "output": {"kind": "ITEM", "id": "minecraft:arrow", "count": 16},
       "inputs": [
         {"kind": "ITEM", "id": "minecraft:flint", "count": 1},
@@ -283,6 +286,7 @@
     {
       "id": "supply_leather_boots",
       "station": "WORKBENCH",
+      "pattern": ["AA", "AA"],
       "output": {"kind": "ITEM", "id": "minecraft:leather_boots", "count": 1},
       "inputs": [
         {"kind": "ITEM", "id": "minecraft:leather", "count": 4}

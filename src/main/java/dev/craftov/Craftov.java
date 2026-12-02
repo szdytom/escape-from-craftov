@@ -122,8 +122,12 @@ public final class Craftov {
         GAME.applyQuestStatuses(player, statuses);
     }
 
-    public static boolean allowsVanillaCrafting(Level level, ResourceLocation id) {
+    public static boolean allowsAutomatedCrafting(Level level, ResourceLocation id) {
         return !managesManufacturing(level.getServer()) || Manufacturing.basic(id);
+    }
+
+    public static boolean allowsPlayerCrafting(ServerPlayer player, ResourceLocation id) {
+        return GAME.allowsPlayerCrafting(player, id);
     }
 
     public static void showManagedGunsmith(ServerPlayer player) {

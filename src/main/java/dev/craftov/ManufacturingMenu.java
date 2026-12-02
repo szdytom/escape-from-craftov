@@ -1,5 +1,6 @@
 package dev.craftov;
 
+import com.tacz.guns.init.ModItems;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.component.DataComponents;
@@ -80,7 +81,7 @@ final class ManufacturingMenu extends AbstractContainerMenu {
         if (station == Manufacturing.Station.INDEX) {
             display.setItem(BREWING, label(Items.BREWING_STAND, Manufacturing.Station.BREWING.title(),
                     line(team.brewingInstalled ? "station_ready" : "brewing_offer", Manufacturing.BREWING_PRICE)));
-            display.setItem(GUNSMITH, label(Items.SMITHING_TABLE, Manufacturing.Station.GUNSMITH.title(),
+            display.setItem(GUNSMITH, label(ModItems.GUN_SMITH_TABLE.get(), Manufacturing.Station.GUNSMITH.title(),
                     line(team.gunsmithInstalled ? "station_ready" : "gunsmith_offer", Manufacturing.GUNSMITH_PRICE)));
             display.setItem(HELP, label(Items.KNOWLEDGE_BOOK, line("progress", state.learned(), recipes.size()),
                     line("register_hint"), line("workbench_hint")));

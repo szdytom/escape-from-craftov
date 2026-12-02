@@ -17,7 +17,7 @@ abstract class CrafterBlockMixin {
     @Inject(method = "getPotentialResults", at = @At("RETURN"), cancellable = true)
     private static void craftov$checkBasicRecipe(Level level, CraftingInput input,
             CallbackInfoReturnable<Optional<RecipeHolder<CraftingRecipe>>> result) {
-        if (result.getReturnValue().filter(recipe -> !Craftov.allowsVanillaCrafting(level, recipe.id())).isPresent()) {
+        if (result.getReturnValue().filter(recipe -> !Craftov.allowsAutomatedCrafting(level, recipe.id())).isPresent()) {
             result.setReturnValue(Optional.empty());
         }
     }

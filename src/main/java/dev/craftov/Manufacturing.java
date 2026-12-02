@@ -2,6 +2,7 @@ package dev.craftov;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.tacz.guns.init.ModBlocks;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -72,7 +73,7 @@ final class Manufacturing {
                 case INDEX -> Blocks.LECTERN;
                 case WORKBENCH -> Blocks.CRAFTING_TABLE;
                 case BREWING -> installed(team) ? Blocks.BREWING_STAND : Blocks.CYAN_TERRACOTTA;
-                case GUNSMITH -> installed(team) ? Blocks.SMITHING_TABLE : Blocks.IRON_BLOCK;
+                case GUNSMITH -> installed(team) ? ModBlocks.GUN_SMITH_TABLE.get() : Blocks.IRON_BLOCK;
             };
         }
     }
@@ -232,6 +233,12 @@ final class Manufacturing {
                 || id.equals(Craftov.id("gunpowder"));
     }
 
+    boolean learnedWorkbenchRecipe(TeamData team, ResourceLocation id) {
+        if (!Craftov.ID.equals(id.getNamespace())) return false;
+        Recipe recipe = recipes.get(id.getPath());
+        return recipe != null && recipe.station() == Station.WORKBENCH && team.learnedRecipes.contains(recipe.id());
+    }
+
     List<Recipe> recipes() {
         return List.copyOf(recipes.values());
     }
@@ -277,7 +284,8 @@ final class Manufacturing {
         BlockPos pos = position(station);
         if (station == Station.BREWING && level.getBlockState(pos).is(Blocks.BREWING_STAND)) {
             team.brewingInstalled = true;
-        } else if (station == Station.GUNSMITH && level.getBlockState(pos).is(Blocks.SMITHING_TABLE)) {
+        } else if (station == Station.GUNSMITH && (level.getBlockState(pos).is(Blocks.SMITHING_TABLE)
+                || level.getBlockState(pos).is(ModBlocks.GUN_SMITH_TABLE.get()))) {
             team.gunsmithInstalled = true;
         }
         Block block = station.block(team);
@@ -352,7 +360,7 @@ final class Manufacturing {
     private boolean placeInstalledStation(ServerPlayer player, TeamData team, Station station) {
         ServerLevel level = player.serverLevel();
         BlockPos pos = position(station);
-        Block block = station == Station.BREWING ? Blocks.BREWING_STAND : Blocks.SMITHING_TABLE;
+        Block block = station == Station.BREWING ? Blocks.BREWING_STAND : ModBlocks.GUN_SMITH_TABLE.get();
         if (!level.getBlockState(pos).is(station.block(team)) || !level.setBlock(pos, block.defaultBlockState(), Block.UPDATE_ALL)) {
             tell(player, "station_missing");
             return false;
@@ -363,7 +371,7 @@ final class Manufacturing {
     }
 
     void craft(ServerPlayer player, TeamData team, Station station, Recipe recipe) {
-        if (recipe.station() != station || !station.installed(team)) return;
+        if (station == Station.WORKBENCH || recipe.station() != station || !station.installed(team)) return;
         if (!team.learnedRecipes.contains(recipe.id())) {
             tell(player, "locked");
             return;
