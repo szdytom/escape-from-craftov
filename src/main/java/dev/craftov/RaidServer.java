@@ -638,8 +638,7 @@ final class RaidServer {
         }
 
         var loot = new ArrayList<ItemStack>();
-        gunner.readyPrimaryWeapon();
-        var weapon = gunner.getMainHandItem();
+        var weapon = gunner.primaryWeapon();
         if (killer instanceof ServerPlayer player && isActive(player)
                 && event.getSource().getDirectEntity() instanceof EntityKineticBullet bullet) {
             raid.operations.kill(encounter, gunner.blockPosition(), bullet.getGunId());
@@ -650,16 +649,13 @@ final class RaidServer {
         }
         if (!weapon.isEmpty()) CustomData.update(DataComponents.CUSTOM_DATA, weapon,
                 tag -> tag.putBoolean("craftov_salvaged_weapon", true));
-        loot.add(weapon);
-        loot.add(gunner.getOffhandItem());
+        gunner.collectCarriedLoot(loot);
         if (encounter.duty() == RaidEncounters.Duty.BOMBER) loot.add(new ItemStack(Items.TNT, 2));
         if (encounter.duty() == RaidEncounters.Duty.FURNACE_WARDEN) {
             var key = new ItemStack(Craftov.WARDEN_KEY.get());
             CustomData.update(DataComponents.CUSTOM_DATA, key, data -> data.putLong(WARDEN_KEY, raid.seed));
             loot.add(key);
         }
-        gunner.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
-        gunner.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
         for (ItemStack stack : loot) {
             if (!stack.isEmpty()) event.getDrops().add(raidDrop(gunner.position(), stack));
         }

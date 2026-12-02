@@ -10,6 +10,10 @@ import java.util.UUID;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
@@ -17,7 +21,10 @@ import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
+import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
@@ -26,10 +33,12 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
+import net.minecraft.world.entity.npc.InventoryCarrier;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.CrossbowItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.alchemy.Potion;
 import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.level.ClipContext;
@@ -40,11 +49,15 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
-final class YardGunner extends PathfinderMob {
+final class YardGunner extends PathfinderMob implements InventoryCarrier {
     private static final EntityDataAccessor<Integer> FACTION =
             SynchedEntityData.defineId(YardGunner.class, EntityDataSerializers.INT);
     private static final Faction[] FACTIONS = Faction.values();
-    private static final int HEALING_POTION_CHANCE = 15;
+    private static final List<Holder<Potion>> HEALING_POTIONS = List.of(Potions.HEALING, Potions.STRONG_HEALING,
+            Potions.REGENERATION, Potions.LONG_REGENERATION, Potions.STRONG_REGENERATION);
+    private static final String INVENTORY_TAG = "CraftovInventory";
+    private static final String LEGACY_EMPTY_POTION_BOTTLES = "craftov_empty_potion_bottles";
+    private static final int BOMBER_WEAPON_SLOT = 0;
     static final int MAX_HEARING = 66;
     private static final int CONTACT_MEMORY = 180;
     private static final int RADIO_RANGE = 22;
@@ -99,6 +112,7 @@ final class YardGunner extends PathfinderMob {
     }
 
     private final GunnerReaction<LivingEntity> reaction = new GunnerReaction<>();
+    private final SimpleContainer inventory = new SimpleContainer(8);
     private Tactics tactics;
     private RaidConfig.Weapon weapon;
     private BlockPos post;
@@ -130,6 +144,32 @@ final class YardGunner extends PathfinderMob {
         builder.define(FACTION, -1);
     }
 
+    @Override
+    public SimpleContainer getInventory() {
+        return inventory;
+    }
+
+    @Override
+    public void addAdditionalSaveData(CompoundTag tag) {
+        super.addAdditionalSaveData(tag);
+        tag.put(INVENTORY_TAG, ContainerHelper.saveAllItems(new CompoundTag(), inventory.getItems(), registryAccess()));
+    }
+
+    @Override
+    public void readAdditionalSaveData(CompoundTag tag) {
+        super.readAdditionalSaveData(tag);
+        inventory.clearContent();
+        if (tag.contains(INVENTORY_TAG, Tag.TAG_COMPOUND)) {
+            ContainerHelper.loadAllItems(tag.getCompound(INVENTORY_TAG), inventory.getItems(), registryAccess());
+        } else {
+            var data = getPersistentData();
+            inventory.addItem(new ItemStack(Items.GLASS_BOTTLE, data.getInt(LEGACY_EMPTY_POTION_BOTTLES)));
+            data.remove(LEGACY_EMPTY_POTION_BOTTLES);
+            if (getOffhandItem().is(Items.GLASS_BOTTLE)) stowOffhand();
+        }
+        if (isHealingPotion(getOffhandItem())) stowOffhand();
+    }
+
     Faction faction() {
         int faction = entityData.get(FACTION);
         return faction < 0 ? null : FACTIONS[faction];
@@ -140,7 +180,7 @@ final class YardGunner extends PathfinderMob {
         duty = encounter.duty();
         objective = encounter.objective();
         movementArea = encounter.movementArea();
-        if (isBomber() && getMainHandItem().is(Items.CROSSBOW)) swapWeapons();
+        if (!fresh && isBomber()) restoreBomberWeapons(profile);
         weapon = fresh ? profile.chooseWeapon(getRandom()) : profile.weaponFor(getMainHandItem());
         tactics = Tactics.from(profile.type(), weapon == null ? RaidConfig.WeaponStyle.STANDARD : weapon.style());
         post = encounter.pos();
@@ -172,9 +212,13 @@ final class YardGunner extends PathfinderMob {
         setItemInHand(InteractionHand.MAIN_HAND, weapon.createWeapon(registryAccess(), getRandom()));
         setDropChance(EquipmentSlot.MAINHAND, 0);
         if (isBomber()) {
-            setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.CROSSBOW));
-        } else if (getRandom().nextInt(100) < HEALING_POTION_CHANCE) {
-            setItemInHand(InteractionHand.OFF_HAND, PotionContents.createItemStack(Items.POTION, Potions.HEALING));
+            inventory.setItem(BOMBER_WEAPON_SLOT, new ItemStack(Items.CROSSBOW));
+        }
+        if (getRandom().nextInt(100) < healingPotionChance(profile.type())) {
+            var potion = HEALING_POTIONS.get(getRandom().nextInt(HEALING_POTIONS.size()));
+            var stack = PotionContents.createItemStack(Items.POTION, potion);
+            stack.setCount(Math.min(rollHealingPotionCount(), stack.getMaxStackSize()));
+            inventory.addItem(stack);
         }
         setDropChance(EquipmentSlot.OFFHAND, 0);
         if (profile.armor() > 0) {
@@ -192,6 +236,27 @@ final class YardGunner extends PathfinderMob {
             setDropChance(EquipmentSlot.HEAD, 0);
         }
         if (weapon instanceof RaidConfig.Gun) IGunOperator.fromLivingEntity(this).draw(this::getMainHandItem);
+    }
+
+    private int healingPotionChance(RaidConfig.Threat threat) {
+        return switch (duty) {
+            case FURNACE_WARDEN -> 40;
+            case BRIDGE_GUARD, WARDEN_ESCORT -> 30;
+            case BOMBER -> 25;
+            case REGULAR, BELL_SENTRY -> switch (threat) {
+                case LOOKOUT -> 10;
+                case PATROL -> 15;
+                case WARDEN, MARKSMAN -> 25;
+            };
+        };
+    }
+
+    private int rollHealingPotionCount() {
+        int roll = getRandom().nextInt(100);
+        if (roll < 60) return 1;
+        if (roll < 85) return 2;
+        if (roll < 95) return 3;
+        return 4;
     }
 
     @Override
@@ -365,6 +430,27 @@ final class YardGunner extends PathfinderMob {
                 && level().players().stream().noneMatch(this::canNotice);
     }
 
+    private static boolean isHealingPotion(ItemStack stack) {
+        return stack.is(Items.POTION) && stack.getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY)
+                .potion().filter(HEALING_POTIONS::contains).isPresent();
+    }
+
+    private int healingPotionSlot() {
+        for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
+            if (isHealingPotion(inventory.getItem(slot))) return slot;
+        }
+        return -1;
+    }
+
+    private void stowOffhand() {
+        setItemInHand(InteractionHand.OFF_HAND, inventory.addItem(getOffhandItem()));
+    }
+
+    private boolean isDrinkingPotion() {
+        return isUsingItem() && getUsedItemHand() == InteractionHand.OFF_HAND
+                && getUseItem() == getOffhandItem() && getUseItem().is(Items.POTION);
+    }
+
     @Override
     public ItemStack getProjectile(ItemStack stack) {
         return stack.is(Items.CROSSBOW) ? new ItemStack(Items.ARROW) : super.getProjectile(stack);
@@ -372,17 +458,20 @@ final class YardGunner extends PathfinderMob {
 
     @Override
     protected void completeUsingItem() {
+        boolean drinking = isDrinkingPotion();
         ItemStack offhand = getOffhandItem();
-        boolean drinking = isUsingItem() && getUsedItemHand() == InteractionHand.OFF_HAND
-                && getUseItem() == offhand && offhand.is(Items.POTION);
         if (drinking && !canDrinkSafely()) {
             stopUsingItem();
+            stowOffhand();
             return;
         }
         super.completeUsingItem();
         // Vanilla PotionItem applies its effects to mobs but only consumes the player's stack.
         if (drinking && getOffhandItem() == offhand) {
-            setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.GLASS_BOTTLE));
+            offhand.shrink(1);
+            stowOffhand();
+            ItemStack bottle = inventory.addItem(new ItemStack(Items.GLASS_BOTTLE));
+            if (!bottle.isEmpty()) spawnAtLocation(bottle);
         }
     }
 
@@ -564,23 +653,31 @@ final class YardGunner extends PathfinderMob {
 
         @Override
         public boolean canUse() {
-            return getOffhandItem().is(Items.POTION) && getHealth() < getMaxHealth() * 0.5F && canDrinkSafely();
+            ItemStack offhand = getOffhandItem();
+            return getHealth() < getMaxHealth() * 0.5F && !hasEffect(MobEffects.REGENERATION)
+                    && (isHealingPotion(offhand) || offhand.isEmpty() && healingPotionSlot() >= 0) && canDrinkSafely();
         }
 
         @Override
         public boolean canContinueToUse() {
-            return isUsingItem() && canDrinkSafely();
+            return isDrinkingPotion() && canDrinkSafely();
         }
 
         @Override
         public void start() {
             getNavigation().stop();
+            if (getOffhandItem().isEmpty()) {
+                int slot = healingPotionSlot();
+                if (slot < 0) return;
+                setItemInHand(InteractionHand.OFF_HAND, inventory.removeItemNoUpdate(slot));
+            }
             startUsingItem(InteractionHand.OFF_HAND);
         }
 
         @Override
         public void stop() {
             stopUsingItem();
+            if (isHealingPotion(getOffhandItem())) stowOffhand();
         }
     }
 
@@ -649,24 +746,50 @@ final class YardGunner extends PathfinderMob {
     }
 
     private void refillMagazine() {
-        ItemStack firearm = isBomber() && getMainHandItem().is(Items.CROSSBOW) ? getOffhandItem() : getMainHandItem();
-        if (weapon instanceof RaidConfig.Gun gun && gun.loadMagazine(firearm)) {
+        if (weapon instanceof RaidConfig.Gun gun && gun.loadMagazine(primaryWeapon())) {
             playSound(SoundEvents.IRON_TRAPDOOR_CLOSE, 0.45F, 1.6F);
         }
         reloadUntil = 0;
     }
 
-    void readyPrimaryWeapon() {
-        if (isBomber() && getMainHandItem().is(Items.CROSSBOW)) {
-            swapWeapons();
+    ItemStack primaryWeapon() {
+        ItemStack main = getMainHandItem();
+        return isBomber() && main.is(Items.CROSSBOW) ? inventory.getItem(BOMBER_WEAPON_SLOT) : main;
+    }
+
+    void collectCarriedLoot(List<ItemStack> loot) {
+        loot.add(getMainHandItem());
+        loot.add(getOffhandItem());
+        loot.addAll(inventory.getItems());
+        inventory.clearContent();
+        setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+    }
+
+    private void restoreBomberWeapons(RaidConfig.Enemy profile) {
+        ItemStack offhand = getOffhandItem();
+        if (inventory.getItem(BOMBER_WEAPON_SLOT).isEmpty()
+                && (offhand.is(Items.CROSSBOW) || getMainHandItem().is(Items.CROSSBOW)
+                        && profile.weaponFor(offhand) instanceof RaidConfig.Gun)) {
+            inventory.setItem(BOMBER_WEAPON_SLOT, offhand);
+            setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+        }
+        if (getMainHandItem().is(Items.CROSSBOW) && profile.weaponFor(primaryWeapon()) instanceof RaidConfig.Gun) {
+            swapBomberWeapons();
+        }
+    }
+
+    private void readyPrimaryWeapon() {
+        if (isBomber() && getMainHandItem().is(Items.CROSSBOW) && !primaryWeapon().isEmpty()) {
+            swapBomberWeapons();
             IGunOperator.fromLivingEntity(this).draw(this::getMainHandItem);
         }
     }
 
-    private void swapWeapons() {
+    private void swapBomberWeapons() {
         ItemStack previousMain = getMainHandItem();
-        setItemInHand(InteractionHand.MAIN_HAND, getOffhandItem());
-        setItemInHand(InteractionHand.OFF_HAND, previousMain);
+        setItemInHand(InteractionHand.MAIN_HAND, inventory.getItem(BOMBER_WEAPON_SLOT));
+        inventory.setItem(BOMBER_WEAPON_SLOT, previousMain);
     }
 
     private final class CombatGoal extends Goal {
@@ -841,13 +964,13 @@ final class YardGunner extends PathfinderMob {
                 nextShot = Math.max(nextShot, tickCount + tactics.warmup);
                 return true;
             }
-            if (visible || tickCount < nextLob || !trackingContact() || !getOffhandItem().is(Items.CROSSBOW)
+            if (visible || tickCount < nextLob || !trackingContact() || !inventory.getItem(BOMBER_WEAPON_SLOT).is(Items.CROSSBOW)
                     || clearSight(getEyePosition(), lastContact.add(0, 1, 0))) return false;
             nextLob = tickCount + 20;
             if (RaidExplosives.lob(YardGunner.this, lastContact) == null) return false;
             getNavigation().stop();
             IGunOperator.fromLivingEntity(YardGunner.this).aim(false);
-            swapWeapons();
+            swapBomberWeapons();
             level().playSound(null, blockPosition(), SoundEvents.CROSSBOW_LOADING_START.value(),
                     SoundSource.HOSTILE, 0.8F, 0.8F);
             lobTarget = lastContact;

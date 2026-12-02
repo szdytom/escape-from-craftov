@@ -9,6 +9,7 @@
     "ServerPlayerRecipesMixin",
     "CrafterBlockMixin",
     "BrewingStandMixin",
+    "PotionItemMixin",
     "GunSmithTableMixin",
     "QuestStatusesMixin"
   ],

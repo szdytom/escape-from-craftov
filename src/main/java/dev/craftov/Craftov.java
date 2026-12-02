@@ -50,7 +50,7 @@ public final class Craftov {
 
     public Craftov(IEventBus modBus) {
         ITEMS.register(modBus);
-        modBus.addListener(EventPriority.LOWEST, Craftov::limitFoodStacks);
+        modBus.addListener(EventPriority.LOWEST, Craftov::setStackSizes);
         EnemySupport.register(modBus);
         FieldTrader.register(modBus);
         modBus.addListener(RaidMap::register);
@@ -83,7 +83,10 @@ public final class Craftov {
         bus.addListener((GunFireEvent event) -> game.gunFired(event));
     }
 
-    private static void limitFoodStacks(ModifyDefaultComponentsEvent event) {
+    private static void setStackSizes(ModifyDefaultComponentsEvent event) {
+        event.modifyMatching(item -> item == Items.POTION || item == Items.SPLASH_POTION || item == Items.LINGERING_POTION,
+                patch -> patch.set(DataComponents.MAX_STACK_SIZE, 4));
+
         // Vanilla recipes must be able to return their 8 cookies or 9 dried kelp in one stack.
         event.getAllItems().filter(item -> item.components().has(DataComponents.FOOD)).forEach(item -> {
             int limit = item == Items.COOKIE || item == Items.DRIED_KELP ? 16 : 4;
