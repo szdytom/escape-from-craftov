@@ -131,6 +131,7 @@ final class RaidServer {
         final Set<UUID> spectators = new HashSet<>();
         ArenaWorld.Site site;
         RaidMap map;
+        ServiceBridge serviceBridge;
         ArenaWorld.Exit extracting;
         int extractTicks;
         long experience;
@@ -399,7 +400,13 @@ final class RaidServer {
                 return;
             }
         }
+        var bridge = raid.serviceBridge;
+        boolean wasDamaged = bridge != null && bridge.damaged();
         if (raid.operations.interact(pos, player)) {
+            if (wasDamaged && !bridge.damaged()) {
+                raid.map = raid.map.withServiceBridge(raid.site.layout().terrain(), bridge);
+                arena.players().forEach(raid.map::sendTo);
+            }
             consume(event);
             return;
         }
@@ -1037,14 +1044,19 @@ final class RaidServer {
                 return;
             }
             var pendingObjectives = Operations.pendingSharedObjectives(team);
+            if (next.destination == RaidDestination.YARD && !Operations.complete(team, Operations.WEST)) {
+                next.serviceBridge = new ServiceBridge(arena, layout);
+            }
             var supplies = new ManufacturingLoot(manufacturing, team, next.destination, layout, next.seed,
                     pendingObjectives);
             next.site = ArenaWorld.placeSites(arena, config, next.destination, layout, next.seed, squad.size(),
                     !team.cinderUnlocked, supplies);
             var district = config.district(next.destination);
-            next.operations = new FieldOperations(arena, next.site, district, pendingObjectives, next.destination, next.seed);
+            next.operations = new FieldOperations(arena, next.site, district, pendingObjectives, next.destination,
+                    next.seed, next.serviceBridge);
             next.map = RaidMap.create(layout, next.site.exits(), next.destination, district)
                     .withObjectives(next.operations.markers()).withObjectives(supplies.markers());
+            if (next.serviceBridge != null) next.map = next.map.withServiceBridge(layout.terrain(), next.serviceBridge);
             next.pendingEncounters.addAll(next.site.encounters());
         } catch (RuntimeException failure) {
             Craftov.LOG.error("Could not assemble {} for seed {}", next.destination, next.seed, failure);

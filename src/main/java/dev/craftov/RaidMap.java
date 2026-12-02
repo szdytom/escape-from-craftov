@@ -60,12 +60,25 @@ record RaidMap(byte[] terrain, List<RaidMap.Site> sites, RaidDestination destina
         return new RaidMap(terrain, List.copyOf(combined), destination);
     }
 
+    RaidMap withServiceBridge(RaidTerrain raidTerrain, ServiceBridge bridge) {
+        var raster = terrain.clone();
+        var gap = bridge.gap();
+        var bounds = gap.bounds();
+        var missingDeck = bridge.damaged() ? gap : null;
+        for (int z = bounds.minZ() / BLOCKS_PER_PIXEL; z <= (bounds.maxZ() - 1) / BLOCKS_PER_PIXEL; z++) {
+            for (int x = bounds.minX() / BLOCKS_PER_PIXEL; x <= (bounds.maxX() - 1) / BLOCKS_PER_PIXEL; x++) {
+                raster[z * SIZE + x] = tile(raidTerrain, x * BLOCKS_PER_PIXEL, z * BLOCKS_PER_PIXEL, missingDeck);
+            }
+        }
+        return new RaidMap(raster, sites, destination);
+    }
+
     static RaidMap create(RaidLayout.Layout layout, List<ArenaWorld.Exit> exits, RaidDestination destination,
                           RaidConfig.District district) {
         var raster = new byte[SIZE * SIZE];
         for (int z = 0; z < SIZE; z++) {
             for (int x = 0; x < SIZE; x++) {
-                raster[z * SIZE + x] = tile(layout.terrain(), x * BLOCKS_PER_PIXEL, z * BLOCKS_PER_PIXEL);
+                raster[z * SIZE + x] = tile(layout.terrain(), x * BLOCKS_PER_PIXEL, z * BLOCKS_PER_PIXEL, null);
             }
         }
 
@@ -107,19 +120,20 @@ record RaidMap(byte[] terrain, List<RaidMap.Site> sites, RaidDestination destina
         return new RaidLayout.Point((rect.minX() + rect.maxX()) / 2, (rect.minZ() + rect.maxZ()) / 2);
     }
 
-    private static byte tile(RaidTerrain terrain, int x, int z) {
+    private static byte tile(RaidTerrain terrain, int x, int z, ServiceBridge.Gap missingDeck) {
         boolean road = false;
         boolean bridge = false;
         int ground = 0;
         // Retain narrow trails and bridge decks when several blocks share a pixel.
         for (int dz = 0; dz < BLOCKS_PER_PIXEL; dz++) {
             for (int dx = 0; dx < BLOCKS_PER_PIXEL; dx++) {
+                ground += terrain.ground(x + dx, z + dz);
+                if (missingDeck != null && missingDeck.contains(x + dx, z + dz)) continue;
                 if (terrain.bridge(x + dx, z + dz)) {
                     if (terrain.bridgeKind(x + dx, z + dz) == RaidLayout.RoadKind.FORTRESS_BRIDGE) return FORTRESS;
                     bridge = true;
                 }
                 road |= terrain.road(x + dx, z + dz);
-                ground += terrain.ground(x + dx, z + dz);
             }
         }
         if (bridge) return BRIDGE;

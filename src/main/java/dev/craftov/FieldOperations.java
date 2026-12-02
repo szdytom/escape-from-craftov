@@ -34,19 +34,21 @@ final class FieldOperations {
     private final Layout layout;
     private final RaidConfig.District district;
     private final Set<String> pending;
+    private final ServiceBridge serviceBridge;
     private final Map<BlockPos, Target> targets = new LinkedHashMap<>();
     private final Set<BlockPos> used = new HashSet<>();
     private final Set<String> completed = new HashSet<>();
     private boolean eastBreach;
 
     FieldOperations(ServerLevel level, ArenaWorld.Site site, RaidConfig.District district, Set<String> pending,
-                    RaidDestination destination, long seed) {
+                    RaidDestination destination, long seed, ServiceBridge serviceBridge) {
         this.level = level;
         this.layout = site.layout();
         this.district = district;
         this.pending = pending;
         this.destination = destination;
         this.seed = seed;
+        this.serviceBridge = serviceBridge;
         if (destination == RaidDestination.YARD) yard();
         else cinder();
     }
@@ -56,8 +58,12 @@ final class FieldOperations {
                 .min(java.util.Comparator.comparingInt(parcel -> parcel.gate().z()))
                 .map(RaidDevelopments.Parcel::gate).orElseGet(() -> building("motor_workshop"));
         take("line_plan", repair);
-        take("bridge_fuse", "bridge_repair", near(layout.start()), "bridge_fuse");
-        deliver("bridge_repair", bridge(RoadKind.SERVICE_BRIDGE), "bridge_fuse");
+        if (pending("bridge_repair")) {
+            take("bridge_fuse", "bridge_repair", near(layout.start()), "bridge_fuse");
+            var station = serviceBridge.station();
+            setTarget(ArenaWorld.deckPosition(layout, station.x(), station.z()),
+                    new Target("bridge_repair", "bridge_repair", Action.DELIVER, "bridge_fuse"));
+        }
         record("rail_survey", parcel(RAIL_TERMINAL).gate());
         take("inspection_record", parcel(SECURITY_YARD).gate());
         take("armory_ledger", inside(layout.high()));
@@ -203,6 +209,7 @@ final class FieldOperations {
         var target = targets.get(pos);
         if (target == null) return false;
         if (used.contains(pos)) return true;
+        var feedback = Component.translatable("quest.craftov.field_logged", QuestBook.objective(target.label));
         switch (target.action) {
             case RECORD -> completed.add(target.objective);
             case TAKE -> {
@@ -218,11 +225,15 @@ final class FieldOperations {
                             QuestBook.objective(target.document)));
                     return true;
                 }
+                if (target.objective.equals("bridge_repair")) {
+                    serviceBridge.repair(level);
+                    feedback = Component.translatable("quest.craftov.bridge_repaired");
+                }
                 completed.add(target.objective);
             }
         }
         used.add(pos);
-        player.sendSystemMessage(Component.translatable("quest.craftov.field_logged", QuestBook.objective(target.label)));
+        player.sendSystemMessage(feedback);
         return true;
     }
 

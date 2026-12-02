@@ -29,6 +29,7 @@ public final class RaidLayoutCheck {
             var layout = RaidLayout.generate(seed, pool);
             checkExtent(layout, seed);
             check(layout, seed);
+            checkDamagedServiceBridge(layout, seed);
             checkManufacturingSites(layout, seed);
             starts.add(layout.start().door().z() < RaidLayout.EDGE / 2);
             passages.add(List.of(layout.bridgeZ(), layout.passZ()));
@@ -51,7 +52,8 @@ public final class RaidLayoutCheck {
         require(traderLocations.size() > SEEDS / 2, 0, "Trader locations should vary across raids");
         require(cinderStarts.size() == 2, 0, "Cinder layout never mirrors deployment");
         System.out.printf("Validated %d seeds each for Cargo Yard and Cinder Reach, including road grades, "
-                + "independent crossings, bridge-free trader access, safe extraction and Cargo Yard recipe sites.%n", SEEDS);
+                + "independent crossings, the service bridge gap, bridge-free trader access, safe extraction "
+                + "and Cargo Yard recipe sites.%n", SEEDS);
     }
 
     private static void checkExtent(RaidLayout.Layout layout, long seed) {
@@ -307,6 +309,45 @@ public final class RaidLayoutCheck {
             require(contains(west, point) && terrain.walkingFloor(point.x(), point.z()) == camp.y(),
                     seed, "Trader approach does not connect to the west road network");
         }
+    }
+
+    private static void checkDamagedServiceBridge(RaidLayout.Layout layout, long seed) {
+        var terrain = layout.terrain();
+        var crossing = layout.crossings().stream().filter(c -> c.kind() == RaidLayout.RoadKind.SERVICE_BRIDGE)
+                .findFirst().orElseThrow();
+        var gap = ServiceBridge.gap(crossing);
+        var bounds = gap.bounds();
+        var westEdges = new HashSet<Integer>();
+        var eastEdges = new HashSet<Integer>();
+        for (int z = bounds.minZ(); z < bounds.maxZ(); z++) {
+            int west = gap.westEdge(z);
+            int east = gap.eastEdge(z);
+            westEdges.add(west);
+            eastEdges.add(east);
+            for (int x = west; x < east; x++) {
+                require(terrain.bridge(x, z) && terrain.bridgeKind(x, z) == crossing.kind()
+                                && terrain.ground(x, z) < RaidTerrain.WATER,
+                        seed, "Service bridge gap must cut through the deck over water");
+            }
+        }
+        require(westEdges.size() >= 3 && eastEdges.size() >= 3, seed, "Both bridge edges should be uneven");
+        int clearFrom = java.util.Collections.max(westEdges);
+        int clearUntil = java.util.Collections.min(eastEdges);
+        require(clearUntil - clearFrom >= 8, seed, "The gap should be too wide to jump across");
+        for (int x = clearFrom; x < clearUntil; x++) {
+            require(!terrain.bridge(x, bounds.minZ() - 1) && !terrain.bridge(x, bounds.maxZ()), seed,
+                    "Service bridge gap leaves a lane intact");
+        }
+
+        var station = ServiceBridge.station(crossing);
+        var westApproach = flood(terrain, layout.spawn(), point -> point.x() < bounds.minX()
+                || (!terrain.bridge(point.x(), point.z()) && point.x() < terrain.river(point.z())));
+        require(station.x() < bounds.minX() && contains(westApproach, station), seed,
+                "Repair station must be reachable from the deployment bank");
+        var detour = flood(terrain, layout.spawn(), point -> !gap.contains(point.x(), point.z()));
+        require(layout.exits().stream().allMatch(exit -> contains(detour, exit.door()))
+                        && contains(detour, layout.high().door()), seed,
+                "Both exits and the armory must remain reachable with the service bridge out");
     }
 
     private static boolean[][] flood(RaidTerrain terrain, RaidLayout.Point start, Predicate<RaidLayout.Point> allowed) {
