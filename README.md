@@ -28,7 +28,7 @@ Minecraft Java 1.21.1 的 NeoForge PvE 搜打撤整合项目，支持单人、�
 先运行 `./gradlew release`，然后把当前版本对应的 NeoForge 安装器、TaCZ、Odyssey Quests、Resourceful Lib 和 AppleSkin JAR 路径传给打包脚本。依赖版本和下载入口见[模组清单](模组清单.md)。
 
 ```sh
-python3 tools/package_release.py --version 0.5.0 \
+python3 tools/package_release.py --version 0.6.0 \
   --installer local/neoforge-21.1.268-installer.jar \
   --tacz local/tacz-neoforge-1.21.1-1.2.0-hotfix.jar \
   --odyssey-quests local/heracles-neoforge-1.21.1-2.0.3.jar \

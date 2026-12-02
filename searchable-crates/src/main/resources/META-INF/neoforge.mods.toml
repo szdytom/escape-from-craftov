@@ -3,7 +3,7 @@ loaderVersion="[4,)"
 license="MIT"
 [[mods]]
 modId="searchable_crates"
-version="1.1.0"
+version="1.2.0"
 displayName="Searchable Crates"
 description="Map-maker loot crates that reveal their contents one slot at a time."
 [[dependencies.searchable_crates]]

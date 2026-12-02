@@ -10,7 +10,7 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-CRATES = "searchable-crates-1.1.0"
+CRATES = "searchable-crates-1.2.0"
 WEIGHT = "craftov-weight-1.0.0"
 WEIGHT_RULES = "src/main/resources/data/craftov_weight/weight_rules.json"
 
@@ -129,7 +129,7 @@ def main():
     parser.add_argument("--output", type=Path, help="Install archive destination (defaults to dist/)")
     args = parser.parse_args()
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?", args.version):
-        parser.error("expected a release version such as 0.5.0")
+        parser.error("expected a release version such as 0.6.0")
     jars = (args.installer, args.tacz, args.odyssey_quests, args.resourceful_lib, args.appleskin)
     if any(jar.suffix != ".jar" for jar in jars):
         parser.error("The installer and mod dependencies must be JAR files")
