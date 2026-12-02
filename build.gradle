@@ -64,8 +64,14 @@ def checkRaidLayouts = tasks.register('checkRaidLayouts', JavaExec) {
     mainClass = 'dev.craftov.RaidLayoutCheck'
 }
 
+def checkGunnerReaction = tasks.register('checkGunnerReaction', JavaExec) {
+    group = 'verification'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.craftov.GunnerReactionCheck'
+}
+
 tasks.named('check') {
-    dependsOn checkRaidLayouts
+    dependsOn checkRaidLayouts, checkGunnerReaction
 }
 
 tasks.withType(AbstractArchiveTask).configureEach {

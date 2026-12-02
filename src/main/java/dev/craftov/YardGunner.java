@@ -70,28 +70,35 @@ final class YardGunner extends PathfinderMob {
         }
     }
 
-    private record Tactics(int sight, int hearing, int leash, int preferredRange, int fireRange,
-                           int warmup, int burst, int shotInterval, int reload, float spread, int patrolPause) {
+    private record Tactics(int sight, int acquisitionRange, int hearing, int leash, int preferredRange, int fireRange,
+                           int warmup, int burst, int shotInterval, int reload, float spread, int patrolPause,
+                           double reactionSpeed) {
         static Tactics from(RaidConfig.Threat threat, RaidConfig.WeaponStyle style) {
             Tactics standard = switch (threat) {
-                case LOOKOUT -> new Tactics(42, 36, 28, 15, 26, 16, 2, 13, 37, 6, 28);
-                case PATROL -> new Tactics(56, 49, 42, 23, 42, 12, 3, 6, 35, 4, 16);
-                case WARDEN -> new Tactics(64, 56, 46, 29, 54, 10, 3, 6, 37, 3, 22);
-                case MARKSMAN -> new Tactics(78, MAX_HEARING, 46, 42, 72, 16, 2, 13, 49, 2, 36);
+                case LOOKOUT -> new Tactics(42, 36, 36, 28, 15, 26, 16, 2, 13, 37, 6, 28, 0.85);
+                case PATROL -> new Tactics(56, 46, 49, 42, 23, 42, 12, 3, 6, 35, 4, 16, 1.0);
+                case WARDEN -> new Tactics(64, 54, 56, 46, 29, 54, 10, 3, 6, 37, 3, 22, 1.1);
+                case MARKSMAN -> new Tactics(78, 72, MAX_HEARING, 46, 42, 72, 16, 2, 13, 49, 2, 36, 1.0);
             };
             return switch (style) {
                 case STANDARD -> standard;
-                case SHOTGUN -> new Tactics(standard.sight, standard.hearing, standard.leash,
-                        9, 14, 16, 1, 12, 50, 5, standard.patrolPause);
-                case BOLT_ACTION -> new Tactics(standard.sight, standard.hearing, standard.leash,
-                        standard.preferredRange, standard.fireRange, 24, 1, 22, 60, 2, standard.patrolPause);
-                case CROSSBOW -> new Tactics(standard.sight, standard.hearing, standard.leash,
-                        17, 28, 12, 1, 10, 0, 0, standard.patrolPause);
-                case ROCKET -> new Tactics(55, 49, 48, 22, 34, 26, 1, 65, 68, 1.5F, 28);
+                case SHOTGUN -> standard.withWeapon(9, 14, 16, 1, 12, 50, 5);
+                case BOLT_ACTION -> standard.withWeapon(standard.preferredRange, standard.fireRange,
+                        24, 1, 22, 60, 2);
+                case CROSSBOW -> standard.withWeapon(17, 28, 12, 1, 10, 0, 0);
+                case ROCKET -> new Tactics(55, 46, 49, 48, 22, 34, 26, 1, 65, 68, 1.5F, 28,
+                        standard.reactionSpeed);
             };
+        }
+
+        private Tactics withWeapon(int preferredRange, int fireRange, int warmup, int burst,
+                                   int shotInterval, int reload, float spread) {
+            return new Tactics(sight, acquisitionRange, hearing, leash, preferredRange, fireRange, warmup, burst,
+                    shotInterval, reload, spread, patrolPause, reactionSpeed);
         }
     }
 
+    private final GunnerReaction<LivingEntity> reaction = new GunnerReaction<>();
     private Tactics tactics;
     private RaidConfig.Weapon weapon;
     private BlockPos post;
@@ -209,7 +216,8 @@ final class YardGunner extends PathfinderMob {
     void hearShot(Vec3 point) {
         if (tickCount < nextNoise) return;
         nextNoise = tickCount + 8;
-        if (!canSee(getTarget())) remember(point, false);
+        reaction.raiseAlert(40, tickCount);
+        if (!hasVisibleContact()) remember(point, false);
     }
 
     boolean isFromOtherFaction(YardGunner other) {
@@ -232,21 +240,30 @@ final class YardGunner extends PathfinderMob {
         if (attacker instanceof YardGunner other && other.isBomber() && isFromOtherFaction(other)) {
             noteBomberHit(other.getUUID());
         }
-        if (tactics == null || !isEligible(attacker)) return;
-        if (canSee(attacker)) setTarget(attacker);
+        if (tactics == null) return;
+        reaction.raiseAlert(80, tickCount);
+        if (!isEligible(attacker)) return;
         boolean rival = attacker instanceof YardGunner;
-        if (getTarget() == attacker || !canSee(getTarget())) remember(attacker.position(), rival);
+        if (!hasVisibleContact()) remember(attacker.position(), rival);
         radio(attacker.position(), rival);
     }
 
     void noteBomberHit(UUID bomber) {
-        if (!isBomber()) getPersistentData().putUUID(BOMBER_AGGRESSOR, bomber);
+        if (!isBomber()) {
+            reaction.raiseAlert(80, tickCount);
+            getPersistentData().putUUID(BOMBER_AGGRESSOR, bomber);
+        }
     }
 
     private void remember(Vec3 point, boolean rival) {
         lastContact = point;
         rivalContact = rival;
         contactUntil = tickCount + (rival ? 100 : CONTACT_MEMORY);
+    }
+
+    private void receiveReport(Vec3 point, boolean rival) {
+        reaction.raiseAlert(25, tickCount);
+        if (!hasVisibleContact()) remember(point, rival);
     }
 
     private void radio(Vec3 point, boolean rival) {
@@ -256,7 +273,7 @@ final class YardGunner extends PathfinderMob {
         for (YardGunner ally : level().getEntitiesOfClass(YardGunner.class, getBoundingBox().inflate(RADIO_RANGE),
                 ally -> ally != this && ally.group == group && ally.tactics != null && ally.isAlive()
                         && ally.distanceToSqr(this) <= RADIO_RANGE * RADIO_RANGE)) {
-            if (!ally.canSee(ally.getTarget())) ally.remember(point, rival);
+            ally.receiveReport(point, rival);
         }
     }
 
@@ -265,17 +282,32 @@ final class YardGunner extends PathfinderMob {
         super.customServerAiStep();
         if (tactics == null) return;
         if (reloadUntil != 0 && tickCount >= reloadUntil && !isUsingItem()) refillMagazine();
-        if ((tickCount + getId()) % 5 == 0) seekTarget();
+        reaction.forgetExpiredSight(tickCount);
+        LivingEntity previous = getTarget();
+        LivingEntity candidate = reaction.subject(tickCount);
+        if ((tickCount + getId()) % 5 == 0) candidate = seekTarget(candidate);
+        else if (!canNotice(candidate)) candidate = null;
+
+        LivingEntity target = null;
+        if (candidate != null) {
+            Vec3 point = candidate.position();
+            boolean rival = candidate instanceof YardGunner;
+            remember(point, rival);
+            if (reaction.observe(candidate, point, tickCount, tactics.reactionSpeed)) {
+                target = candidate;
+                if (previous != target) radio(point, rival);
+            }
+        }
+        if (previous != target) setTarget(target);
     }
 
-    private void seekTarget() {
-        LivingEntity current = getTarget();
+    private LivingEntity seekTarget(LivingEntity current) {
         LivingEntity best = null;
         double bestScore = Double.POSITIVE_INFINITY;
         for (Player player : level().players()) {
             double distance = distanceToSqr(player);
             double score = player == current ? distance * 0.65 : distance;
-            if (score >= bestScore || !canSee(player)) continue;
+            if (score >= bestScore || !canNotice(player)) continue;
             if (player != current && !trackingContact() && distance > 12 * 12) {
                 Vec3 direction = player.position().subtract(position()).normalize();
                 if (getViewVector(1).dot(direction) < -0.25) continue;
@@ -285,21 +317,13 @@ final class YardGunner extends PathfinderMob {
         }
 
         LivingEntity rival = null;
-        if (current instanceof YardGunner && canSee(current)) {
+        if (current instanceof YardGunner && canNotice(current)) {
             rival = current;
         } else if (bestScore > 12 * 12 && tickCount >= nextRivalScan) {
             nextRivalScan = tickCount + 14 + getRandom().nextInt(8);
             rival = findRival();
         }
-        if (rival != null && distanceToSqr(rival) * 1.35 < bestScore) best = rival;
-        if (best != null) {
-            if (current != best) setTarget(best);
-            boolean hostileNpc = best instanceof YardGunner;
-            remember(best.position(), hostileNpc);
-            if (current != best) radio(lastContact, hostileNpc);
-        } else if (!isEligible(current) || !trackingContact()) {
-            setTarget(null);
-        }
+        return rival != null && distanceToSqr(rival) * 1.35 < bestScore ? rival : best;
     }
 
     private YardGunner findRival() {
@@ -308,7 +332,7 @@ final class YardGunner extends PathfinderMob {
         for (YardGunner candidate : level().getEntitiesOfClass(YardGunner.class,
                 getBoundingBox().inflate(RIVAL_SIGHT), this::isRival)) {
             double distance = distanceToSqr(candidate);
-            if (distance >= distanceToClosest || !canSee(candidate)) continue;
+            if (distance >= distanceToClosest || !canNotice(candidate)) continue;
             Vec3 direction = candidate.position().subtract(position()).normalize();
             if (distance > 8 * 8 && getViewVector(1).dot(direction) < -0.25) continue;
             closest = candidate;
@@ -324,15 +348,21 @@ final class YardGunner extends PathfinderMob {
         return entity instanceof YardGunner other && isRival(other);
     }
 
-    private boolean canSee(LivingEntity target) {
-        int range = target instanceof YardGunner ? RIVAL_ENGAGEMENT_RANGE : tactics.sight;
-        return isEligible(target) && distanceToSqr(target) <= range * range
-                && getSensing().hasLineOfSight(target);
+    private boolean canNotice(LivingEntity target) {
+        if (tactics == null || !isEligible(target)) return false;
+        boolean locked = reaction.hasLock(target, target.position(), tickCount);
+        int range = target instanceof YardGunner ? (locked ? RIVAL_ENGAGEMENT_RANGE : RIVAL_SIGHT)
+                : (locked ? tactics.sight : tactics.acquisitionRange);
+        return distanceToSqr(target) <= range * range && getSensing().hasLineOfSight(target);
+    }
+
+    private boolean hasVisibleContact() {
+        return canNotice(reaction.subject(tickCount));
     }
 
     private boolean canDrinkSafely() {
-        return tactics != null && hurtTime == 0 && !canSee(getTarget())
-                && level().players().stream().noneMatch(this::canSee);
+        return tactics != null && hurtTime == 0 && !hasVisibleContact()
+                && level().players().stream().noneMatch(this::canNotice);
     }
 
     @Override
@@ -439,7 +469,7 @@ final class YardGunner extends PathfinderMob {
 
         @Override
         public boolean canUse() {
-            return duty == RaidEncounters.Duty.BELL_SENTRY && tickCount >= retry && canSee(getTarget())
+            return duty == RaidEncounters.Duty.BELL_SENTRY && tickCount >= retry && canNotice(getTarget())
                     && !getPersistentData().getBoolean(BELL_RUNG) && level().getBlockState(objective).is(Blocks.BELL);
         }
 
@@ -469,11 +499,12 @@ final class YardGunner extends PathfinderMob {
             var nearby = level().getEntitiesOfClass(YardGunner.class, getBoundingBox().inflate(RADIO_RANGE),
                     ally -> ally.duty == RaidEncounters.Duty.REGULAR && ally.isAlive() && ally.faction() == faction()
                             && ally.distanceToSqr(YardGunner.this) <= RADIO_RANGE * RADIO_RANGE
-                            && !ally.canSee(ally.getTarget()));
+                            && !ally.hasVisibleContact());
             if (!nearby.isEmpty()) {
                 var closest = nearby.stream().min(Comparator.comparingDouble(YardGunner.this::distanceToSqr))
                         .orElseThrow();
-                nearby.stream().filter(ally -> ally.group == closest.group).forEach(ally -> ally.remember(contact, rival));
+                nearby.stream().filter(ally -> ally.group == closest.group)
+                        .forEach(ally -> ally.receiveReport(contact, rival));
             }
         }
 
@@ -642,7 +673,7 @@ final class YardGunner extends PathfinderMob {
         private int nextShot;
         private int shotsInBurst;
         private int nextMove;
-        private LivingEntity aimedAt;
+        private LivingEntity burstTarget;
         private int nextLob;
         private int lobAt;
         private Vec3 lobTarget;
@@ -663,10 +694,9 @@ final class YardGunner extends PathfinderMob {
 
         @Override
         public void start() {
-            nextShot = tickCount + tactics.warmup;
             nextMove = tickCount;
             shotsInBurst = 0;
-            aimedAt = null;
+            burstTarget = null;
         }
 
         @Override
@@ -674,6 +704,7 @@ final class YardGunner extends PathfinderMob {
             if (weapon instanceof RaidConfig.Gun) IGunOperator.fromLivingEntity(YardGunner.this).aim(false);
             if (isChargingCrossbow()) stopUsingItem();
             lobTarget = null;
+            reaction.resetAim();
             readyPrimaryWeapon();
             getNavigation().stop();
         }
@@ -685,8 +716,10 @@ final class YardGunner extends PathfinderMob {
         @Override
         public void tick() {
             LivingEntity target = getTarget();
-            boolean visible = canSee(target);
-            if (isBomber() && lobTnt(visible)) return;
+            LivingEntity candidate = reaction.subject(tickCount);
+            boolean noticed = canNotice(candidate);
+            boolean visible = noticed && target == candidate;
+            if (isBomber() && lobTnt(noticed)) return;
             ItemStack held = getMainHandItem();
             var operator = weapon instanceof RaidConfig.Gun ? IGunOperator.fromLivingEntity(YardGunner.this) : null;
             if (isChargingCrossbow() && getTicksUsingItem() >= CrossbowItem.getChargeDuration(held, YardGunner.this)) {
@@ -700,8 +733,9 @@ final class YardGunner extends PathfinderMob {
             if (operator != null) operator.aim(firingRange && reloadUntil == 0);
 
             if (!visible) {
-                aimedAt = null;
-                if (trackingContact()) {
+                if (noticed) {
+                    getLookControl().setLookAt(candidate, 32, 35);
+                } else if (trackingContact()) {
                     getLookControl().setLookAt(lastContact.x, lastContact.y + 1.2, lastContact.z);
                     if (tickCount >= nextMove) {
                         nextMove = tickCount + 14 + getRandom().nextInt(8);
@@ -712,11 +746,11 @@ final class YardGunner extends PathfinderMob {
             }
 
             getLookControl().setLookAt(target, 32, 35);
-            if (aimedAt != target) {
-                aimedAt = target;
-                nextShot = Math.max(nextShot, tickCount + tactics.warmup);
+            if (burstTarget != target) {
+                burstTarget = target;
                 shotsInBurst = 0;
             }
+            boolean aimed = reaction.aim(target, tickCount, tactics.warmup, tactics.reactionSpeed);
             if (reloadUntil != 0) return;
 
             if (tickCount >= nextMove && (distance > (tactics.preferredRange + 3) * (tactics.preferredRange + 3)
@@ -733,7 +767,7 @@ final class YardGunner extends PathfinderMob {
                     investigate(new Vec3(point.x, target.getY(), point.z), 1.13);
                 }
             }
-            if (!firingRange || tickCount < nextShot || (isBomber() && tooClose)) return;
+            if (!aimed || !firingRange || tickCount < nextShot || (isBomber() && tooClose)) return;
 
             Vec3 eye = getEyePosition();
             Vec3 aim = target.getBoundingBox().getCenter().add(0, 0.27, 0);
@@ -753,6 +787,7 @@ final class YardGunner extends PathfinderMob {
                     return;
                 }
                 crossbow.performShooting(level(), YardGunner.this, InteractionHand.MAIN_HAND, held, 2.2F, 2, target);
+                reaction.fired(tickCount);
                 swing(InteractionHand.MAIN_HAND);
                 nextShot = tickCount + tactics.shotInterval;
                 return;
@@ -766,6 +801,7 @@ final class YardGunner extends PathfinderMob {
             float yawError = (getRandom().nextFloat() - 0.5F) * tactics.spread;
             ShootResult result = operator.shoot(() -> pitch + pitchError, () -> yaw + yawError);
             if (result == ShootResult.SUCCESS) {
+                reaction.fired(tickCount);
                 swing(InteractionHand.MAIN_HAND);
                 if (++shotsInBurst == tactics.burst) {
                     shotsInBurst = 0;
@@ -795,6 +831,7 @@ final class YardGunner extends PathfinderMob {
                 if (!visible) {
                     var arc = RaidExplosives.lob(YardGunner.this, lobTarget);
                     if (arc != null && RaidExplosives.launchTnt(YardGunner.this, arc.velocity(), arc.fuse())) {
+                        reaction.fired(tickCount);
                         swing(InteractionHand.MAIN_HAND);
                         nextLob = tickCount + 110;
                     }

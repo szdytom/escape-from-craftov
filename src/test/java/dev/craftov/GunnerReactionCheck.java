@@ -1,0 +1,111 @@
+package dev.craftov;
+
+import net.minecraft.world.phys.Vec3;
+
+public final class GunnerReactionCheck {
+    private static final Object PLAYER = new Object();
+    private static final Vec3 CORNER = new Vec3(1, 2, 3);
+    private static final Vec3 NEARBY = CORNER.add(5, 0, 0);
+    private static final Vec3 OTHER_CORNER = CORNER.add(6, 0, 0);
+    private static final int WARMUP = 12;
+
+    public static void main(String[] args) {
+        checkAlert();
+        require(firstShot(1.0, 0) == 20, "A calm patrol should need 8 ticks to confirm and 12 to aim");
+        require(firstShot(1.0, 100) == 15, "Alert should shorten confirmation and aiming");
+        require(firstShot(0.85, 0) > 20 && firstShot(1.1, 0) < 20, "Reaction speed should grade first shots");
+        checkPartialConfirmation();
+        checkPartialAim();
+        checkReaim();
+        checkNewSightline();
+        System.out.println("Validated gunner alert, target confirmation, aiming, and reacquisition.");
+    }
+
+    private static void checkAlert() {
+        var reaction = new GunnerReaction<>();
+        reaction.raiseAlert(40, 0);
+        reaction.raiseAlert(25, 8);
+        require(reaction.alertAt(48) == 40, "A report should extend a stronger alert through the quiet period");
+        require(reaction.alertAt(50) == 39 && reaction.alertAt(128) == 0, "Alert should decay at half a point per tick");
+
+        reaction.raiseAlert(80, 150);
+        reaction.fired(151);
+        require(reaction.alertAt(151) == 92, "A successful shot should build on an existing alert");
+        reaction.fired(152);
+        require(reaction.alertAt(152) == 100, "Sustained fire should cap at full alert");
+        require(reaction.alertAt(392) == 0, "Full alert should decay to zero after the quiet period");
+    }
+
+    private static int firstShot(double speed, int alert) {
+        var reaction = new GunnerReaction<>();
+        reaction.raiseAlert(alert, 0);
+        for (int tick = 0; tick <= 40; tick++) {
+            reaction.observe(PLAYER, CORNER, tick, speed);
+            if (reaction.aim(PLAYER, tick, WARMUP, speed)) return tick;
+        }
+        throw new AssertionError("Gunner never became ready to fire");
+    }
+
+    private static void checkPartialConfirmation() {
+        var reaction = new GunnerReaction<>();
+        for (int tick = 0; tick <= 4; tick++) {
+            require(!reaction.observe(PLAYER, CORNER, tick, 1.0), "Confirmation should take time");
+        }
+        reaction.raiseAlert(40, 6);
+        require(!reaction.aim(PLAYER, 7, WARMUP, 1.0), "A gunshot should not confirm an unseen player");
+        for (int tick = 8; tick < 11; tick++) {
+            require(!reaction.observe(PLAYER, NEARBY, tick, 1.0), "Hidden ticks must not count toward confirmation");
+        }
+        require(reaction.observe(PLAYER, NEARBY, 11, 1.0), "Nearby reappearance should resume confirmation");
+    }
+
+    private static void checkPartialAim() {
+        var reaction = new GunnerReaction<>();
+        for (int tick = 0; tick < 24; tick++) {
+            if (tick >= 14 && tick <= 17) continue;
+            reaction.observe(PLAYER, CORNER, tick, 1.0);
+            require(!reaction.aim(PLAYER, tick, WARMUP, 1.0), "Hidden ticks must not count toward aiming");
+        }
+        reaction.observe(PLAYER, CORNER, 24, 1.0);
+        require(reaction.aim(PLAYER, 24, WARMUP, 1.0), "Nearby reappearance should resume a partial aim");
+    }
+
+    private static void checkReaim() {
+        var reaction = aimedReaction();
+        require(!reaction.aim(PLAYER, 24, WARMUP, 1.0), "A stale observation should not allow firing");
+        require(reaction.hasLock(PLAYER, NEARBY, 24), "A nearby player should retain their lock");
+        for (int tick = 24; tick < 29; tick++) {
+            require(reaction.observe(PLAYER, NEARBY, tick, 1.0), "Quick reacquisition should keep confirmation");
+            require(!reaction.aim(PLAYER, tick, WARMUP, 1.0), "An already aimed gunner should still take time to reaim");
+        }
+        reaction.observe(PLAYER, NEARBY, 29, 1.0);
+        require(reaction.aim(PLAYER, 29, WARMUP, 1.0), "Quick reaim should finish after five visible ticks");
+        reaction.resetAim();
+        require(!reaction.aim(PLAYER, 29, WARMUP, 1.0), "Interrupting combat should reset weapon aim");
+    }
+
+    private static void checkNewSightline() {
+        var flanked = aimedReaction();
+        require(!flanked.hasLock(PLAYER, OTHER_CORNER, 24), "A flank should lose the tracking range");
+        require(!flanked.observe(PLAYER, OTHER_CORNER, 24, 1.0), "A flank should need a fresh confirmation");
+        var expired = aimedReaction();
+        require(expired.hasLock(PLAYER, CORNER, 36), "The lock window should include its last tick");
+        require(expired.subject(37) == null, "The visual memory should expire after the lock window");
+        require(!expired.observe(PLAYER, CORNER, 37, 1.0), "Long occlusion should require fresh confirmation");
+        var differentPlayer = aimedReaction();
+        require(!differentPlayer.observe(new Object(), CORNER, 24, 1.0), "A new player should need their own confirmation");
+    }
+
+    private static GunnerReaction<Object> aimedReaction() {
+        var reaction = new GunnerReaction<>();
+        for (int tick = 0; tick <= 20; tick++) {
+            reaction.observe(PLAYER, CORNER, tick, 1.0);
+            reaction.aim(PLAYER, tick, WARMUP, 1.0);
+        }
+        return reaction;
+    }
+
+    private static void require(boolean condition, String message) {
+        if (!condition) throw new AssertionError(message);
+    }
+}
