@@ -1,0 +1,10 @@
+{
+  "replace": false,
+  "values": [
+    "searchable_crates:loot_crate",
+    "searchable_crates:tactical_crate",
+    "searchable_crates:material_crate",
+    "searchable_crates:ammo_crate",
+    "searchable_crates:food_crate"
+  ]
+}
