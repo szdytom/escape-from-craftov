@@ -75,12 +75,13 @@ final class CrateMenu extends AbstractContainerMenu {
 
     void searchTick(ServerPlayer player) {
         if (!stillValid(player) || revealed() >= searchable()) return;
-        if (++ticks >= crate.searchTicks()) {
+        int duration = Math.max(1, (int) Math.round(crate.searchTicks() * player.getAttributeValue(SearchableCrates.SEARCH_TIME)));
+        if (++ticks >= duration) {
             revealed.set(revealed() + 1);
             crate.remember(player.getUUID(), revealed());
             ticks = 0;
         }
-        progress.set(100 * ticks / crate.searchTicks());
+        progress.set(100 * ticks / duration);
     }
 
     @Override

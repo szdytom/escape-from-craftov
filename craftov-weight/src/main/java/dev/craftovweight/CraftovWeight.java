@@ -1,8 +1,13 @@
 package dev.craftovweight;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Function;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
@@ -14,6 +19,7 @@ import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 @Mod(CraftovWeight.ID)
 public final class CraftovWeight {
     public static final String ID = "craftov_weight";
+    private static final List<Function<Player, ? extends Iterable<ItemStack>>> EQUIPMENT_SOURCES = new ArrayList<>();
     private WeightRules rules;
 
     public CraftovWeight(IEventBus modBus) {
@@ -27,6 +33,14 @@ public final class CraftovWeight {
 
     static ResourceLocation id(String path) {
         return ResourceLocation.fromNamespaceAndPath(ID, path);
+    }
+
+    public static void addEquipmentSource(Function<Player, ? extends Iterable<ItemStack>> source) {
+        EQUIPMENT_SOURCES.add(source);
+    }
+
+    static Iterable<Function<Player, ? extends Iterable<ItemStack>>> equipmentSources() {
+        return EQUIPMENT_SOURCES;
     }
 
     private void start(ServerStartedEvent event) {

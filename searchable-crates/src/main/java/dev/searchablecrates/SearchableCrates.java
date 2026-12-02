@@ -3,6 +3,9 @@ package dev.searchablecrates;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ai.attributes.Attribute;
+import net.minecraft.world.entity.ai.attributes.RangedAttribute;
 import net.minecraft.world.flag.FeatureFlags;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.level.block.Block;
@@ -13,6 +16,7 @@ import net.minecraft.world.level.material.PushReaction;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.EntityAttributeModificationEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredHolder;
@@ -24,6 +28,10 @@ public final class SearchableCrates {
     private static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(ID);
     private static final DeferredRegister<BlockEntityType<?>> ENTITIES = DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, ID);
     private static final DeferredRegister<MenuType<?>> MENUS = DeferredRegister.create(Registries.MENU, ID);
+    private static final DeferredRegister<Attribute> ATTRIBUTES = DeferredRegister.create(Registries.ATTRIBUTE, ID);
+
+    public static final DeferredHolder<Attribute, Attribute> SEARCH_TIME = ATTRIBUTES.register("search_time",
+            () -> new RangedAttribute("attribute.name.searchable_crates.search_time", 1, 0.05, 16));
 
     public static final DeferredHolder<Block, LootCrateBlock> LOOT_CRATE = crate("loot_crate", LootCrateBlock.Design.MIXED);
     public static final DeferredBlock<LootCrateBlock> TACTICAL_CRATE = crate("tactical_crate", LootCrateBlock.Design.TACTICAL);
@@ -41,6 +49,8 @@ public final class SearchableCrates {
         BLOCKS.register(bus);
         ENTITIES.register(bus);
         MENUS.register(bus);
+        ATTRIBUTES.register(bus);
+        bus.addListener((EntityAttributeModificationEvent event) -> event.add(EntityType.PLAYER, SEARCH_TIME));
         NeoForge.EVENT_BUS.addListener(SearchableCrates::tick);
     }
 

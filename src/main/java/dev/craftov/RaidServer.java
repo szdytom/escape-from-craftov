@@ -1,6 +1,6 @@
 package dev.craftov;
 
-import com.tacz.guns.api.event.common.GunFireEvent;
+import com.tacz.guns.api.event.common.GunFirePostEvent;
 import com.tacz.guns.api.event.common.GunShootEvent;
 import com.tacz.guns.entity.EntityKineticBullet;
 import com.tacz.guns.init.ModAttributes;
@@ -32,12 +32,16 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.stats.Stats;
+import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.SimpleMenuProvider;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
@@ -65,9 +69,11 @@ import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
 import net.neoforged.neoforge.event.entity.living.LivingGetProjectileEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.LivingEntityUseItemEvent;
 import net.neoforged.neoforge.event.entity.player.ArrowLooseEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerXpEvent;
 import net.neoforged.neoforge.event.OnDatapackSyncEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.level.ExplosionEvent;
@@ -82,6 +88,8 @@ final class RaidServer {
     private static final String RAID_SEED = "craftov_raid_seed";
     private static final String WARDEN_KEY = "craftov_warden_key";
     private static final long RECONNECT_MILLIS = 60_000;
+    private static final int RECOVERY_DELAY = 10 * 20;
+    private static final int RECOVERY_PER_RAID = 4;
     private static final TagKey<Block> BREACHABLE = TagKey.create(Registries.BLOCK, Craftov.id("breachable"));
     private static final ResourceLocation RAID_BULLET_RESISTANCE = Craftov.id("raid_bullet_resistance");
     private static final ResourceLocation TRAINING_MOBILITY = Craftov.id("training_mobility");
@@ -100,6 +108,8 @@ final class RaidServer {
         Vec3 logoutPosition;
         long reconnectUntil;
         List<Carried> waiting = List.of();
+        int recoveryAt;
+        int recoveryLeft = RECOVERY_PER_RAID;
 
         Member(String name, Vec3 spawn) {
             this.name = name;
@@ -107,7 +117,7 @@ final class RaidServer {
         }
     }
 
-    private record Carried(int slot, ItemStack stack) {}
+    private record Carried(int slot, ItemStack stack, boolean ornament) {}
 
     private static final class Raid {
         final long seed;
@@ -123,6 +133,7 @@ final class RaidServer {
         RaidMap map;
         ArenaWorld.Exit extracting;
         int extractTicks;
+        long experience;
         boolean wardenRetreat;
         boolean wardenCacheUnlocked;
         FieldOperations operations;
@@ -248,7 +259,10 @@ final class RaidServer {
         if (member != null && member.status == Status.DISCONNECTED) {
             if (member.reconnectUntil > System.currentTimeMillis()) {
                 takeInventory(player);
-                for (Carried item : member.waiting) player.getInventory().setItem(item.slot, item.stack);
+                for (Carried item : member.waiting) {
+                    if (item.ornament) Ornaments.restore(player, item.slot, item.stack);
+                    else player.getInventory().setItem(item.slot, item.stack);
+                }
                 player.getInventory().setChanged();
                 member.waiting = List.of();
                 member.status = Status.ALIVE;
@@ -301,6 +315,7 @@ final class RaidServer {
                 } else {
                     if (passiveExhaustion > 0 && !player.isSpectator()) player.causeFoodExhaustion(passiveExhaustion);
                     if (player.onGround() && !player.isInLava()) member.lastSafe = player.position();
+                    recover(player, member);
                 }
             }
             if (raid.members.values().stream().allMatch(member -> member.status == Status.DEAD)) {
@@ -515,6 +530,7 @@ final class RaidServer {
         var tnt = new PrimedTnt(arena, adjacent.getX() + 0.5, adjacent.getY(), adjacent.getZ() + 0.5, player);
         if (arena.addFreshEntity(tnt)) {
             event.getItemStack().shrink(1);
+            noteCombat(player);
             arena.playSound(null, adjacent, SoundEvents.TNT_PRIMED, SoundSource.BLOCKS, 1, 1);
         }
     }
@@ -545,6 +561,7 @@ final class RaidServer {
 
         if (!RaidExplosives.launchTnt(player, player.getLookAngle().scale(1.35).add(0, 0.35, 0), 40)) return;
 
+        noteCombat(player);
         crossbow.set(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.EMPTY);
         crossbow.hurtAndBreak(3, player, LivingEntity.getSlotForHand(hand));
         player.awardStat(Stats.ITEM_USED.get(Items.CROSSBOW));
@@ -553,7 +570,10 @@ final class RaidServer {
 
     void damage(LivingIncomingDamageEvent event) {
         if (config == null) return;
-        if (event.getEntity() instanceof ServerPlayer player && !isActive(player)) event.setCanceled(true);
+        if (event.getEntity() instanceof ServerPlayer player && !isActive(player)) {
+            event.setCanceled(true);
+            return;
+        }
         var bomber = RaidExplosives.bomberOwner(event.getSource().getDirectEntity());
         if (bomber != null) {
             if (raid == null || raid.site == null || event.getEntity().level() != arena
@@ -564,10 +584,17 @@ final class RaidServer {
             }
             event.setAmount(Math.min(event.getAmount(), 14.0F));
         }
+        if (event.getEntity() instanceof ServerPlayer player) {
+            int reduction = event.getSource().is(DamageTypeTags.IS_EXPLOSION)
+                    ? Ornaments.value(player, Ornaments.Effect.BLAST)
+                    : event.getSource().is(DamageTypes.ON_FIRE) ? Ornaments.value(player, Ornaments.Effect.HEAT) : 0;
+            if (reduction > 0) event.setAmount(event.getAmount() * (1 - reduction / 100F));
+        }
         if (event.getEntity() instanceof YardGunner && event.getSource().getEntity() instanceof ServerPlayer player
                 && event.getSource().getDirectEntity() instanceof EntityKineticBullet && isActive(player)) {
             int level = Operations.trainingLevel(team, player.getUUID(), "shooting");
-            event.setAmount(event.getAmount() * (1 + 0.05F * level));
+            int bonus = 5 * level + Ornaments.value(player, Ornaments.Effect.DAMAGE);
+            event.setAmount(event.getAmount() * (1 + bonus / 100F));
         }
         if (event.getEntity() instanceof YardGunner victim && event.getSource().getEntity() instanceof YardGunner shooter) {
             if (victim.isFromOtherFaction(shooter)) {
@@ -584,9 +611,10 @@ final class RaidServer {
                 && event.getShooter() instanceof ServerPlayer player && !isActive(player)) event.setCanceled(true);
     }
 
-    void gunFired(GunFireEvent event) {
+    void gunFired(GunFirePostEvent event) {
         if (event.getLogicalSide() != LogicalSide.SERVER || !(event.getShooter() instanceof ServerPlayer player)
                 || !isActive(player)) return;
+        noteCombat(player);
         Vec3 shot = player.position();
         var listeners = arena.getEntitiesOfClass(YardGunner.class, player.getBoundingBox().inflate(YardGunner.MAX_HEARING),
                 enemy -> enemy.isAlive() && enemy.canHearShot(shot));
@@ -599,6 +627,48 @@ final class RaidServer {
                 enemy.hearShot(shot);
             }
         }
+    }
+
+    private void noteCombat(ServerPlayer player) {
+        raid.members.get(player.getUUID()).recoveryAt = server.getTickCount() + RECOVERY_DELAY;
+    }
+
+    void combatDamage(LivingDamageEvent.Post event) {
+        if (event.getNewDamage() <= 0) return;
+        var source = event.getSource();
+        if (source.getEntity() instanceof ServerPlayer attacker && isActive(attacker)
+                && event.getEntity() instanceof YardGunner) noteCombat(attacker);
+        if (event.getEntity() instanceof ServerPlayer victim && isActive(victim) && isCombatDamage(source)) {
+            noteCombat(victim);
+        }
+    }
+
+    private static boolean isCombatDamage(DamageSource source) {
+        return !source.is(DamageTypeTags.IS_FALL) && (source.getEntity() instanceof LivingEntity
+                || RaidExplosives.bomberOwner(source.getDirectEntity()) != null);
+    }
+
+    private void recover(ServerPlayer player, Member member) {
+        int now = server.getTickCount();
+        if (member.recoveryLeft == 0 || now < member.recoveryAt || !player.isHurt()) return;
+        int interval = Ornaments.value(player, Ornaments.Effect.RECOVERY);
+        if (interval == 0) return;
+        float before = player.getHealth();
+        player.heal(1);
+        if (player.getHealth() > before) member.recoveryLeft--;
+        member.recoveryAt = now + 20 * interval;
+    }
+
+    void eat(LivingEntityUseItemEvent.Finish event) {
+        if (!(event.getEntity() instanceof ServerPlayer player) || !isActive(player)) return;
+        var food = event.getItem().getFoodProperties(player);
+        if (food == null) return;
+        int percent = Ornaments.value(player, Ornaments.Effect.FOOD);
+        if (percent == 0) return;
+        var data = player.getFoodData();
+        int nutrition = Ornaments.roundedNutrition(food.nutrition(), percent, player.getRandom());
+        data.setFoodLevel(Math.min(20, data.getFoodLevel() + nutrition));
+        data.setSaturation(Math.min(data.getFoodLevel(), data.getSaturationLevel() + food.saturation() * percent / 100F));
     }
 
     void enemyHit(LivingDamageEvent.Post event) {
@@ -639,9 +709,11 @@ final class RaidServer {
 
         var loot = new ArrayList<ItemStack>();
         var weapon = gunner.primaryWeapon();
-        if (killer instanceof ServerPlayer player && isActive(player)
-                && event.getSource().getDirectEntity() instanceof EntityKineticBullet bullet) {
-            raid.operations.kill(encounter, gunner.blockPosition(), bullet.getGunId());
+        if (killer instanceof ServerPlayer player && isActive(player)) {
+            RaidExperience.drop(arena, gunner.position(), RaidExperience.amount(encounter.duty(), encounter.profile().type()));
+            if (event.getSource().getDirectEntity() instanceof EntityKineticBullet bullet) {
+                raid.operations.kill(encounter, gunner.blockPosition(), bullet.getGunId());
+            }
         }
         var loadout = encounter.profile().weaponFor(weapon);
         if (loadout != null) {
@@ -659,6 +731,20 @@ final class RaidServer {
         for (ItemStack stack : loot) {
             if (!stack.isEmpty()) event.getDrops().add(raidDrop(gunner.position(), stack));
         }
+    }
+
+    void pickupExperience(PlayerXpEvent.PickupXp event) {
+        ExperienceOrb orb = event.getOrb();
+        if (!RaidExperience.isRaidOrb(orb)) return;
+        event.setCanceled(true);
+        if (!(event.getEntity() instanceof ServerPlayer player) || !isActive(player) || orb.isRemoved()
+                || orb.getPersistentData().getLong(RAID_SEED) != raid.seed) return;
+        int amount = orb.getValue();
+        raid.experience += amount;
+        player.take(orb, 1);
+        orb.discard();
+        player.playNotifySound(SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.5F, 1.0F);
+        player.displayClientMessage(Component.translatable("ornament.craftov.pickup", amount, raid.experience), true);
     }
 
     void startExplosion(ExplosionEvent.Start event) {
@@ -1051,6 +1137,7 @@ final class RaidServer {
                     ItemStack stack = inventory.getItem(slot);
                     if (!stack.isEmpty()) recovered.add(stack);
                 }
+                recovered.addAll(Ornaments.equipped(player));
                 inventory.setChanged();
             }
             objectives = completed.operations.extract(east, recovered);
@@ -1082,6 +1169,13 @@ final class RaidServer {
         }
 
         if (!extracted.isEmpty()) {
+            if (completed.experience > 0) {
+                team.creditMagicPoints(completed.experience);
+                for (var player : extracted) {
+                    player.sendSystemMessage(Component.translatable("ornament.craftov.settlement",
+                            completed.experience, team.magicPoints));
+                }
+            }
             ServerPlayer recipient = extracted.getFirst();
             boolean trainingReady = Operations.ready(team, Operations.order(Operations.FIRST_PERSONAL), null);
             for (Operations.Order order : Operations.orders()) {
@@ -1223,10 +1317,19 @@ final class RaidServer {
         var result = new ArrayList<Carried>();
         for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
             ItemStack stack = inventory.getItem(slot);
-            if (!stack.isEmpty()) result.add(new Carried(slot, stack.copy()));
+            if (!stack.isEmpty()) result.add(new Carried(slot, stack.copy(), false));
         }
         inventory.clearContent();
         inventory.setChanged();
+        var ornaments = Ornaments.equipment(player);
+        if (ornaments != null) {
+            for (int slot = 0; slot < ornaments.getSlots(); slot++) {
+                ItemStack stack = ornaments.getStackInSlot(slot);
+                if (stack.isEmpty()) continue;
+                result.add(new Carried(slot, stack.copy(), true));
+                ornaments.setStackInSlot(slot, ItemStack.EMPTY);
+            }
+        }
         return result;
     }
 
@@ -1243,6 +1346,7 @@ final class RaidServer {
     private void enterRaid(ServerPlayer player, Vec3 position) {
         move(player, arena, position, GameType.ADVENTURE);
         if (isActive(player)) {
+            noteCombat(player);
             setRaidBulletResistance(player, rules().bulletResistance());
             training(player, true);
         }

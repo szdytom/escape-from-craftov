@@ -1,8 +1,9 @@
 package dev.craftov;
 
 import com.mojang.logging.LogUtils;
-import com.tacz.guns.api.event.common.GunFireEvent;
+import com.tacz.guns.api.event.common.GunFirePostEvent;
 import com.tacz.guns.api.event.common.GunShootEvent;
+import dev.craftovweight.CraftovWeight;
 import earth.terrarium.heracles.common.utils.ModUtils;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
@@ -49,7 +50,9 @@ public final class Craftov {
             () -> new Item(new Item.Properties()));
 
     public Craftov(IEventBus modBus) {
+        Ornaments.register(modBus, ITEMS);
         ITEMS.register(modBus);
+        CraftovWeight.addEquipmentSource(Ornaments::equipped);
         modBus.addListener(EventPriority.LOWEST, Craftov::setStackSizes);
         EnemySupport.register(modBus);
         FieldTrader.register(modBus);
@@ -72,15 +75,21 @@ public final class Craftov {
         bus.addListener(game::placeBlock);
         bus.addListener(game::damage);
         bus.addListener(game::enemyHit);
+        bus.addListener(game::combatDamage);
         bus.addListener(game::death);
         bus.addListener(game::enemyDrops);
+        bus.addListener(game::pickupExperience);
+        bus.addListener(game::eat);
         bus.addListener(game::crossbowAmmo);
         bus.addListener(game::crossbowShot);
         bus.addListener(game::startExplosion);
         bus.addListener(game::detonate);
         bus.addListener(game::entityJoin);
         bus.addListener((GunShootEvent event) -> game.gunShot(event));
-        bus.addListener((GunFireEvent event) -> game.gunFired(event));
+        bus.addListener((GunFirePostEvent event) -> game.gunFired(event));
+        bus.addListener(OrnamentGuns::changed);
+        bus.addListener(OrnamentGuns::gunProperties);
+        bus.addListener(OrnamentGuns::headshot);
     }
 
     private static void setStackSizes(ModifyDefaultComponentsEvent event) {

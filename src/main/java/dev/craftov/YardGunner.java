@@ -416,8 +416,11 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
     private boolean canNotice(LivingEntity target) {
         if (tactics == null || !isEligible(target)) return false;
         boolean locked = reaction.hasLock(target, target.position(), tickCount);
-        int range = target instanceof YardGunner ? (locked ? RIVAL_ENGAGEMENT_RANGE : RIVAL_SIGHT)
+        double range = target instanceof YardGunner ? (locked ? RIVAL_ENGAGEMENT_RANGE : RIVAL_SIGHT)
                 : (locked ? tactics.sight : tactics.acquisitionRange);
+        if (!locked && target instanceof Player player) {
+            range *= 1 - Ornaments.value(player, Ornaments.Effect.STEALTH) / 100.0;
+        }
         return distanceToSqr(target) <= range * range && getSensing().hasLineOfSight(target);
     }
 

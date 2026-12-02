@@ -21,6 +21,7 @@ final class BaseMenu extends AbstractContainerMenu {
     private static final int TOP = 54;
     private static final int FIRST_OFFER = 9;
     private static final int EXCHANGE = 6;
+    private static final int ORNAMENT_DRAW = 7;
 
     private final ServerPlayer viewer;
     private final RaidServer game;
@@ -71,12 +72,12 @@ final class BaseMenu extends AbstractContainerMenu {
         };
     }
 
-    private record MenuState(long funds, int tier, int boughtChests, boolean running,
+    private record MenuState(long funds, long magicPoints, int tier, int boughtChests, boolean running,
                              boolean preparing, boolean ready, boolean cinderUnlocked, RaidDestination destination) {}
 
     private void refresh() {
         TeamData team = game.team();
-        var stateBeforeRefresh = new MenuState(team.funds, Operations.vendorTier(team), team.boughtChests,
+        var stateBeforeRefresh = new MenuState(team.funds, team.magicPoints, Operations.vendorTier(team), team.boughtChests,
                 game.running(), game.preparing(), game.isReady(viewer), team.cinderUnlocked, game.activeDestination());
         if (stateBeforeRefresh.equals(displayed)) return;
         displayed = stateBeforeRefresh;
@@ -89,6 +90,11 @@ final class BaseMenu extends AbstractContainerMenu {
                 icons.setItem(EXCHANGE, label(Items.IRON_NUGGET, Component.translatable("quest.craftov.currency"),
                         Component.translatable("quest.craftov.currency_controls"),
                         game.prices().buyTooltip(RaidConfig.CURRENCY_TRADE)));
+                icons.setItem(ORNAMENT_DRAW, label(Items.AMETHYST_SHARD,
+                        Component.translatable("ornament.craftov.draw"),
+                        Component.translatable("ornament.craftov.balance", team.magicPoints),
+                        Component.translatable("ornament.craftov.draw_cost", Ornaments.DRAW_COST),
+                        Component.translatable("ornament.craftov.odds")));
             }
         } else if (game.preparing()) {
             icons.setItem(20, ItemStack.EMPTY);
@@ -176,6 +182,9 @@ final class BaseMenu extends AbstractContainerMenu {
                 if (isVendor() && (click == ClickType.PICKUP || click == ClickType.QUICK_MOVE)) {
                     if (station == RaidConfig.Station.QUARTERMASTER && slot == EXCHANGE) {
                         buy(RaidConfig.CURRENCY_TRADE, click == ClickType.QUICK_MOVE ? 64 : button == 1 ? 16 : 1);
+                    } else if (station == RaidConfig.Station.QUARTERMASTER && slot == ORNAMENT_DRAW
+                            && click == ClickType.PICKUP && button == 0) {
+                        drawOrnament();
                     } else if (click == ClickType.PICKUP && button == 0) {
                         var offers = game.rules().vendors().get(station);
                         int index = slot - FIRST_OFFER;
@@ -250,6 +259,25 @@ final class BaseMenu extends AbstractContainerMenu {
             if (remaining <= 0) return true;
         }
         return false;
+    }
+
+    private void drawOrnament() {
+        TeamData team = game.team();
+        if (team.magicPoints < Ornaments.DRAW_COST) {
+            viewer.sendSystemMessage(Component.translatable("ornament.craftov.insufficient"));
+            return;
+        }
+        Inventory inventory = viewer.getInventory();
+        if (inventory.getFreeSlot() < 0) {
+            viewer.sendSystemMessage(Component.translatable("ornament.craftov.inventory_full"));
+            return;
+        }
+        ItemStack reward = Ornaments.draw(viewer.getRandom());
+        Component name = reward.getHoverName();
+        if (!inventory.add(reward)) return;
+        team.magicPoints -= Ornaments.DRAW_COST;
+        team.setDirty();
+        viewer.sendSystemMessage(Component.translatable("ornament.craftov.reward", name));
     }
 
     private void sell(Slot slot, boolean entireStack) {

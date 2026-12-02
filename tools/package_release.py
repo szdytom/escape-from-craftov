@@ -10,12 +10,12 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-CRATES = "searchable-crates-1.2.0"
-WEIGHT = "craftov-weight-1.0.0"
+CRATES = "searchable-crates-1.2.1"
+WEIGHT = "craftov-weight-1.0.1"
 WEIGHT_RULES = "src/main/resources/data/craftov_weight/weight_rules.json"
 
 
-def install_guides(installer, tacz, odyssey_quests, resourceful_lib, appleskin):
+def install_guides(installer, tacz, odyssey_quests, resourceful_lib, appleskin, curios):
     mods = (ROOT / "模组清单.md").read_text(encoding="utf-8").split("## 从源码构建")[0]
     mods = mods.replace("[TaCZ 发布页]", f"[{tacz}](mods/{tacz}) · [TaCZ 发布页]")
     mods = mods.replace("[Odyssey Quests 发布页]",
@@ -23,6 +23,7 @@ def install_guides(installer, tacz, odyssey_quests, resourceful_lib, appleskin):
     mods = mods.replace("[Resourceful Lib 发布页]",
                         f"[{resourceful_lib}](mods/{resourceful_lib}) · [Resourceful Lib 发布页]")
     mods = mods.replace("[AppleSkin 发布页]", f"[{appleskin}](mods/{appleskin}) · [AppleSkin 发布页]")
+    mods = mods.replace("[Curios 发布页]", f"[{curios}](mods/{curios}) · [Curios 发布页]")
     mods = mods.replace("](dist/", "](mods/")
     mods = mods.replace(
         "## 客户端安装\n\n",
@@ -74,7 +75,7 @@ def verify(staging, release, binaries, guides):
                     raise ValueError(f"Missing link target in {guide}: {target}")
 
 
-def package(version, installer, tacz, odyssey_quests, resourceful_lib, appleskin, output):
+def package(version, installer, tacz, odyssey_quests, resourceful_lib, appleskin, curios, output):
     release = f"Escape-from-Craftov-{version}"
     core = f"craftov-core-{version}.jar"
     dist = ROOT / "dist"
@@ -84,6 +85,7 @@ def package(version, installer, tacz, odyssey_quests, resourceful_lib, appleskin
         f"mods/{odyssey_quests.name}": odyssey_quests,
         f"mods/{resourceful_lib.name}": resourceful_lib,
         f"mods/{appleskin.name}": appleskin,
+        f"mods/{curios.name}": curios,
         f"mods/{core}": dist / core,
         f"mods/{CRATES}.jar": dist / f"{CRATES}.jar",
         f"mods/{WEIGHT}.jar": dist / f"{WEIGHT}.jar",
@@ -96,7 +98,7 @@ def package(version, installer, tacz, odyssey_quests, resourceful_lib, appleskin
         "world/datapacks/craftov_world.zip": dist / "craftov_world.zip",
         "world/datapacks/craftov_gameplay.zip": dist / "craftov_gameplay.zip",
     }
-    if len(binaries) != 16:
+    if len(binaries) != 17:
         raise ValueError("Mod JARs must have distinct names")
     for source in binaries.values():
         if not source.is_file():
@@ -104,7 +106,7 @@ def package(version, installer, tacz, odyssey_quests, resourceful_lib, appleskin
     output = output or dist / f"{release}-install.zip"
     if any(output.resolve() == source.resolve() for source in binaries.values()):
         raise ValueError("Output must be separate from the input files")
-    guides = install_guides(installer.name, tacz.name, odyssey_quests.name, resourceful_lib.name, appleskin.name)
+    guides = install_guides(installer.name, tacz.name, odyssey_quests.name, resourceful_lib.name, appleskin.name, curios.name)
     output.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix=".craftov-", dir=output.parent) as temp:
         staging = Path(temp) / output.name
@@ -126,11 +128,12 @@ def main():
     parser.add_argument("--odyssey-quests", required=True, type=Path, help="Local Odyssey Quests mod JAR")
     parser.add_argument("--resourceful-lib", required=True, type=Path, help="Local Resourceful Lib mod JAR")
     parser.add_argument("--appleskin", required=True, type=Path, help="Local AppleSkin mod JAR")
+    parser.add_argument("--curios", required=True, type=Path, help="Local Curios mod JAR")
     parser.add_argument("--output", type=Path, help="Install archive destination (defaults to dist/)")
     args = parser.parse_args()
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?", args.version):
         parser.error("expected a release version such as 0.6.0")
-    jars = (args.installer, args.tacz, args.odyssey_quests, args.resourceful_lib, args.appleskin)
+    jars = (args.installer, args.tacz, args.odyssey_quests, args.resourceful_lib, args.appleskin, args.curios)
     if any(jar.suffix != ".jar" for jar in jars):
         parser.error("The installer and mod dependencies must be JAR files")
     try:

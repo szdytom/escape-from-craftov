@@ -15,6 +15,12 @@ repositories {
     mavenCentral()
     exclusiveContent {
         forRepository {
+            maven { url = 'https://maven.theillusivec4.top/' }
+        }
+        filter { includeModule 'top.theillusivec4.curios', 'curios-neoforge' }
+    }
+    exclusiveContent {
+        forRepository {
             maven { url = 'https://api.modrinth.com/maven' }
         }
         filter {
@@ -50,6 +56,7 @@ dependencies {
     implementation project(':searchable-crates')
     implementation project(':craftov-weight')
     implementation 'curse.maven:timeless-and-classics-zero-1028108:9623169'
+    implementation 'top.theillusivec4.curios:curios-neoforge:9.6.1+1.21.1'
     implementation 'maven.modrinth:odyssey-quests:DYaRmc9w'
     implementation 'maven.modrinth:resourceful-lib:x99nCLTm'
     runtimeOnly 'maven.modrinth:appleskin:uAKA6Laj'
@@ -76,8 +83,14 @@ def checkQuestProgression = tasks.register('checkQuestProgression', JavaExec) {
     mainClass = 'dev.craftov.QuestProgressionCheck'
 }
 
+def checkOrnaments = tasks.register('checkOrnaments', JavaExec) {
+    group = 'verification'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.craftov.OrnamentCheck'
+}
+
 tasks.named('check') {
-    dependsOn checkRaidLayouts, checkGunnerReaction, checkQuestProgression
+    dependsOn checkRaidLayouts, checkGunnerReaction, checkQuestProgression, checkOrnaments
 }
 
 tasks.withType(AbstractArchiveTask).configureEach {

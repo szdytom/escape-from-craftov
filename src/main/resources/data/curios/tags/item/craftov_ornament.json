@@ -1,0 +1,21 @@
+{
+  "values": [
+    "craftov:ornament_capacity",
+    "craftov:ornament_speed",
+    "craftov:ornament_health",
+    "craftov:ornament_search",
+    "craftov:ornament_exertion",
+    "craftov:ornament_heat",
+    "craftov:ornament_fall",
+    "craftov:ornament_damage",
+    "craftov:ornament_spread",
+    "craftov:ornament_stealth",
+    "craftov:ornament_aim",
+    "craftov:ornament_headshot",
+    "craftov:ornament_range",
+    "craftov:ornament_food",
+    "craftov:ornament_recovery",
+    "craftov:ornament_armor",
+    "craftov:ornament_blast"
+  ]
+}

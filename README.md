@@ -25,7 +25,7 @@ Minecraft Java 1.21.1 的 NeoForge PvE 搜打撤整合项目，支持单人、�
 
 ## 完整安装包
 
-先运行 `./gradlew release`，然后把当前版本对应的 NeoForge 安装器、TaCZ、Odyssey Quests、Resourceful Lib 和 AppleSkin JAR 路径传给打包脚本。依赖版本和下载入口见[模组清单](模组清单.md)。
+先运行 `./gradlew release`，然后把当前版本对应的 NeoForge 安装器、TaCZ、Odyssey Quests、Resourceful Lib、AppleSkin 和 Curios JAR 路径传给打包脚本。依赖版本和下载入口见[模组清单](模组清单.md)。
 
 ```sh
 python3 tools/package_release.py --version 0.6.0 \
@@ -33,7 +33,8 @@ python3 tools/package_release.py --version 0.6.0 \
   --tacz local/tacz-neoforge-1.21.1-1.2.0-hotfix.jar \
   --odyssey-quests local/heracles-neoforge-1.21.1-2.0.3.jar \
   --resourceful-lib local/resourcefullib-neoforge-1.21-3.0.12.jar \
-  --appleskin local/appleskin-neoforge-mc1.21-3.0.9.jar
+  --appleskin local/appleskin-neoforge-mc1.21-3.0.9.jar \
+  --curios local/curios-neoforge-9.6.1-1.21.1.jar
 ```
 
 完整 ZIP 默认写到 `dist/`。下载的依赖和手动联机测试文件可以放在 `local/`，Gradle 的开发实例位于 `run/`，这两个目录都由 Git 忽略。

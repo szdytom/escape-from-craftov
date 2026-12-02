@@ -21,6 +21,7 @@ final class TeamData extends SavedData {
     final Set<UUID> inFlight = new LinkedHashSet<>();
     final Set<UUID> clearOnLogin = new LinkedHashSet<>();
     long funds = -1;
+    long magicPoints;
     int boughtChests;
     private final CompoundTag objectives = new CompoundTag();
     private final Map<UUID, CompoundTag> training = new HashMap<>();
@@ -53,6 +54,11 @@ final class TeamData extends SavedData {
         setDirty();
     }
 
+    void creditMagicPoints(long amount) {
+        magicPoints += Math.min(amount, Long.MAX_VALUE - magicPoints);
+        setDirty();
+    }
+
     int objective(UUID player, String id) {
         var progress = player == null ? objectives : training.get(player);
         return progress == null ? 0 : progress.getInt(id);
@@ -69,6 +75,7 @@ final class TeamData extends SavedData {
         state.currentFormat = root.getInt("format") == SAVE_FORMAT;
         if (!state.currentFormat) return state;
         state.funds = root.contains("funds", Tag.TAG_LONG) ? root.getLong("funds") : -1;
+        state.magicPoints = Math.max(0, root.getLong("magicPoints"));
         state.boughtChests = Math.max(0, root.getInt("boughtChests"));
         var savedObjectives = root.getCompound("objectives");
         savedObjectives.getAllKeys().forEach(id -> state.objectives.putInt(id, savedObjectives.getInt(id)));
@@ -94,6 +101,7 @@ final class TeamData extends SavedData {
     public CompoundTag save(CompoundTag root, HolderLookup.Provider registries) {
         root.putInt("format", SAVE_FORMAT);
         root.putLong("funds", funds);
+        root.putLong("magicPoints", magicPoints);
         root.putInt("boughtChests", boughtChests);
         root.put("objectives", objectives.copy());
         var savedTraining = new ListTag();

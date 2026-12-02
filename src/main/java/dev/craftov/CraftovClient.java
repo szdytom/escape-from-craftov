@@ -1,7 +1,9 @@
 package dev.craftov;
 
+import dev.craftovweight.WeightClient;
 import java.util.List;
 import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.AnimationUtils;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.PlayerModel;
@@ -11,21 +13,29 @@ import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.HumanoidMobRenderer;
 import net.minecraft.client.renderer.entity.WanderingTraderRenderer;
 import net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.ItemStack;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
+import top.theillusivec4.curios.client.gui.CuriosScreen;
+import top.theillusivec4.curios.common.network.client.CPacketOpenCurios;
 
 @EventBusSubscriber(modid = Craftov.ID, value = Dist.CLIENT)
 final class CraftovClient {
     private static TradePrices tradePrices;
+    private static OrnamentGuns.Bonuses gunBonuses;
 
     static void prices(TradePrices prices) {
         tradePrices = prices;
@@ -34,6 +44,37 @@ final class CraftovClient {
     @SubscribeEvent
     public static void logout(ClientPlayerNetworkEvent.LoggingOut event) {
         tradePrices = null;
+        gunBonuses = null;
+    }
+
+    @SubscribeEvent
+    public static void openEquipment(ScreenEvent.Opening event) {
+        var player = Minecraft.getInstance().player;
+        if (tradePrices == null || player == null || player.isSpectator()
+                || event.getCurrentScreen() != null || !(event.getNewScreen() instanceof InventoryScreen)
+                || player.containerMenu != player.inventoryMenu) return;
+        var equipment = Ornaments.equipment(player);
+        if (equipment == null || equipment.getSlots() == 0) return;
+        event.setCanceled(true);
+        PacketDistributor.sendToServer(new CPacketOpenCurios(ItemStack.EMPTY));
+    }
+
+    @SubscribeEvent
+    public static void equipmentOverlay(ScreenEvent.Render.Post event) {
+        if (event.getScreen() instanceof CuriosScreen screen) {
+            WeightClient.renderInventoryOverlay(event.getGuiGraphics(), screen);
+        }
+    }
+
+    @SubscribeEvent
+    public static void refreshGunBonuses(ClientTickEvent.Post event) {
+        var player = Minecraft.getInstance().player;
+        if (player == null) return;
+        var current = OrnamentGuns.bonuses(player);
+        if (!current.equals(gunBonuses)) {
+            gunBonuses = current;
+            OrnamentGuns.refresh(player);
+        }
     }
 
     @SubscribeEvent

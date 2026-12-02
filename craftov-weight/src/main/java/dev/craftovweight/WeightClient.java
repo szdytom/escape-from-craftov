@@ -5,6 +5,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.network.chat.Component;
 import net.neoforged.api.distmarker.Dist;
@@ -19,7 +20,7 @@ import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
 
 @EventBusSubscriber(modid = CraftovWeight.ID, value = Dist.CLIENT)
-final class WeightClient {
+public final class WeightClient {
     private static WeightRules rules;
     private static long carried = -1;
     private static Component status;
@@ -87,10 +88,14 @@ final class WeightClient {
 
     @SubscribeEvent
     public static void renderInventory(ScreenEvent.Render.Post event) {
-        if (rules == null || status == null || !(event.getScreen() instanceof InventoryScreen screen)) return;
+        if (event.getScreen() instanceof InventoryScreen screen) renderInventoryOverlay(event.getGuiGraphics(), screen);
+    }
+
+    public static void renderInventoryOverlay(GuiGraphics graphics, AbstractContainerScreen<?> screen) {
+        if (rules == null || status == null) return;
         var client = Minecraft.getInstance();
         if (client.player != null && WeightMovement.appliesTo(client.player)) {
-            WeightBar.render(event.getGuiGraphics(), client.font, screen, thresholds, carried, status);
+            WeightBar.render(graphics, client.font, screen, thresholds, carried, status);
         }
     }
 

@@ -61,6 +61,8 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
 
     int salePrice(ItemStack stack) {
         if (stack.isEmpty()) return 0;
+        int ornament = Ornaments.salePrice(stack);
+        if (ornament >= 0) return ornament;
         if (stack.is(Items.IRON_NUGGET)) return RaidConfig.IRON_NUGGET_VALUE;
         int fallback = FALLBACK_SALE_PRICE;
         for (var offer : offers) {

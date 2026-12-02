@@ -2,7 +2,7 @@ package dev.craftovweight;
 
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 
 final class WeightBar {
@@ -13,7 +13,7 @@ final class WeightBar {
     private static final int OVERLOADED = 0xFFF29D5F;
     private static final int IMMOBILE = 0xFFF47F79;
 
-    static void render(GuiGraphics graphics, Font font, InventoryScreen screen, WeightRules.Thresholds thresholds,
+    static void render(GuiGraphics graphics, Font font, AbstractContainerScreen<?> screen, WeightRules.Thresholds thresholds,
                        long carried, Component status) {
         int left = screen.getGuiLeft();
         int width = screen.getXSize();
