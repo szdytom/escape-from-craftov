@@ -25,7 +25,7 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer> materials,
                    Map<ResourceLocation, Integer> attachmentPrices, Map<ResourceLocation, Integer> gunPrices,
                    Map<ResourceLocation, Integer> ammoPrices, Map<ResourceLocation, Integer> potionPrices,
-                   int chestStep, int boughtChests)
+                   int chestStep, int boughtChests, Availability availability)
         implements CustomPacketPayload {
     static final Type<TradePrices> TYPE = new Type<>(Craftov.id("trade_prices"));
     private static final StreamCodec<FriendlyByteBuf, TradePrices> CODEC =
@@ -33,15 +33,30 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
     private static final int FALLBACK_SALE_PRICE = 1;
     private static final String MENU_ICON = "craftovMenuIcon";
 
-    static TradePrices from(RaidConfig.Rules rules, int boughtChests) {
+    record Availability(int tier, boolean cinderUnlocked, boolean snowExtracted) {
+        static Availability from(TeamData team) {
+            return new Availability(Operations.vendorTier(team), team.cinderUnlocked, team.snowExtracted);
+        }
+
+        boolean unlocked(RaidConfig.Trade offer) {
+            if (tier < Math.min(offer.unlock(), Operations.VENDOR_MILESTONES.size())) return false;
+            return switch (offer.gate()) {
+                case NONE -> true;
+                case CINDER_UNLOCKED -> cinderUnlocked;
+                case SNOW_EXTRACTED -> snowExtracted;
+            };
+        }
+    }
+
+    static TradePrices from(RaidConfig.Rules rules, TeamData team) {
         var offers = RaidConfig.VENDOR_STATIONS.stream()
                 .flatMap(station -> rules.vendors().get(station).stream()).toList();
         return new TradePrices(offers, Map.copyOf(rules.sell()), rules.attachmentSell(), rules.gunSell(),
-                rules.ammoSell(), rules.potionSell(), rules.chestPriceStep(), boughtChests);
+                rules.ammoSell(), rules.potionSell(), rules.chestPriceStep(), team.boughtChests, Availability.from(team));
     }
 
     static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar("5").optional().playToClient(TYPE, CODEC, (prices, context) -> CraftovClient.prices(prices));
+        event.registrar("6").optional().playToClient(TYPE, CODEC, (prices, context) -> CraftovClient.prices(prices));
     }
 
     @Override
@@ -60,7 +75,7 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
     RaidConfig.Trade offerFor(ItemStack stack) {
         if (stack.is(Items.IRON_NUGGET)) return RaidConfig.CURRENCY_TRADE;
         for (var offer : offers) {
-            if (offer.stack().matches(stack)) return offer;
+            if (availability.unlocked(offer) && offer.stack().matches(stack)) return offer;
         }
         return null;
     }
@@ -140,6 +155,9 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
         buffer.writeMap(potionPrices, FriendlyByteBuf::writeResourceLocation, FriendlyByteBuf::writeVarInt);
         buffer.writeVarInt(chestStep);
         buffer.writeVarInt(boughtChests);
+        buffer.writeVarInt(availability.tier());
+        buffer.writeBoolean(availability.cinderUnlocked());
+        buffer.writeBoolean(availability.snowExtracted());
     }
 
     private static TradePrices read(FriendlyByteBuf buffer) {
@@ -167,6 +185,7 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
                 FriendlyByteBuf::readResourceLocation, FriendlyByteBuf::readVarInt);
         return new TradePrices(List.copyOf(offers), Map.copyOf(materials), Map.copyOf(attachmentPrices), Map.copyOf(gunPrices),
                 Map.copyOf(ammoPrices), Map.copyOf(potionPrices),
-                buffer.readVarInt(), buffer.readVarInt());
+                buffer.readVarInt(), buffer.readVarInt(),
+                new Availability(buffer.readVarInt(), buffer.readBoolean(), buffer.readBoolean()));
     }
 }

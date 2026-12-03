@@ -1,0 +1,146 @@
+package dev.craftov;
+
+import dev.tradeui.TradeInventory;
+import dev.tradeui.TradeShop;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ArmorItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+
+final class BaseShop implements TradeShop {
+    private static final ResourceLocation FUNDS = Craftov.id("funds");
+    private static final ResourceLocation MAGIC = Craftov.id("magic");
+    private static final ResourceLocation EXCHANGE = Craftov.id("iron_exchange");
+    private static final ResourceLocation DRAW = Craftov.id("ornament_draw");
+    private static final int MAX_BUNDLES = 64;
+
+    private final RaidServer game;
+    private final Map<ResourceLocation, RaidConfig.Trade> offers = new LinkedHashMap<>();
+
+    BaseShop(RaidServer game) {
+        this.game = game;
+        int index = 0;
+        for (var station : RaidConfig.VENDOR_STATIONS) {
+            for (var offer : game.rules().vendors().get(station)) {
+                offers.put(Craftov.id("offer/" + index++), offer);
+            }
+        }
+        offers.put(EXCHANGE, RaidConfig.CURRENCY_TRADE);
+    }
+
+    @Override
+    public Component title() {
+        return text("title");
+    }
+
+    @Override
+    public View view(ServerPlayer player) {
+        var team = game.team();
+        var prices = game.prices();
+        var availability = TradePrices.Availability.from(team);
+        var visible = new ArrayList<Offer>();
+        for (var entry : offers.entrySet()) {
+            var offer = entry.getValue();
+            if (!availability.unlocked(offer)) continue;
+            var stack = offer.stack().create();
+            if (stack.isEmpty()) continue;
+            Component details = offer.isStorageChest() ? text("chest_step") : Component.empty();
+            visible.add(new Offer(entry.getKey(), category(offer, stack), stack, offer.stack().displayName(), details,
+                    FUNDS, prices.buyPrice(offer), offer.stack().count(), offer.isStorageChest() ? 1 : MAX_BUNDLES));
+        }
+        visible.add(new Offer(DRAW, text("category.exchange"), new ItemStack(Items.AMETHYST_SHARD),
+                Component.translatable("ornament.craftov.draw"), Component.translatable("ornament.craftov.odds"),
+                MAGIC, Ornaments.DRAW_COST, 1, 1));
+        var sales = new ArrayList<Sale>();
+        var inventory = player.getInventory().items;
+        for (int slot = 0; slot < inventory.size(); slot++) {
+            ItemStack stack = inventory.get(slot);
+            if (!stack.isEmpty()) sales.add(new Sale(slot, stack, canSell(stack) ? prices.salePrice(stack) : -1));
+        }
+        return new View(List.of(new Account(FUNDS, text("funds"), team.funds),
+                new Account(MAGIC, text("magic"), team.magicPoints)), visible, FUNDS, sales);
+    }
+
+    @Override
+    public Result buy(ServerPlayer player, Offer quote, int bundles) {
+        if (quote.id().equals(DRAW)) return draw(player);
+        var offer = offers.get(quote.id());
+        var team = game.team();
+        if (offer == null || !TradePrices.Availability.from(team).unlocked(offer)) return rejected("unavailable");
+        long price = quote.price() * bundles;
+        if (team.funds < price) return rejected("insufficient");
+        if (!TradeInventory.tryGive(player.getInventory(), quote.icon(), quote.itemsPerBundle() * bundles)) {
+            return rejected("inventory_full");
+        }
+        team.funds -= price;
+        if (offer.isStorageChest()) game.chestPurchased();
+        team.setDirty();
+        return Result.accepted(Component.translatable("shop.craftov.bought", quote.itemsPerBundle() * bundles, quote.name(), price));
+    }
+
+    @Override
+    public Result sell(ServerPlayer player, List<Selection> selections) {
+        var team = game.team();
+        long total = 0;
+        int items = 0;
+        for (var selection : selections) {
+            total += selection.total();
+            items += selection.count();
+        }
+        if (total > Long.MAX_VALUE - team.funds) return rejected("balance_full");
+        var inventory = player.getInventory();
+        for (var selection : selections) inventory.removeItem(selection.sale().slot(), selection.count());
+        inventory.setChanged();
+        if (total > 0) team.credit(total);
+        return Result.accepted(Component.translatable(total > 0 ? "shop.craftov.sold" : "shop.craftov.recycled", items, total));
+    }
+
+    private Result draw(ServerPlayer player) {
+        var team = game.team();
+        if (team.magicPoints < Ornaments.DRAW_COST) {
+            return Result.rejected(Component.translatable("ornament.craftov.insufficient"));
+        }
+        var inventory = player.getInventory();
+        if (inventory.getFreeSlot() < 0) return rejected("inventory_full");
+        ItemStack reward = Ornaments.draw(player.getRandom());
+        if (!TradeInventory.tryGive(inventory, reward, 1)) return rejected("inventory_full");
+        team.magicPoints -= Ornaments.DRAW_COST;
+        team.setDirty();
+        return Result.accepted(Component.translatable("ornament.craftov.reward", reward.getHoverName()));
+    }
+
+    private static Component category(RaidConfig.Trade offer, ItemStack stack) {
+        String category = switch (offer.stack().kind()) {
+            case GUN -> "weapons";
+            case AMMO -> "ammo";
+            case ATTACHMENT -> "attachments";
+            case POTION -> "supplies";
+            case ITEM -> {
+                if (offer.isCurrency()) yield "exchange";
+                if (stack.is(Items.CROSSBOW)) yield "weapons";
+                if (stack.is(Items.ARROW)) yield "ammo";
+                if (stack.getItem() instanceof ArmorItem) yield "armor";
+                yield "supplies";
+            }
+        };
+        return text("category." + category);
+    }
+
+    private static boolean canSell(ItemStack stack) {
+        return !FieldOperations.isDocument(stack) && !stack.is(Craftov.CINDER_KEY.get()) && !stack.is(Craftov.WARDEN_KEY.get());
+    }
+
+    private static Component text(String suffix) {
+        return Component.translatable("shop.craftov." + suffix);
+    }
+
+    private static Result rejected(String suffix) {
+        return Result.rejected(text(suffix));
+    }
+}

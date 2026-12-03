@@ -26,6 +26,7 @@ final class TeamData extends SavedData {
     private final CompoundTag objectives = new CompoundTag();
     private final Map<UUID, CompoundTag> training = new HashMap<>();
     boolean basePlaced;
+    boolean baseTradeUpdated;
     boolean arenaDirty;
     boolean cinderUnlocked;
     boolean snowExtracted;
@@ -86,6 +87,7 @@ final class TeamData extends SavedData {
             state.training.put(player.getUUID("player"), player.getCompound("objectives"));
         }
         state.basePlaced = root.getBoolean("basePlaced");
+        state.baseTradeUpdated = root.getBoolean("baseTradeUpdated");
         state.arenaDirty = root.getBoolean("arenaDirty");
         state.cinderUnlocked = root.getBoolean("cinderUnlocked");
         state.snowExtracted = root.getBoolean("snowExtracted");
@@ -115,6 +117,7 @@ final class TeamData extends SavedData {
         });
         root.put("training", savedTraining);
         root.putBoolean("basePlaced", basePlaced);
+        root.putBoolean("baseTradeUpdated", baseTradeUpdated);
         root.putBoolean("arenaDirty", arenaDirty);
         root.putBoolean("cinderUnlocked", cinderUnlocked);
         root.putBoolean("snowExtracted", snowExtracted);

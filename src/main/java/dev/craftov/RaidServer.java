@@ -8,6 +8,7 @@ import dev.craftovweight.CraftovWeight;
 import dev.craftovweight.WeightContent;
 import dev.searchablecrates.LootCrate;
 import dev.searchablecrates.SearchableCrates;
+import dev.tradeui.TradeUi;
 import earth.terrarium.heracles.common.utils.ModUtils;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -161,6 +162,7 @@ final class RaidServer {
     private Manufacturing manufacturing;
     private TeamData team;
     private TradePrices prices;
+    private BaseShop shop;
     private Raid raid;
     private final Set<UUID> ready = new HashSet<>();
 
@@ -190,11 +192,16 @@ final class RaidServer {
         }
         team.initializeFunds(config.rules().funds());
         QuestBook.install();
-        prices = TradePrices.from(config.rules(), team.boughtChests);
+        prices = TradePrices.from(config.rules(), team);
+        shop = new BaseShop(this);
         if (!team.basePlaced) {
             ArenaWorld.place(base, config.base().structure(), config.base().origin(), Rotation.NONE,
                     RandomSource.create(1L));
             team.basePlaced = true;
+        }
+        if (!team.baseTradeUpdated) {
+            BaseTrader.updateOldCounters(base, config.base());
+            team.baseTradeUpdated = true;
         }
         manufacturing.placeStations(base, team);
         boolean interrupted = team.arenaDirty || !team.inFlight.isEmpty();
@@ -241,6 +248,7 @@ final class RaidServer {
         ready.clear();
         team = null;
         prices = null;
+        shop = null;
         config = null;
         snowCatalog = null;
         manufacturing = null;
@@ -311,6 +319,8 @@ final class RaidServer {
 
     void tick() {
         if (config == null) return;
+        if (server.getTickCount() % 20 == 0) BaseTrader.keepAtCounter(base, config.base().trader());
+        if (server.getTickCount() % 5 == 0 && !prices.availability().equals(TradePrices.Availability.from(team))) refreshPrices();
         if (preparing()) tickPreparation();
         long now = System.currentTimeMillis();
         if (raid != null && raid.site != null) {
@@ -387,16 +397,16 @@ final class RaidServer {
                 return;
             }
             if (atBase(player) && event.getHand() == InteractionHand.MAIN_HAND && !player.isShiftKeyDown()) {
-                for (var station : config.base().stations().entrySet()) {
-                    if (station.getValue().equals(pos)) {
-                        consume(event);
-                        if (station.getKey() == RaidConfig.Station.TASKS) {
-                            QuestBook.open(team, player);
-                        } else {
-                            menu(player, station.getKey());
-                        }
-                        return;
-                    }
+                var stations = config.base().stations();
+                if (pos.equals(stations.get(RaidConfig.Station.TASKS))) {
+                    consume(event);
+                    QuestBook.open(team, player);
+                    return;
+                }
+                if (pos.equals(stations.get(RaidConfig.Station.DEPARTURE))) {
+                    consume(event);
+                    openDeployment(player, pos);
+                    return;
                 }
             }
             if (!player.isCreative() && !event.getItemStack().is(Items.CHEST)) event.setUseItem(TriState.FALSE);
@@ -450,6 +460,17 @@ final class RaidServer {
             consume(event);
             primeTnt(player, event);
         }
+    }
+
+    void interactTrader(PlayerInteractEvent.EntityInteract event) {
+        if (config == null || !(event.getEntity() instanceof ServerPlayer player)
+                || event.getLevel() != base || !BaseTrader.isTrader(event.getTarget())) return;
+        event.setCancellationResult(InteractionResult.SUCCESS);
+        event.setCanceled(true);
+        if (event.getHand() != InteractionHand.MAIN_HAND) return;
+        Entity trader = event.getTarget();
+        TradeUi.open(player, shop, viewer -> atBase(viewer) && trader.isAlive()
+                && trader.level() == viewer.level() && viewer.distanceToSqr(trader) < 64);
     }
 
     private void useManufacturingStation(PlayerInteractEvent.RightClickBlock event, ServerPlayer player,
@@ -569,7 +590,9 @@ final class RaidServer {
     void placeBlock(BlockEvent.EntityPlaceEvent event) {
         if (config == null || event.getLevel() != base || !(event.getEntity() instanceof ServerPlayer player)
                 || player.isCreative()) return;
-        if (!atBase(player) || !insideBaseWalls(event.getPos()) || !event.getPlacedBlock().is(Blocks.CHEST)) {
+        BlockPos trader = config.base().trader();
+        if (!atBase(player) || !insideBaseWalls(event.getPos()) || !event.getPlacedBlock().is(Blocks.CHEST)
+                || event.getPos().equals(trader) || event.getPos().equals(trader.above())) {
             event.setCanceled(true);
         } else if (advance(player, "base_chest", 1)) {
             syncQuests(player);
@@ -1000,11 +1023,10 @@ final class RaidServer {
                 && local.getZ() > 0 && local.getZ() < BASE_DEPTH - 1;
     }
 
-    private void menu(ServerPlayer player, RaidConfig.Station station) {
-        BlockPos pos = config.base().stations().get(station);
+    private void openDeployment(ServerPlayer player, BlockPos pos) {
         if (!validMenu(player, pos)) return;
         player.openMenu(new SimpleMenuProvider((id, inventory, ignored) ->
-                new BaseMenu(id, inventory, player, this, station, pos), BaseMenu.title(station)));
+                new BaseMenu(id, inventory, player, this, pos), Component.translatable("deployment.craftov.title")));
     }
 
     boolean validMenu(ServerPlayer player, BlockPos pos) {
@@ -1022,7 +1044,11 @@ final class RaidServer {
     void chestPurchased() {
         if (team.boughtChests == Integer.MAX_VALUE) return;
         team.boughtChests++;
-        prices = TradePrices.from(rules(), team.boughtChests);
+        refreshPrices();
+    }
+
+    private void refreshPrices() {
+        prices = TradePrices.from(rules(), team);
         server.getPlayerList().getPlayers().forEach(prices::sendTo);
     }
 

@@ -3,6 +3,7 @@ package dev.craftov;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.tacz.guns.init.ModBlocks;
+import dev.tradeui.TradeInventory;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -316,7 +317,7 @@ final class Manufacturing {
         var book = recipe.book();
         if (team.funds < recipe.basePrice()) {
             tell(player, "insufficient_funds", recipe.basePrice());
-        } else if (!BaseMenu.fits(player.getInventory(), book)) {
+        } else if (TradeInventory.capacity(player.getInventory(), book) < book.getCount()) {
             tell(player, "inventory_full");
         } else {
             player.getInventory().add(book);

@@ -58,7 +58,8 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
     enum Loadout { INDOOR_SCAVENGER, YARD_INDOOR, CINDER_INDOOR, CINDER_ROAD, CINDER_WARDEN, CINDER_MARKSMAN,
         YARD_SUPPORT, CINDER_SUPPORT, MERCENARY }
 
-    record Base(ResourceLocation structure, BlockPos origin, BlockPos spawn, Map<Station, BlockPos> stations) {}
+    record Base(ResourceLocation structure, BlockPos origin, BlockPos spawn, BlockPos trader,
+                Map<Station, BlockPos> stations) {}
     record Module(ResourceLocation structure, RaidLayout.Footprint footprint,
                   List<BlockPos> loot, List<BlockPos> posts, int deploymentFloor, int controlX, int controlFloor, int controlDepth) {}
     record District(Map<RaidLayout.Role, List<Module>> modules, Map<RaidLayout.Role, DistrictLoot> loot) {}
@@ -285,11 +286,18 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
         JsonObject baseJson = world.getAsJsonObject("base");
         var stations = new EnumMap<Station, BlockPos>(Station.class);
         BlockPos origin = pos(baseJson.get("origin"));
+        var stationData = baseJson.getAsJsonObject("stations");
         for (Station station : Station.values()) {
-            stations.put(station, origin.offset(pos(baseJson.getAsJsonObject("stations")
-                    .get(station.name().toLowerCase(java.util.Locale.ROOT)))));
+            var local = stationData.get(station.name().toLowerCase(java.util.Locale.ROOT));
+            BlockPos offset = local == null ? switch (station) {
+                case ARMORER -> new BlockPos(10, 1, 4);
+                case QUARTERMASTER -> new BlockPos(16, 1, 4);
+                default -> throw new IOException("Missing base station: " + station);
+            } : pos(local);
+            stations.put(station, origin.offset(offset));
         }
-        Base base = new Base(id(baseJson, "structure"), origin, origin.offset(pos(baseJson.get("spawn"))), stations);
+        BlockPos trader = baseJson.has("trader") ? origin.offset(pos(baseJson.get("trader"))) : stations.get(Station.QUARTERMASTER);
+        Base base = new Base(id(baseJson, "structure"), origin, origin.offset(pos(baseJson.get("spawn"))), trader, Map.copyOf(stations));
         require(server.getStructureManager().get(base.structure).isPresent(), "Missing base structure");
         var cinder = read(server, "cinder_layout");
         var rules = read(server, "district_rules");

@@ -1,6 +1,7 @@
 package dev.craftov;
 
 import dev.craftovweight.WeightClient;
+import dev.tradeui.TradeUi;
 import java.util.List;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -93,7 +94,8 @@ final class CraftovClient {
         if (stack.is(Items.CROSSBOW)) {
             event.getToolTip().add(Component.translatable("tooltip.craftov.crossbow_tnt").withStyle(ChatFormatting.GRAY));
         }
-        if (tradePrices == null || stack.isEmpty()) return;
+        var player = Minecraft.getInstance().player;
+        if (tradePrices == null || stack.isEmpty() || player != null && TradeUi.isOpen(player)) return;
         event.getToolTip().add(tradePrices.saleTooltip(stack).copy().withStyle(ChatFormatting.GRAY));
         var offer = tradePrices.offerFor(stack);
         if (offer != null) {

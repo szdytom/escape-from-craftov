@@ -12,6 +12,7 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 ROOT = Path(__file__).resolve().parents[1]
 CRATES = "searchable-crates-1.3.0"
 WEIGHT = "craftov-weight-1.0.1"
+TRADE_UI = "trade-ui-1.0.0"
 WEIGHT_RULES = "src/main/resources/data/craftov_weight/weight_rules.json"
 
 
@@ -42,6 +43,9 @@ def install_guides(installer, tacz, odyssey_quests, resourceful_lib, appleskin, 
     weight = weight.replace("](LICENSE)", "](extras/craftov-weight/LICENSE)")
     weight = weight.replace(f"]({WEIGHT_RULES})", "](extras/craftov-weight/weight_rules.json)")
     weight += f"\n[源码 JAR](extras/{WEIGHT}-sources.jar)\n"
+    trade = (ROOT / "trade-ui/README.md").read_text(encoding="utf-8")
+    trade = trade.replace("](LICENSE)", "](extras/trade-ui/LICENSE)")
+    trade += f"\n[Source JAR](extras/{TRADE_UI}-sources.jar)\n"
     balance = (ROOT / "数值平衡.md").read_text(encoding="utf-8")
     balance = re.sub(
         r"\[([^\]]+)\]\((src/[^)]+|tools/build_packs\.py)\)",
@@ -50,10 +54,11 @@ def install_guides(installer, tacz, odyssey_quests, resourceful_lib, appleskin, 
     )
     return {
         "模组清单.md": mods.replace("](craftov-weight/README.md)", "](Craftov Weight.md)"),
-        "数据包清单.md": packs.replace("](craftov-weight/README.md)", "](Craftov Weight.md)"),
         "数值平衡.md": balance,
+        "数据包清单.md": packs.replace("](craftov-weight/README.md)", "](Craftov Weight.md)"),
         "Searchable Crates.md": crates,
         "Craftov Weight.md": weight,
+        "Trade UI.md": trade,
     }
 
 
@@ -96,17 +101,20 @@ def package(version, installer, tacz, odyssey_quests, resourceful_lib, appleskin
         f"mods/{core}": dist / core,
         f"mods/{CRATES}.jar": dist / f"{CRATES}.jar",
         f"mods/{WEIGHT}.jar": dist / f"{WEIGHT}.jar",
+        f"mods/{TRADE_UI}.jar": dist / f"{TRADE_UI}.jar",
         f"extras/{CRATES}-sources.jar": dist / f"{CRATES}-sources.jar",
         f"extras/{WEIGHT}-sources.jar": dist / f"{WEIGHT}-sources.jar",
+        f"extras/{TRADE_UI}-sources.jar": dist / f"{TRADE_UI}-sources.jar",
         "extras/searchable-crates/LICENSE": ROOT / "searchable-crates/LICENSE",
         "extras/craftov-weight/LICENSE": ROOT / "craftov-weight/LICENSE",
+        "extras/trade-ui/LICENSE": ROOT / "trade-ui/LICENSE",
         "extras/craftov-weight/weight_rules.json": ROOT / "craftov-weight" / WEIGHT_RULES,
         "tools/manufacturing.json": ROOT / "tools/manufacturing.json",
         "tools/npc_value_loot.json": ROOT / "tools/npc_value_loot.json",
         "world/datapacks/craftov_world.zip": dist / "craftov_world.zip",
         "world/datapacks/craftov_gameplay.zip": dist / "craftov_gameplay.zip",
     }
-    if len(binaries) != 18:
+    if len(binaries) != 21:
         raise ValueError("Mod JARs must have distinct names")
     for source in binaries.values():
         if not source.is_file():

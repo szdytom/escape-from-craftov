@@ -70,6 +70,7 @@ public final class Craftov {
         bus.addListener(game::respawn);
         bus.addListener(game::syncDatapacks);
         bus.addListener(game::interact);
+        bus.addListener(game::interactTrader);
         bus.addListener(game::breakBlock);
         bus.addListener(Craftov::harvestTrap);
         bus.addListener(game::placeBlock);

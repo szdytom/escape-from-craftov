@@ -125,8 +125,8 @@ def lobby():
         s.box(x, 1, 3, x, 3, 3, "stripped_spruce_log")
         s.block(x, 0, 4, "spruce_planks")
     stations = [
-        ("armorer", 10, "smithing_table", "ARMORY", "Weapons"),
-        ("quartermaster", 16, "cartography_table", "SUPPLY", "Tools and ammo"),
+        (None, 10, "spruce_slab", None, ""),
+        (None, 16, "air", {"translate": "shop.craftov.title"}, ""),
         ("tasks", 22, "lectern", {"translate": "quest.craftov.board"}, ""),
         ("departure", 28, "lodestone", "DEPLOYMENT", "Squad ready"),
     ]
@@ -134,10 +134,14 @@ def lobby():
         s.box(x - 1, 1, 3, x + 1, 4, 3, "oak_planks")
         s.box(x - 1, 1, 3, x - 1, 4, 3, "stripped_spruce_log")
         s.box(x + 1, 1, 3, x + 1, 4, 3, "stripped_spruce_log")
-        s.block(x, 1, 4, block)
+        if block == "spruce_slab":
+            s.block(x, 1, 4, block, type="top")
+        else:
+            s.block(x, 1, 4, block)
         s.block(x + 1, 1, 4, "spruce_slab", type="top")
         s.block(x - 1, 1, 4, "spruce_trapdoor", facing="south", half="top", open="true")
-        s.sign(x, 3, 4, title, subtitle)
+        if title is not None:
+            s.sign(x, 3, 4, title, subtitle)
         s.block(x, 5, 3, "lantern", hanging="true", waterlogged="false")
 
     for z in (10, 16, 21):
@@ -146,7 +150,7 @@ def lobby():
     s.box(29, 1, 11, 29, 1, 14, "spruce_stairs", facing="east")
     s.box(29, 1, 17, 29, 1, 19, "spruce_stairs", facing="east")
     lobby_back_wall(s)
-    return s, {name: [x, 1, 4] for name, x, _, _, _ in stations}
+    return s, {name: [x, 1, 4] for name, x, _, _, _ in stations if name is not None}
 
 
 def lobby_warehouse(s):
@@ -964,7 +968,7 @@ def build(destination, world_preset=None):
                 modules[-1]["control_depth"] = control_depth(design, depth)
     world["data/craftov/craftov/settlement_layout.json"] = {
         "base": {"structure": "craftov:base", "origin": [-16, 180, -12], "spawn": [16, 1, 17],
-                 "stations": stations},
+                 "trader": [16, 1, 4], "stations": stations},
         "modules": modules,
     }
 
