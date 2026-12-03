@@ -885,6 +885,32 @@ def write_world_preset(path, yard, cinder, snow):
     path.write_bytes(encode_json({"dimensions": dimensions}))
 
 
+def cinder_biomes(world):
+    for name, fog_color, particle, probability in (
+        ("nether_wastes", 0x563532, None, 0),
+        ("crimson_forest", 0x562525, "crimson_spore", 0.025),
+        ("warped_forest", 0x294344, "warped_spore", 0.01428),
+        ("basalt_deltas", 0x686570, "white_ash", 0.118093334),
+        ("soul_sand_valley", 0x33424A, "ash", 0.00625),
+    ):
+        effects = {
+            "sky_color": 0x9F7667, "fog_color": fog_color,
+            "water_color": 4159204, "water_fog_color": 329011,
+            "ambient_sound": f"minecraft:ambient.{name}.loop",
+            "additions_sound": {"sound": f"minecraft:ambient.{name}.additions", "tick_chance": 0.0111},
+            "mood_sound": {"sound": f"minecraft:ambient.{name}.mood", "tick_delay": 6000,
+                           "block_search_extent": 8, "offset": 2.0},
+            "music": {"sound": f"minecraft:music.nether.{name}", "min_delay": 12000,
+                      "max_delay": 24000, "replace_current_music": False},
+        }
+        if particle is not None:
+            effects["particle"] = {"options": {"type": f"minecraft:{particle}"}, "probability": probability}
+        world[f"data/craftov/worldgen/biome/cinder/{name}.json"] = {
+            "has_precipitation": True, "temperature": 2.0, "downfall": 0.4, "effects": effects,
+            "spawners": {}, "spawn_costs": {}, "carvers": {}, "features": [],
+        }
+
+
 def manufacturing_recipe(spec):
     output = spec["output"]
     item, kind = output["id"], output["kind"]
@@ -942,19 +968,20 @@ def build(destination, world_preset=None):
     world["data/craftov/dimension/yard.json"] = yard
     cinder = {
         "type": "craftov:cinder",
-        "generator": {"type": "minecraft:flat", "settings": {"biome": "minecraft:nether_wastes",
+        "generator": {"type": "minecraft:flat", "settings": {"biome": "craftov:cinder/nether_wastes",
             "layers": [{"height": 1, "block": "minecraft:air"}],
             "features": False, "lakes": False, "structure_overrides": []}},
     }
     world["data/craftov/dimension/cinder.json"] = cinder
     world["data/craftov/dimension_type/cinder.json"] = {
-        "effects": "minecraft:the_nether", "infiniburn": "#minecraft:infiniburn_nether",
-        "fixed_time": 18000, "ultrawarm": True, "natural": False, "coordinate_scale": 1.0,
+        "effects": "minecraft:overworld", "infiniburn": "#minecraft:infiniburn_nether",
+        "ultrawarm": True, "natural": False, "coordinate_scale": 1.0,
         "bed_works": False, "respawn_anchor_works": False, "has_raids": False,
-        "has_skylight": False, "has_ceiling": False, "piglin_safe": True, "ambient_light": 0.36,
+        "has_skylight": True, "has_ceiling": False, "piglin_safe": True, "ambient_light": 0.36,
         "min_y": 0, "height": 192, "logical_height": 192, "monster_spawn_light_level": 0,
         "monster_spawn_block_light_limit": 0,
     }
+    cinder_biomes(world)
     modules = []
     for role, names in MODULES.items():
         for name, width, depth, design in names:

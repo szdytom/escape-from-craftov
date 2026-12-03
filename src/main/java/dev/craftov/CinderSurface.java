@@ -4,9 +4,10 @@ import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.QuartPos;
 import net.minecraft.core.Registry;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.biome.Biome;
-import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.biome.Climate;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -24,6 +25,11 @@ import static dev.craftov.RaidTerrain.EDGE;
 import static dev.craftov.RaidTerrain.WATER;
 
 final class CinderSurface {
+    private static final ResourceKey<Biome> NETHER_WASTES = biome("nether_wastes");
+    private static final ResourceKey<Biome> CRIMSON_FOREST = biome("crimson_forest");
+    private static final ResourceKey<Biome> WARPED_FOREST = biome("warped_forest");
+    private static final ResourceKey<Biome> BASALT_DELTAS = biome("basalt_deltas");
+    private static final ResourceKey<Biome> SOUL_SAND_VALLEY = biome("soul_sand_valley");
     private static final BlockState LAVA = Blocks.LAVA.defaultBlockState();
     private static final BlockState ASH = Blocks.NETHERRACK.defaultBlockState();
     private static final BlockState RAIL = Blocks.POLISHED_BLACKSTONE_BRICK_WALL.defaultBlockState()
@@ -40,12 +46,16 @@ final class CinderSurface {
         fortresses = CinderBridge.in(layout);
     }
 
+    private static ResourceKey<Biome> biome(String name) {
+        return ResourceKey.create(Registries.BIOME, Craftov.id("cinder/" + name));
+    }
+
     void biomes(LevelChunkSection section, Registry<Biome> biomes, ChunkPos chunk, int bottom) {
-        var wastes = biomes.getHolderOrThrow(Biomes.NETHER_WASTES);
-        var crimson = biomes.getHolderOrThrow(Biomes.CRIMSON_FOREST);
-        var warped = biomes.getHolderOrThrow(Biomes.WARPED_FOREST);
-        var basalt = biomes.getHolderOrThrow(Biomes.BASALT_DELTAS);
-        var soul = biomes.getHolderOrThrow(Biomes.SOUL_SAND_VALLEY);
+        var wastes = biomes.getHolderOrThrow(NETHER_WASTES);
+        var crimson = biomes.getHolderOrThrow(CRIMSON_FOREST);
+        var warped = biomes.getHolderOrThrow(WARPED_FOREST);
+        var basalt = biomes.getHolderOrThrow(BASALT_DELTAS);
+        var soul = biomes.getHolderOrThrow(SOUL_SAND_VALLEY);
         section.fillBiomesFromNoise((qx, qy, qz, sampler) -> {
             int x = QuartPos.toBlock(qx) + 2;
             int z = QuartPos.toBlock(qz) + 2;
