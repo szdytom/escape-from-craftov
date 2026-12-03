@@ -2,7 +2,7 @@
 
 Searchable Crates adds five map-maker loot crates and a searchable barrel to Minecraft 1.21.1 for NeoForge 21.1.268. Install the JAR on the host and all clients. It also works with a singleplayer or LAN host. NeoForge is the only mod dependency.
 
-Right-click a crate to start searching. Items appear one slot at a time and can be taken as they appear. Each player has their own search progress, and everyone takes items from the same inventory. Completed slots remain revealed for that player while the crate stays loaded. The crate can be placed with commands, structure templates, or a mod. It cannot be mined in Survival or emptied by hoppers.
+Right-click a crate to start searching. Items appear one slot at a time and can be taken as they appear. You can also place items in revealed slots and in empty slots after the search area. Shift-click moves stacks in either direction. Each player has their own search progress and shares the same crate inventory. Completed slots remain revealed for that player while the crate stays loaded. Deposited items count as crate contents when the crate is reopened. The crate can be placed with commands, structure templates, or a mod. It cannot be mined in Survival or emptied by hoppers.
 
 ## Place a crate
 

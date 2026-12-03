@@ -28,6 +28,7 @@ final class CrateMenu extends AbstractContainerMenu {
         revision = crate == null ? 0 : crate.revision();
         var contents = crate == null ? new SimpleContainer(LootCrate.CAPACITY) : crate.items();
         if (crate != null) {
+            // Keep slots that start outside the search area usable as players fill them.
             searchable.set(crate.lastOccupiedSlot() + 1);
             revealed.set(Math.min(searchable.get(), crate.revealed(inventory.player.getUUID())));
         }
@@ -45,7 +46,7 @@ final class CrateMenu extends AbstractContainerMenu {
 
                 @Override
                 public boolean mayPlace(ItemStack stack) {
-                    return false;
+                    return accessible(getContainerSlot());
                 }
             });
         }
@@ -70,7 +71,7 @@ final class CrateMenu extends AbstractContainerMenu {
     }
 
     private boolean accessible(int index) {
-        return index < revealed() && (crate == null || crate.revision() == revision);
+        return (index < revealed() || index >= searchable()) && (crate == null || crate.revision() == revision);
     }
 
     void searchTick(ServerPlayer player) {
@@ -97,12 +98,15 @@ final class CrateMenu extends AbstractContainerMenu {
 
     @Override
     public ItemStack quickMoveStack(Player player, int index) {
-        if (index < 0 || index >= LootCrate.CAPACITY || !accessible(index) || !stillValid(player)) return ItemStack.EMPTY;
+        if (index < 0 || index >= slots.size() || !stillValid(player)) return ItemStack.EMPTY;
         Slot slot = slots.get(index);
         ItemStack stack = slot.getItem();
-        if (stack.isEmpty()) return ItemStack.EMPTY;
+        if (stack.isEmpty() || !slot.mayPickup(player)) return ItemStack.EMPTY;
         ItemStack original = stack.copy();
-        if (!moveItemStackTo(stack, LootCrate.CAPACITY, slots.size(), true)) return ItemStack.EMPTY;
+        boolean moved = index < LootCrate.CAPACITY
+                ? moveItemStackTo(stack, LootCrate.CAPACITY, slots.size(), true)
+                : moveItemStackTo(stack, 0, LootCrate.CAPACITY, false);
+        if (!moved) return ItemStack.EMPTY;
         if (stack.isEmpty()) slot.setByPlayer(ItemStack.EMPTY);
         else slot.setChanged();
         slot.onTake(player, stack);
