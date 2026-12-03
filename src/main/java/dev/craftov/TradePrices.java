@@ -1,5 +1,6 @@
 package dev.craftov;
 
+import com.tacz.guns.api.item.IAmmo;
 import com.tacz.guns.api.item.IAttachment;
 import com.tacz.guns.api.item.IGun;
 import java.util.ArrayList;
@@ -16,12 +17,14 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.component.CustomData;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer> materials,
                    Map<ResourceLocation, Integer> attachmentPrices, Map<ResourceLocation, Integer> gunPrices,
+                   Map<ResourceLocation, Integer> ammoPrices, Map<ResourceLocation, Integer> potionPrices,
                    int chestStep, int boughtChests)
         implements CustomPacketPayload {
     static final Type<TradePrices> TYPE = new Type<>(Craftov.id("trade_prices"));
@@ -34,11 +37,11 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
         var offers = RaidConfig.VENDOR_STATIONS.stream()
                 .flatMap(station -> rules.vendors().get(station).stream()).toList();
         return new TradePrices(offers, Map.copyOf(rules.sell()), rules.attachmentSell(), rules.gunSell(),
-                rules.chestPriceStep(), boughtChests);
+                rules.ammoSell(), rules.potionSell(), rules.chestPriceStep(), boughtChests);
     }
 
     static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar("4").optional().playToClient(TYPE, CODEC, (prices, context) -> CraftovClient.prices(prices));
+        event.registrar("5").optional().playToClient(TYPE, CODEC, (prices, context) -> CraftovClient.prices(prices));
     }
 
     @Override
@@ -82,6 +85,15 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
             Integer price = gunPrices.get(gun.getGunId(stack));
             if (price != null) return price;
         }
+        if (stack.getItem() instanceof IAmmo ammo) {
+            Integer price = ammoPrices.get(ammo.getAmmoId(stack));
+            if (price != null) return price;
+        }
+        if (stack.is(Items.POTION)) {
+            var potion = stack.getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY).potion();
+            var price = potion.flatMap(holder -> holder.unwrapKey()).map(key -> potionPrices.get(key.location()));
+            if (price.isPresent()) return price.get();
+        }
         Integer price = materials.get(BuiltInRegistries.ITEM.getKey(stack.getItem()));
         if (price != null) return price;
         return fallback == 0 ? fallback : TraderStock.resalePrice(stack, fallback);
@@ -119,10 +131,13 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
             buf.writeVarInt(offer.buy());
             buf.writeVarInt(offer.sell());
             buf.writeVarInt(offer.unlock());
+            buf.writeEnum(offer.gate());
         });
         buffer.writeMap(materials, FriendlyByteBuf::writeResourceLocation, FriendlyByteBuf::writeVarInt);
         buffer.writeMap(attachmentPrices, FriendlyByteBuf::writeResourceLocation, FriendlyByteBuf::writeVarInt);
         buffer.writeMap(gunPrices, FriendlyByteBuf::writeResourceLocation, FriendlyByteBuf::writeVarInt);
+        buffer.writeMap(ammoPrices, FriendlyByteBuf::writeResourceLocation, FriendlyByteBuf::writeVarInt);
+        buffer.writeMap(potionPrices, FriendlyByteBuf::writeResourceLocation, FriendlyByteBuf::writeVarInt);
         buffer.writeVarInt(chestStep);
         buffer.writeVarInt(boughtChests);
     }
@@ -132,7 +147,8 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
         List<RaidConfig.Trade> offers = buffer.readCollection(FriendlyByteBuf.limitValue(ArrayList::new, maxOffers), buf -> {
             var stack = new RaidConfig.Stack(buf.readEnum(RaidConfig.Kind.class), buf.readResourceLocation(),
                     buf.readVarInt());
-            return new RaidConfig.Trade(stack, buf.readVarInt(), buf.readVarInt(), buf.readVarInt());
+            return new RaidConfig.Trade(stack, buf.readVarInt(), buf.readVarInt(), buf.readVarInt(),
+                    buf.readEnum(RaidConfig.TradeGate.class));
         });
         Map<ResourceLocation, Integer> materials = buffer.readMap(
                 FriendlyByteBuf.limitValue(HashMap::new, BuiltInRegistries.ITEM.size()),
@@ -143,7 +159,14 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
         Map<ResourceLocation, Integer> gunPrices = buffer.readMap(
                 FriendlyByteBuf.limitValue(HashMap::new, RaidConfig.MAX_GUN_PRICES),
                 FriendlyByteBuf::readResourceLocation, FriendlyByteBuf::readVarInt);
+        Map<ResourceLocation, Integer> ammoPrices = buffer.readMap(
+                FriendlyByteBuf.limitValue(HashMap::new, RaidConfig.MAX_AMMO_PRICES),
+                FriendlyByteBuf::readResourceLocation, FriendlyByteBuf::readVarInt);
+        Map<ResourceLocation, Integer> potionPrices = buffer.readMap(
+                FriendlyByteBuf.limitValue(HashMap::new, BuiltInRegistries.POTION.size()),
+                FriendlyByteBuf::readResourceLocation, FriendlyByteBuf::readVarInt);
         return new TradePrices(List.copyOf(offers), Map.copyOf(materials), Map.copyOf(attachmentPrices), Map.copyOf(gunPrices),
+                Map.copyOf(ammoPrices), Map.copyOf(potionPrices),
                 buffer.readVarInt(), buffer.readVarInt());
     }
 }

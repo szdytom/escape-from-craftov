@@ -145,6 +145,10 @@ public final class RaidLayoutCheck {
                         && RaidLayout.district(point.getX()) == RaidLayout.district(patrol.pos().getX())
                         && roadPoints.contains(new RaidLayout.Point(point.getX(), point.getZ())), seed,
                         "Patrol waypoint is outside its permitted path");
+                if (patrol.mercenary() && RaidLayout.district(anchor.getX()) == RaidLayout.Role.SERVICE) {
+                    require(point.getX() >= RaidLayout.FREIGHT_START / 2, seed,
+                            "Service mercenaries should stay in the eastern half");
+                }
             }
             require(sites.stream().allMatch(site -> RaidEncounters.horizontalDistanceSquared(patrol.pos(), site)
                     >= RaidPatrols.SITE_CLEARANCE * RaidPatrols.SITE_CLEARANCE), seed, "Patrol too close to a site");

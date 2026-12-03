@@ -90,7 +90,7 @@ final class ArenaWorld {
 
     static Site placeSites(ServerLevel level, RaidConfig config, RaidDestination destination,
                            RaidLayout.Layout layout, long seed, int squadSize, boolean includeKey,
-                           ManufacturingLoot manufacturing) {
+                           List<RaidConfig.Stack> starterKit, ManufacturingLoot manufacturing) {
         var random = new Random(seed);
         var district = config.district(destination);
         var placementRandom = RandomSource.create(seed);
@@ -109,7 +109,7 @@ final class ArenaWorld {
                 boolean prize = role == RaidLayout.Role.HIGH && i == 0;
                 var lootRole = role == RaidLayout.Role.HIGH && !prize ? RaidLayout.Role.BONDED : role;
                 List<RaidConfig.Stack> starter = role == RaidLayout.Role.START && i == 0
-                        ? config.rules().starter() : List.of();
+                        ? starterKit : List.of();
                 fill(level, config.rules(), district.loot().get(lootRole), prize, destination, includeKey, starter,
                         at(building, module.loot().get(i)), random, manufacturing,
                         i == 0 ? ManufacturingLoot.building(destination, role, module) : null, lootRole);

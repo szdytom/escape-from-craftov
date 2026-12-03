@@ -180,7 +180,7 @@ final class RaidPatrols {
         var camp = layout.traderCamp();
         if (camp != null && camp.bounds().expand(28).contains(x, z)) return false;
         return switch (RaidLayout.district(x)) {
-            case SERVICE -> x < terrain.river(z);
+            case SERVICE -> x >= RaidLayout.FREIGHT_START / 2 && x < terrain.river(z);
             case FREIGHT -> x > terrain.river(z) && (!terrain.cinder() || x < terrain.ridge(z));
             case BONDED -> x > terrain.ridge(z);
             default -> false;

@@ -33,6 +33,7 @@ final class Manufacturing {
     static final int GUNSMITH_PRICE = 5_400;
     static final int BREWING_PRICE = 5;
     static final String STARTER = "ammo_9mm";
+    static final ResourceLocation GOLDEN_CARROT_RECIPE = ResourceLocation.withDefaultNamespace("golden_carrot");
     private static final RaidConfig.Stack FUEL = new RaidConfig.Stack(RaidConfig.Kind.ITEM,
             ResourceLocation.withDefaultNamespace("blaze_powder"), 1);
     private static final Set<String> DEFAULT_RECIPES = Set.of(

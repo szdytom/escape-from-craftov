@@ -18,7 +18,7 @@
       ],
       "source": "REWARD",
       "requires": "first_shift",
-      "base_price": 300
+      "base_price": 1200
     },
     {
       "id": "ammo_12g",
@@ -252,7 +252,7 @@
     {
       "id": "supply_bread",
       "station": "WORKBENCH",
-      "output": {"kind": "ITEM", "id": "minecraft:bread", "count": 4},
+      "output": {"kind": "ITEM", "id": "minecraft:bread", "count": 2},
       "inputs": [
         {"kind": "ITEM", "id": "minecraft:wheat", "count": 2}
       ],

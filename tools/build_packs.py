@@ -658,8 +658,11 @@ def item(kind, name, count=1):
     return {"kind": kind, "id": name, "count": count}
 
 
-def trade(kind, name, count, buy, sell, unlock=0):
-    return {"stack": item(kind, name, count), "buy": buy, "sell": sell, "unlock": unlock}
+def trade(kind, name, count, buy, sell, unlock=0, gate=None):
+    offer = {"stack": item(kind, name, count), "buy": buy, "sell": sell, "unlock": unlock}
+    if gate is not None:
+        offer["gate"] = gate
+    return offer
 
 
 def gun(name):
@@ -747,11 +750,11 @@ def crate_loot(gameplay, pistol_sights):
         ("service", [("iron_nugget", 6, 5), ("copper_ingot", 6, 3), ("redstone", 3, 3), ("paper", 4, 4),
                      ("leather", 3, 3)], 3),
         ("freight", [("iron_ingot", 5, 3), ("copper_ingot", 4, 4), ("redstone", 3, 5),
-                     ("quartz", 3, 4), ("gold_ingot", 2, 2), ("amethyst_shard", 2, 4)], 4),
-        ("security", [("gold_ingot", 5, 3), ("amethyst_shard", 5, 4), ("emerald", 3, 2),
+                     ("quartz", 3, 4), ("gold_ingot", 2, 1), ("amethyst_shard", 2, 2)], 4),
+        ("security", [("gold_ingot", 5, 2), ("amethyst_shard", 5, 3), ("emerald", 3, 1),
                       ("iron_ingot", 2, 4), ("diamond", 1, 1), ("netherite_scrap", 1, 1)], 4),
-        ("vault", [("diamond", 5, 1), ("emerald", 5, 2), ("gold_ingot", 3, 3),
-                   ("amethyst_shard", 2, 4), ("netherite_scrap", 2, 1), ("heart_of_the_sea", 1, 1)], 5),
+        ("vault", [("diamond", 5, 1), ("emerald", 5, 1), ("gold_ingot", 3, 2),
+                   ("amethyst_shard", 2, 4), ("netherite_scrap", 2, 1), ("heart_of_the_sea", 1, 1)], 4),
     ]:
         extras = storage.get(name, [])
         gear = armor.get(name, [])
@@ -995,16 +998,16 @@ def build(destination, world_preset=None):
         ("SERVICE", 3, 75, [fire_resistance, ammo("9mm", 24), item("POTION", HEALING_POTION)],
          [("quartz", 5, 4), ("gold_nugget", 4, 7), ("gold_ingot", 1, 2), ("glowstone_dust", 2, 4)]),
         ("FREIGHT", 4, 80, [fire_resistance, ammo("762x39", 24), ammo("556x45", 24), gun("hk_mp5a5")],
-         [("quartz", 5, 5), ("gold_ingot", 4, 3), ("gold_nugget", 3, 8), ("netherite_scrap", 1, 1),
-          ("magma_cream", 2, 4)]),
+         [("quartz", 5, 5), ("gold_ingot", 4, 2), ("gold_nugget", 3, 6), ("magma_cream", 2, 4)]),
         ("BONDED", 4, 85, [ammo("762x39", 32), item("POTION", HEALING_POTION, 2), gun("sks_tactical")],
-         [("gold_ingot", 5, 3), ("quartz", 3, 6), ("diamond", 2, 1), ("netherite_scrap", 2, 1)]),
+         [("gold_ingot", 5, 2), ("quartz", 3, 6), ("diamond", 2, 1), ("netherite_scrap", 2, 1)]),
         ("HIGH", 5, 100, [gun("ak47"), gun("m4a1"), ordinary("iron_chestplate")],
-         [("gold_ingot", 5, 4), ("netherite_scrap", 3, 2), ("diamond", 3, 1), ("quartz", 3, 6)]),
+         [("gold_ingot", 5, 3), ("netherite_scrap", 3, 1), ("diamond", 3, 1), ("quartz", 3, 6)]),
     ]:
         key = role.lower()
         path = f"data/craftov/loot_table/cinder/{key}"
-        gameplay[f"{path}.json"] = loot_table(entries, rolls, ())
+        rare = [(0.12, ("netherite_scrap",))] if role == "FREIGHT" else ()
+        gameplay[f"{path}.json"] = loot_table(entries, rolls, rare)
         if role in ("SERVICE", "FREIGHT", "BONDED", "HIGH"):
             supplies = ("minecraft:magma_cream", "minecraft:glowstone_dust", "minecraft:glass_bottle")
             if role != "SERVICE":
@@ -1014,7 +1017,7 @@ def build(destination, world_preset=None):
         if role in ("SERVICE", "FREIGHT", "BONDED"):
             variants = {}
             for kind, draws in (("material", rolls + 1), ("ammo", 2), ("tactical", rolls - 1)):
-                gameplay[f"{path}_{kind}.json"] = loot_table(entries, draws, ())
+                gameplay[f"{path}_{kind}.json"] = loot_table(entries, draws, () if kind == "ammo" else rare)
                 variants[f"searchable_crates:{kind}_crate"] = {"table": f"craftov:cinder/{key}_{kind}"}
             add_manufacturing_loot(gameplay[f"{path}_material.json"], 1.0, supplies)
             ammo_choices = {
@@ -1043,9 +1046,9 @@ def build(destination, world_preset=None):
     cinder_loot["HIGH"]["pools"] = [{"items": precision_ammo, "rolls": 0, "extra_chance": 75}]
     yard_loot = crate_loot(gameplay, pistol_sights)
     gameplay["data/craftov/loot_table/food_crate.json"] = loot_table([
-        ("baked_potato", 6, 4), ("apple", 5, 4), ("cooked_chicken", 5, 4), ("sweet_berries", 4, 4),
-        ("cooked_cod", 4, 4), ("cooked_beef", 3, 4), ("pumpkin_pie", 3, 4), ("golden_carrot", 3, 4),
-    ], 3, ())
+        ("baked_potato", 12, 3), ("apple", 10, 3), ("cooked_chicken", 10, 3), ("sweet_berries", 8, 3),
+        ("cooked_cod", 8, 3), ("cooked_beef", 6, 3), ("pumpkin_pie", 6, 3), ("golden_carrot", 3, 1),
+    ], 2, ())
     food_variant = {"searchable_crates:food_crate": {"table": "craftov:food_crate"}}
     for district, loot in (("yard", yard_loot), ("cinder", cinder_loot)):
         barrels = barrel_loot(gameplay, district)
@@ -1059,6 +1062,8 @@ def build(destination, world_preset=None):
 
     gameplay["data/craftov/craftov/district_rules.json"] = {
         "starter": [gun("glock_17"), ammo("9mm", 24), ordinary("bread", 4)],
+        "repeat_starter": [ammo("9mm", 12), item("POTION", HEALING_POTION), ordinary("bread")],
+        "npc_value_loot": json.loads(Path(__file__).with_name("npc_value_loot.json").read_text(encoding="utf-8")),
         "cargo": "minecraft:echo_shard",
         "currency_scale": 100,
         "funds": 14000,
@@ -1093,37 +1098,54 @@ def build(destination, world_preset=None):
                 trade("GUN", "tacz:m700", 1, 39000, 10400, 3),
                 trade("GUN", "tacz:m9a4", 1, 3000, 1050),
                 trade("GUN", "tacz:m1897", 1, 12800, 4300, 1),
-                trade("GUN", "tacz:g36k", 1, 25000, 8400, 4),
+                trade("GUN", "tacz:g36k", 1, 25000, 8400, 3),
                 trade("ITEM", "minecraft:crossbow", 1, 3800, 1100),
             ],
             "quartermaster": [
-                trade("AMMO", "tacz:9mm", 24, 2100, 25),
-                trade("AMMO", "tacz:762x39", 16, 5600, 95, 2),
-                trade("AMMO", "tacz:556x45", 18, 8000, 120, 4),
-                trade("POTION", HEALING_POTION, 2, 2400, 325),
+                trade("AMMO", "tacz:9mm", 24, 1800, 35),
+                trade("AMMO", "tacz:762x39", 16, 4000, 110, 2),
+                trade("AMMO", "tacz:556x45", 18, 5400, 120, 3),
+                trade("POTION", HEALING_POTION, 2, 1500, 325),
                 trade("ITEM", "minecraft:tnt", 1, 3400, 800),
-                trade("ITEM", "minecraft:chest", 1, 14000, 0),
-                trade("AMMO", "tacz:12g", 10, 3600, 90, 1),
-                trade("AMMO", "tacz:30_06", 10, 7500, 200, 3),
-                trade("AMMO", "tacz:45acp", 16, 1700, 25, 2),
-                trade("ITEM", "minecraft:arrow", 16, 950, 8),
-                trade("ITEM", "minecraft:bread", 1, 650, 60),
+                trade("ITEM", "minecraft:chest", 1, 14000, 3000),
+                trade("AMMO", "tacz:12g", 10, 2500, 100, 1),
+                trade("AMMO", "tacz:30_06", 10, 6000, 180, 3),
+                trade("AMMO", "tacz:45acp", 16, 2200, 45, 1),
+                trade("ITEM", "minecraft:arrow", 16, 950, 20),
+                trade("ITEM", "minecraft:bread", 1, 900, 475),
                 trade("POTION", "craftov_weight:load_boost", 1, 1800, 425),
                 trade("POTION", "craftov_weight:long_load_boost", 1, 3500, 850, 1),
                 trade("POTION", "craftov_weight:strong_load_boost", 1, 5800, 1500, 2),
+                trade("ITEM", "minecraft:carrot", 1, 450, 250, 2),
+                trade("POTION", "minecraft:fire_resistance", 1, 1100, 400, gate="CINDER_UNLOCKED"),
+                trade("AMMO", "tacz:308", 18, 6300, 170, gate="SNOW_EXTRACTED"),
+                trade("AMMO", "tacz:762x54", 12, 4800, 160, gate="SNOW_EXTRACTED"),
+                trade("AMMO", "tacz:338", 6, 4800, 260, gate="SNOW_EXTRACTED"),
             ],
         },
         "sell": {
-            "minecraft:iron_nugget": 100, "minecraft:copper_ingot": 400, "minecraft:iron_ingot": 900,
-            "minecraft:iron_block": 8100, "minecraft:gold_block": 14580,
+            "minecraft:iron_nugget": 100, "minecraft:copper_ingot": 500, "minecraft:iron_ingot": 900,
+            "minecraft:iron_block": 8100, "minecraft:gold_block": 24300,
             "minecraft:heavy_weighted_pressure_plate": 900,
-            "minecraft:redstone": 300, "minecraft:quartz": 500, "minecraft:gold_nugget": 180,
-            "minecraft:leather": 200, "minecraft:gold_ingot": 1620, "minecraft:amethyst_shard": 800,
-            "minecraft:blaze_powder": 50, "minecraft:gunpowder": 40, "minecraft:wheat": 45,
+            "minecraft:redstone": 300, "minecraft:quartz": 650, "minecraft:gold_nugget": 300,
+            "minecraft:leather": 260, "minecraft:gold_ingot": 2700, "minecraft:amethyst_shard": 1600,
+            "minecraft:blaze_powder": 50, "minecraft:gunpowder": 100, "minecraft:wheat": 300,
             "craftov:refined_alloy": 500, "craftov:heat_catalyst": 650,
-            "minecraft:emerald": 2450, "minecraft:echo_shard": 1800, "minecraft:diamond": 5400,
-            "minecraft:netherite_scrap": 9000, "minecraft:heart_of_the_sea": 12000,
+            "minecraft:emerald": 4700, "minecraft:echo_shard": 1800, "minecraft:diamond": 8100,
+            "minecraft:netherite_scrap": 14000, "minecraft:heart_of_the_sea": 24300,
+            "minecraft:paper": 280, "minecraft:coal": 180, "minecraft:charcoal": 180,
+            "minecraft:glass_bottle": 80, "minecraft:glass": 120, "minecraft:feather": 110,
+            "minecraft:flint": 100, "minecraft:sand": 100, "minecraft:string": 150,
+            "minecraft:stick": 45, "minecraft:sugar": 130, "minecraft:glistering_melon_slice": 480,
+            "minecraft:glowstone_dust": 360, "minecraft:magma_cream": 650, "craftov:recipe_book": 900,
+            "minecraft:sweet_berries": 100, "minecraft:apple": 275, "minecraft:baked_potato": 475,
+            "minecraft:cooked_cod": 475, "minecraft:pumpkin_pie": 550, "minecraft:cooked_chicken": 575,
+            "minecraft:cooked_beef": 900, "minecraft:golden_carrot": 2650,
         },
+        "ammo_sell": {"tacz:792x57": 145, "tacz:58x42": 125, "tacz:545x39": 80, "tacz:rpg_rocket": 600},
+        "potion_sell": {"minecraft:healing": 250, "minecraft:long_fire_resistance": 600,
+                        "minecraft:swiftness": 250, "minecraft:regeneration": 330,
+                        "minecraft:long_regeneration": 450, "minecraft:strong_regeneration": 550},
         "attachment_sell": {
             "tacz:sight_t2": 950, "tacz:sight_552": 950, "tacz:sight_okp7": 800,
             "tacz:grip_magpul_afg_2": 850, "tacz:grip_vertical_ranger": 850, "tacz:stock_moe": 1100,
@@ -1139,6 +1161,8 @@ def build(destination, world_preset=None):
             "aug": 8700, "qbz_95": 8100, "ak12": 8500,
             "kar98": 6300, "svd": 8500, "ai_awp": 10400, "mk14": 9100, "scar_mk20": 9800,
             "rpk": 8800, "m249": 10100, "fn_evolys": 10900,
+            "mk18": 12000, "hk_mk23": 2600, "fn_fal": 13000, "aa12": 11000, "mrad": 17000,
+            "pkm": 24300, "rpg7": 18000,
         }.items()},
         "loot": yard_loot,
         "enemies": [

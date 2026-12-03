@@ -28,6 +28,7 @@ final class TeamData extends SavedData {
     boolean basePlaced;
     boolean arenaDirty;
     boolean cinderUnlocked;
+    boolean snowExtracted;
     final Set<String> learnedRecipes = new LinkedHashSet<>();
     boolean brewingInstalled;
     boolean gunsmithInstalled;
@@ -87,6 +88,7 @@ final class TeamData extends SavedData {
         state.basePlaced = root.getBoolean("basePlaced");
         state.arenaDirty = root.getBoolean("arenaDirty");
         state.cinderUnlocked = root.getBoolean("cinderUnlocked");
+        state.snowExtracted = root.getBoolean("snowExtracted");
         for (Tag entry : root.getList("learnedRecipes", Tag.TAG_STRING)) state.learnedRecipes.add(entry.getAsString());
         state.brewingInstalled = root.getBoolean("brewingInstalled");
         state.gunsmithInstalled = root.getBoolean("gunsmithInstalled");
@@ -115,6 +117,7 @@ final class TeamData extends SavedData {
         root.putBoolean("basePlaced", basePlaced);
         root.putBoolean("arenaDirty", arenaDirty);
         root.putBoolean("cinderUnlocked", cinderUnlocked);
+        root.putBoolean("snowExtracted", snowExtracted);
         var recipes = new ListTag();
         learnedRecipes.forEach(id -> recipes.add(StringTag.valueOf(id)));
         root.put("learnedRecipes", recipes);

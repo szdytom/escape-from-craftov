@@ -1,5 +1,6 @@
 package dev.craftov;
 
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.phys.Vec3;
 
 public final class GunnerReactionCheck {
@@ -18,7 +19,24 @@ public final class GunnerReactionCheck {
         checkPartialAim();
         checkReaim();
         checkNewSightline();
-        System.out.println("Validated gunner alert, target confirmation, aiming, and reacquisition.");
+        checkAmmoBudgets();
+        System.out.println("Validated gunner reaction and ammunition loot budgets.");
+    }
+
+    private static void checkAmmoBudgets() {
+        var random = RandomSource.create(68217L);
+        for (int[] example : new int[][] {{30, 64, 15, 30}, {5, 64, 3, 5}, {75, 60, 38, 60},
+                {100, 24, 24, 24}, {1, 1, 1, 1}}) {
+            int actualMin = Integer.MAX_VALUE;
+            int actualMax = 0;
+            for (int draw = 0; draw < 512; draw++) {
+                int count = RaidConfig.ammoBudget(example[0], example[1], random);
+                actualMin = Math.min(count, actualMin);
+                actualMax = Math.max(count, actualMax);
+            }
+            require(actualMin == example[2] && actualMax == example[3],
+                    "Unexpected ammunition loot range for magazine " + example[0] + " with cap " + example[1]);
+        }
     }
 
     private static void checkAlert() {

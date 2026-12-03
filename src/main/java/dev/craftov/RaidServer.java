@@ -478,6 +478,7 @@ final class RaidServer {
 
     boolean allowsPlayerCrafting(ServerPlayer player, ResourceLocation id) {
         return !managesManufacturing(player.getServer()) || Manufacturing.basic(id)
+                || Manufacturing.GOLDEN_CARROT_RECIPE.equals(id) && Operations.complete(team, Operations.BONDED)
                 || manufacturing.learnedWorkbenchRecipe(team, id);
     }
 
@@ -768,20 +769,26 @@ final class RaidServer {
         if (encounter.duty() == RaidEncounters.Duty.SNOW_COMMANDER) raid.snow.defeat();
         var loot = new ArrayList<ItemStack>();
         var weapon = gunner.primaryWeapon();
+        var loadout = encounter.profile().weaponFor(weapon);
         if (killer instanceof ServerPlayer player && isActive(player)) {
             RaidExperience.drop(arena, gunner.position(), RaidExperience.amount(encounter.duty(), encounter.profile().type()));
+            var profile = NpcValueLoot.profile(encounter.duty(), encounter.profile().type(), loadout);
+            rules().addLoot(loot, rules().npcValueLoot().roll(profile, gunner.getRandom()));
             if (event.getSource().getDirectEntity() instanceof EntityKineticBullet bullet) {
                 raid.operations.kill(encounter, gunner.blockPosition(), bullet.getGunId());
             }
         }
-        var loadout = encounter.profile().weaponFor(weapon);
         if (loadout != null) {
-            rules().addLoot(loot, loadout.spareAmmo(gunner.getRandom()).create());
+            rules().addLoot(loot, loadout.lootAmmo(weapon, gunner.getRandom()));
         }
         if (!weapon.isEmpty()) CustomData.update(DataComponents.CUSTOM_DATA, weapon,
                 tag -> tag.putBoolean("craftov_salvaged_weapon", true));
         gunner.collectCarriedLoot(loot);
-        if (encounter.duty() == RaidEncounters.Duty.BOMBER) loot.add(new ItemStack(Items.TNT, 2));
+        if (encounter.duty() == RaidEncounters.Duty.BOMBER) {
+            loot.stream().filter(stack -> stack.is(Items.CROSSBOW))
+                    .forEach(stack -> stack.set(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.EMPTY));
+            loot.add(new ItemStack(Items.TNT, 2));
+        }
         if (encounter.duty() == RaidEncounters.Duty.FURNACE_WARDEN) {
             var key = new ItemStack(Craftov.WARDEN_KEY.get());
             CustomData.update(DataComponents.CUSTOM_DATA, key, data -> data.putLong(WARDEN_KEY, raid.seed));
@@ -1117,8 +1124,12 @@ final class RaidServer {
                 next.snow = new SnowArena(layout.snow(), snowCatalog);
                 next.site = next.snow.assemble(arena, layout, squad.size());
             } else {
+                List<RaidConfig.Stack> starterKit = List.of();
+                if (next.destination == RaidDestination.YARD) {
+                    starterKit = Operations.complete(team, Operations.OPEN) ? rules().repeatStarter() : rules().starter();
+                }
                 next.site = ArenaWorld.placeSites(arena, config, next.destination, layout, next.seed, squad.size(),
-                        !team.cinderUnlocked, supplies);
+                        !team.cinderUnlocked, starterKit, supplies);
             }
             var district = config.district(next.destination);
             next.operations = new FieldOperations(arena, next.site, district, pendingObjectives, next.destination,
@@ -1300,6 +1311,10 @@ final class RaidServer {
         }
 
         if (!extracted.isEmpty()) {
+            if (completed.destination == RaidDestination.SNOW && !team.snowExtracted) {
+                team.snowExtracted = true;
+                extracted.forEach(player -> player.sendSystemMessage(Component.translatable("quest.craftov.snow_supply_unlocked")));
+            }
             if (completed.experience > 0) {
                 team.creditMagicPoints(completed.experience);
                 for (var player : extracted) {
@@ -1399,6 +1414,9 @@ final class RaidServer {
             if (order.personal()) updateCarryCapacity(player);
             if (order.funds() > 0) team.credit(order.funds());
             if (order.id().equals(Operations.OPEN)) manufacturing.giveStarter(player);
+            if (order.id().equals(Operations.BONDED)) {
+                server.getPlayerList().getPlayers().forEach(this::syncCraftingBook);
+            }
             for (RaidConfig.Stack stack : order.supplies()) {
                 for (int remaining = stack.count(); remaining > 0;) {
                     ItemStack supply = stack.create();

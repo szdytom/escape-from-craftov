@@ -73,12 +73,14 @@ final class BaseMenu extends AbstractContainerMenu {
     }
 
     private record MenuState(long funds, long magicPoints, int tier, int boughtChests, boolean running,
-                             boolean preparing, boolean ready, boolean cinderUnlocked, boolean snowUnlocked, RaidDestination destination) {}
+                             boolean preparing, boolean ready, boolean cinderUnlocked, boolean snowUnlocked,
+                             boolean snowExtracted, RaidDestination destination) {}
 
     private void refresh() {
         TeamData team = game.team();
         var stateBeforeRefresh = new MenuState(team.funds, team.magicPoints, Operations.vendorTier(team), team.boughtChests,
-                game.running(), game.preparing(), game.isReady(viewer), team.cinderUnlocked, Operations.complete(team, Operations.FINAL), game.activeDestination());
+                game.running(), game.preparing(), game.isReady(viewer), team.cinderUnlocked,
+                Operations.complete(team, Operations.FINAL), team.snowExtracted, game.activeDestination());
         if (stateBeforeRefresh.equals(displayed)) return;
         displayed = stateBeforeRefresh;
         if (isVendor()) {
@@ -136,15 +138,10 @@ final class BaseMenu extends AbstractContainerMenu {
             var icon = offer.stack().create();
             var sale = game.prices().saleTooltip(icon.copyWithCount(1));
             icon.limitSize(icon.getMaxStackSize());
-            boolean available = displayed.tier >= unlockTier(offer);
-            Component availability;
-            if (!available) {
-                availability = Component.translatable("quest.craftov.vendor_locked",
-                        QuestBook.title(Operations.VENDOR_MILESTONES.get(unlockTier(offer) - 1)));
-            } else if (offer.isStorageChest()) {
-                availability = Component.literal("Each team purchase raises the price.");
-            } else {
-                availability = Component.literal("Delivered to your inventory");
+            Component availability = lockedReason(offer, displayed.tier, displayed.cinderUnlocked, displayed.snowExtracted);
+            if (availability == null) {
+                availability = Component.literal(offer.isStorageChest() ? "Each team purchase raises the price."
+                        : "Delivered to your inventory");
             }
             decorate(icon, game.prices().buyTooltip(offer), sale, availability);
             icons.setItem(FIRST_OFFER + index, icon);
@@ -229,15 +226,24 @@ final class BaseMenu extends AbstractContainerMenu {
         }
     }
 
-    private static int unlockTier(RaidConfig.Trade offer) {
-        return Math.min(offer.unlock(), Operations.VENDOR_MILESTONES.size());
+    private static Component lockedReason(RaidConfig.Trade offer, int tier, boolean cinder, boolean snow) {
+        int milestone = Math.min(offer.unlock(), Operations.VENDOR_MILESTONES.size());
+        if (tier < milestone) {
+            return Component.translatable("quest.craftov.vendor_locked",
+                    QuestBook.title(Operations.VENDOR_MILESTONES.get(milestone - 1)));
+        }
+        return switch (offer.gate()) {
+            case NONE -> null;
+            case CINDER_UNLOCKED -> cinder ? null : Component.translatable("quest.craftov.vendor_cinder_locked");
+            case SNOW_EXTRACTED -> snow ? null : Component.translatable("quest.craftov.vendor_snow_locked");
+        };
     }
 
     private void buy(RaidConfig.Trade offer, int quantity) {
         TeamData team = game.team();
-        if (Operations.vendorTier(team) < unlockTier(offer)) {
-            viewer.sendSystemMessage(Component.translatable("quest.craftov.vendor_locked",
-                    QuestBook.title(Operations.VENDOR_MILESTONES.get(unlockTier(offer) - 1))));
+        Component locked = lockedReason(offer, Operations.vendorTier(team), team.cinderUnlocked, team.snowExtracted);
+        if (locked != null) {
+            viewer.sendSystemMessage(locked);
             return;
         }
         long price = game.prices().buyPrice(offer) * quantity;

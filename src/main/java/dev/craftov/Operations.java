@@ -126,16 +126,16 @@ final class Operations {
         add(FIRST_PERSONAL, TRAINING, 0, 64, Items.COMPASS, List.of(OPEN), 0, List.of(),
                 field("personal_extract", Items.COMPASS));
         training("mobility_1", 72, 0, Items.LEATHER_BOOTS, FIRST_PERSONAL, 30, 4, Items.LEATHER, Items.APPLE);
-        training("mobility_2", 144, 0, Items.LEATHER_BOOTS, "mobility_1", 75, 8, Items.LEATHER, Items.PUMPKIN_PIE);
+        training("mobility_2", 144, 0, Items.LEATHER_BOOTS, "mobility_1", 100, 8, Items.LEATHER, Items.PUMPKIN_PIE);
         training("shooting_1", 72, 64, Items.TARGET, FIRST_PERSONAL, 40, 4, Items.COPPER_INGOT, Items.BAKED_POTATO);
-        training("shooting_2", 144, 64, Items.TARGET, "shooting_1", 100, 4, Items.AMETHYST_SHARD, Items.COOKED_COD);
+        training("shooting_2", 144, 64, Items.TARGET, "shooting_1", 130, 4, Items.AMETHYST_SHARD, Items.COOKED_COD);
         training("fitness_1", 72, 128, Items.GLISTERING_MELON_SLICE, FIRST_PERSONAL,
                 40, 4, Items.QUARTZ, Items.COOKED_CHICKEN);
         training("fitness_2", 144, 128, Items.GLISTERING_MELON_SLICE, "fitness_1",
-                90, 2, Items.GOLD_INGOT, Items.GOLDEN_CARROT);
+                99, 2, Items.GOLD_INGOT, Items.GOLDEN_CARROT);
         training(CARRY_TRAINING + "_1", 72, 192, Items.ANVIL, FIRST_PERSONAL, 40, 4, Items.LEATHER, Items.SWEET_BERRIES);
         training(CARRY_TRAINING + "_2", 144, 192, Items.ANVIL, CARRY_TRAINING + "_1",
-                100, 4, Items.IRON_INGOT, Items.COOKED_BEEF);
+                94, 4, Items.IRON_INGOT, Items.COOKED_BEEF);
     }
 
     private Operations() {}

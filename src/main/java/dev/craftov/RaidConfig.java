@@ -35,6 +35,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.PotionContents;
+import net.minecraft.world.item.component.ChargedProjectiles;
 import net.minecraft.world.level.storage.loot.LootTable;
 
 record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<CinderEnemy, Enemy> cinderEnemies) {
@@ -46,9 +47,11 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
     static final int MAX_TRADE_OFFERS = 27;
     static final int MAX_ATTACHMENT_PRICES = 4096;
     static final int MAX_GUN_PRICES = 4096;
+    static final int MAX_AMMO_PRICES = 4096;
 
     enum Station { ARMORER, QUARTERMASTER, TASKS, DEPARTURE }
     enum Kind { ITEM, GUN, AMMO, POTION, ATTACHMENT }
+    enum TradeGate { NONE, CINDER_UNLOCKED, SNOW_EXTRACTED }
     enum Threat { LOOKOUT, PATROL, WARDEN, MARKSMAN }
     enum WeaponStyle { STANDARD, SMG, SEMI_RIFLE, BURST_RIFLE, SUPPORT, SHOTGUN, BOLT_ACTION, CROSSBOW, ROCKET }
     enum CinderEnemy { PATROL, BELL_SENTRY, BRIDGE_GUARD, FURNACE_WARDEN, BOMBER }
@@ -61,7 +64,11 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
     record District(Map<RaidLayout.Role, List<Module>> modules, Map<RaidLayout.Role, DistrictLoot> loot) {}
     private static final ResourceLocation CHEST = ResourceLocation.withDefaultNamespace("chest");
 
-    record Trade(Stack stack, int buy, int sell, int unlock) {
+    record Trade(Stack stack, int buy, int sell, int unlock, TradeGate gate) {
+        Trade(Stack stack, int buy, int sell, int unlock) {
+            this(stack, buy, sell, unlock, TradeGate.NONE);
+        }
+
         boolean isCurrency() {
             return stack.kind == Kind.ITEM && stack.id.equals(IRON_NUGGET);
         }
@@ -107,7 +114,7 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
         int weight();
         WeaponStyle style();
         ItemStack createWeapon(HolderLookup.Provider registries, RandomSource random);
-        Stack spareAmmo(RandomSource random);
+        ItemStack lootAmmo(ItemStack weapon, RandomSource random);
     }
 
     record Gun(Stack item, ResourceLocation ammo, int magazine, boolean chambered, FireMode fireMode,
@@ -134,13 +141,21 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
         }
 
         @Override
-        public Stack spareAmmo(RandomSource random) {
-            boolean extra = random.nextInt(10) == 0;
-            int minimum = (int) Math.ceil(magazine * (extra ? 2.5 : 1.5));
-            int maximum = (int) Math.floor(magazine * (extra ? 3.0 : 2.3));
-            int count = random.nextIntBetweenInclusive(Math.min(minimum, maxSpareAmmo), Math.min(maximum, maxSpareAmmo));
-            return new Stack(Kind.AMMO, ammo, count);
+        public ItemStack lootAmmo(ItemStack weapon, RandomSource random) {
+            int budget = ammoBudget(magazine, style == WeaponStyle.ROCKET ? 1 : maxSpareAmmo, random);
+            var gun = IGun.getIGunOrNull(weapon);
+            int inBarrel = gun.hasBulletInBarrel(weapon) ? 1 : 0;
+            int inMagazine = Math.clamp(gun.getCurrentAmmoCount(weapon), 0, budget - inBarrel);
+            gun.setCurrentAmmoCount(weapon, inMagazine);
+            int loose = budget - inBarrel - inMagazine;
+            return loose == 0 ? ItemStack.EMPTY : new Stack(Kind.AMMO, ammo, loose).create();
         }
+    }
+
+    static int ammoBudget(int magazine, int cap, RandomSource random) {
+        int maximum = Math.min(magazine, cap);
+        int minimum = Math.min(Math.ceilDiv(magazine, 2), maximum);
+        return random.nextIntBetweenInclusive(minimum, maximum);
     }
 
     record Crossbow(int weight) implements Weapon {
@@ -163,15 +178,21 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
         }
 
         @Override
-        public Stack spareAmmo(RandomSource random) {
-            return new Stack(Kind.ITEM, ARROW, random.nextIntBetweenInclusive(8, 14));
+        public ItemStack lootAmmo(ItemStack weapon, RandomSource random) {
+            int budget = random.nextIntBetweenInclusive(4, 8);
+            var charged = weapon.getOrDefault(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.EMPTY).getItems();
+            var arrows = charged.stream().filter(stack -> stack.is(Items.ARROW)).limit(budget).toList();
+            weapon.set(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.of(arrows));
+            return new Stack(Kind.ITEM, ARROW, budget - arrows.size()).create();
         }
     }
-    record Rules(List<Stack> starter, ResourceLocation cargo, long funds, int chestPriceStep,
+    record Rules(List<Stack> starter, List<Stack> repeatStarter, ResourceLocation cargo, long funds, int chestPriceStep,
                  double bulletResistance, float raidExhaustionPerMinute,
                  Map<Station, List<Trade>> vendors, Map<ResourceLocation, Integer> sell,
                  Map<ResourceLocation, Integer> attachmentSell, Map<ResourceLocation, Integer> gunSell,
-                 Map<ResourceLocation, Integer> stackLimits, Map<Threat, Enemy> enemies, Map<Loadout, Enemy> loadouts) {
+                 Map<ResourceLocation, Integer> ammoSell, Map<ResourceLocation, Integer> potionSell,
+                 Map<ResourceLocation, Integer> stackLimits, Map<Threat, Enemy> enemies, Map<Loadout, Enemy> loadouts,
+                 NpcValueLoot npcValueLoot) {
         Enemy loadout(Loadout loadout, Enemy fallback) {
             return loadouts.getOrDefault(loadout, fallback);
         }
@@ -370,7 +391,8 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
                 Stack stack = stack(offer.getAsJsonObject("stack"));
                 if (stack.kind == Kind.ITEM && stack.id.equals(IRON_NUGGET)) continue;
                 require((long) sell * stack.count < buy, "Buy and resale form a profitable loop: " + stack.id);
-                var trade = new Trade(stack, buy, sell, unlock);
+                var gate = offer.has("gate") ? TradeGate.valueOf(str(offer, "gate")) : TradeGate.NONE;
+                var trade = new Trade(stack, buy, sell, unlock, gate);
                 require(!trade.isStorageChest() || stack.count == 1, "Sell storage chests individually");
                 offers.add(trade);
             }
@@ -440,6 +462,8 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
                 }
             }
         }
+        var ammoSell = loadResalePrices(json, "ammo_sell", Kind.AMMO, MAX_AMMO_PRICES, vendors);
+        var potionSell = loadResalePrices(json, "potion_sell", Kind.POTION, BuiltInRegistries.POTION.size(), vendors);
         var enemies = new EnumMap<Threat, Enemy>(Threat.class);
         for (JsonElement value : json.getAsJsonArray("enemies")) {
             var enemy = enemy(value.getAsJsonObject());
@@ -453,9 +477,35 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
         }
         var cargo = id(json, "cargo");
         new Stack(Kind.ITEM, cargo, 1).validate();
-        return new Rules(stacks(json, "starter"), cargo, funds, chestPriceStep, bulletResistance,
-                raidExhaustionPerMinute, vendors, sell, Map.copyOf(attachmentSell), Map.copyOf(gunSell), stackLimits,
-                Map.copyOf(enemies), Map.copyOf(loadouts));
+        var starter = stacks(json, "starter");
+        var repeatStarter = json.has("repeat_starter") ? stacks(json, "repeat_starter") : starter;
+        return new Rules(starter, repeatStarter, cargo, funds, chestPriceStep, bulletResistance,
+                raidExhaustionPerMinute, vendors, sell, Map.copyOf(attachmentSell), Map.copyOf(gunSell),
+                ammoSell, potionSell, stackLimits, Map.copyOf(enemies), Map.copyOf(loadouts),
+                NpcValueLoot.load(json.getAsJsonObject("npc_value_loot")));
+    }
+
+    private static Map<ResourceLocation, Integer> loadResalePrices(JsonObject rules, String key, Kind kind, int limit,
+                                                                    Map<Station, List<Trade>> vendors) {
+        if (!rules.has(key)) return Map.of();
+        var prices = new LinkedHashMap<ResourceLocation, Integer>();
+        var entries = rules.getAsJsonObject(key);
+        require(entries.size() <= limit, "Too many prices in " + key);
+        entries.entrySet().forEach(entry -> {
+            var id = ResourceLocation.parse(entry.getKey());
+            int price = entry.getValue().getAsInt();
+            new Stack(kind, id, 1).validate();
+            require(price > 0, "Invalid resale price for " + id);
+            prices.put(id, price);
+        });
+        for (var offers : vendors.values()) {
+            for (var offer : offers) {
+                if (offer.stack.kind != kind || offer.sell != 0) continue;
+                int price = prices.getOrDefault(offer.stack.id, 0);
+                require((long) price * offer.stack.count < offer.buy, "Buy and resale form a profitable loop: " + offer.stack.id);
+            }
+        }
+        return Map.copyOf(prices);
     }
 
     private static Map<RaidLayout.Role, DistrictLoot> loadLoot(MinecraftServer server, JsonObject json) {
