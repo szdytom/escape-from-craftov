@@ -41,11 +41,14 @@ final class ArenaSurface {
 
     private final RaidTerrain terrain;
     private final CinderSurface cinder;
+    private final SnowSurface snow;
     private final Map<Long, List<RaidTerrain.Tree>> treesByChunk = new HashMap<>();
 
     ArenaSurface(RaidLayout.Layout layout) {
         terrain = layout.terrain();
-        cinder = terrain.cinder() ? new CinderSurface(layout) : null;
+        snow = layout.snow() == null ? null : new SnowSurface(layout.snow());
+        cinder = terrain != null && terrain.cinder() ? new CinderSurface(layout) : null;
+        if (snow != null) return;
         for (var tree : terrain.trees()) {
             for (int cz = (tree.z() - 3) >> 4; cz <= (tree.z() + 3) >> 4; cz++) {
                 for (int cx = (tree.x() - 3) >> 4; cx <= (tree.x() + 3) >> 4; cx++) {
@@ -57,12 +60,15 @@ final class ArenaSurface {
 
     void paint(ServerLevel level, LevelChunk chunk) {
         // The arena owns these sections. Replace each palette before the chunk is exposed to players.
+        int low = snow == null ? LOW : SnowLayout.BOTTOM;
+        int high = snow == null ? HIGH : SnowLayout.TOP;
+        int edge = snow == null ? RaidLayout.EDGE : SnowLayout.EDGE;
         var oldLights = new ArrayList<BlockPos>();
         var position = chunk.getPos();
         var pois = level.getPoiManager();
         // Bulk section replacement bypasses the ordinary block-change notifications for old workstations.
         var previousPois = pois.getInChunk(type -> true, position, PoiManager.Occupancy.ANY)
-                .map(PoiRecord::getPos).filter(pos -> pos.getY() >= LOW && pos.getY() <= HIGH).toList();
+                .map(PoiRecord::getPos).filter(pos -> pos.getY() >= low && pos.getY() <= high).toList();
         previousPois.forEach(pois::remove);
         var sections = chunk.getSections();
         var previousTop = new int[256];
@@ -70,13 +76,13 @@ final class ArenaSurface {
             previousTop[i] = chunk.getHeight(Heightmap.Types.WORLD_SURFACE, i % 16, i / 16);
         }
         for (BlockPos block : List.copyOf(chunk.getBlockEntitiesPos())) {
-            if (block.getY() < LOW || block.getY() > HIGH) continue;
+            if (block.getY() < low || block.getY() > high) continue;
             chunk.getBlockEntity(block);
             chunk.removeBlockEntity(block);
         }
 
         var biomes = level.registryAccess().registryOrThrow(Registries.BIOME);
-        for (int bottom = LOW; bottom <= HIGH; bottom += 16) {
+        for (int bottom = low; bottom <= high; bottom += 16) {
             int index = chunk.getSectionIndex(bottom);
             var old = sections[index];
             if (old.getStates().maybeHas(state -> state.getLightEmission() > 0)) {
@@ -91,13 +97,15 @@ final class ArenaSurface {
                 }
             }
             var fresh = new LevelChunkSection(biomes);
-            if (cinder != null) cinder.biomes(fresh, biomes, position, bottom);
+            if (snow != null) snow.biomes(fresh, biomes, position, bottom);
+            else if (cinder != null) cinder.biomes(fresh, biomes, position, bottom);
             sections[index] = fresh;
         }
 
-        for (int z = position.getMinBlockZ(); z < Math.min(RaidLayout.EDGE, position.getMinBlockZ() + 16); z++) {
-            for (int x = position.getMinBlockX(); x < Math.min(RaidLayout.EDGE, position.getMinBlockX() + 16); x++) {
-                if (cinder == null) column(chunk, x, z);
+        for (int z = position.getMinBlockZ(); z < Math.min(edge, position.getMinBlockZ() + 16); z++) {
+            for (int x = position.getMinBlockX(); x < Math.min(edge, position.getMinBlockX() + 16); x++) {
+                if (snow != null) snow.column(chunk, x, z);
+                else if (cinder == null) column(chunk, x, z);
                 else cinder.column(chunk, x, z);
             }
         }
@@ -110,11 +118,11 @@ final class ArenaSurface {
         chunk.setUnsaved(true);
 
         var lights = level.getChunkSource().getLightEngine();
-        for (int bottom = LOW; bottom <= HIGH; bottom += 16) {
+        for (int bottom = low; bottom <= high; bottom += 16) {
             var section = SectionPos.of(position, bottom >> 4);
             lights.updateSectionStatus(section, chunk.getSection(chunk.getSectionIndex(bottom)).hasOnlyAir());
         }
-        if (cinder != null) {
+        if (cinder != null || snow != null) {
             oldLights.removeIf(block -> chunk.getBlockState(block).getLightEmission() != 0);
             oldLights.forEach(lights::checkBlock);
             lights.propagateLightSources(position);

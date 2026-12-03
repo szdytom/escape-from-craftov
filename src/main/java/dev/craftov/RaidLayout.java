@@ -108,7 +108,17 @@ final class RaidLayout {
 
     record Layout(List<Road> roads, Building start, Building high, List<Building> exits, List<Building> buildings,
                   RaidTerrain terrain, List<Crossing> crossings, int passZ, List<RaidDevelopments.Parcel> parcels,
-                  TraderCamp traderCamp) {
+                  TraderCamp traderCamp, SnowLayout snow) {
+        Layout(List<Road> roads, Building start, Building high, List<Building> exits, List<Building> buildings,
+               RaidTerrain terrain, List<Crossing> crossings, int passZ, List<RaidDevelopments.Parcel> parcels,
+               TraderCamp traderCamp) {
+            this(roads, start, high, exits, buildings, terrain, crossings, passZ, parcels, traderCamp, null);
+        }
+
+        int walkingFloor(int x, int z) {
+            return snow == null ? terrain.walkingFloor(x, z) : snow.ground(x, z);
+        }
+
         Point spawn() {
             return start.at(start.size.width / 2, 6);
         }

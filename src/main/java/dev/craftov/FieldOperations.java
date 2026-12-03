@@ -50,7 +50,7 @@ final class FieldOperations {
         this.seed = seed;
         this.serviceBridge = serviceBridge;
         if (destination == RaidDestination.YARD) yard();
-        else cinder();
+        else if (destination == RaidDestination.CINDER) cinder();
     }
 
     private void yard() {

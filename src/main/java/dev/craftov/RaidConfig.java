@@ -252,7 +252,11 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
     }
 
     District district(RaidDestination destination) {
-        return destination == RaidDestination.CINDER ? cinder : yard;
+        return switch (destination) {
+            case YARD -> yard;
+            case CINDER -> cinder;
+            case SNOW -> null;
+        };
     }
 
     static RaidConfig load(MinecraftServer server) throws IOException {
@@ -275,6 +279,15 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
                 loadLoot(server, rules.getAsJsonObject("loot"))),
                 new District(loadModules(server, cinder, 27, 24, 29), loadLoot(server, cinder.getAsJsonObject("loot"))),
                 loadRules(rules), Map.copyOf(profiles));
+    }
+
+    static Gun snowGun(Stack stack, WeaponStyle style, FireMode mode, int spare) {
+        var gun = new JsonObject();
+        gun.addProperty("gun", stack.id().toString());
+        gun.addProperty("style", style.name());
+        gun.addProperty("fire_mode", mode.name());
+        gun.addProperty("max_spare_ammo", spare);
+        return (Gun) weapon(gun);
     }
 
     private static Map<RaidLayout.Role, List<Module>> loadModules(MinecraftServer server, JsonObject world,

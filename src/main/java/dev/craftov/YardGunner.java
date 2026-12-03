@@ -73,6 +73,8 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
     private static final String BOMBER_AGGRESSOR = "craftov_bomber_aggressor";
     private static final String MERCENARY_AGGRESSOR = "craftov_mercenary_aggressor";
     private static final String BELL_RUNG = "craftov_bell_rung";
+    private static final EntityDataAccessor<Integer> SNOW_SKIN =
+            SynchedEntityData.defineId(YardGunner.class, EntityDataSerializers.INT);
     private static final String WARDEN_RETREAT = "craftov_warden_retreat";
     private static final int[][] COVER_OFFSETS = {
         {3, 0}, {-3, 0}, {0, 3}, {0, -3}, {5, 3}, {-5, 3}, {3, -5}, {-3, -5},
@@ -167,6 +169,7 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         super.defineSynchedData(builder);
+        builder.define(SNOW_SKIN, -1);
         builder.define(FACTION, -1);
     }
 
@@ -204,6 +207,7 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
     void equip(RaidEncounters.Encounter encounter, boolean fresh) {
         var profile = encounter.profile();
         duty = encounter.duty();
+        entityData.set(SNOW_SKIN, duty.snow() ? duty.ordinal() - RaidEncounters.Duty.SNOW_PATROL.ordinal() : -1);
         objective = encounter.objective();
         movementArea = encounter.movementArea();
         if (!fresh && isBomber()) restoreBomberWeapons(profile);
@@ -212,7 +216,7 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
         post = isMercenary() ? encounter.route().getFirst() : encounter.pos();
         deployment = encounter.deployment();
         waypoints = encounter.route();
-        if (duty == RaidEncounters.Duty.FURNACE_WARDEN && getPersistentData().getBoolean(WARDEN_RETREAT)) {
+        if (canRetreat() && getPersistentData().getBoolean(WARDEN_RETREAT)) {
             waypoints = List.of(objective);
         }
         Faction faction = encounter.faction();
@@ -267,10 +271,12 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
     private int healingPotionChance(RaidConfig.Threat threat) {
         return switch (duty) {
             case FURNACE_WARDEN -> 40;
+            case SNOW_COMMANDER -> 0;
+            case SNOW_BREACHER, SNOW_OBSERVER -> 28;
             case MERCENARY -> 35;
             case BRIDGE_GUARD, WARDEN_ESCORT -> 30;
             case BOMBER -> 25;
-            case REGULAR, BELL_SENTRY -> switch (threat) {
+            case REGULAR, BELL_SENTRY, SNOW_PATROL, SNOW_FACILITY, SNOW_INNER -> switch (threat) {
                 case LOOKOUT -> 10;
                 case PATROL -> 15;
                 case WARDEN, MARKSMAN -> 25;
@@ -591,8 +597,14 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
                 || navigate(BlockPos.containing(chaseDestination(destination.subtract(side))), speed, true, true);
     }
 
+    int snowSkin() { return entityData.get(SNOW_SKIN); }
+
+    private boolean canRetreat() {
+        return duty == RaidEncounters.Duty.FURNACE_WARDEN || duty == RaidEncounters.Duty.SNOW_COMMANDER;
+    }
+
     void orderRetreat() {
-        if (duty == RaidEncounters.Duty.FURNACE_WARDEN) {
+        if (canRetreat()) {
             getPersistentData().putBoolean(WARDEN_RETREAT, true);
             waypoints = List.of(objective);
         }
@@ -667,7 +679,7 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
 
         @Override
         public boolean canUse() {
-            return duty == RaidEncounters.Duty.FURNACE_WARDEN && getPersistentData().getBoolean(WARDEN_RETREAT)
+            return canRetreat() && getPersistentData().getBoolean(WARDEN_RETREAT)
                     && !getPersistentData().getBoolean(COMPLETED);
         }
 

@@ -97,8 +97,8 @@ final class RaidMinimap {
         Arrays.fill(colors, 0);
         int left = Math.max(minX, 0);
         int top = Math.max(minZ, 0);
-        int right = Math.min(minX + SIZE, RaidLayout.EDGE);
-        int bottom = Math.min(minZ + SIZE, RaidLayout.EDGE);
+        int right = Math.min(minX + SIZE, map.destination().edge);
+        int bottom = Math.min(minZ + SIZE, map.destination().edge);
         for (int cz = top >> 4; (cz << 4) < bottom; cz++) {
             for (int cx = left >> 4; (cx << 4) < right; cx++) {
                 var chunk = level.getChunkSource().getChunk(cx, cz, ChunkStatus.FULL, false);
@@ -200,8 +200,8 @@ final class RaidMinimap {
                 : FastColor.ARGB32.lerp(slope, colors[index], 0xFFFFFFFF);
         int x = (minX + col) / RaidMap.BLOCKS_PER_PIXEL;
         int z = (minZ + row) / RaidMap.BLOCKS_PER_PIXEL;
-        return switch (map.terrain()[z * RaidMap.SIZE + x]) {
-            case RaidMap.ROAD -> FastColor.ARGB32.lerp(0.18F, color, ROAD_TINT);
+        return switch (map.terrain()[z * map.size() + x]) {
+            case RaidMap.ROAD, RaidMap.SNOW_ROAD -> FastColor.ARGB32.lerp(0.18F, color, ROAD_TINT);
             case RaidMap.BRIDGE, RaidMap.FORTRESS -> FastColor.ARGB32.lerp(0.24F, color, BRIDGE_TINT);
             default -> color;
         };

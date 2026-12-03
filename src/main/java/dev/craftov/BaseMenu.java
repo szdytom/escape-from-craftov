@@ -73,12 +73,12 @@ final class BaseMenu extends AbstractContainerMenu {
     }
 
     private record MenuState(long funds, long magicPoints, int tier, int boughtChests, boolean running,
-                             boolean preparing, boolean ready, boolean cinderUnlocked, RaidDestination destination) {}
+                             boolean preparing, boolean ready, boolean cinderUnlocked, boolean snowUnlocked, RaidDestination destination) {}
 
     private void refresh() {
         TeamData team = game.team();
         var stateBeforeRefresh = new MenuState(team.funds, team.magicPoints, Operations.vendorTier(team), team.boughtChests,
-                game.running(), game.preparing(), game.isReady(viewer), team.cinderUnlocked, game.activeDestination());
+                game.running(), game.preparing(), game.isReady(viewer), team.cinderUnlocked, Operations.complete(team, Operations.FINAL), game.activeDestination());
         if (stateBeforeRefresh.equals(displayed)) return;
         displayed = stateBeforeRefresh;
         if (isVendor()) {
@@ -101,11 +101,13 @@ final class BaseMenu extends AbstractContainerMenu {
             icons.setItem(22, label(Items.CLOCK,
                     Component.translatable("deployment.craftov.preparing", game.activeDestination().title())));
             icons.setItem(24, ItemStack.EMPTY);
+            icons.setItem(26, ItemStack.EMPTY);
         } else if (game.running()) {
             icons.setItem(20, ItemStack.EMPTY);
             icons.setItem(22, label(Items.SPYGLASS,
                     Component.translatable("deployment.craftov.observe", game.activeDestination().title())));
             icons.setItem(24, ItemStack.EMPTY);
+            icons.setItem(26, ItemStack.EMPTY);
         } else {
             boolean ready = game.isReady(viewer);
             icons.setItem(20, label(ready ? Items.LIME_DYE : Items.GRAY_DYE,
@@ -120,6 +122,10 @@ final class BaseMenu extends AbstractContainerMenu {
                     : label(Craftov.CINDER_KEY.get(),
                             Component.translatable("deployment.craftov.locked", RaidDestination.CINDER.title()),
                             Component.translatable("deployment.craftov.cinder_hint")));
+            icons.setItem(26, displayed.snowUnlocked
+                    ? label(Items.PACKED_ICE, RaidDestination.SNOW.title(), Component.translatable("deployment.craftov.launch_hint"))
+                    : label(Items.SNOW_BLOCK, Component.translatable("deployment.craftov.locked", RaidDestination.SNOW.title()),
+                            Component.translatable("deployment.craftov.snow_hint")));
         }
     }
 
@@ -213,8 +219,12 @@ final class BaseMenu extends AbstractContainerMenu {
                 if (slot == 22) game.observe(viewer);
             } else if (slot == 20) {
                 game.toggleReady(viewer);
-            } else if (slot == 22 || slot == 24) {
-                game.launch(viewer, slot == 22 ? RaidDestination.YARD : RaidDestination.CINDER);
+            } else if (slot == 22 || slot == 24 || slot == 26) {
+                game.launch(viewer, switch (slot) {
+                    case 22 -> RaidDestination.YARD;
+                    case 24 -> RaidDestination.CINDER;
+                    default -> RaidDestination.SNOW;
+                });
             }
         }
     }

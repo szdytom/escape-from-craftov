@@ -1,0 +1,194 @@
+package dev.craftov;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import net.minecraft.core.QuartPos;
+import net.minecraft.core.Registry;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.biome.Biomes;
+import net.minecraft.world.level.biome.Climate;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LeavesBlock;
+import net.minecraft.world.level.block.PoweredRailBlock;
+import net.minecraft.world.level.block.RailBlock;
+import net.minecraft.world.level.block.SnowLayerBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.RailShape;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.LevelChunkSection;
+
+import static dev.craftov.ArenaSurface.set;
+import static dev.craftov.SnowLayout.*;
+
+final class SnowSurface {
+    private static final BlockState STONE = Blocks.STONE.defaultBlockState();
+    private static final BlockState AIR = Blocks.AIR.defaultBlockState();
+    private static final BlockState SNOW = Blocks.SNOW_BLOCK.defaultBlockState();
+    private static final BlockState SNOW_LAYER = Blocks.SNOW.defaultBlockState();
+    private static final BlockState WALL = Blocks.STONE_BRICKS.defaultBlockState();
+    private static final BlockState FLOORING = Blocks.SMOOTH_STONE.defaultBlockState();
+    private static final BlockState WOOD = Blocks.STRIPPED_SPRUCE_LOG.defaultBlockState();
+    private static final BlockState LEAVES = Blocks.SPRUCE_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true);
+    private final SnowLayout layout;
+    private final Map<Long, List<SnowLayout.Feature>> features = new HashMap<>();
+    private final Map<Long, List<RaidLayout.Point>> traps = new HashMap<>();
+
+    SnowSurface(SnowLayout layout) {
+        this.layout = layout;
+        for (var feature : layout.features) {
+            for (int z = (feature.center().z() - 3) >> 4; z <= (feature.center().z() + 3) >> 4; z++) {
+                for (int x = (feature.center().x() - 3) >> 4; x <= (feature.center().x() + 3) >> 4; x++) {
+                    features.computeIfAbsent(ChunkPos.asLong(x, z), unused -> new ArrayList<>()).add(feature);
+                }
+            }
+        }
+        for (var trap : layout.traps) {
+            for (int z = (trap.z() - 2) >> 4; z <= (trap.z() + 2) >> 4; z++) {
+                for (int x = (trap.x() - 2) >> 4; x <= (trap.x() + 4) >> 4; x++) {
+                    traps.computeIfAbsent(ChunkPos.asLong(x, z), unused -> new ArrayList<>()).add(trap);
+                }
+            }
+        }
+    }
+
+    void biomes(LevelChunkSection section, Registry<Biome> biomes, ChunkPos chunk, int bottom) {
+        var plains = biomes.getHolderOrThrow(Biomes.SNOWY_PLAINS);
+        var slopes = biomes.getHolderOrThrow(Biomes.SNOWY_SLOPES);
+        section.fillBiomesFromNoise((qx, qy, qz, sampler) -> {
+            int x = QuartPos.toBlock(qx) + 2;
+            int z = QuartPos.toBlock(qz) + 2;
+            return inBounds(x, z) && layout.peak(x, z) ? slopes : plains;
+        }, Climate.empty(), QuartPos.fromBlock(chunk.getMinBlockX()), QuartPos.fromBlock(bottom),
+                QuartPos.fromBlock(chunk.getMinBlockZ()));
+    }
+
+    void column(LevelChunk chunk, int x, int z) {
+        int top = layout.ground(x, z);
+        boolean lake = layout.lake(x, z);
+        boolean road = layout.road(x, z);
+        boolean peak = layout.peak(x, z);
+        double grain = layout.grain(x, z);
+        set(chunk, x, BOTTOM, z, Blocks.BEDROCK.defaultBlockState());
+        for (int y = BOTTOM + 1; y < top; y++) {
+            BlockState material = lake && y >= top - 7 && y <= top - 2 ? Blocks.WATER.defaultBlockState()
+                    : lake && y == top - 1 ? Blocks.PACKED_ICE.defaultBlockState() : STONE;
+            set(chunk, x, y, z, material);
+        }
+        BlockState crust = lake ? (grain < 0.11 ? Blocks.BLUE_ICE.defaultBlockState() : Blocks.PACKED_ICE.defaultBlockState())
+                : road ? (grain < 0.22 ? Blocks.SMOOTH_BASALT.defaultBlockState() : Blocks.GRAY_CONCRETE.defaultBlockState())
+                : layout.pad(x, z) ? padSurface(x, z, grain)
+                : peak && grain < 0.25 ? Blocks.ANDESITE.defaultBlockState() : SNOW;
+        set(chunk, x, top, z, crust);
+        if (road && layout.mainRoad(x, z) && stripe(x, z)) set(chunk, x, top, z, Blocks.LIGHT_GRAY_CONCRETE.defaultBlockState());
+        if (!road && !layout.pad(x, z) && (!lake || grain < 0.07)) {
+            set(chunk, x, top + 1, z, SNOW_LAYER.setValue(SnowLayerBlock.LAYERS, lake ? 1 : 1 + (int) (grain * 4)));
+        }
+
+        var chunkKey = chunk.getPos().toLong();
+        for (var feature : features.getOrDefault(chunkKey, List.of())) decorate(chunk, feature, x, z);
+        for (var trap : traps.getOrDefault(chunkKey, List.of())) trap(chunk, trap, x, z, top);
+        tunnel(chunk, x, z);
+    }
+
+    private static BlockState padSurface(int x, int z, double grain) {
+        if (!OUTER.contains(x, z)) return FLOORING;
+        double drift = Math.sin(x * 0.12) * Math.cos(z * 0.083) + Math.cos((x + z) * 0.057) * 0.34;
+        if (drift + grain * 0.22 > 0.06) return SNOW;
+        return grain < 0.14 ? Blocks.POLISHED_ANDESITE.defaultBlockState() : FLOORING;
+    }
+
+    private boolean stripe(int x, int z) {
+        return x > 4 && z > 4 && x < EDGE - 5 && z < EDGE - 5
+                && (x % 10 < 3 && !layout.mainRoad(x, z + 4) && !layout.mainRoad(x, z - 4)
+                && layout.mainRoad(x, z + 3) && layout.mainRoad(x, z - 3)
+                || z % 10 < 3 && !layout.mainRoad(x + 4, z) && !layout.mainRoad(x - 4, z)
+                && layout.mainRoad(x + 3, z) && layout.mainRoad(x - 3, z));
+    }
+
+    private void decorate(LevelChunk chunk, SnowLayout.Feature feature, int x, int z) {
+        var p = feature.center();
+        int dx = Math.abs(x - p.x());
+        int dz = Math.abs(z - p.z());
+        if (dx > 3 || dz > 3) return;
+        int base = layout.ground(p.x(), p.z());
+        if (feature.tree()) {
+            for (int h = 1; h <= feature.height() + 1; h++) {
+                int radius = Math.max(0, (feature.height() + 1 - h) / 2);
+                if (h <= feature.height() && dx + dz == 0) set(chunk, x, base + h, z, WOOD);
+                else if (h >= 3 && Math.max(dx, dz) <= radius && dx + dz <= radius + 1) {
+                    set(chunk, x, base + h, z, LEAVES);
+                    set(chunk, x, base + h + 1, z, SNOW_LAYER);
+                }
+            }
+        } else if (dx + dz <= 2) {
+            int height = feature.height() - (dx + dz) * 3;
+            for (int h = 1; h <= height; h++) {
+                set(chunk, x, layout.ground(x, z) + h, z, (h < 3 ? Blocks.BLUE_ICE : Blocks.PACKED_ICE).defaultBlockState());
+            }
+        }
+    }
+
+    private void trap(LevelChunk chunk, RaidLayout.Point center, int x, int z, int top) {
+        int dx = x - center.x();
+        int dz = Math.abs(z - center.z());
+        if (dx < -2 || dx > 4 || dz > 2) return;
+        int lip = layout.ground(center.x(), center.z());
+        if (dx <= 1 && dz <= 1) {
+            set(chunk, x, lip - 2, z, STONE);
+            set(chunk, x, lip - 1, z, Blocks.POWDER_SNOW.defaultBlockState());
+            set(chunk, x, lip, z, Blocks.POWDER_SNOW.defaultBlockState());
+            for (int y = lip + 1; y <= top + 1; y++) set(chunk, x, y, z, AIR);
+        } else if (dx >= 2 && dz == 0) {
+            int step = lip + dx - 4;
+            set(chunk, x, step - 1, z, STONE);
+            set(chunk, x, step, z, FLOORING);
+            for (int y = step + 1; y <= Math.max(top + 1, lip + 2); y++) set(chunk, x, y, z, AIR);
+        }
+    }
+
+    private void tunnel(LevelChunk chunk, int x, int z) {
+        int distance = layout.railDistance(x, z);
+        if (distance > 3) return;
+        int minX = layout.track.minX();
+        int maxX = layout.track.maxX() - 1;
+        int minZ = layout.track.minZ();
+        int maxZ = layout.track.maxZ() - 1;
+        // Fill the diagonal corners at rail grade as well, so both side paths remain continuous.
+        boolean wall = distance == 3;
+        boolean frame = (x % 9 == 0 && (z < minZ + 3 || z > maxZ - 3))
+                || (z % 9 == 0 && (x < minX + 3 || x > maxX - 3));
+        set(chunk, x, RAIL - 1, z, FLOORING);
+        for (int y = RAIL; y <= RAIL + 3; y++) set(chunk, x, y, z, wall ? (frame ? WOOD : WALL) : AIR);
+        set(chunk, x, RAIL + 4, z, frame ? WOOD : WALL);
+        if (distance == 2 && frame && (x % 9 == 0 || z % 9 == 0)) {
+            set(chunk, x, RAIL + 3, z, Blocks.SEA_LANTERN.defaultBlockState());
+        }
+        if (distance != 0) return;
+        if (x == minX || x == maxX ? z % 4 == 0 : x % 4 == 0) {
+            set(chunk, x, RAIL + 4, z, Blocks.SEA_LANTERN.defaultBlockState());
+        }
+        RailShape shape;
+        if (x == minX && z == minZ) shape = RailShape.SOUTH_EAST;
+        else if (x == maxX && z == minZ) shape = RailShape.SOUTH_WEST;
+        else if (x == maxX && z == maxZ) shape = RailShape.NORTH_WEST;
+        else if (x == minX && z == maxZ) shape = RailShape.NORTH_EAST;
+        else shape = x == minX || x == maxX ? RailShape.NORTH_SOUTH : RailShape.EAST_WEST;
+        if (shape != RailShape.NORTH_SOUTH && shape != RailShape.EAST_WEST) {
+            set(chunk, x, RAIL, z, Blocks.RAIL.defaultBlockState().setValue(RailBlock.SHAPE, shape));
+            return;
+        }
+        int stationDistance = layout.stations.stream().mapToInt(station -> Math.abs(station.track().x() - x)
+                + Math.abs(station.track().z() - z)).min().orElseThrow();
+        if (stationDistance == 5) {
+            set(chunk, x, RAIL, z, Blocks.RAIL.defaultBlockState().setValue(RailBlock.SHAPE, shape));
+            return;
+        }
+        boolean brake = stationDistance < 5;
+        if (!brake) set(chunk, x, RAIL - 1, z, Blocks.REDSTONE_BLOCK.defaultBlockState());
+        set(chunk, x, RAIL, z, Blocks.POWERED_RAIL.defaultBlockState().setValue(PoweredRailBlock.SHAPE, shape)
+                .setValue(PoweredRailBlock.POWERED, !brake));
+    }
+}

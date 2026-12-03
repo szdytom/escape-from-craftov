@@ -35,7 +35,6 @@ import net.minecraft.world.phys.Vec3;
 
 final class ArenaWorld {
     static final int EDGE = RaidLayout.EDGE;
-    static final int LAST_CHUNK = (EDGE - 1) >> 4;
     record Exit(BlockPos lever, BlockPos lamp, AABB zone) {}
     record Site(List<BlockPos> spawns, List<Exit> exits, RaidLayout.Layout layout,
                 List<RaidEncounters.Encounter> encounters, BlockPos wardenCache, Set<BlockPos> traps) {
@@ -65,7 +64,7 @@ final class ArenaWorld {
                 .map(StructureTemplate.StructureBlockInfo::pos).toList();
     }
 
-    private static Rotation rotation(RaidLayout.Facing front) {
+    static Rotation rotation(RaidLayout.Facing front) {
         return switch (front) {
             case NORTH -> Rotation.NONE;
             case EAST -> Rotation.CLOCKWISE_90;
@@ -281,7 +280,14 @@ final class ArenaWorld {
     }
 
     static boolean inside(Vec3 pos) {
-        return pos.x >= 0 && pos.x < EDGE && pos.z >= 0 && pos.z < EDGE && pos.y >= RaidTerrain.BEDROCK && pos.y < RaidTerrain.TOP + 25;
+        return inside(RaidDestination.YARD, pos);
+    }
+
+    static boolean inside(RaidDestination destination, Vec3 pos) {
+        int bottom = destination == RaidDestination.SNOW ? SnowLayout.BOTTOM : RaidTerrain.BEDROCK;
+        int top = destination == RaidDestination.SNOW ? SnowLayout.TOP : RaidTerrain.TOP;
+        return pos.x >= 0 && pos.x < destination.edge && pos.z >= 0 && pos.z < destination.edge
+                && pos.y >= bottom && pos.y < top + 25;
     }
 
     static boolean protectedByExit(BlockPos pos, Collection<Exit> exits) {

@@ -32,6 +32,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.stats.Stats;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.RandomSource;
@@ -51,6 +52,7 @@ import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.item.component.ChargedProjectiles;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.crafting.CraftingRecipe;
@@ -142,6 +144,8 @@ final class RaidServer {
         boolean wardenCacheUnlocked;
         FieldOperations operations;
         boolean traderSpawned;
+        SnowArena snow;
+        boolean snowSecondPhase;
 
         Raid(long seed, RaidDestination destination) {
             this.seed = seed;
@@ -153,6 +157,7 @@ final class RaidServer {
     private ServerLevel base;
     private ServerLevel arena;
     private RaidConfig config;
+    private SnowArena.Catalog snowCatalog;
     private Manufacturing manufacturing;
     private TeamData team;
     private TradePrices prices;
@@ -174,6 +179,7 @@ final class RaidServer {
                 throw new IOException("Missing Cinder Reach dimension. Create a new Craftov world.");
             }
             config = RaidConfig.load(server);
+            if (starting.getLevel(RaidDestination.SNOW.dimension) != null) snowCatalog = SnowArena.Catalog.load(server);
             manufacturing = Manufacturing.load(server, config.base());
         } catch (IOException | RuntimeException failure) {
             throw new IllegalStateException("Could not initialize Craftov: " + failure.getMessage(), failure);
@@ -236,6 +242,7 @@ final class RaidServer {
         team = null;
         prices = null;
         config = null;
+        snowCatalog = null;
         manufacturing = null;
         base = null;
         arena = null;
@@ -295,7 +302,7 @@ final class RaidServer {
         Member member = raid.members.get(id);
         if (member == null || member.status != Status.ALIVE) return;
         member.waiting = takeInventory(player);
-        member.logoutPosition = ArenaWorld.inside(player.position()) ? player.position() : member.lastSafe;
+        member.logoutPosition = ArenaWorld.inside(raid.destination, player.position()) ? player.position() : member.lastSafe;
         member.reconnectUntil = System.currentTimeMillis() + RECONNECT_MILLIS;
         member.status = Status.DISCONNECTED;
         cancelCountdown();
@@ -314,9 +321,12 @@ final class RaidServer {
                 if (member.status != Status.ALIVE) continue;
                 ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
                 if (player == null) continue;
-                if (player.serverLevel() != arena || !ArenaWorld.inside(player.position())) {
+                if (player.serverLevel() != arena || !ArenaWorld.inside(raid.destination, player.position())) {
                     eliminate(player, member, member.lastSafe);
                 } else {
+                    if (raid.snow != null && raid.site.layout().snow().peak(player.getBlockX(), player.getBlockZ())) {
+                        move(player, arena, member.lastSafe, GameType.ADVENTURE);
+                    }
                     if (passiveExhaustion > 0 && !player.isSpectator()) player.causeFoodExhaustion(passiveExhaustion);
                     if (player.onGround() && !player.isInLava()) member.lastSafe = player.position();
                     recover(player, member);
@@ -327,13 +337,14 @@ final class RaidServer {
             } else {
                 activateTrader();
                 activateEncounters();
+                if (raid.snow != null) tickSnow();
                 tickExtraction();
             }
         }
 
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             if (raid != null && raid.site != null && raid.spectators.contains(player.getUUID())) {
-                if (player.serverLevel() != arena || !ArenaWorld.inside(player.position())) {
+                if (player.serverLevel() != arena || !ArenaWorld.inside(raid.destination, player.position())) {
                     move(player, arena, Vec3.atBottomCenterOf(raid.site.spawn()), GameType.SPECTATOR);
                 }
             } else if (!isActive(player) && !atBase(player) && !player.isCreative()) {
@@ -391,6 +402,27 @@ final class RaidServer {
             if (!player.isCreative() && !event.getItemStack().is(Items.CHEST)) event.setUseItem(TriState.FALSE);
         }
         if (!isActive(player)) return;
+        if (raid.snow != null) {
+            if (raid.snow.cacheLocked(pos)) {
+                consume(event);
+                if (event.getHand() == InteractionHand.MAIN_HAND) {
+                    player.displayClientMessage(Component.translatable("message.craftov.snow_cache_locked"), true);
+                }
+                return;
+            }
+            // Vanilla minecarts place an entity. Allow that interaction on Frostfield rails in Adventure mode.
+            if (pos.getY() == SnowLayout.RAIL && event.getItemStack().is(Items.MINECART)
+                    && arena.getBlockState(pos).is(BlockTags.RAILS)
+                    && event.getItemStack().getItem().useOn(new UseOnContext(player, event.getHand(), event.getHitVec())).consumesAction()) {
+                consume(event);
+                return;
+            }
+            if (event.getHand() == InteractionHand.MAIN_HAND && raid.snow.control(arena, pos)) {
+                consume(event);
+                arena.getBlockState(pos).useWithoutItem(arena, player, event.getHitVec());
+                return;
+            }
+        }
         if (pos.equals(raid.site.wardenCache()) && !raid.wardenCacheUnlocked) {
             consume(event);
             if (event.getHand() == InteractionHand.MAIN_HAND) openWardenCache(player, event);
@@ -551,7 +583,7 @@ final class RaidServer {
     private void primeTnt(ServerPlayer player, PlayerInteractEvent.RightClickBlock event) {
         if (event.getFace() == null) return;
         BlockPos adjacent = event.getPos().relative(event.getFace());
-        if (!ArenaWorld.inside(Vec3.atCenterOf(adjacent)) || !aboveFloor(adjacent)
+        if (!ArenaWorld.inside(raid.destination, Vec3.atCenterOf(adjacent)) || !aboveFloor(adjacent)
                 || !arena.isEmptyBlock(adjacent) || ArenaWorld.protectedByExit(adjacent, raid.site.exits())) return;
         var tnt = new PrimedTnt(arena, adjacent.getX() + 0.5, adjacent.getY(), adjacent.getZ() + 0.5, player);
         if (arena.addFreshEntity(tnt)) {
@@ -580,7 +612,7 @@ final class RaidServer {
         // Vanilla fires a regular arrow for an unrecognized charged item.
         event.setCanceled(true);
         if (!(event.getEntity() instanceof ServerPlayer player) || !isActive(player)
-                || !ArenaWorld.inside(player.position()) || raid.site == null
+                || !ArenaWorld.inside(raid.destination, player.position()) || raid.site == null
                 || ArenaWorld.protectedByExit(player.blockPosition(), raid.site.exits())) return;
         InteractionHand hand = crossbow == player.getMainHandItem() ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
         if (crossbow != player.getItemInHand(hand)) return;
@@ -733,6 +765,7 @@ final class RaidServer {
             });
         }
 
+        if (encounter.duty() == RaidEncounters.Duty.SNOW_COMMANDER) raid.snow.defeat();
         var loot = new ArrayList<ItemStack>();
         var weapon = gunner.primaryWeapon();
         if (killer instanceof ServerPlayer player && isActive(player)) {
@@ -794,7 +827,7 @@ final class RaidServer {
         }
         var allowed = new ArrayList<BlockPos>();
         for (BlockPos pos : event.getAffectedBlocks()) {
-            if (ArenaWorld.inside(Vec3.atCenterOf(pos)) && aboveFloor(pos)
+            if (ArenaWorld.inside(raid.destination, Vec3.atCenterOf(pos)) && aboveFloor(pos)
                     && !ArenaWorld.protectedByExit(pos, raid.site.exits())
                     && !raid.operations.isTarget(pos)
                     && !SearchableCrates.isCrate(arena.getBlockState(pos))
@@ -813,7 +846,7 @@ final class RaidServer {
     }
 
     private boolean protectedFromExplosive(Vec3 point) {
-        return !ArenaWorld.inside(point) || ArenaWorld.protectedByExit(BlockPos.containing(point), raid.site.exits());
+        return !ArenaWorld.inside(raid.destination, point) || ArenaWorld.protectedByExit(BlockPos.containing(point), raid.site.exits());
     }
 
     void entityJoin(EntityJoinLevelEvent event) {
@@ -860,7 +893,7 @@ final class RaidServer {
     private void eliminate(ServerPlayer player, Member member, Vec3 position) {
         takeInventory(player).forEach(item -> drop(position, item.stack));
         member.status = Status.DEAD;
-        member.deathPosition = player.serverLevel() == arena && ArenaWorld.inside(player.position())
+        member.deathPosition = player.serverLevel() == arena && ArenaWorld.inside(raid.destination, player.position())
                 ? player.position() : position;
         player.setHealth(player.getMaxHealth());
         player.setRemainingFireTicks(0);
@@ -884,7 +917,7 @@ final class RaidServer {
         raid.spectators.add(player.getUUID());
         setRaidBulletResistance(player, 0);
         training(player, false);
-        if (player.serverLevel() == arena && ArenaWorld.inside(player.position())) {
+        if (player.serverLevel() == arena && ArenaWorld.inside(raid.destination, player.position())) {
             player.setGameMode(GameType.SPECTATOR);
             raid.map.sendTo(player);
         } else {
@@ -1021,6 +1054,16 @@ final class RaidServer {
             initiator.sendSystemMessage(Component.translatable("deployment.craftov.cinder_hint"));
             return;
         }
+        if (destination == RaidDestination.SNOW) {
+            if (!Operations.complete(team, Operations.FINAL)) {
+                initiator.sendSystemMessage(Component.translatable("deployment.craftov.snow_hint"));
+                return;
+            }
+            if (snowCatalog == null) {
+                initiator.sendSystemMessage(Component.translatable("deployment.craftov.snow_missing"));
+                return;
+            }
+        }
         if (raid != null || !isReady(initiator)) {
             message(initiator, "Mark yourself ready before deploying.");
             return;
@@ -1070,8 +1113,13 @@ final class RaidServer {
             }
             var supplies = new ManufacturingLoot(manufacturing, team, next.destination, layout, next.seed,
                     pendingObjectives);
-            next.site = ArenaWorld.placeSites(arena, config, next.destination, layout, next.seed, squad.size(),
-                    !team.cinderUnlocked, supplies);
+            if (next.destination == RaidDestination.SNOW) {
+                next.snow = new SnowArena(layout.snow(), snowCatalog);
+                next.site = next.snow.assemble(arena, layout, squad.size());
+            } else {
+                next.site = ArenaWorld.placeSites(arena, config, next.destination, layout, next.seed, squad.size(),
+                        !team.cinderUnlocked, supplies);
+            }
             var district = config.district(next.destination);
             next.operations = new FieldOperations(arena, next.site, district, pendingObjectives, next.destination,
                     next.seed, next.serviceBridge);
@@ -1175,13 +1223,28 @@ final class RaidServer {
         }
     }
 
+    private void tickSnow() {
+        raid.snow.tick(arena);
+        if (raid.snowSecondPhase) return;
+        for (var entry : raid.enemies.entrySet()) {
+            if (entry.getValue().duty() == RaidEncounters.Duty.SNOW_COMMANDER
+                    && arena.getEntity(entry.getKey()) instanceof YardGunner boss
+                    && boss.isAlive() && boss.getHealth() <= boss.getMaxHealth() / 2) {
+                raid.snowSecondPhase = true;
+                raid.snow.phaseTwo(arena);
+                boss.orderRetreat();
+                return;
+            }
+        }
+    }
+
     private boolean aboveFloor(BlockPos pos) {
-        return pos.getY() > raid.site.layout().terrain().walkingFloor(pos.getX(), pos.getZ());
+        return pos.getY() > raid.site.layout().walkingFloor(pos.getX(), pos.getZ());
     }
 
     private void finish(boolean success) {
         Raid completed = raid;
-        boolean east = completed.extracting != null && completed.extracting.lever().getX() >= RaidLayout.EDGE / 2;
+        boolean east = completed.extracting != null && completed.extracting.lever().getX() >= completed.destination.edge / 2;
         cancelCountdown();
         var carriedOnCursor = new LinkedHashMap<UUID, ItemStack>();
         var extracted = new ArrayList<ServerPlayer>();
@@ -1344,6 +1407,10 @@ final class RaidServer {
                     player.getInventory().placeItemBackInInventory(supply);
                     remaining -= quantity;
                 }
+            }
+            if (order.id().equals(Operations.FINAL)) {
+                server.getPlayerList().getPlayers().forEach(member -> member.sendSystemMessage(
+                        Component.translatable("deployment.craftov.snow_unlocked", RaidDestination.SNOW.title())));
             }
             if (order.id().equals(Operations.CINDER)) {
                 team.cinderUnlocked = true;

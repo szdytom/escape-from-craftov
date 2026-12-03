@@ -14,7 +14,11 @@ import net.minecraft.world.phys.Vec3;
 final class RaidEncounters {
     record Post(RaidLayout.Building building, List<BlockPos> markers, List<BlockPos> route) {}
     private record Group(List<BlockPos> positions, List<BlockPos> route, int floor, boolean building) {}
-    enum Duty { REGULAR, BELL_SENTRY, BRIDGE_GUARD, FURNACE_WARDEN, WARDEN_ESCORT, BOMBER, MERCENARY }
+    enum Duty { REGULAR, BELL_SENTRY, BRIDGE_GUARD, FURNACE_WARDEN, WARDEN_ESCORT, BOMBER, MERCENARY,
+        SNOW_PATROL, SNOW_FACILITY, SNOW_INNER, SNOW_BREACHER, SNOW_OBSERVER, SNOW_COMMANDER;
+
+        boolean snow() { return ordinal() >= SNOW_PATROL.ordinal(); }
+    }
 
     record Encounter(RaidConfig.Enemy profile, YardGunner.Faction faction, BlockPos pos, List<BlockPos> route,
                      int minX, int maxX, int group, BlockPos deployment, Duty duty,

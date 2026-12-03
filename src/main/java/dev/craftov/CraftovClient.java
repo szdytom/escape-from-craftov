@@ -111,6 +111,8 @@ final class CraftovClient {
         private static final List<ResourceLocation> SCAVENGERS = skins("scavenger");
         private static final List<ResourceLocation> FREIGHT_CREW = skins("freight");
         private static final List<ResourceLocation> SECURITY = skins("security");
+        private static final List<ResourceLocation> SNOW = java.util.stream.IntStream.range(0, 6)
+                .mapToObj(index -> Craftov.id("textures/entity/gunner/snow_" + index + ".png")).toList();
         private static final ResourceLocation RAIDER = Craftov.id("textures/entity/gunner/raider.png");
 
         GunnerRenderer(EntityRendererProvider.Context context) {
@@ -121,6 +123,7 @@ final class CraftovClient {
 
         @Override
         public ResourceLocation getTextureLocation(YardGunner gunner) {
+            if (gunner.snowSkin() >= 0) return SNOW.get(gunner.snowSkin());
             int variant = gunner.getUUID().hashCode() & 1;
             return switch (gunner.faction()) {
                 case null -> SCAVENGERS.get(variant);

@@ -71,6 +71,7 @@ final class RaidMapClient {
             Component.translatable("map.craftov.ashlands"), Component.translatable("map.craftov.straits"),
             Component.translatable("map.craftov.heights")
     };
+    private static final Component SNOW_SHORT = Component.translatable("map.craftov.snow_short");
     private static final Component CINDER_SHORT = Component.translatable("map.craftov.cinder_short");
     private static final int[] CINDER_REGION_COLORS = {0xFF673934, 0xFF3E5451, 0xFF4E4249};
     private static final int[] CINDER_COVER_COLORS = {0xFF513130, 0xFF823D4B, 0xFF245B58, 0xFF393640, 0xFF554B45};
@@ -159,10 +160,11 @@ final class RaidMapClient {
             players = List.of();
             waypoint = null;
         } else {
-            var image = new NativeImage(RaidMap.SIZE, RaidMap.SIZE, false);
-            for (int z = 0; z < RaidMap.SIZE; z++) {
-                for (int x = 0; x < RaidMap.SIZE; x++) {
-                    int tile = Byte.toUnsignedInt(incoming.terrain()[z * RaidMap.SIZE + x]);
+            int size = incoming.size();
+            var image = new NativeImage(size, size, false);
+            for (int z = 0; z < size; z++) {
+                for (int x = 0; x < size; x++) {
+                    int tile = Byte.toUnsignedInt(incoming.terrain()[z * size + x]);
                     image.setPixelRGBA(x, z, tile < PALETTE.length ? PALETTE[tile] : PALETTE[RaidMap.WATER]);
                 }
             }
@@ -183,7 +185,7 @@ final class RaidMapClient {
     }
 
     private static int[] palette() {
-        var colors = new int[RaidMap.FORTRESS + 1];
+        var colors = new int[RaidMap.SNOW_ROAD + 1];
         for (int region = 0; region < REGION_COLORS.length; region++) {
             int base = REGION_COLORS[region];
             for (int shade = 0; shade < RaidMap.LAND_SHADES; shade++) {
@@ -202,6 +204,10 @@ final class RaidMapClient {
         }
         colors[RaidMap.LAVA] = FastColor.ABGR32.fromArgb32(0xFFFF6B30);
         colors[RaidMap.FORTRESS] = FastColor.ABGR32.fromArgb32(0xFFF6D5A2);
+        colors[RaidMap.SNOW] = FastColor.ABGR32.fromArgb32(0xFFBACBD3);
+        colors[RaidMap.SNOW_HIGH] = FastColor.ABGR32.fromArgb32(0xFF738A9A);
+        colors[RaidMap.ICE] = FastColor.ABGR32.fromArgb32(0xFF599AB9);
+        colors[RaidMap.SNOW_ROAD] = FastColor.ABGR32.fromArgb32(0xFF66747C);
         return colors;
     }
 
@@ -222,7 +228,13 @@ final class RaidMapClient {
         var heading = HEADINGS[Math.floorMod(Math.round(yaw / 45) + 4, HEADINGS.length)];
         int titleWidth = size - font.width(heading) - 5;
         var title = map.destination().title();
-        if (map.destination() == RaidDestination.CINDER && font.width(title) > titleWidth) title = CINDER_SHORT;
+        if (font.width(title) > titleWidth) {
+            title = switch (map.destination()) {
+                case YARD -> title;
+                case CINDER -> CINDER_SHORT;
+                case SNOW -> SNOW_SHORT;
+            };
+        }
         graphics.drawString(font, font.plainSubstrByWidth(title.getString(), titleWidth), view.left, 10, TEXT, false);
         graphics.drawString(font, heading, view.left + size - font.width(heading), 10, MUTED, false);
         graphics.enableScissor(view.left, view.top, view.left + size, bottom);
@@ -252,7 +264,7 @@ final class RaidMapClient {
 
     private record View(int left, int top, int size, double minX, double minZ, int span, float rotation) {
         View(int left, int top, int size) {
-            this(left, top, size, 0, 0, RaidLayout.EDGE, 0);
+            this(left, top, size, 0, 0, map.destination().edge, 0);
         }
 
         int x(double block) { return left + Mth.floor((block - minX) * size / span); }
@@ -331,7 +343,9 @@ final class RaidMapClient {
             int color = switch (site.kind()) {
                 case OBJECTIVE -> 0xFFF6C26B;
                 case WEST_EXIT, EAST_EXIT -> EXTRACTION;
-                case ARMORY, CITADEL -> ARMORY;
+                case ARMORY, CITADEL, LAB -> ARMORY;
+                case METRO -> 0xFFDBA654;
+                case FROZEN_LAKE, SNOW_PEAK -> 0xFF76BDDC;
                 case FIELD_TRADER -> FIELD_TRADER;
                 default -> DEPLOYMENT;
             };
@@ -489,8 +503,12 @@ final class RaidMapClient {
             graphics.drawString(font, map.destination().title(), x, y - 25, TEXT, false);
             graphics.drawString(font, NORTH, end - font.width(NORTH), y - 25, TEXT, false);
             boolean cinder = map.destination() == RaidDestination.CINDER;
-            var regions = cinder ? CINDER_REGIONS : REGIONS;
-            var colors = cinder ? CINDER_REGION_COLORS : REGION_COLORS;
+            var regions = map.destination() == RaidDestination.SNOW
+                    ? new Component[]{Component.translatable("map.craftov.frozen_lake"), Component.translatable("map.craftov.lab"),
+                            Component.translatable("map.craftov.metro")}
+                    : cinder ? CINDER_REGIONS : REGIONS;
+            var colors = map.destination() == RaidDestination.SNOW
+                    ? new int[]{0xFF3C6276, 0xFF556776, 0xFF57524A} : cinder ? CINDER_REGION_COLORS : REGION_COLORS;
             for (int region = 0; region < regions.length; region++) {
                 int left = x + size * region / regions.length;
                 int right = x + size * (region + 1) / regions.length - 1;
@@ -499,7 +517,7 @@ final class RaidMapClient {
                 graphics.drawString(font, name, left + (right - left - font.width(name)) / 2, y - 12, TEXT, false);
             }
             graphics.blit(TEXTURE, view.left, view.top, view.size, view.size,
-                    0, 0, RaidMap.SIZE, RaidMap.SIZE, RaidMap.SIZE, RaidMap.SIZE);
+                    0, 0, map.size(), map.size(), map.size(), map.size());
             drawSites(graphics, view, true);
             drawLandmarks(graphics, font, view, true);
             float markerPartialTick = minecraft.getTimer().getGameTimeDeltaPartialTick(false);
@@ -512,7 +530,7 @@ final class RaidMapClient {
             var closeEsc = Component.translatable("map.craftov.close_esc");
             var close = MAP_KEY.matchesMouse(LEFT_BUTTON) || MAP_KEY.matchesMouse(RIGHT_BUTTON) ? closeEsc
                     : Component.translatable("map.craftov.close", MAP_KEY.getTranslatedKeyMessage());
-            int scaleWidth = size * 100 / RaidLayout.EDGE;
+            int scaleWidth = size * 100 / map.destination().edge;
             if (font.width(close) + scaleWidth + font.width(SCALE) + 12 <= size) {
                 graphics.drawString(font, close, x, bottom + 8, MUTED, false);
                 int bar = end - font.width(SCALE) - scaleWidth - 5;
@@ -574,8 +592,8 @@ final class RaidMapClient {
             if (button == LEFT_BUTTON) {
                 var view = mapView();
                 if (view.size >= 48 && available(minecraft) && view.contains(mouseX, mouseY)) {
-                    waypoint = new RaidWaypoint(Mth.floor((mouseX - view.left) * RaidLayout.EDGE / view.size),
-                            Mth.floor((mouseY - view.top) * RaidLayout.EDGE / view.size));
+                    waypoint = new RaidWaypoint(Mth.floor((mouseX - view.left) * map.destination().edge / view.size),
+                            Mth.floor((mouseY - view.top) * map.destination().edge / view.size));
                     return true;
                 }
                 return super.mouseClicked(mouseX, mouseY, button);

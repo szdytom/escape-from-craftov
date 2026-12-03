@@ -31,6 +31,7 @@ final class ArenaPreparation {
     }
 
     private final ServerLevel level;
+    private final RaidDestination destination;
     private final CompletableFuture<RaidLayout.Layout> planning;
     private final List<Pending> pending = new ArrayList<>();
     private List<ChunkPos> positions;
@@ -41,9 +42,12 @@ final class ArenaPreparation {
 
     ArenaPreparation(ServerLevel level, RaidConfig.District district, RaidDestination destination, long seed) {
         this.level = level;
-        var footprints = ArenaWorld.footprints(district);
-        planning = CompletableFuture.supplyAsync(() -> destination == RaidDestination.CINDER
-                ? CinderLayout.generate(seed, footprints) : RaidLayout.generate(seed, footprints), Util.backgroundExecutor());
+        this.destination = destination;
+        planning = CompletableFuture.supplyAsync(() -> switch (destination) {
+            case SNOW -> SnowLayout.generate(seed);
+            case CINDER -> CinderLayout.generate(seed, ArenaWorld.footprints(district));
+            case YARD -> RaidLayout.generate(seed, ArenaWorld.footprints(district));
+        }, Util.backgroundExecutor());
     }
 
     RaidLayout.Layout step() {
@@ -52,8 +56,9 @@ final class ArenaPreparation {
             layout = planning.join();
             surface = new ArenaSurface(layout);
             positions = new ArrayList<>();
-            for (int z = 0; z <= ArenaWorld.LAST_CHUNK; z++) {
-                for (int x = 0; x <= ArenaWorld.LAST_CHUNK; x++) positions.add(new ChunkPos(x, z));
+            int last = (destination.edge - 1) >> 4;
+            for (int z = 0; z <= last; z++) {
+                for (int x = 0; x <= last; x++) positions.add(new ChunkPos(x, z));
             }
         }
 

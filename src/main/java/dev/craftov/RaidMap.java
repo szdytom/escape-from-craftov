@@ -23,22 +23,27 @@ record RaidMap(byte[] terrain, List<RaidMap.Site> sites, RaidDestination destina
     static final int CINDER_LAND = BRIDGE + 1;
     static final int LAVA = CINDER_LAND + 5 * LAND_SHADES;
     static final int FORTRESS = LAVA + 1;
+    static final int SNOW = FORTRESS + 1;
+    static final int SNOW_HIGH = SNOW + 1;
+    static final int ICE = SNOW_HIGH + 1;
+    static final int SNOW_ROAD = ICE + 1;
 
     enum Kind {
         BUILDING, DEPLOYMENT, ARMORY, WEST_EXIT, EAST_EXIT,
         SERVICE_ROW, MOTOR_POOL, ALLOTMENTS, DISTRIBUTION, RAIL_TERMINAL, TANK_FARM, SECURITY_YARD, UTILITIES,
-        CITADEL, FORTRESS_BRIDGE, OBJECTIVE, FIELD_TRADER;
+        CITADEL, FORTRESS_BRIDGE, OBJECTIVE, FIELD_TRADER, LAB, METRO, FROZEN_LAKE, SNOW_PEAK;
 
         boolean extraction() {
             return this == WEST_EXIT || this == EAST_EXIT;
         }
 
         boolean landmark() {
-            return extraction() || highValue() || this == DEPLOYMENT || this == OBJECTIVE || this == FIELD_TRADER;
+            return extraction() || highValue() || this == DEPLOYMENT || this == OBJECTIVE || this == FIELD_TRADER
+                    || this == METRO || this == FROZEN_LAKE || this == SNOW_PEAK;
         }
 
         boolean highValue() {
-            return this == ARMORY || this == CITADEL;
+            return this == ARMORY || this == CITADEL || this == LAB;
         }
     }
 
@@ -75,6 +80,7 @@ record RaidMap(byte[] terrain, List<RaidMap.Site> sites, RaidDestination destina
 
     static RaidMap create(RaidLayout.Layout layout, List<ArenaWorld.Exit> exits, RaidDestination destination,
                           RaidConfig.District district) {
+        if (destination == RaidDestination.SNOW) return snow(layout.snow(), exits);
         var raster = new byte[SIZE * SIZE];
         for (int z = 0; z < SIZE; z++) {
             for (int x = 0; x < SIZE; x++) {
@@ -115,6 +121,49 @@ record RaidMap(byte[] terrain, List<RaidMap.Site> sites, RaidDestination destina
         if (camp != null) sites.add(new Site(Kind.FIELD_TRADER, camp.bounds(), camp.trader(), ""));
         return new RaidMap(raster, List.copyOf(sites), destination);
     }
+
+    private static RaidMap snow(SnowLayout snow, List<ArenaWorld.Exit> exits) {
+        int size = SnowLayout.EDGE / BLOCKS_PER_PIXEL;
+        var raster = new byte[size * size];
+        for (int z = 0; z < size; z++) {
+            for (int x = 0; x < size; x++) {
+                int xx = x * BLOCKS_PER_PIXEL;
+                int zz = z * BLOCKS_PER_PIXEL;
+                boolean road = snow.road(xx, zz) || snow.road(xx + 1, zz)
+                        || snow.road(xx, zz + 1) || snow.road(xx + 1, zz + 1);
+                raster[z * size + x] = (byte) (road ? SNOW_ROAD : snow.peak(xx, zz) ? SNOW_HIGH
+                        : snow.lake(xx, zz) ? ICE : SNOW);
+            }
+        }
+        var sites = new ArrayList<Site>();
+        var start = SnowLayout.entry(SnowLayout.START).bounds();
+        sites.add(new Site(Kind.DEPLOYMENT, start, center(start), ""));
+        for (int index = 0; index < exits.size(); index++) {
+            var area = SnowLayout.entry(SnowLayout.EXITS.get(index)).bounds();
+            var lever = exits.get(index).lever();
+            sites.add(new Site(index == 0 ? Kind.WEST_EXIT : Kind.EAST_EXIT, area,
+                    new RaidLayout.Point(lever.getX(), lever.getZ()), ""));
+        }
+        sites.add(new Site(Kind.LAB, SnowLayout.OUTER, center(SnowLayout.INNER), ""));
+        for (var module : snow.outposts) {
+            sites.add(new Site(Kind.BUILDING, module.bounds(), center(module.bounds()),
+                    "snow_" + module.model().name().toLowerCase(java.util.Locale.ROOT)));
+        }
+        String[] stationNames = {"snow_lake_station", "snow_lab_station", "snow_field_station"};
+        for (int index = 0; index < snow.stations.size(); index++) {
+            var area = snow.stations.get(index).headhouse().bounds();
+            sites.add(new Site(Kind.METRO, area, center(area), stationNames[index]));
+        }
+        var lake = new RaidLayout.Point(232, 342);
+        sites.add(new Site(Kind.FROZEN_LAKE, RaidLayout.Rect.between(lake, lake), lake, ""));
+        for (var peak : snow.peaks) {
+            sites.add(new Site(Kind.SNOW_PEAK, RaidLayout.Rect.between(peak.center(), peak.center()),
+                    peak.center(), ""));
+        }
+        return new RaidMap(raster, List.copyOf(sites), RaidDestination.SNOW);
+    }
+
+    int size() { return destination.edge / BLOCKS_PER_PIXEL; }
 
     private static RaidLayout.Point center(RaidLayout.Rect rect) {
         return new RaidLayout.Point((rect.minX() + rect.maxX()) / 2, (rect.minZ() + rect.maxZ()) / 2);
@@ -184,10 +233,11 @@ record RaidMap(byte[] terrain, List<RaidMap.Site> sites, RaidDestination destina
     }
 
     private static RaidMap read(FriendlyByteBuf buffer) {
-        var terrain = buffer.readByteArray(SIZE * SIZE);
+        var terrain = buffer.readByteArray(SnowLayout.EDGE * SnowLayout.EDGE / (BLOCKS_PER_PIXEL * BLOCKS_PER_PIXEL));
         if (terrain.length == 0) return EMPTY;
-        if (terrain.length != SIZE * SIZE) throw new DecoderException("Invalid Craftov map dimensions");
         var destination = buffer.readEnum(RaidDestination.class);
+        int size = destination.edge / BLOCKS_PER_PIXEL;
+        if (terrain.length != size * size) throw new DecoderException("Invalid Craftov map dimensions");
         int count = buffer.readVarInt();
         if (count < 0 || count > 64) throw new DecoderException("Invalid Craftov map site count");
         var sites = new ArrayList<Site>(count);

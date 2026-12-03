@@ -12,6 +12,7 @@ from cargo_structures import (CANAL_DECK, BONDED_BUILDINGS, EXTRACTIONS, FREIGHT
                               SERVICE_BUILDINGS, extraction_controls, landmark, dispatch_bay, west_checkpoint)
 import cinder_structures
 import development_structures
+from snow_structures import build_snow
 
 NAMESPACE = "craftov"
 PACK_FORMAT = 48
@@ -859,7 +860,7 @@ def pack(name, description, files, destination):
             output.writestr(info, value if isinstance(value, bytes) else encode_json(value))
 
 
-def write_world_preset(path, yard, cinder):
+def write_world_preset(path, yard, cinder, snow):
     dimensions = {}
     for name, settings, biome in [
         ("overworld", "overworld", {"type": "minecraft:multi_noise", "preset": "minecraft:overworld"}),
@@ -872,6 +873,7 @@ def write_world_preset(path, yard, cinder):
         }
     dimensions["craftov:yard"] = yard
     dimensions["craftov:cinder"] = cinder
+    dimensions["craftov:snow"] = snow
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(encode_json({"dimensions": dimensions}))
 
@@ -916,6 +918,7 @@ def build(destination, world_preset=None):
         "ingredients": [{"item": "minecraft:coal"}, {"item": "minecraft:redstone"}],
         "result": {"id": "minecraft:gunpowder", "count": 4},
     }
+    snow = build_snow(world, Structure, encode_json)
     base, stations = lobby()
     world["data/craftov/structure/base.nbt"] = base.encode()
     for name, (size, builder) in development_structures.PARCELS.items():
@@ -1222,7 +1225,7 @@ def build(destination, world_preset=None):
     pack("craftov_world.zip", "Craftov - Cargo Yard, Cinder Reach and base", world, destination)
     pack("craftov_gameplay.zip", "Craftov - Trading and loot", gameplay, destination)
     if world_preset is not None:
-        write_world_preset(world_preset, yard, cinder)
+        write_world_preset(world_preset, yard, cinder, snow)
 
 
 if __name__ == "__main__":

@@ -6,14 +6,16 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
 
 enum RaidDestination {
-    YARD("yard"), CINDER("cinder");
+    YARD("yard"), CINDER("cinder"), SNOW("snow");
 
     final ResourceKey<Level> dimension;
     final String translation;
+    final int edge;
 
     RaidDestination(String id) {
         dimension = ResourceKey.create(Registries.DIMENSION, Craftov.id(id));
         translation = "map.craftov." + id;
+        edge = id.equals("snow") ? SnowLayout.EDGE : RaidLayout.EDGE;
     }
 
     Component title() {
@@ -21,6 +23,7 @@ enum RaidDestination {
     }
 
     static boolean isArena(ResourceKey<Level> dimension) {
-        return dimension.equals(YARD.dimension) || dimension.equals(CINDER.dimension);
+        for (var destination : values()) if (destination.dimension.equals(dimension)) return true;
+        return false;
     }
 }
