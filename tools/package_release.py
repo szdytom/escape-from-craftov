@@ -42,9 +42,16 @@ def install_guides(installer, tacz, odyssey_quests, resourceful_lib, appleskin, 
     weight = weight.replace("](LICENSE)", "](extras/craftov-weight/LICENSE)")
     weight = weight.replace(f"]({WEIGHT_RULES})", "](extras/craftov-weight/weight_rules.json)")
     weight += f"\n[源码 JAR](extras/{WEIGHT}-sources.jar)\n"
+    balance = (ROOT / "数值平衡.md").read_text(encoding="utf-8")
+    balance = re.sub(
+        r"\[([^\]]+)\]\((src/[^)]+|tools/build_packs\.py)\)",
+        r"\1（源码 `\2`）",
+        balance,
+    )
     return {
         "模组清单.md": mods.replace("](craftov-weight/README.md)", "](Craftov Weight.md)"),
         "数据包清单.md": packs.replace("](craftov-weight/README.md)", "](Craftov Weight.md)"),
+        "数值平衡.md": balance,
         "Searchable Crates.md": crates,
         "Craftov Weight.md": weight,
     }
@@ -95,10 +102,11 @@ def package(version, installer, tacz, odyssey_quests, resourceful_lib, appleskin
         "extras/craftov-weight/LICENSE": ROOT / "craftov-weight/LICENSE",
         "extras/craftov-weight/weight_rules.json": ROOT / "craftov-weight" / WEIGHT_RULES,
         "tools/manufacturing.json": ROOT / "tools/manufacturing.json",
+        "tools/npc_value_loot.json": ROOT / "tools/npc_value_loot.json",
         "world/datapacks/craftov_world.zip": dist / "craftov_world.zip",
         "world/datapacks/craftov_gameplay.zip": dist / "craftov_gameplay.zip",
     }
-    if len(binaries) != 17:
+    if len(binaries) != 18:
         raise ValueError("Mod JARs must have distinct names")
     for source in binaries.values():
         if not source.is_file():
@@ -132,7 +140,7 @@ def main():
     parser.add_argument("--output", type=Path, help="Install archive destination (defaults to dist/)")
     args = parser.parse_args()
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?", args.version):
-        parser.error("expected a release version such as 0.6.0")
+        parser.error("expected a release version such as 0.7.0")
     jars = (args.installer, args.tacz, args.odyssey_quests, args.resourceful_lib, args.appleskin, args.curios)
     if any(jar.suffix != ".jar" for jar in jars):
         parser.error("The installer and mod dependencies must be JAR files")
