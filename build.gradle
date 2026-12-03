@@ -105,8 +105,16 @@ def checkRaidRevive = tasks.register('checkRaidRevive', JavaExec) {
     mainClass = 'dev.craftov.RaidReviveCheck'
 }
 
+def checkDocs = tasks.register('checkDocs', Exec) {
+    group = 'verification'
+    inputs.files 'README.md', 'tools/check_docs.py', 'tools/package_release.py'
+    inputs.files fileTree('docs') { include '*.md' }
+    inputs.files 'searchable-crates/README.md', 'craftov-weight/README.md', 'trade-ui/README.md'
+    commandLine 'python3', 'tools/check_docs.py'
+}
+
 tasks.named('check') {
-    dependsOn checkRaidLayouts, checkSnowLayouts, checkGunnerReaction, checkQuestProgression, checkOrnaments, checkRaidRevive
+    dependsOn checkDocs, checkRaidLayouts, checkSnowLayouts, checkGunnerReaction, checkQuestProgression, checkOrnaments, checkRaidRevive
 }
 
 tasks.withType(AbstractArchiveTask).configureEach {

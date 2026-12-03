@@ -1,0 +1,32 @@
+# 安装与联机
+
+Escape from Craftov 需要 **Minecraft Java 版 1.21.1、NeoForge 21.1.268 和 Java 21**。可单人游玩，也可由一名玩家的客户端或一台专用服务器主持 1–4 人的合作行动。队伍进度保存在房主的世界存档中。
+
+所有玩家和主机都要安装[模组清单](mods.md)中的同版本模组。完整安装包已包含自研模组、第三方依赖、NeoForge 安装程序和专服数据包。
+
+## 客户端安装
+
+在普通启动器中选择 Minecraft 1.21.1 的 NeoForge 21.1.268 配置，把[模组清单](mods.md)中的 JAR 放进该游戏实例的 `mods/`。也可以直接使用完整安装包 `mods/` 内的全部 JAR。
+
+[NeoForge 21.1.268 安装程序](https://maven.neoforged.net/releases/net/neoforged/neoforge/21.1.268/neoforge-21.1.268-installer.jar)
+
+替换已有实例里的同名模组后，为重构后的地图创建新存档。不要把第三方依赖只装在客户端：联机主机也需要相同模组。
+
+## 单人和局域网
+
+1. 进入「单人游戏 → 创建新的世界 → 世界」。点击「世界类型」切换到 **Escape from Craftov**，再创建世界。
+2. 确认游戏的实验性设置提示后，会自动进入基地。地图和玩法由 Core 随世界加载，无需复制独立数据包。
+3. 想邀请同一局域网的玩家时，按 Esc，选择「对局域网开放」并启动。队友从「多人游戏」加入，也可用房主的局域网 IP 和聊天栏显示的端口直接连接。
+
+可参考 [Minecraft 局域网玩法说明](https://www.minecraft.net/en-us/article/how-play-minecraft-server)。进入世界后，按[新手指南](getting-started.md)准备第一次出击。
+
+## 专用服务器
+
+1. 用同版本的 NeoForge 安装专服，把表中的 JAR 放进服务端的 `mods/`。
+2. 按[数据包指南](data-packs.md)准备新存档。完整安装包可直接把包内 `mods/` 和 `world/` 复制到服务端目录。
+3. 在 `server.properties` 保留 `pvp=true`，使行动中的友伤生效；设 `spawn-protection=0`，让普通玩家可在靠近世界出生点的基地放置箱子。
+4. 首次按提示确认 Minecraft EULA，再运行 `run.bat` 或 `run.sh`。看到日志中的 `Craftov ready.` 后即可进入基地。
+
+修改独立数据包后，需要重启专服应用更新。已有 Craftov 存档会沿用队伍任务进度；地图结构重构仍需新存档。寒原更新应同时升级 Core 和场景包，详见[数据包指南](data-packs.md)。
+
+接下来阅读[行动手册](gameplay.md)了解交战、救援和撤离；需要修改规则时查阅[配置参考](configuration.md)。

@@ -1,41 +1,29 @@
 # Escape from Craftov
 
-Minecraft Java 1.21.1 的 NeoForge PvE 搜打撤整合项目，支持单人、局域网和专用服务器。安装步骤、依赖和玩法见[模组清单](模组清单.md)，场景和玩法资源见[数据包清单](数据包清单.md)，战利品和价格见[数值平衡](数值平衡.md)。
+Minecraft Java 1.21.1 的 NeoForge PvE 搜打撤整合项目。单人或与朋友组成 1–4 人小队，进入行动区搜集物资、完成任务，并在装备丢失前成功撤离。
 
-| 路径 | 内容 |
+- **三张行动地图**：货运园区、烬火裂谷和寒原实验区，各有独立地形、敌人与战利品。
+- **合作行动**：支持单人、局域网和专用服务器；队友倒地后可以救援，共享任务与基地成长。
+- **长期成长**：带回物资换取资金，登记制造配方、完成个人训练并解锁新的装备与地区。
+
+## 快速开始
+
+1. 准备 **Minecraft Java 1.21.1、NeoForge 21.1.268 和 Java 21**，按[安装与联机指南](docs/installation.md)安装全部模组。
+2. 创建新世界，在「世界类型」中选择 **Escape from Craftov**。单人和局域网无需手动安装数据包。
+3. 进入基地后，从安全屋领取补给，右键 **Deployment** 的磁石部署到货运园区。
+
+第一次行动前建议阅读[新手指南](docs/getting-started.md)。完整模组版本和下载入口见[模组清单](docs/mods.md)。
+
+## 玩家文档
+
+| 文档 | 内容 |
 |---|---|
-| `src/main/java/dev/craftov/` | Core 模组，包括行动流程、地图生成、敌人与基地 |
-| `src/main/resources/` | 模组元数据、客户端资源和世界类型标签 |
-| `searchable-crates/` | 独立的逐格搜索箱模组，含地图作者使用说明和许可 |
-| `trade-ui/` | 独立交易界面与服务端接入 API |
-| `craftov-weight/` | 独立的负重模组，含物品重量、移动档位和整合包配置说明 |
-| `src/test/java/` | 三张地图的布局检查，包括寒原实验区的车站、实验室和战利品点位 |
-| `tools/` | 数据包生成和完整安装包打包脚本 |
-| `gradle/wrapper/` | 固定版本的 Gradle 启动器 |
+| [安装与联机](docs/installation.md) | 客户端、单人、局域网与专用服务器安装 |
+| [新手指南](docs/getting-started.md) | 第一次出击、搜刮、商店、负重和常用按键 |
+| [行动手册](docs/gameplay.md) | 导航、阵营、交战、救援和撤离规则 |
+| [地图指南](docs/maps.md) | 三张地图的路线、区域、首领和解锁方式 |
+| [基地与成长](docs/progression.md) | 任务、制造、个人训练、饰品和队伍进度 |
 
-## 构建
+服务器房主和整合包作者可查阅[数据包指南](docs/data-packs.md)与[配置参考](docs/configuration.md)。需要精确价格、掉率或敌人武器池时，请从[文档索引](docs/README.md)进入数值参考。
 
-需要 Java 21 和 Python 3.8 或更新版本。首次构建时 Gradle 会下载构建依赖。
-
-```sh
-./gradlew check
-./gradlew release
-```
-
-`release` 会运行检查，并在 `dist/` 生成 Core、[Searchable Crates](searchable-crates/README.md)、[Craftov Weight](craftov-weight/README.md)、[Trade UI](trade-ui/README.md) 和两个独立数据包。三个独立模组均提供二进制和源码 JAR。世界类型、场景模板和玩法数据由 `tools/build_packs.py` 生成，打包时一并嵌入 Core。
-
-## 完整安装包
-
-先运行 `./gradlew release`，然后把当前版本对应的 NeoForge 安装器、TaCZ、Odyssey Quests、Resourceful Lib、AppleSkin 和 Curios JAR 路径传给打包脚本。依赖版本和下载入口见[模组清单](模组清单.md)。
-
-```sh
-python3 tools/package_release.py --version 0.7.0 \
-  --installer local/neoforge-21.1.268-installer.jar \
-  --tacz local/tacz-neoforge-1.21.1-1.2.0-hotfix.jar \
-  --odyssey-quests local/heracles-neoforge-1.21.1-2.0.3.jar \
-  --resourceful-lib local/resourcefullib-neoforge-1.21-3.0.12.jar \
-  --appleskin local/appleskin-neoforge-mc1.21-3.0.9.jar \
-  --curios local/curios-neoforge-9.6.1-1.21.1.jar
-```
-
-完整 ZIP 默认写到 `dist/`。下载的依赖和手动联机测试文件可以放在 `local/`，Gradle 的开发实例位于 `run/`，这两个目录都由 Git 忽略。
+本项目也提供独立模组与源码；构建、检查和发布安装包的方法见[构建与发布](docs/development.md)。

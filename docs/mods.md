@@ -1,0 +1,25 @@
+# 模组清单
+
+以下版本适用于 Escape from Craftov 0.7.0。除特别说明外，客户端、单人或局域网主机、专用服务器都需要安装；安装步骤见[安装与联机](installation.md)。
+
+| 模组 | 版本 | 安装端 | 获取 |
+|---|---|---|---|
+| TaCZ | 1.2.0-hotfix，官方 NeoForge 版 | 客户端、服务端 | [TaCZ 发布页](https://www.curseforge.com/minecraft/mc-mods/timeless-and-classics-zero/files/9623169) |
+| Odyssey Quests（Heracles） | 2.0.3，NeoForge 版 | 客户端、服务端 | [Odyssey Quests 发布页](https://modrinth.com/mod/odyssey-quests/version/DYaRmc9w) |
+| Resourceful Lib | 3.0.12，NeoForge 版 | 客户端、服务端 | [Resourceful Lib 发布页](https://modrinth.com/mod/resourceful-lib/version/x99nCLTm) |
+| AppleSkin | 3.0.9，NeoForge 版 | 客户端、服务端（同步饱和度和消耗值） | [AppleSkin 发布页](https://modrinth.com/mod/appleskin/version/uAKA6Laj) |
+| Curios API | 9.6.1，NeoForge 1.21.1 版 | 客户端、服务端 | [Curios 发布页](https://www.curseforge.com/minecraft/mc-mods/curios/files/9806453) · [对应源码](https://maven.theillusivec4.top/top/theillusivec4/curios/curios-neoforge/9.6.1%2B1.21.1/curios-neoforge-9.6.1%2B1.21.1-sources.jar) |
+| Craftov Core（自研） | 0.7.0 | 客户端、服务端 | [craftov-core-0.7.0.jar](../dist/craftov-core-0.7.0.jar) |
+| Searchable Crates（自研） | 1.3.0 | 客户端、服务端 | [searchable-crates-1.3.0.jar](../dist/searchable-crates-1.3.0.jar) |
+| Craftov Weight（自研） | 1.0.3 | 客户端、服务端 | [craftov-weight-1.0.3.jar](../dist/craftov-weight-1.0.3.jar) |
+| Trade UI（自研） | 1.0.0 | 客户端、服务端 | [trade-ui-1.0.0.jar](../dist/trade-ui-1.0.0.jar) |
+
+Craftov Core 实现行动、基地菜单、共享进度和四类敌人。敌人的武器池包含 TaCZ 默认枪包的枪械，以及原版弩和箭。三个自研附属模组也提供源码 JAR，构建方法见[构建与发布](development.md)。
+
+## 独立模组文档
+
+- [Searchable Crates](../searchable-crates/README.md)：逐格搜索箱和木桶，以及地图作者放置接口。
+- [Craftov Weight](../craftov-weight/README.md)：物品重量、移动档位、负重药水和数据包配置。
+- [Trade UI](../trade-ui/README.md)：商店界面和服务端交易 API。
+
+玩家通常不需要配置这些独立模组。想调整规则时，从[配置参考](configuration.md)进入对应主题。

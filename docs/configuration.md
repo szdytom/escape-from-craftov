@@ -1,0 +1,53 @@
+# 配置参考
+
+本文面向专服房主和整合包作者，说明独立玩法包与负重规则的覆盖入口。数据包安装方式见[数据包指南](data-packs.md)，玩家规则不在此重复展开。
+
+## 基地与货单
+
+场景包的 `settlement_layout.json` 用 `base.trader` 指定基地补给村民的位置，坐标相对基地原点。
+
+玩法包的 `vendors.armorer` 和 `vendors.quartermaster` 接受现有货单格式，两个货单合并显示在同一个交易页。货单的 `gate` 可另要求 `CINDER_UNLOCKED` 或 `SNOW_EXTRACTED`。货单内容和解锁的玩家说明见[经济与商店](economy.md)。
+
+## 地区规则
+
+玩法包的 `data/craftov/craftov/district_rules.json` 控制各地区行动规则：
+
+- `bullet_resistance`：出击时的防弹属性加成，范围 `0` 至 `1`；省略时使用 `0.60`。
+- `raid_exhaustion_per_minute`：每分钟行动时间额外累积的原版消耗值（exhaustion），默认 `4.0`；设为 `0` 可关闭基础消耗。
+- `starter`、`repeat_starter`：分别指定队伍首次货运园区撤离前后的安全屋补给。
+- `loot`：每个地区的默认掉落；`variants` 可按箱子方块 ID 覆盖。
+- `attachment_sell`、`gun_sell`、`ammo_sell`、`potion_sell`：按 ID 设置回收价。
+
+基础消耗只在玩家参与行动时累积，并与移动和负重等消耗相加。每累积约 4 点消耗值，原版会扣 1 点饱和度；饱和度耗尽后再扣 1 点饥饿值（半个鸡腿图标）。
+
+每个 `pools` 条目设定 `rolls` 次保底抽取和百分制的 `extra_chance`，池内每项最多抽中一次。价格与均值的口径见[经济与商店](economy.md)和[容器与击杀掉落](loot.md)。
+
+## NPC 价值物
+
+`npc_value_loot` 来自 [NPC 价值池](../tools/npc_value_loot.json)，包含玩家击杀不同身份 NPC 时使用的档位权重和档内物品。完整档位、条目与理论统计见[容器与击杀掉落](loot.md#npc-价值池)，武器和弹药掉落则见[敌人武器与缴获](enemies.md)。
+
+## 食品与木桶
+
+货运园区和烬火裂谷的食品箱共用 `data/craftov/loot_table/food_crate.json`。每箱抽两次，普通食物每次出 1–3 份，金胡萝卜每次出 1 根。
+
+可搜索木桶使用 `loot_table/yard/*_barrel.json` 和 `loot_table/cinder/*_barrel.json` 按区域掉落，外层抽取为每只桶独立设置 50% 的空桶概率。
+
+Core 把食物默认堆叠上限压至 4，曲奇和干海带设为 16，以容纳原版配方一次产出的数量。已有超额堆叠会在转移时按新上限分开。容器放置与 `LootTable` NBT 接口见 [Searchable Crates](../searchable-crates/README.md)。
+
+## 制造配置
+
+构建时从 [tools/manufacturing.json](../tools/manufacturing.json) 生成 `data/craftov/craftov/manufacturing.json` 和六条普通工作台配方 `data/craftov/recipe/<id>.json`。改动配方 ID 会影响已有队伍的登记记录。
+
+自定义基地可以用 `stations` 指定工作台、配方索引、酿造台和枪械工作台相对基地原点的坐标。配方解锁与使用方式见[基地与成长](progression.md#制造)。
+
+## 负重配置
+
+物品重量、移动速度和负重阈值由 Craftov Weight 提供。将 `data/craftov_weight/weight_rules.json` 放进启用的数据包，即可为当前世界覆盖默认值；主机向联机玩家同步规则。
+
+默认文件、字段含义、TaCZ 枪包权重、训练属性和完整约束均维护在 [Craftov Weight 配置文档](../craftov-weight/README.md#整合包配置)，不要在本文复制第二份字段表。
+
+## 存档数据
+
+队伍余额、箱子购买次数、主支线进度、按玩家保存的训练进度及烬火裂谷解锁状态保存在 `data/craftov_team.dat`。配方、工作站和剩余酿造燃料也保存在该文件。
+
+实体箱子和随身物品由世界存档保存。重启时若有一局尚未完成，该局作废，队伍从基地开始下一局。安装或升级数据包前请备份整个存档。
