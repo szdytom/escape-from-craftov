@@ -58,6 +58,7 @@ public final class Craftov {
         FieldTrader.register(modBus);
         modBus.addListener(RaidMap::register);
         modBus.addListener(TradePrices::register);
+        modBus.addListener(InventoryUnload::register);
         var game = GAME;
         QuestBook.registerTypes();
         modBus.addListener((RegisterPayloadHandlersEvent event) -> QuestBook.registerPayloads(event, game));

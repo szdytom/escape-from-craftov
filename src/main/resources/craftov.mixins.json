@@ -11,6 +11,7 @@
     "CrafterBlockMixin",
     "BrewingStandMixin",
     "PotionItemMixin",
+    "GunAmmoUnloadMixin",
     "GunSmithTableMixin",
     "QuestStatusesMixin",
     "ExperienceOrbMixin"
