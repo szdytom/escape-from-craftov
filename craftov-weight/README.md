@@ -1,6 +1,6 @@
 # Craftov Weight
 
-适用于 Minecraft Java 1.21.1、NeoForge 21.1.268 和 Java 21 的独立负重模组。将 `craftov-weight-1.0.0.jar` 安装到客户端和服务端的 `mods/`。单人世界只需安装到本机。TaCZ 1.2.0-hotfix 为可选兼容模组。
+适用于 Minecraft Java 1.21.1、NeoForge 21.1.268 和 Java 21 的独立负重模组。将 `craftov-weight-1.0.3.jar` 安装到客户端和服务端的 `mods/`。单人世界只需安装到本机。TaCZ 1.2.0-hotfix 为可选兼容模组。
 
 生存和冒险模式会统计物品栏、快捷栏、护甲、副手和光标拿着的物品。重量按件数累加，也包括潜影盒、收纳袋和已装填弩里的物品。TaCZ 枪械沿用当前枪包的枪重与配件算法。默认枪包的空 Glock 17 重 1 公斤，空 AK-47 重 3.5 公斤。已装填和上膛的弹药按 Craftov 弹药表另计，弹药盒里的备弹也计重。
 
@@ -33,19 +33,19 @@
 
 | 配置项 | 含义 |
 | --- | --- |
-| `burdened`、`overloaded` | 两档分别设定 `at_grams`、`speed_multiplier`、`jump_multiplier` 和 `sprint` |
-| `immobile_at_grams` | 禁止主动移动的阈值，单位为克 |
+| `burdened`、`overloaded` | 两档分别设定 `speed_multiplier`、`jump_multiplier` 和 `sprint` |
+| `immobile_at_grams` | 第三档的基础阈值，单位为克，使用正整数 |
 | `hunger_exhaustion_per_block` | 接近移动上限时每移动一格的额外饥饿消耗，默认 `0.08`，设为 `0` 可关闭额外消耗 |
 | `items` | 原版和模组物品的注册 ID，如 `minecraft:iron_ingot` |
 | `guns` | TaCZ 枪型 ID，如 `tacz:glock_17`。可覆盖空枪的基础重量 |
 | `ammo` | TaCZ 口径 ID，如 `tacz:9mm`。弹药重量由此表提供 |
 | `attachments` | TaCZ 配件 ID，如 `tacz:sight_rmr_dot`。可覆盖散件重量及装枪时的重量增量 |
 
-阈值用严格递增的正整数，达到阈值即进入对应档位。移动速度系数大于 0 且不超过 1，跳跃力度系数为 0 至 1。较重档位的速度、跳跃力度和冲刺能力最多与前一档持平。各物品表的 `default_grams` 为单件默认值，`by_id` 可逐件覆盖。重量使用非负整数，`0` 表示该物品本身不占负重。
+三档阈值始终保持 4:7:10。第三档计入加成后向上取整到 10 克的倍数，前两档由此推算为整数克。旧数据包仍可加载，原先前两档的 `at_grams` 可删除。达到阈值即进入对应档位。移动速度系数大于 0 且不超过 1，跳跃力度系数为 0 至 1。较重档位的速度、跳跃力度和冲刺能力最多与前一档持平。各物品表的 `default_grams` 为单件默认值，`by_id` 可逐件覆盖。重量使用非负整数，`0` 表示该物品本身不占负重。
 
 TaCZ 枪械和配件优先使用 `by_id` 中的显式配置，其余按当前枪包数据计算。散装配件优先用枪包的重量字段，其次用正的重量加值。缺少可用数据时使用 `default_grams`。从旧配置迁移时，可删除 `guns.by_id` 和 `attachments.by_id` 中的旧条目来跟随枪包。
 
-玩家属性 `craftov_weight:carry_capacity` 同时缩放三个负重阈值。`craftov_weight:load_exertion` 缩放因负重增加的移动消耗。两者的基础值都是 `1.0`，可用 `/attribute` 修改，也可以通过装备属性修饰器调整。
+玩家属性 `craftov_weight:carry_capacity_bonus` 为第三档基础阈值增加固定克数，基础值为 `0`。`craftov_weight:carry_capacity` 缩放加成后的阈值，基础值为 `1.0`。`craftov_weight:load_exertion` 缩放因负重增加的移动消耗，基础值为 `1.0`。这些属性可用 `/attribute` 修改，也可以通过装备属性修饰器调整。
 
 ## 从源码构建
 

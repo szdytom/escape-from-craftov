@@ -33,19 +33,22 @@ record WeightRules(Tier burdened, Tier overloaded, int immobileAtGrams, Weights 
 
     enum Stage { NORMAL, BURDENED, OVERLOADED, IMMOBILE }
 
-    record Thresholds(long burdened, long overloaded, long immobile) {
+    record Thresholds(long unitGrams) {
+        long burdened() { return 4 * unitGrams; }
+        long overloaded() { return 7 * unitGrams; }
+        long immobile() { return 10 * unitGrams; }
+
         Stage stage(long grams) {
-            if (grams >= immobile) return Stage.IMMOBILE;
-            if (grams >= overloaded) return Stage.OVERLOADED;
-            return grams >= burdened ? Stage.BURDENED : Stage.NORMAL;
+            if (grams >= immobile()) return Stage.IMMOBILE;
+            if (grams >= overloaded()) return Stage.OVERLOADED;
+            return grams >= burdened() ? Stage.BURDENED : Stage.NORMAL;
         }
     }
 
-    record Tier(int atGrams, double speed, double jump, boolean sprint) {
+    record Tier(double speed, double jump, boolean sprint) {
         private static final Codec<Double> MULTIPLIER = Codec.DOUBLE.validate(value -> value >= 0 && value <= 1
                 ? DataResult.success(value) : DataResult.error(() -> "Expected a multiplier in [0, 1]: " + value));
         private static final Codec<Tier> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-                GRAMS.fieldOf("at_grams").forGetter(Tier::atGrams),
                 MULTIPLIER.fieldOf("speed_multiplier").forGetter(Tier::speed),
                 MULTIPLIER.fieldOf("jump_multiplier").forGetter(Tier::jump),
                 Codec.BOOL.fieldOf("sprint").forGetter(Tier::sprint)
@@ -64,10 +67,10 @@ record WeightRules(Tier burdened, Tier overloaded, int immobileAtGrams, Weights 
         }
     }
 
-    private static final Tier NORMAL = new Tier(0, 1, 1, true);
-    private static final Tier IMMOBILE = new Tier(0, 0, 0, false);
+    private static final Tier NORMAL = new Tier(1, 1, true);
+    private static final Tier IMMOBILE = new Tier(0, 0, false);
     private static final Type<WeightRules> TYPE = new Type<>(CraftovWeight.id("weight_rules"));
-    private static final Codec<WeightRules> CODEC = RecordCodecBuilder.<WeightRules>create(instance -> instance.group(
+    static final Codec<WeightRules> CODEC = RecordCodecBuilder.<WeightRules>create(instance -> instance.group(
             Tier.CODEC.fieldOf("burdened").forGetter(WeightRules::burdened),
             Tier.CODEC.fieldOf("overloaded").forGetter(WeightRules::overloaded),
             GRAMS.fieldOf("immobile_at_grams").forGetter(WeightRules::immobileAtGrams),
@@ -90,8 +93,8 @@ record WeightRules(Tier burdened, Tier overloaded, int immobileAtGrams, Weights 
     }
 
     private DataResult<WeightRules> validate() {
-        if (burdened.atGrams <= 0 || burdened.atGrams >= overloaded.atGrams || overloaded.atGrams >= immobileAtGrams) {
-            return DataResult.error(() -> "Require 0 < burdened.at_grams < overloaded.at_grams < immobile_at_grams");
+        if (immobileAtGrams <= 0) {
+            return DataResult.error(() -> "Require 0 < immobile_at_grams");
         }
         if (burdened.speed <= 0 || overloaded.speed <= 0 || overloaded.speed > burdened.speed
                 || overloaded.jump > burdened.jump || (overloaded.sprint && !burdened.sprint)) {
@@ -102,7 +105,7 @@ record WeightRules(Tier burdened, Tier overloaded, int immobileAtGrams, Weights 
     }
 
     static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar("1").playToClient(TYPE, STREAM_CODEC, (rules, context) -> WeightClient.setRules(rules));
+        event.registrar("2").playToClient(TYPE, STREAM_CODEC, (rules, context) -> WeightClient.setRules(rules));
     }
 
     @Override
@@ -116,15 +119,14 @@ record WeightRules(Tier burdened, Tier overloaded, int immobileAtGrams, Weights 
 
     Thresholds thresholds(Player player) {
         double capacity = player.getAttributeValue(WeightContent.CARRY_CAPACITY);
-        long first = scaleThreshold(burdened.atGrams, capacity);
-        long second = Math.max(first + 1, scaleThreshold(overloaded.atGrams, capacity));
-        long last = Math.max(second + 1, scaleThreshold(immobileAtGrams, capacity));
-        return new Thresholds(first, second, last);
+        long bonusGrams = Math.round(player.getAttributeValue(WeightContent.CARRY_CAPACITY_BONUS));
+        return thresholds(capacity, bonusGrams);
     }
 
-    private static long scaleThreshold(int grams, double capacity) {
-        // A multiplier such as 1.10 can leave a whole-gram threshold one floating-point step above its integer.
-        return (long) Math.ceil(Math.nextDown(grams * capacity));
+    Thresholds thresholds(double capacity, long bonusGrams) {
+        double unitGrams = (immobileAtGrams + bonusGrams) * capacity / 10;
+        // Round the third threshold up to a multiple of 10 g so all three thresholds stay whole grams.
+        return new Thresholds((long) Math.ceil(Math.nextDown(unitGrams)));
     }
 
     Tier tier(Stage stage) {

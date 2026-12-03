@@ -7,6 +7,7 @@
   "tooltip.craftov_weight.unit": "重量 · %s 公斤",
   "tooltip.craftov_weight.stack": "重量 · 每件 %s 公斤（整组 %s 公斤）",
   "attribute.name.craftov_weight.carry_capacity": "承重能力",
+  "attribute.name.craftov_weight.carry_capacity_bonus": "额外承重（克）",
   "attribute.name.craftov_weight.load_exertion": "负重饥饿消耗",
   "effect.craftov_weight.load_boost": "负重提升",
   "effect.craftov_weight.hunger_cost": "消耗 1 格饥饿值",

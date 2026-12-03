@@ -35,6 +35,9 @@ public final class WeightContent {
 
     public static final DeferredHolder<Attribute, Attribute> CARRY_CAPACITY = ATTRIBUTES.register("carry_capacity",
             () -> new RangedAttribute("attribute.name.craftov_weight.carry_capacity", 1, 0.05, 16).setSyncable(true));
+    public static final DeferredHolder<Attribute, Attribute> CARRY_CAPACITY_BONUS = ATTRIBUTES.register(
+            "carry_capacity_bonus", () -> new RangedAttribute("attribute.name.craftov_weight.carry_capacity_bonus",
+                    0, 0, Integer.MAX_VALUE).setSyncable(true));
     public static final DeferredHolder<Attribute, Attribute> LOAD_EXERTION = ATTRIBUTES.register("load_exertion",
             () -> new RangedAttribute("attribute.name.craftov_weight.load_exertion", 1, 0, 16).setSyncable(true));
     static final DeferredHolder<AttachmentType<?>, AttachmentType<WeightHunger>> HUNGER =
@@ -81,6 +84,7 @@ public final class WeightContent {
 
     private static void playerAttributes(EntityAttributeModificationEvent event) {
         event.add(EntityType.PLAYER, CARRY_CAPACITY);
+        event.add(EntityType.PLAYER, CARRY_CAPACITY_BONUS);
         event.add(EntityType.PLAYER, LOAD_EXERTION);
     }
 

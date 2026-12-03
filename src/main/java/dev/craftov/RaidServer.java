@@ -5,7 +5,6 @@ import com.tacz.guns.api.event.common.GunMeleeEvent;
 import com.tacz.guns.api.event.common.GunShootEvent;
 import com.tacz.guns.entity.EntityKineticBullet;
 import com.tacz.guns.init.ModAttributes;
-import dev.craftovweight.CraftovWeight;
 import dev.craftovweight.WeightContent;
 import dev.searchablecrates.LootCrate;
 import dev.searchablecrates.SearchableCrates;
@@ -23,10 +22,8 @@ import java.util.UUID;
 import net.minecraft.advancements.CriteriaTriggers;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -47,7 +44,6 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
-import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -105,8 +101,6 @@ final class RaidServer {
     private static final ResourceLocation TRAINING_MOBILITY = Craftov.id("training_mobility");
     private static final ResourceLocation TRAINING_FITNESS = Craftov.id("training_fitness");
     private static final ResourceLocation TRAINING_CARRY = Craftov.id("training_carry");
-    private static final ResourceKey<Attribute> CARRY_CAPACITY = ResourceKey.create(Registries.ATTRIBUTE,
-            ResourceLocation.fromNamespaceAndPath(CraftovWeight.ID, "carry_capacity"));
 
     private enum Status { ALIVE, DOWNED, DISCONNECTED, DEAD }
 
@@ -1827,14 +1821,14 @@ final class RaidServer {
     }
 
     private void updateCarryCapacity(ServerPlayer player) {
-        var capacity = player.getAttribute(BuiltInRegistries.ATTRIBUTE.getHolderOrThrow(CARRY_CAPACITY));
+        var capacityBonus = player.getAttribute(WeightContent.CARRY_CAPACITY_BONUS);
         int level = Operations.trainingLevel(team, player.getUUID(), Operations.CARRY_TRAINING);
         if (level == 0) {
-            capacity.removeModifier(TRAINING_CARRY);
+            capacityBonus.removeModifier(TRAINING_CARRY);
         } else {
-            double bonus = level == 1 ? 0.10 : 0.25;
-            capacity.addOrUpdateTransientModifier(new AttributeModifier(
-                    TRAINING_CARRY, bonus, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+            int bonusGrams = level == 1 ? 5_000 : 12_500;
+            capacityBonus.addOrUpdateTransientModifier(new AttributeModifier(
+                    TRAINING_CARRY, bonusGrams, AttributeModifier.Operation.ADD_VALUE));
         }
     }
 

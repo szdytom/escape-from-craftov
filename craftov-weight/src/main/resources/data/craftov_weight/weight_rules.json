@@ -1,12 +1,10 @@
 {
   "burdened": {
-    "at_grams": 20000,
     "speed_multiplier": 0.85,
     "jump_multiplier": 0.90,
     "sprint": true
   },
   "overloaded": {
-    "at_grams": 35000,
     "speed_multiplier": 0.40,
     "jump_multiplier": 0.60,
     "sprint": false

@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'dev.craftovweight'
-version = '1.0.1'
+version = '1.0.3'
 
 java {
     toolchain.languageVersion = JavaLanguageVersion.of(21)
@@ -21,6 +21,7 @@ repositories {
 
 neoForge {
     version = '21.1.268'
+    addModdingDependenciesTo(sourceSets.test)
     mods { craftov_weight { sourceSet sourceSets.main } }
     runs {
         server {
@@ -35,6 +36,16 @@ dependencies {
 }
 
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+
+def checkWeightRules = tasks.register('checkWeightRules', JavaExec) {
+    group = 'verification'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.craftovweight.WeightRulesCheck'
+    workingDir layout.buildDirectory
+}
+
+tasks.named('check') { dependsOn checkWeightRules }
+
 tasks.withType(Jar).configureEach {
     from('LICENSE')
     preserveFileTimestamps = false

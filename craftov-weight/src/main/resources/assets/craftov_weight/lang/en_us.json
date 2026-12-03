@@ -7,6 +7,7 @@
   "tooltip.craftov_weight.unit": "Weight · %s kg",
   "tooltip.craftov_weight.stack": "Weight · %s kg each (%s kg total)",
   "attribute.name.craftov_weight.carry_capacity": "Carrying Capacity",
+  "attribute.name.craftov_weight.carry_capacity_bonus": "Extra Carrying Capacity (g)",
   "attribute.name.craftov_weight.load_exertion": "Load Exhaustion",
   "effect.craftov_weight.load_boost": "Load Boost",
   "effect.craftov_weight.hunger_cost": "Consumes 1 Drumstick",
