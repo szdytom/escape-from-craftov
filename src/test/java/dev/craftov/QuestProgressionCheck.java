@@ -6,9 +6,12 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import net.minecraft.SharedConstants;
 import net.minecraft.server.Bootstrap;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.neoforged.fml.loading.LoadingModList;
 
 public final class QuestProgressionCheck {
@@ -18,6 +21,7 @@ public final class QuestProgressionCheck {
         Bootstrap.bootStrap();
         int states = checkReachableStates();
         checkOldSave();
+        checkAdvancedLoadTraining();
         System.out.printf("Validated the two-side-job limit across %d reachable states and out-of-order legacy progress.%n",
                 states);
     }
@@ -81,8 +85,47 @@ public final class QuestProgressionCheck {
                 .map(Operations.Order::id).collect(Collectors.toSet());
     }
 
+    private static void checkAdvancedLoadTraining() {
+        var team = new TeamData();
+        var player = UUID.randomUUID();
+        var teammate = UUID.randomUUID();
+        for (String id : List.of(Operations.OPEN, "line_plan", Operations.WEST, "rail_survey", Operations.BONDED)) {
+            finish(team, Operations.order(id));
+        }
+        for (String id : List.of(Operations.FIRST_PERSONAL, "carry_1", "carry_2")) {
+            finish(team, Operations.order(id), player);
+        }
+        var third = Operations.order("carry_3");
+        var fourth = Operations.order("carry_4");
+        require(Operations.carryTrainingBonusGrams(team, player) == 12_500, "Load II must retain its original bonus");
+        require(!Operations.ready(team, third, player), "Load III must wait for Cinder Reach");
+        finish(team, Operations.order(Operations.CINDER));
+        require(Operations.ready(team, third, player), "Load III must open after Cinder Reach unlocks");
+        require(!Operations.ready(team, third, teammate), "Load II must be completed personally");
+        var porkchops = Operations.objective("carry_3_food");
+        require(porkchops.target() == 3 && porkchops.cost().test(new ItemStack(Items.COOKED_PORKCHOP))
+                && !porkchops.cost().test(new ItemStack(Items.COOKED_BEEF)), "Load III must require three cooked porkchops");
+        finish(team, third, player);
+        require(Operations.carryTrainingBonusGrams(team, player) == 25_000, "Load III must grant 25 kg total");
+        require(!Operations.ready(team, fourth, player), "Load IV must wait for Frostfield");
+        for (String id : List.of("first_manifest", Operations.ARMORY, "cinder_survey", Operations.FINAL)) {
+            finish(team, Operations.order(id));
+        }
+        require(Operations.ready(team, fourth, player), "Load IV must open after Frostfield unlocks");
+        var stew = Operations.objective("carry_4_food");
+        require(stew.target() == 3 && stew.cost().test(new ItemStack(Items.RABBIT_STEW))
+                && !stew.cost().test(new ItemStack(Items.GOLDEN_CARROT)), "Load IV must require three bowls of rabbit stew");
+        finish(team, fourth, player);
+        require(Operations.carryTrainingBonusGrams(team, player) == 45_000, "Load IV must grant 45 kg total");
+        require(Operations.carryTrainingBonusGrams(team, teammate) == 0, "Load training must remain personal");
+    }
+
     private static void finish(TeamData team, Operations.Order order) {
-        for (var objective : order.objectives()) team.objective(null, objective.id(), objective.target());
+        finish(team, order, null);
+    }
+
+    private static void finish(TeamData team, Operations.Order order, UUID player) {
+        for (var objective : order.objectives()) team.objective(player, objective.id(), objective.target());
     }
 
     private static void require(boolean condition, String message) {

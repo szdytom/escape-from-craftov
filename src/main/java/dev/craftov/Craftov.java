@@ -51,6 +51,10 @@ public final class Craftov {
             () -> new Item(new Item.Properties()));
     static final DeferredHolder<Item, Item> HEAT_CATALYST = ITEMS.register("heat_catalyst",
             () -> new Item(new Item.Properties()));
+    static final DeferredHolder<Item, Item> HEAT_LOAD_PLATE = ITEMS.register("heat_load_plate",
+            () -> new Item(new Item.Properties().fireResistant()));
+    static final DeferredHolder<Item, Item> COLD_LOAD_CORE = ITEMS.register("cold_load_core",
+            () -> new Item(new Item.Properties()));
 
     public Craftov(IEventBus modBus) {
         Ornaments.register(modBus, ITEMS);

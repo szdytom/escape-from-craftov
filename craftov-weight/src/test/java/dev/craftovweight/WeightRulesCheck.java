@@ -24,6 +24,8 @@ final class WeightRulesCheck {
         requireThresholds(rules.thresholds(1, 5_000), 22_000, 38_500, 55_000);
         var trained = rules.thresholds(1, 12_500);
         requireThresholds(trained, 25_000, 43_750, 62_500);
+        requireThresholds(rules.thresholds(1, 25_000), 30_000, 52_500, 75_000);
+        requireThresholds(rules.thresholds(1, 45_000), 38_000, 66_500, 95_000);
         requireThresholds(rules.thresholds(1.5, 12_500), 37_500, 65_625, 93_750);
         requireThresholds(rules.thresholds(2 * 1.12, 12_500), 56_000, 98_000, 140_000);
 

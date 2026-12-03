@@ -136,6 +136,12 @@ final class Operations {
         training(CARRY_TRAINING + "_1", 72, 192, Items.ANVIL, FIRST_PERSONAL, 40, 4, Items.LEATHER, Items.SWEET_BERRIES);
         training(CARRY_TRAINING + "_2", 144, 192, Items.ANVIL, CARRY_TRAINING + "_1",
                 94, 4, Items.IRON_INGOT, Items.COOKED_BEEF);
+        training(CARRY_TRAINING + "_3", 216, 192, Items.ANVIL, List.of(CARRY_TRAINING + "_2", CINDER), 120,
+                cost("carry_3_material", 2, Items.BRICK, stack -> stack.is(Craftov.HEAT_LOAD_PLATE.get())),
+                3, Items.COOKED_PORKCHOP);
+        training(CARRY_TRAINING + "_4", 288, 192, Items.ANVIL, List.of(CARRY_TRAINING + "_3", FINAL), 150,
+                cost("carry_4_material", 2, Items.PRISMARINE_CRYSTALS, stack -> stack.is(Craftov.COLD_LOAD_CORE.get())),
+                3, Items.RABBIT_STEW);
     }
 
     private Operations() {}
@@ -183,8 +189,22 @@ final class Operations {
     }
 
     static int trainingLevel(TeamData team, UUID player, String training) {
-        if (complete(team, order(training + "_2"), player)) return 2;
-        return complete(team, order(training + "_1"), player) ? 1 : 0;
+        int completed = 0;
+        for (int level = 1; ; level++) {
+            var tier = order(training + "_" + level);
+            if (tier == null) return completed;
+            if (complete(team, tier, player)) completed = level;
+        }
+    }
+
+    static int carryTrainingBonusGrams(TeamData team, UUID player) {
+        return switch (trainingLevel(team, player, CARRY_TRAINING)) {
+            case 1 -> 5_000;
+            case 2 -> 12_500;
+            case 3 -> 25_000;
+            case 4 -> 45_000;
+            default -> 0;
+        };
     }
 
     private static void main(String id, int x, int y, Item icon, String before, int funds, Objective... objectives) {
@@ -200,8 +220,13 @@ final class Operations {
                                  Item food) {
         boolean advanced = id.endsWith("_2");
         var dependencies = advanced ? List.of(before, BONDED) : List.of(before);
+        training(id, x, y, icon, dependencies, iron, cost(id + "_material", amount, material), advanced ? 3 : 2, food);
+    }
+
+    private static void training(String id, int x, int y, Item icon, List<String> dependencies, int iron,
+                                 Objective material, int foodAmount, Item food) {
         add(id, TRAINING, x, y, icon, dependencies, 0, List.of(), cost(id + "_iron", iron, Items.IRON_NUGGET),
-                cost(id + "_material", amount, material), cost(id + "_food", advanced ? 3 : 2, food));
+                material, cost(id + "_food", foodAmount, food));
     }
 
     private static void add(String id, String group, int x, int y, Item icon, List<String> before, int funds,

@@ -108,14 +108,20 @@ final class ArenaWorld {
             for (int i = 0; i < module.loot().size(); i++) {
                 boolean prize = role == RaidLayout.Role.HIGH && i == 0;
                 var lootRole = role == RaidLayout.Role.HIGH && !prize ? RaidLayout.Role.BONDED : role;
-                List<RaidConfig.Stack> starter = role == RaidLayout.Role.START && i == 0
+                var source = i == 0 ? ManufacturingLoot.building(destination, role, module) : null;
+                var pos = at(building, module.loot().get(i));
+                boolean wardenSupplies = destination == RaidDestination.CINDER && role == RaidLayout.Role.HIGH && i == 1;
+                List<RaidConfig.Stack> guaranteed = role == RaidLayout.Role.START && i == 0
                         ? starterKit : List.of();
-                fill(level, config.rules(), district.loot().get(lootRole), prize, destination, includeKey, starter,
-                        at(building, module.loot().get(i)), random, manufacturing,
-                        i == 0 ? ManufacturingLoot.building(destination, role, module) : null, lootRole);
-                if (role == RaidLayout.Role.HIGH && i == 1 && destination == RaidDestination.CINDER) {
-                    wardenCache = at(building, module.loot().get(i));
+                if (source == Manufacturing.Source.ASH_KILNS || wardenSupplies) {
+                    guaranteed = List.of(
+                            new RaidConfig.Stack(RaidConfig.Kind.ITEM, Craftov.HEAT_LOAD_PLATE.getId(), 1),
+                            new RaidConfig.Stack(RaidConfig.Kind.ITEM,
+                                    ResourceLocation.withDefaultNamespace("cooked_porkchop"), wardenSupplies ? 1 : 2));
                 }
+                fill(level, config.rules(), district.loot().get(lootRole), prize, destination, includeKey, guaranteed,
+                        pos, random, manufacturing, source, lootRole);
+                if (wardenSupplies) wardenCache = pos;
             }
             int center = building.size().width() / 2;
             if (role == RaidLayout.Role.EXIT) {
@@ -222,7 +228,7 @@ final class ArenaWorld {
 
     private static void fill(ServerLevel level, RaidConfig.Rules rules, RaidConfig.DistrictLoot districtLoot,
                              boolean prize, RaidDestination destination, boolean includeKey,
-                             List<RaidConfig.Stack> starter, BlockPos pos, Random random,
+                             List<RaidConfig.Stack> guaranteed, BlockPos pos, Random random,
                              ManufacturingLoot manufacturing, Manufacturing.Source source, RaidLayout.Role role) {
         if (!(level.getBlockEntity(pos) instanceof LootCrate crate)) {
             throw new IllegalStateException("No loot container at " + pos);
@@ -233,7 +239,7 @@ final class ArenaWorld {
         var context = new LootParams.Builder(level).withParameter(LootContextParams.ORIGIN, Vec3.atCenterOf(pos))
                 .create(LootContextParamSets.CHEST);
         var contents = new ArrayList<ItemStack>();
-        for (var supply : starter) {
+        for (var supply : guaranteed) {
             rules.addLoot(contents, supply.create());
         }
         var supplies = manufacturing.forCrate(source, role, crate.getBlockState(), pos);

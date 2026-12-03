@@ -1822,11 +1822,10 @@ final class RaidServer {
 
     private void updateCarryCapacity(ServerPlayer player) {
         var capacityBonus = player.getAttribute(WeightContent.CARRY_CAPACITY_BONUS);
-        int level = Operations.trainingLevel(team, player.getUUID(), Operations.CARRY_TRAINING);
-        if (level == 0) {
+        int bonusGrams = Operations.carryTrainingBonusGrams(team, player.getUUID());
+        if (bonusGrams == 0) {
             capacityBonus.removeModifier(TRAINING_CARRY);
         } else {
-            int bonusGrams = level == 1 ? 5_000 : 12_500;
             capacityBonus.addOrUpdateTransientModifier(new AttributeModifier(
                     TRAINING_CARRY, bonusGrams, AttributeModifier.Operation.ADD_VALUE));
         }

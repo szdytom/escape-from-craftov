@@ -19,6 +19,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeverBlock;
@@ -148,15 +149,16 @@ final class SnowArena {
 
         for (var module : layout.outposts) {
             place(level, module, placement);
-            stock(level, module, random, 0);
+            stock(level, module, random, 0, false);
         }
         for (var module : layout.service) {
             place(level, module, placement);
-            stock(level, module, random, 1);
+            stock(level, module, random, 1, false);
         }
+        var coldRoom = layout.rooms.stream().filter(module -> module.model() == Model.COLD).findFirst().orElseThrow();
         for (var module : layout.rooms) {
             place(level, module, placement);
-            stock(level, module, random, 2);
+            stock(level, module, random, 2, module.equals(coldRoom));
         }
         for (var link : layout.sideLinks) {
             int low = link.first().x();
@@ -169,7 +171,9 @@ final class SnowArena {
         for (var module : layout.rooms) roof(level, module);
         for (int index = 0; index < metros.size(); index++) {
             place(level, layout.stations.get(index).headhouse(), placement);
-            for (var position : metros.get(index).build(level)) crate(level, position, random, 0, Guard.FACILITY, false);
+            for (var position : metros.get(index).build(level)) {
+                crate(level, position, random, 0, Guard.FACILITY, false, false);
+            }
         }
 
         validate(level, spawns, "deployment");
@@ -188,7 +192,7 @@ final class SnowArena {
 
     private static String id(Model model) { return model.name().toLowerCase(Locale.ROOT); }
 
-    private void stock(ServerLevel level, Module module, Random random, int tier) {
+    private void stock(ServerLevel level, Module module, Random random, int tier, boolean trainingColdRoom) {
         var positions = catalog.crates.get(module.model());
         if (positions.size() < module.crates()) throw new IllegalStateException("Insufficient loot markers: " + module.model());
         var gun = switch (module.model()) {
@@ -202,18 +206,24 @@ final class SnowArena {
             var local = positions.get(i);
             var position = world(module, local.getX(), local.getY(), local.getZ());
             boolean cache = module.model() == Model.CONTAINMENT && i == 0;
-            crate(level, position, random, tier, gun, cache);
+            crate(level, position, random, tier, gun, cache, trainingColdRoom && i == 0);
             if (cache) bossCache = position;
         }
     }
 
-    private void crate(ServerLevel level, BlockPos at, Random random, int tier, Guard gun, boolean cache) {
+    private void crate(ServerLevel level, BlockPos at, Random random, int tier, Guard gun, boolean cache,
+                       boolean coldCache) {
         if (!placedCrates.add(at)) throw new IllegalStateException("Duplicate Snowfield container at " + at);
         var block = cache ? SearchableCrates.TACTICAL_CRATE.get() : random.nextInt(5) == 0
                 ? SearchableCrates.AMMO_CRATE.get() : SearchableCrates.LOOT_BARREL.get();
         level.setBlock(at, block.defaultBlockState(), Block.UPDATE_CLIENTS);
         if (!(level.getBlockEntity(at) instanceof LootCrate crate)) throw new IllegalStateException("Missing crate at " + at);
         var loot = new ArrayList<ItemStack>();
+        if (cache || coldCache) {
+            loot.add(new ItemStack(Craftov.COLD_LOAD_CORE.get()));
+            loot.add(new ItemStack(Items.RABBIT_STEW));
+            if (coldCache) loot.add(new ItemStack(Items.RABBIT_STEW));
+        }
         int roll = random.nextInt(8);
         loot.add(switch (roll) {
             case 0 -> stack(RaidConfig.Kind.ITEM, "minecraft", "bread", random.nextInt(1, 4)).create();
