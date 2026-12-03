@@ -143,13 +143,8 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
 
         @Override
         public ItemStack lootAmmo(ItemStack weapon, RandomSource random) {
-            int budget = ammoBudget(magazine, style == WeaponStyle.ROCKET ? 1 : maxSpareAmmo, random);
-            var gun = IGun.getIGunOrNull(weapon);
-            int inBarrel = gun.hasBulletInBarrel(weapon) ? 1 : 0;
-            int inMagazine = Math.clamp(gun.getCurrentAmmoCount(weapon), 0, budget - inBarrel);
-            gun.setCurrentAmmoCount(weapon, inMagazine);
-            int loose = budget - inBarrel - inMagazine;
-            return loose == 0 ? ItemStack.EMPTY : new Stack(Kind.AMMO, ammo, loose).create();
+            int count = ammoBudget(magazine, style == WeaponStyle.ROCKET ? 1 : maxSpareAmmo, random);
+            return new Stack(Kind.AMMO, ammo, count).create();
         }
     }
 
