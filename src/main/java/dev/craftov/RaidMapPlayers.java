@@ -10,12 +10,18 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.PacketDistributor;
 
-record RaidMapPlayers(List<Marker> markers) implements CustomPacketPayload {
-    static final Type<RaidMapPlayers> TYPE = new Type<>(Craftov.id("raid_map_players"));
+record RaidMapPlayers(List<Marker> markers, Rescue rescue) implements CustomPacketPayload {
+    static final Type<RaidMapPlayers> TYPE = new Type<>(Craftov.id("raid_map_players_v2"));
     static final StreamCodec<FriendlyByteBuf, RaidMapPlayers> CODEC =
             StreamCodec.ofMember(RaidMapPlayers::write, RaidMapPlayers::read);
 
-    record Marker(UUID player, String name, double x, double z, boolean dead) {}
+    record Marker(UUID player, String name, double x, double z, boolean dead, int downedTicks) {
+        boolean downed() {
+            return downedTicks > 0;
+        }
+    }
+
+    record Rescue(UUID target, int ticks) {}
 
     @Override
     public Type<RaidMapPlayers> type() {
@@ -34,7 +40,12 @@ record RaidMapPlayers(List<Marker> markers) implements CustomPacketPayload {
             buffer.writeDouble(marker.x);
             buffer.writeDouble(marker.z);
             buffer.writeBoolean(marker.dead);
+            buffer.writeVarInt(marker.downedTicks);
         }
+        buffer.writeNullable(rescue, (out, progress) -> {
+            out.writeUUID(progress.target);
+            out.writeVarInt(progress.ticks);
+        });
     }
 
     private static RaidMapPlayers read(FriendlyByteBuf buffer) {
@@ -43,8 +54,9 @@ record RaidMapPlayers(List<Marker> markers) implements CustomPacketPayload {
         var markers = new ArrayList<Marker>(count);
         for (int index = 0; index < count; index++) {
             markers.add(new Marker(buffer.readUUID(), buffer.readUtf(64),
-                    buffer.readDouble(), buffer.readDouble(), buffer.readBoolean()));
+                    buffer.readDouble(), buffer.readDouble(), buffer.readBoolean(), buffer.readVarInt()));
         }
-        return new RaidMapPlayers(List.copyOf(markers));
+        Rescue rescue = buffer.readNullable(in -> new Rescue(in.readUUID(), in.readVarInt()));
+        return new RaidMapPlayers(List.copyOf(markers), rescue);
     }
 }

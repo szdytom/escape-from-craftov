@@ -464,6 +464,7 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
     private boolean isEligible(LivingEntity entity) {
         if (entity == null || !entity.isAlive() || !ArenaWorld.inside(entity.position())) return false;
         if (entity instanceof Player player) return !player.isSpectator() && !player.isCreative()
+                && !(player instanceof net.minecraft.server.level.ServerPlayer serverPlayer && Craftov.isDowned(serverPlayer))
                 && outsideShelter(player.position(), 19);
         return entity instanceof YardGunner other && isRival(other);
     }

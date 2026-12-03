@@ -2,6 +2,8 @@ package dev.craftov;
 
 import com.mojang.logging.LogUtils;
 import com.tacz.guns.api.event.common.GunFirePostEvent;
+import com.tacz.guns.api.event.common.GunMeleeEvent;
+import com.tacz.guns.api.event.common.GunReloadEvent;
 import com.tacz.guns.api.event.common.GunShootEvent;
 import dev.craftovweight.CraftovWeight;
 import earth.terrarium.heracles.common.utils.ModUtils;
@@ -20,6 +22,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.LogicalSide;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.ModifyDefaultComponentsEvent;
@@ -71,7 +74,16 @@ public final class Craftov {
         bus.addListener(game::respawn);
         bus.addListener(game::syncDatapacks);
         bus.addListener(game::interact);
+        bus.addListener(game::rescueAt);
+        bus.addListener(game::rescueInteract);
         bus.addListener(game::interactTrader);
+        bus.addListener(game::attack);
+        bus.addListener(game::leftClick);
+        bus.addListener(game::useItem);
+        bus.addListener(game::useItemStart);
+        bus.addListener(game::swapHands);
+        bus.addListener(game::heal);
+        bus.addListener(game::pickupItem);
         bus.addListener(game::breakBlock);
         bus.addListener(Craftov::harvestTrap);
         bus.addListener(game::placeBlock);
@@ -89,6 +101,11 @@ public final class Craftov {
         bus.addListener(game::entityJoin);
         bus.addListener((GunShootEvent event) -> game.gunShot(event));
         bus.addListener((GunFirePostEvent event) -> game.gunFired(event));
+        bus.addListener((GunMeleeEvent event) -> game.gunMelee(event));
+        bus.addListener((GunReloadEvent event) -> {
+            if (event.getLogicalSide() == LogicalSide.SERVER && event.getEntity() instanceof ServerPlayer player
+                    && isDowned(player)) event.setCanceled(true);
+        });
         bus.addListener(OrnamentGuns::changed);
         bus.addListener(OrnamentGuns::gunProperties);
         bus.addListener(OrnamentGuns::headshot);
@@ -114,6 +131,10 @@ public final class Craftov {
         if (block != Blocks.TNT && block != Blocks.HEAVY_WEIGHTED_PRESSURE_PLATE) return false;
         // The client predicts mining from the block type. The server checks the raid's generated positions.
         return level.isClientSide() || player instanceof ServerPlayer serverPlayer && GAME.canMineTrap(serverPlayer, pos, block);
+    }
+
+    public static boolean isDowned(ServerPlayer player) {
+        return GAME.isDowned(player);
     }
 
     public static boolean managesManufacturing(MinecraftServer server) {

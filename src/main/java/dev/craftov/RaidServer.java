@@ -1,6 +1,7 @@
 package dev.craftov;
 
 import com.tacz.guns.api.event.common.GunFirePostEvent;
+import com.tacz.guns.api.event.common.GunMeleeEvent;
 import com.tacz.guns.api.event.common.GunShootEvent;
 import com.tacz.guns.entity.EntityKineticBullet;
 import com.tacz.guns.init.ModAttributes;
@@ -45,6 +46,7 @@ import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -73,8 +75,12 @@ import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
 import net.neoforged.neoforge.event.entity.living.LivingGetProjectileEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.LivingHealEvent;
+import net.neoforged.neoforge.event.entity.living.LivingSwapItemsEvent;
 import net.neoforged.neoforge.event.entity.living.LivingEntityUseItemEvent;
 import net.neoforged.neoforge.event.entity.player.ArrowLooseEvent;
+import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
+import net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerXpEvent;
@@ -102,7 +108,7 @@ final class RaidServer {
     private static final ResourceKey<Attribute> CARRY_CAPACITY = ResourceKey.create(Registries.ATTRIBUTE,
             ResourceLocation.fromNamespaceAndPath(CraftovWeight.ID, "carry_capacity"));
 
-    private enum Status { ALIVE, DISCONNECTED, DEAD }
+    private enum Status { ALIVE, DOWNED, DISCONNECTED, DEAD }
 
     private static final class Member {
         final String name;
@@ -112,6 +118,9 @@ final class RaidServer {
         Vec3 logoutPosition;
         long reconnectUntil;
         List<Carried> waiting = List.of();
+        RaidRevive revive;
+        Vec3 downedPosition;
+        ItemStack downedCursor = ItemStack.EMPTY;
         int recoveryAt;
         int recoveryLeft = RECOVERY_PER_RAID;
 
@@ -237,6 +246,7 @@ final class RaidServer {
             if (raid.preparation != null) raid.preparation.close();
             for (ServerPlayer player : server.getPlayerList().getPlayers()) {
                 if (raid.members.containsKey(player.getUUID())) {
+                    if (isDowned(player)) clearDownedPose(player);
                     setRaidBulletResistance(player, 0);
                     training(player, false);
                     takeInventory(player);
@@ -308,6 +318,12 @@ final class RaidServer {
         if (raid == null) return;
         raid.spectators.remove(id);
         Member member = raid.members.get(id);
+        stopRescuing(player, "unavailable");
+        if (member != null && member.status == Status.DOWNED) {
+            eliminate(player, member, member.downedPosition);
+            raid.spectators.remove(id);
+            return;
+        }
         if (member == null || member.status != Status.ALIVE) return;
         member.waiting = takeInventory(player);
         member.logoutPosition = ArenaWorld.inside(raid.destination, player.position()) ? player.position() : member.lastSafe;
@@ -342,7 +358,7 @@ final class RaidServer {
                     recover(player, member);
                 }
             }
-            if (raid.members.values().stream().allMatch(member -> member.status == Status.DEAD)) {
+            if (tickDowned() || raid.members.values().stream().allMatch(member -> member.status == Status.DEAD)) {
                 finish(false);
             } else {
                 activateTrader();
@@ -357,7 +373,7 @@ final class RaidServer {
                 if (player.serverLevel() != arena || !ArenaWorld.inside(raid.destination, player.position())) {
                     move(player, arena, Vec3.atBottomCenterOf(raid.site.spawn()), GameType.SPECTATOR);
                 }
-            } else if (!isActive(player) && !atBase(player) && !player.isCreative()) {
+            } else if (!isActive(player) && !isDowned(player) && !atBase(player) && !player.isCreative()) {
                 returnToBase(player);
             }
         }
@@ -366,29 +382,37 @@ final class RaidServer {
 
     private void updateMapPlayers() {
         var markers = new ArrayList<RaidMapPlayers.Marker>();
+        int now = server.getTickCount();
         for (var entry : raid.members.entrySet()) {
             var member = entry.getValue();
             Vec3 position = member.deathPosition;
+            int downedTicks = 0;
             if (member.status == Status.ALIVE) {
                 var player = server.getPlayerList().getPlayer(entry.getKey());
                 if (player == null || player.serverLevel() != arena) continue;
                 position = player.position();
+            } else if (member.status == Status.DOWNED) {
+                position = member.downedPosition;
+                downedTicks = member.revive.downedTicks(now);
             }
             if (position != null) {
                 markers.add(new RaidMapPlayers.Marker(entry.getKey(), member.name,
-                        position.x, position.z, member.status == Status.DEAD));
+                        position.x, position.z, member.status == Status.DEAD, downedTicks));
             }
         }
-        var payload = new RaidMapPlayers(markers);
         for (var player : arena.players()) {
             if (raid.members.containsKey(player.getUUID()) || raid.spectators.contains(player.getUUID())) {
-                payload.sendTo(player);
+                new RaidMapPlayers(markers, rescueProgress(player.getUUID(), now)).sendTo(player);
             }
         }
     }
 
     void interact(PlayerInteractEvent.RightClickBlock event) {
         if (config == null || !(event.getEntity() instanceof ServerPlayer player)) return;
+        if (isDowned(player)) {
+            event.setCanceled(true);
+            return;
+        }
         BlockPos pos = event.getPos();
         if (player.serverLevel() == base && !player.isSpectator()) {
             var workstation = manufacturing.station(pos);
@@ -575,6 +599,10 @@ final class RaidServer {
     }
 
     void breakBlock(BlockEvent.BreakEvent event) {
+        if (event.getPlayer() instanceof ServerPlayer player && isDowned(player)) {
+            event.setCanceled(true);
+            return;
+        }
         if (config == null || event.getLevel() != base || event.getPlayer().isCreative()) return;
         if (!(event.getPlayer() instanceof ServerPlayer player && atBase(player)
                 && insideBaseWalls(event.getPos()) && event.getState().is(Blocks.CHEST))) {
@@ -628,6 +656,13 @@ final class RaidServer {
     }
 
     void crossbowShot(ArrowLooseEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            if (isDowned(player)) {
+                event.setCanceled(true);
+                return;
+            }
+            stopRescuing(player, "attack");
+        }
         ItemStack crossbow = event.getBow();
         if (!crossbow.is(Items.CROSSBOW)
                 || !crossbow.getOrDefault(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.EMPTY).contains(Items.TNT)) {
@@ -689,8 +724,16 @@ final class RaidServer {
     }
 
     void gunShot(GunShootEvent event) {
-        if (event.getLogicalSide() == LogicalSide.SERVER && config != null
-                && event.getShooter() instanceof ServerPlayer player && !isActive(player)) event.setCanceled(true);
+        if (event.getLogicalSide() != LogicalSide.SERVER || config == null
+                || !(event.getShooter() instanceof ServerPlayer player)) return;
+        if (!isActive(player)) event.setCanceled(true);
+        else stopRescuing(player, "attack");
+    }
+
+    void gunMelee(GunMeleeEvent event) {
+        if (event.getLogicalSide() != LogicalSide.SERVER || !(event.getShooter() instanceof ServerPlayer player)) return;
+        if (isDowned(player)) event.setCanceled(true);
+        else stopRescuing(player, "attack");
     }
 
     void gunFired(GunFirePostEvent event) {
@@ -717,6 +760,7 @@ final class RaidServer {
 
     void combatDamage(LivingDamageEvent.Post event) {
         if (event.getNewDamage() <= 0) return;
+        if (event.getEntity() instanceof ServerPlayer victim) stopRescuing(victim, "hurt");
         var source = event.getSource();
         if (source.getEntity() instanceof ServerPlayer attacker && isActive(attacker)
                 && event.getEntity() instanceof YardGunner) noteCombat(attacker);
@@ -767,12 +811,229 @@ final class RaidServer {
     }
 
     void death(LivingDeathEvent event) {
-        if (raid == null) return;
-        if (event.getEntity() instanceof ServerPlayer player && isActive(player)) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        if (isDowned(player)) {
             event.setCanceled(true);
-            Member member = raid.members.get(player.getUUID());
-            eliminate(player, member, member.lastSafe);
+            player.setHealth(1);
+            return;
         }
+        if (!isActive(player)) return;
+        event.setCanceled(true);
+        Member member = raid.members.get(player.getUUID());
+        if (ArenaWorld.inside(raid.destination, player.position()) && arena.players().stream()
+                .anyMatch(other -> other != player && canRescueInRaid(other))) down(player, member);
+        else eliminate(player, member, member.lastSafe);
+    }
+
+    private void down(ServerPlayer player, Member member) {
+        stopRescuing(player, "unavailable");
+        member.status = Status.DOWNED;
+        member.revive = new RaidRevive(server.getTickCount());
+        member.downedPosition = player.isInLava() ? member.lastSafe : player.position();
+        member.downedCursor = player.containerMenu.getCarried();
+        player.containerMenu.setCarried(ItemStack.EMPTY);
+        player.closeContainer();
+        player.stopUsingItem();
+        player.stopRiding();
+        player.setPose(Pose.FALL_FLYING);
+        player.setForcedPose(Pose.FALL_FLYING);
+        player.setHealth(1);
+        player.setAbsorptionAmount(0);
+        keepDownedInPlace(player, member);
+        if (raid.extracting != null) {
+            for (ServerPlayer teammate : arena.players()) {
+                if (isActive(teammate)) reviveNotice(teammate, "extract");
+            }
+        }
+        cancelCountdown();
+        for (ServerPlayer teammate : arena.players()) {
+            if (teammate != player && isActive(teammate)) reviveNotice(teammate, "teammate_down", member.name);
+        }
+        updateMapPlayers();
+    }
+
+    private static void keepDownedInPlace(ServerPlayer player, Member member) {
+        Vec3 anchor = member.downedPosition;
+        double y = player.isInLava() ? member.lastSafe.y : player.getY();
+        if (player.isInLava()) anchor = member.lastSafe;
+        if (Math.abs(player.getX() - anchor.x) > 0.01 || Math.abs(player.getZ() - anchor.z) > 0.01 || player.getY() != y) {
+            player.connection.teleport(anchor.x, y, anchor.z, player.getYRot(), player.getXRot());
+        }
+        member.downedPosition = new Vec3(anchor.x, y, anchor.z);
+        player.setSprinting(false);
+        player.setDeltaMovement(0, Math.min(0, player.getDeltaMovement().y), 0);
+        player.resetFallDistance();
+        player.setRemainingFireTicks(0);
+    }
+
+    private static void clearDownedPose(ServerPlayer player) {
+        player.setForcedPose(null);
+        player.setPose(Pose.STANDING);
+    }
+
+    private boolean canRescueInRaid(ServerPlayer player) {
+        return isActive(player) && player.isAlive() && !player.isSpectator()
+                && ArenaWorld.inside(raid.destination, player.position());
+    }
+
+    private boolean tickDowned() {
+        if (raid.members.values().stream().noneMatch(member -> member.status == Status.DOWNED)) return false;
+        boolean noRescuers = arena.players().stream().noneMatch(this::canRescueInRaid);
+        int now = server.getTickCount();
+        for (var entry : raid.members.entrySet()) {
+            Member member = entry.getValue();
+            if (member.status != Status.DOWNED) continue;
+            ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
+            if (player == null) continue; // The logout handler eliminates the player before removal.
+            if (noRescuers || member.revive.downedTicks(now) == 0) {
+                eliminate(player, member, member.downedPosition);
+                if (!noRescuers) reviveNotice(player, "expired");
+            } else if (player.serverLevel() != arena || !ArenaWorld.inside(raid.destination, player.position())) {
+                eliminate(player, member, member.lastSafe);
+            } else {
+                keepDownedInPlace(player, member);
+                tickRescue(player, member, now);
+            }
+        }
+        return noRescuers;
+    }
+
+    void rescueAt(PlayerInteractEvent.EntityInteractSpecific event) {
+        if (event.getEntity() instanceof ServerPlayer player && handleRescueClick(player, event.getTarget(), event.getHand())) {
+            event.setCancellationResult(InteractionResult.CONSUME);
+            event.setCanceled(true);
+        }
+    }
+
+    void rescueInteract(PlayerInteractEvent.EntityInteract event) {
+        if (event.getEntity() instanceof ServerPlayer player && handleRescueClick(player, event.getTarget(), event.getHand())) {
+            event.setCancellationResult(InteractionResult.CONSUME);
+            event.setCanceled(true);
+        }
+    }
+
+    private boolean handleRescueClick(ServerPlayer player, Entity target, InteractionHand hand) {
+        if (isDowned(player)) return true;
+        if (!(target instanceof ServerPlayer teammate) || !isDowned(teammate) || !canRescueInRaid(player)) return false;
+        if (hand != InteractionHand.MAIN_HAND) return true;
+        Member member = raid.members.get(teammate.getUUID());
+        String obstruction = rescueObstruction(player, teammate);
+        if (obstruction != null) reviveNotice(player, obstruction);
+        else if (player.getUUID().equals(member.revive.rescuer())) return true;
+        else if (member.revive.rescuer() != null) reviveNotice(player, "occupied");
+        else if (rescueTarget(player.getUUID()) != null) reviveNotice(player, "already_rescuing");
+        else if (member.revive.start(player.getUUID(), server.getTickCount())) {
+            player.stopUsingItem();
+            updateMapPlayers();
+        }
+        return true;
+    }
+
+    private String rescueObstruction(ServerPlayer rescuer, ServerPlayer target) {
+        if (rescuer == null || !canRescueInRaid(rescuer) || target.serverLevel() != arena) return "unavailable";
+        if (rescuer.distanceToSqr(target) > RaidRevive.RANGE * RaidRevive.RANGE) return "range";
+        return rescuer.hasLineOfSight(target) ? null : "blocked";
+    }
+
+    private void tickRescue(ServerPlayer player, Member member, int now) {
+        if (member.revive.rescuer() == null) return;
+        ServerPlayer rescuer = server.getPlayerList().getPlayer(member.revive.rescuer());
+        String obstruction = rescueObstruction(rescuer, player);
+        if (obstruction != null) {
+            interruptRescue(player, member, obstruction);
+        } else if (member.revive.canComplete(now)) {
+            member.status = Status.ALIVE;
+            member.revive = null;
+            member.downedPosition = null;
+            clearDownedPose(player);
+            player.setAbsorptionAmount(0);
+            player.setHealth(RaidRevive.REVIVED_HEALTH);
+            noteCombat(player);
+            ItemStack cursor = member.downedCursor;
+            member.downedCursor = ItemStack.EMPTY;
+            if (!cursor.isEmpty()) {
+                player.getInventory().add(cursor);
+                player.inventoryMenu.setCarried(cursor);
+                player.inventoryMenu.broadcastChanges();
+            }
+            reviveNotice(player, "revived", rescuer.getGameProfile().getName());
+            reviveNotice(rescuer, "rescued", member.name);
+            player.playNotifySound(SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.6F, 1.1F);
+            rescuer.playNotifySound(SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.6F, 1.1F);
+            updateMapPlayers();
+        }
+    }
+
+    private Map.Entry<UUID, Member> rescueTarget(UUID rescuer) {
+        if (raid == null) return null;
+        for (var entry : raid.members.entrySet()) {
+            RaidRevive revive = entry.getValue().revive;
+            if (revive != null && rescuer.equals(revive.rescuer())) return entry;
+        }
+        return null;
+    }
+
+    private RaidMapPlayers.Rescue rescueProgress(UUID player, int now) {
+        Member member = raid.members.get(player);
+        if (member != null && member.revive != null && member.revive.rescuer() != null) {
+            return new RaidMapPlayers.Rescue(player, member.revive.rescueTicks(now));
+        }
+        var target = rescueTarget(player);
+        return target == null ? null : new RaidMapPlayers.Rescue(target.getKey(), target.getValue().revive.rescueTicks(now));
+    }
+
+    private void stopRescuing(ServerPlayer player, String reason) {
+        var target = rescueTarget(player.getUUID());
+        if (target == null) return;
+        interruptRescue(server.getPlayerList().getPlayer(target.getKey()), target.getValue(), reason);
+    }
+
+    private void interruptRescue(ServerPlayer target, Member member, String reason) {
+        UUID rescuerId = member.revive.rescuer();
+        if (rescuerId == null) return;
+        member.revive.interrupt();
+        ServerPlayer rescuer = server.getPlayerList().getPlayer(rescuerId);
+        if (rescuer != null) reviveNotice(rescuer, reason);
+        if (target != null) reviveNotice(target, reason);
+        updateMapPlayers();
+    }
+
+    private static void reviveNotice(ServerPlayer player, String key, Object... arguments) {
+        player.displayClientMessage(Component.translatable("revive.craftov." + key, arguments), true);
+    }
+
+    void attack(AttackEntityEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            if (isDowned(player)) event.setCanceled(true);
+            else stopRescuing(player, "attack");
+        }
+    }
+
+    void leftClick(PlayerInteractEvent.LeftClickBlock event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            if (isDowned(player)) event.setCanceled(true);
+            else stopRescuing(player, "attack");
+        }
+    }
+
+    void useItem(PlayerInteractEvent.RightClickItem event) {
+        if (event.getEntity() instanceof ServerPlayer player && isDowned(player)) event.setCanceled(true);
+    }
+
+    void useItemStart(LivingEntityUseItemEvent.Start event) {
+        if (event.getEntity() instanceof ServerPlayer player && isDowned(player)) event.setCanceled(true);
+    }
+
+    void swapHands(LivingSwapItemsEvent.Hands event) {
+        if (event.getEntity() instanceof ServerPlayer player && isDowned(player)) event.setCanceled(true);
+    }
+
+    void heal(LivingHealEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player && isDowned(player)) event.setCanceled(true);
+    }
+
+    void pickupItem(ItemEntityPickupEvent.Pre event) {
+        if (event.getPlayer() instanceof ServerPlayer player && isDowned(player)) event.setCanPickup(TriState.FALSE);
     }
 
     void enemyDrops(LivingDropsEvent event) {
@@ -921,6 +1182,16 @@ final class RaidServer {
     }
 
     private void eliminate(ServerPlayer player, Member member, Vec3 position) {
+        stopRescuing(player, "unavailable");
+        boolean wasDowned = member.status == Status.DOWNED;
+        if (wasDowned) {
+            interruptRescue(player, member, "unavailable");
+            clearDownedPose(player);
+            drop(position, member.downedCursor);
+            member.downedCursor = ItemStack.EMPTY;
+            member.revive = null;
+            member.downedPosition = null;
+        }
         takeInventory(player).forEach(item -> drop(position, item.stack));
         member.status = Status.DEAD;
         member.deathPosition = player.serverLevel() == arena && ArenaWorld.inside(raid.destination, player.position())
@@ -930,6 +1201,7 @@ final class RaidServer {
         cancelCountdown();
         spectate(player);
         notifyRaid(player.getGameProfile().getName() + " is out. Their gear can be recovered.");
+        if (wasDowned) updateMapPlayers();
     }
 
     private void drop(Vec3 point, ItemStack stack) {
@@ -958,7 +1230,9 @@ final class RaidServer {
     private void requestExtract(ServerPlayer player, ArenaWorld.Exit exit) {
         if (raid.extracting != null) return;
         if (!canExtract(exit)) {
-            message(player, "Gather every living teammate on this pad.");
+            if (raid.members.values().stream().anyMatch(member -> member.status == Status.DOWNED)) {
+                reviveNotice(player, "extract");
+            } else message(player, "Gather every living teammate on this pad.");
             return;
         }
         raid.extracting = exit;
@@ -971,7 +1245,7 @@ final class RaidServer {
         boolean anyAlive = false;
         for (var entry : raid.members.entrySet()) {
             if (entry.getValue().status == Status.DEAD) continue;
-            if (entry.getValue().status == Status.DISCONNECTED) return false;
+            if (entry.getValue().status != Status.ALIVE) return false;
             ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
             if (player == null || player.serverLevel() != arena || !exit.zone().contains(player.position())) return false;
             anyAlive = true;
@@ -1005,6 +1279,11 @@ final class RaidServer {
         if (raid == null || player.serverLevel() != arena) return false;
         Member member = raid.members.get(player.getUUID());
         return member != null && member.status == Status.ALIVE;
+    }
+
+    boolean isDowned(ServerPlayer player) {
+        Member member = raid == null ? null : raid.members.get(player.getUUID());
+        return member != null && member.status == Status.DOWNED;
     }
 
     private boolean atBase(ServerPlayer player) {

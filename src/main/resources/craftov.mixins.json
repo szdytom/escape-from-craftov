@@ -6,6 +6,8 @@
   "mixins": [
     "LevelDaylightMixin",
     "PlayerMixin",
+    "ServerPlayerReviveMixin",
+    "DownedInventoryMixin",
     "CraftingMenuMixin",
     "ServerPlayerRecipesMixin",
     "CrafterBlockMixin",

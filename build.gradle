@@ -98,8 +98,15 @@ def checkOrnaments = tasks.register('checkOrnaments', JavaExec) {
     mainClass = 'dev.craftov.OrnamentCheck'
 }
 
+def checkRaidRevive = tasks.register('checkRaidRevive', JavaExec) {
+    group = 'verification'
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.craftov.RaidReviveCheck'
+}
+
 tasks.named('check') {
-    dependsOn checkRaidLayouts, checkSnowLayouts, checkGunnerReaction, checkQuestProgression, checkOrnaments
+    dependsOn checkRaidLayouts, checkSnowLayouts, checkGunnerReaction, checkQuestProgression, checkOrnaments, checkRaidRevive
 }
 
 tasks.withType(AbstractArchiveTask).configureEach {

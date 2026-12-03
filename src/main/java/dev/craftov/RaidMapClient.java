@@ -158,6 +158,7 @@ final class RaidMapClient {
             if (!map.isEmpty()) textures.release(TEXTURE);
             MINIMAP.clear(client);
             players = List.of();
+            RaidReviveClient.reset();
             waypoint = null;
         } else {
             int size = incoming.size();
@@ -176,7 +177,10 @@ final class RaidMapClient {
     }
 
     static void receive(RaidMapPlayers incoming) {
-        if (!map.isEmpty()) players = incoming.markers();
+        if (!map.isEmpty()) {
+            players = incoming.markers();
+            RaidReviveClient.receive(incoming);
+        }
     }
 
     private static boolean available(Minecraft client) {
@@ -367,20 +371,29 @@ final class RaidMapClient {
             if (!view.contains(point)) continue;
             var info = client.player.connection.getPlayerInfo(marker.player());
             var skin = info == null ? DefaultPlayerSkin.get(marker.player()) : info.getSkin();
-            drawAvatar(graphics, point, skin, size, marker.dead());
+            drawAvatar(graphics, point, skin, size, marker.dead(), marker.downed());
         }
         var position = client.player.getPosition(partialTick);
         var point = view.point(position.x, position.z);
         if (view.contains(point)) {
-            drawAvatar(graphics, point, client.player.getSkin(), size, false);
+            boolean downed = players.stream().anyMatch(marker -> marker.downed() && marker.player().equals(client.player.getUUID()));
+            drawAvatar(graphics, point, client.player.getSkin(), size, false, downed);
         }
     }
 
-    private static void drawAvatar(GuiGraphics graphics, MapPoint point, PlayerSkin skin, int size, boolean dead) {
+    private static void drawAvatar(GuiGraphics graphics, MapPoint point, PlayerSkin skin, int size, boolean dead, boolean downed) {
         int x = point.x - size / 2;
         int z = point.z - size / 2;
         if (!dead) {
             PlayerFaceRenderer.draw(graphics, skin, x, z, size);
+            if (downed) {
+                graphics.renderOutline(x - 1, z - 1, size + 2, size + 2, RaidReviveClient.AMBER);
+                int badgeX = x + size - 2;
+                int badgeY = z + size - 2;
+                graphics.fill(badgeX - 2, badgeY - 2, badgeX + 3, badgeY + 3, PANEL);
+                graphics.fill(badgeX - 2, badgeY, badgeX + 3, badgeY + 1, RaidReviveClient.AMBER);
+                graphics.fill(badgeX, badgeY - 2, badgeX + 1, badgeY + 3, RaidReviveClient.AMBER);
+            }
             return;
         }
 
@@ -399,7 +412,7 @@ final class RaidMapClient {
     }
 
     private static MapPoint playerPoint(Minecraft client, View view, RaidMapPlayers.Marker marker, float partialTick) {
-        if (!marker.dead()) {
+        if (!marker.dead() && !marker.downed()) {
             var player = client.level.getPlayerByUUID(marker.player());
             if (player != null && !player.isSpectator()) {
                 var position = player.getPosition(partialTick);
@@ -412,12 +425,20 @@ final class RaidMapClient {
     private static Component avatarLabel(Minecraft client, View view, float partialTick, int mouseX, int mouseY) {
         if (!view.contains(mouseX, mouseY)) return null;
         var position = client.player.getPosition(partialTick);
-        if (overAvatar(view, view.point(position.x, position.z), mouseX, mouseY)) return client.player.getName();
+        if (overAvatar(view, view.point(position.x, position.z), mouseX, mouseY)) {
+            for (var marker : players) {
+                if (marker.player().equals(client.player.getUUID()) && marker.downed()) {
+                    return Component.translatable("map.craftov.downed", marker.name());
+                }
+            }
+            return client.player.getName();
+        }
         for (var marker : players.reversed()) {
             if (marker.player().equals(client.player.getUUID())) continue;
             if (overAvatar(view, playerPoint(client, view, marker, partialTick), mouseX, mouseY)) {
-                return marker.dead() ? Component.translatable("map.craftov.fallen", marker.name())
-                        : Component.literal(marker.name());
+                if (marker.dead()) return Component.translatable("map.craftov.fallen", marker.name());
+                if (marker.downed()) return Component.translatable("map.craftov.downed", marker.name());
+                return Component.literal(marker.name());
             }
         }
         return null;
