@@ -445,9 +445,10 @@ final class TradeScreen extends AbstractContainerScreen<TradeMenu> {
     private void filterOffers() {
         if (displayed == null) return;
         String term = query.strip().toLowerCase(Locale.ROOT);
+        var english = term.isEmpty() ? null : TradeSearch.englishLanguage(minecraft.getResourceManager());
         visible = displayed.offers().stream()
                 .filter(offer -> category == null || category.equals(offer.category()))
-                .filter(offer -> offer.name().getString().toLowerCase(Locale.ROOT).contains(term))
+                .filter(offer -> term.isEmpty() || TradeSearch.matches(offer, term, english))
                 .toList();
         if (visible.stream().noneMatch(offer -> offer.id().equals(chosenOffer))) chosenOffer = null;
         scroll(0);

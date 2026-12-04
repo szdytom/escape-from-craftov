@@ -1,7 +1,11 @@
 package dev.craftov;
 
 import com.tacz.guns.api.event.common.GunShootEvent;
+import com.tacz.guns.api.item.IAmmo;
+import com.tacz.guns.api.item.IAttachment;
+import com.tacz.guns.api.item.IGun;
 import dev.craftovweight.WeightClient;
+import dev.tradeui.TradeSearch;
 import dev.tradeui.TradeUi;
 import java.util.List;
 import net.minecraft.ChatFormatting;
@@ -30,6 +34,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.event.AnvilUpdateEvent;
 import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
@@ -50,6 +55,16 @@ final class CraftovClient {
 
     static boolean hasTradePrices() {
         return tradePrices != null;
+    }
+
+    @SubscribeEvent
+    public static void registerTradeSearch(RegisterMenuScreensEvent event) {
+        TradeSearch.registerVariantId(stack -> switch (stack.getItem()) {
+            case IGun gun -> gun.getGunId(stack);
+            case IAmmo ammo -> ammo.getAmmoId(stack);
+            case IAttachment attachment -> attachment.getAttachmentId(stack);
+            default -> null;
+        });
     }
 
     @SubscribeEvent

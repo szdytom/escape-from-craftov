@@ -1,7 +1,7 @@
 {
   "trade_ui.buy": "购买",
   "trade_ui.sell": "回收",
-  "trade_ui.search": "搜索商品",
+  "trade_ui.search": "名称或物品 ID",
   "trade_ui.all": "全部分类",
   "trade_ui.quantity": "数量",
   "trade_ui.max": "最多",

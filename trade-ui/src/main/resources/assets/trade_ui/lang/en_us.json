@@ -1,7 +1,7 @@
 {
   "trade_ui.buy": "Buy",
   "trade_ui.sell": "Sell",
-  "trade_ui.search": "Search goods",
+  "trade_ui.search": "Name or item ID",
   "trade_ui.all": "All categories",
   "trade_ui.quantity": "Quantity",
   "trade_ui.max": "Max",
