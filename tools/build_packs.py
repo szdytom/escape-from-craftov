@@ -177,16 +177,8 @@ def lobby_warehouse(s):
 
 def lobby_back_wall(s):
     s.box(11, 2, 23, 31, 5, 23, "oak_planks")
-    shelf_patterns = ((0, 1, 3, 5), (0, 2, 3, 4, 5), (0, 1, 2, 4), (1, 2, 3, 4))
-    for y in range(2, 5):
-        for x in (12, 13, 14, 15, 16, 26, 27, 28, 29, 30):
-            slots = shelf_patterns[(x + y) % len(shelf_patterns)]
-            books = [{"Slot": (1, slot), "id": (8, "minecraft:book"), "count": (3, 1)} for slot in slots]
-            s.block(x, y, 23, "chiseled_bookshelf", {
-                "id": (8, "minecraft:chiseled_bookshelf"),
-                "last_interacted_slot": (3, -1),
-                "Items": (9, (10, books)),
-            }, facing="north", **{f"slot_{slot}_occupied": "true" for slot in slots})
+    for x in (12, 26):
+        s.box(x, 2, 23, x + 4, 4, 23, "bookshelf")
 
     s.box(18, 0, 21, 24, 0, 23, "bricks")
     s.block(21, 0, 20, "sea_lantern")

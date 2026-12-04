@@ -227,6 +227,7 @@ final class RaidServer {
             team.baseTradeUpdated = true;
         }
         if (!team.baseCookyardUpdated) team.baseCookyardUpdated = BaseCookyard.upgrade(base, config.base());
+        if (!team.baseBookshelvesUpdated) team.baseBookshelvesUpdated = BaseBookshelves.upgrade(base, config.base());
         manufacturing.placeStations(base, team);
         placeRepairAnvil();
         boolean interrupted = team.arenaDirty || !team.inFlight.isEmpty();

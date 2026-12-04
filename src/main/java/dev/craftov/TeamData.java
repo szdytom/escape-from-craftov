@@ -29,6 +29,7 @@ final class TeamData extends SavedData {
     boolean basePlaced;
     boolean baseTradeUpdated;
     boolean baseCookyardUpdated;
+    boolean baseBookshelvesUpdated;
     boolean baseStorageUpdated;
     int storageGalleryColumns;
     BlockPos repairAnvil;
@@ -99,6 +100,7 @@ final class TeamData extends SavedData {
         state.basePlaced = root.getBoolean("basePlaced");
         state.baseTradeUpdated = root.getBoolean("baseTradeUpdated");
         state.baseCookyardUpdated = root.getBoolean("baseCookyardUpdated");
+        state.baseBookshelvesUpdated = root.getBoolean("baseBookshelvesUpdated");
         state.baseStorageUpdated = root.getBoolean("baseStorageUpdated");
         state.storageGalleryColumns = Math.max(0, root.getInt("storageGalleryColumns"));
         if (root.contains("repairAnvil", Tag.TAG_LONG)) state.repairAnvil = BlockPos.of(root.getLong("repairAnvil"));
@@ -160,6 +162,7 @@ final class TeamData extends SavedData {
         root.putBoolean("basePlaced", basePlaced);
         root.putBoolean("baseTradeUpdated", baseTradeUpdated);
         root.putBoolean("baseCookyardUpdated", baseCookyardUpdated);
+        root.putBoolean("baseBookshelvesUpdated", baseBookshelvesUpdated);
         root.putBoolean("baseStorageUpdated", baseStorageUpdated);
         root.putInt("storageGalleryColumns", storageGalleryColumns);
         if (repairAnvil != null) root.putLong("repairAnvil", repairAnvil.asLong());
