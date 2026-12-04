@@ -404,7 +404,7 @@
   "item.craftov.ornament_food": "进食效率",
   "item.craftov.ornament_food.effect": "行动中进食平均饥饿值和饱和度回复 +%s%%",
   "item.craftov.ornament_recovery": "脱战回血",
-  "item.craftov.ornament_recovery.effect": "脱战 10 秒后每 %s 秒恢复半颗心（每局最多 2 颗心）",
+  "item.craftov.ornament_recovery.effect": "脱战 10 秒后每 %s 秒恢复半颗心",
   "item.craftov.ornament_armor": "护甲",
   "item.craftov.ornament_armor.effect": "护甲值 +%s",
   "item.craftov.ornament_blast": "防爆",

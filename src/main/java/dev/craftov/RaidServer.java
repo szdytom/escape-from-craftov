@@ -99,7 +99,6 @@ final class RaidServer {
     private static final String WARDEN_KEY = "craftov_warden_key";
     private static final long RECONNECT_MILLIS = 60_000;
     private static final int RECOVERY_DELAY = 10 * 20;
-    private static final int RECOVERY_PER_RAID = 4;
     private static final TagKey<Block> BREACHABLE = TagKey.create(Registries.BLOCK, Craftov.id("breachable"));
     private static final ResourceLocation RAID_BULLET_RESISTANCE = Craftov.id("raid_bullet_resistance");
     private static final ResourceLocation TRAINING_MOBILITY = Craftov.id("training_mobility");
@@ -120,7 +119,6 @@ final class RaidServer {
         Vec3 downedPosition;
         ItemStack downedCursor = ItemStack.EMPTY;
         int recoveryAt;
-        int recoveryLeft = RECOVERY_PER_RAID;
 
         Member(String name, Vec3 spawn) {
             this.name = name;
@@ -790,12 +788,10 @@ final class RaidServer {
 
     private void recover(ServerPlayer player, Member member) {
         int now = server.getTickCount();
-        if (member.recoveryLeft == 0 || now < member.recoveryAt || !player.isHurt()) return;
+        if (now < member.recoveryAt || !player.isHurt()) return;
         int interval = Ornaments.value(player, Ornaments.Effect.RECOVERY);
         if (interval == 0) return;
-        float before = player.getHealth();
         player.heal(1);
-        if (player.getHealth() > before) member.recoveryLeft--;
         member.recoveryAt = now + 20 * interval;
     }
 

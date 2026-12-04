@@ -404,7 +404,7 @@
   "item.craftov.ornament_food": "Food Efficiency",
   "item.craftov.ornament_food.effect": "+%s%% expected hunger and saturation from food during raids",
   "item.craftov.ornament_recovery": "Recovery",
-  "item.craftov.ornament_recovery.effect": "After 10s out of combat, heal half a heart every %s seconds (up to 2 hearts per raid)",
+  "item.craftov.ornament_recovery.effect": "After 10s out of combat, heal half a heart every %s seconds",
   "item.craftov.ornament_armor": "Armor",
   "item.craftov.ornament_armor.effect": "+%s armor",
   "item.craftov.ornament_blast": "Blast Resistance",
