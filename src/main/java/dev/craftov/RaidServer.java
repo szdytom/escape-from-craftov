@@ -100,6 +100,7 @@ final class RaidServer {
     private static final int BASE_WIDTH = 33;
     private static final int BASE_HEIGHT = 8;
     private static final int BASE_DEPTH = 25;
+    private static final int MAX_SQUAD_SIZE = 4;
     private static final int EXTRACT_TICKS = 100;
     private static final String RAID_SEED = "craftov_raid_seed";
     private static final String WARDEN_KEY = "craftov_warden_key";
@@ -144,7 +145,7 @@ final class RaidServer {
         final Map<Integer, List<RaidEncounters.Encounter>> pendingMercenaries = new LinkedHashMap<>();
         final Map<Integer, YardGunner.MercenarySquad> mercenarySquads = new LinkedHashMap<>();
         ArenaPreparation preparation;
-        List<UUID> squad = List.of();
+        final List<UUID> squad;
         int progressNotice;
         final Set<UUID> spectators = new HashSet<>();
         ArenaWorld.Site site;
@@ -161,9 +162,10 @@ final class RaidServer {
         RaidWildlife wildlife;
         boolean snowSecondPhase;
 
-        Raid(long seed, RaidDestination destination) {
+        Raid(long seed, RaidDestination destination, List<UUID> squad) {
             this.seed = seed;
             this.destination = destination;
+            this.squad = squad;
         }
     }
 
@@ -1453,7 +1455,7 @@ final class RaidServer {
     }
 
     boolean isReady(ServerPlayer player) {
-        return ready.contains(player.getUUID());
+        return ready.contains(player.getUUID()) && atBase(player) && !player.isSpectator();
     }
 
     void toggleReady(ServerPlayer player) {
@@ -1467,6 +1469,7 @@ final class RaidServer {
     }
 
     void launch(ServerPlayer initiator, RaidDestination destination) {
+        if (raid != null) return;
         if (destination == RaidDestination.CINDER && !team.cinderUnlocked) {
             initiator.sendSystemMessage(Component.translatable("deployment.craftov.cinder_hint"));
             return;
@@ -1481,23 +1484,21 @@ final class RaidServer {
                 return;
             }
         }
-        if (raid != null || !isReady(initiator)) {
-            message(initiator, "Mark yourself ready before deploying.");
+        var squad = List.copyOf(server.getPlayerList().getPlayers());
+        var unready = unreadyPlayerNames(squad);
+        if (!unready.isEmpty()) {
+            initiator.sendSystemMessage(Component.translatable("deployment.craftov.unready", String.join(", ", unready)));
             return;
         }
-        List<ServerPlayer> squad = server.getPlayerList().getPlayers().stream()
-                .filter(this::atBase).filter(this::isReady).toList();
-        if (squad.isEmpty() || squad.size() > 4) {
-            message(initiator, "Deployment requires one to four ready players.");
+        if (squad.isEmpty() || squad.size() > MAX_SQUAD_SIZE) {
+            initiator.sendSystemMessage(Component.translatable("deployment.craftov.squad_size", MAX_SQUAD_SIZE));
             return;
         }
 
-        var next = new Raid(base.getRandom().nextLong(), destination);
-        next.squad = squad.stream().map(ServerPlayer::getUUID).toList();
+        var next = new Raid(base.getRandom().nextLong(), destination, squad.stream().map(ServerPlayer::getUUID).toList());
         arena = server.getLevel(destination.dimension);
         next.preparation = new ArenaPreparation(arena, config.district(destination), destination, next.seed);
         raid = next;
-        ready.clear();
         team.arenaDirty = true;
         team.setDirty();
         base.getDataStorage().save();
@@ -1505,14 +1506,30 @@ final class RaidServer {
                 destination.title())));
     }
 
+    private List<String> unreadyPlayerNames(List<ServerPlayer> squad) {
+        return squad.stream().filter(player -> !isReady(player))
+                .map(player -> player.getGameProfile().getName()).toList();
+    }
+
+    private boolean checkPreparingSquad(List<ServerPlayer> squad) {
+        var unready = unreadyPlayerNames(squad);
+        if (unready.isEmpty() && squad.size() == raid.squad.size()
+                && squad.stream().allMatch(player -> raid.squad.contains(player.getUUID()))) return true;
+
+        cancelPreparation();
+        var notice = unready.isEmpty()
+                ? Component.translatable("deployment.craftov.roster_changed")
+                : Component.translatable("deployment.craftov.preparation_unready", String.join(", ", unready));
+        squad.forEach(player -> player.sendSystemMessage(notice));
+        return false;
+    }
+
     private void tickPreparation() {
         var next = raid;
-        var squad = next.squad.stream().map(server.getPlayerList()::getPlayer)
-                .filter(player -> player != null && atBase(player)).toList();
-        if (squad.isEmpty()) {
-            cancelPreparation();
-            return;
-        }
+        var squad = List.copyOf(server.getPlayerList().getPlayers());
+        if (!checkPreparingSquad(squad)) return;
+
+        ArenaWorld.Site site;
         try {
             var layout = next.preparation.step();
             if (layout == null) {
@@ -1532,23 +1549,23 @@ final class RaidServer {
                     pendingObjectives);
             if (next.destination == RaidDestination.SNOW) {
                 next.snow = new SnowArena(layout.snow(), snowCatalog);
-                next.site = next.snow.assemble(arena, layout, squad.size());
+                site = next.snow.assemble(arena, layout, squad.size());
             } else {
                 List<RaidConfig.Stack> starterKit = List.of();
                 if (next.destination == RaidDestination.YARD) {
                     starterKit = Operations.complete(team, Operations.OPEN) ? rules().repeatStarter() : rules().starter();
                 }
-                next.site = ArenaWorld.placeSites(arena, config, next.destination, layout, next.seed, squad.size(),
+                site = ArenaWorld.placeSites(arena, config, next.destination, layout, next.seed, squad.size(),
                         !team.cinderUnlocked, starterKit, supplies);
             }
             var district = config.district(next.destination);
-            next.operations = new FieldOperations(arena, next.site, district, pendingObjectives, next.destination,
+            next.operations = new FieldOperations(arena, site, district, pendingObjectives, next.destination,
                     next.seed, next.serviceBridge);
-            next.map = RaidMap.create(layout, next.site.exits(), next.destination, district)
+            next.map = RaidMap.create(layout, site.exits(), next.destination, district)
                     .withObjectives(next.operations.markers()).withObjectives(supplies.markers());
             next.wildlife = new RaidWildlife(next.destination, layout, next.seed);
             if (next.serviceBridge != null) next.map = next.map.withServiceBridge(layout.terrain(), next.serviceBridge);
-            for (var encounter : next.site.encounters()) {
+            for (var encounter : site.encounters()) {
                 if (encounter.duty() == RaidEncounters.Duty.MERCENARY) {
                     next.pendingMercenaries.computeIfAbsent(encounter.group(), unused -> new ArrayList<>()).add(encounter);
                 } else {
@@ -1562,8 +1579,13 @@ final class RaidServer {
             return;
         }
 
+        squad = List.copyOf(server.getPlayerList().getPlayers());
+        if (!checkPreparingSquad(squad)) return;
+
         next.preparation.close();
         next.preparation = null;
+        next.site = site;
+        ready.clear();
         for (int index = 0; index < squad.size(); index++) {
             var player = squad.get(index);
             var point = Vec3.atBottomCenterOf(next.site.spawns().get(index));
