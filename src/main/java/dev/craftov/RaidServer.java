@@ -1,5 +1,6 @@
 package dev.craftov;
 
+import com.tacz.guns.api.event.common.GunFireEvent;
 import com.tacz.guns.api.event.common.GunFirePostEvent;
 import com.tacz.guns.api.event.common.GunMeleeEvent;
 import com.tacz.guns.api.event.common.GunShootEvent;
@@ -21,6 +22,7 @@ import java.util.Set;
 import java.util.UUID;
 import net.minecraft.advancements.CriteriaTriggers;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -59,12 +61,15 @@ import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.fml.LogicalSide;
 import net.neoforged.neoforge.common.util.TriState;
+import net.neoforged.neoforge.event.AnvilUpdateEvent;
+import net.neoforged.neoforge.event.OnDatapackSyncEvent;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
@@ -80,7 +85,6 @@ import net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerXpEvent;
-import net.neoforged.neoforge.event.OnDatapackSyncEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.level.ExplosionEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
@@ -207,6 +211,7 @@ final class RaidServer {
             team.baseTradeUpdated = true;
         }
         manufacturing.placeStations(base, team);
+        placeRepairAnvil();
         boolean interrupted = team.arenaDirty || !team.inFlight.isEmpty();
         if (interrupted) {
             team.clearOnLogin.addAll(team.inFlight);
@@ -730,9 +735,24 @@ final class RaidServer {
         else stopRescuing(player, "attack");
     }
 
+    void gunFire(GunFireEvent event) {
+        if (config != null && event.getLogicalSide() == LogicalSide.SERVER && event.getShooter() instanceof ServerPlayer
+                && GunDurability.blocked(event.getGunItemStack())) event.setCanceled(true);
+    }
+
     void gunFired(GunFirePostEvent event) {
-        if (event.getLogicalSide() != LogicalSide.SERVER || !(event.getShooter() instanceof ServerPlayer player)
-                || !isActive(player)) return;
+        if (config == null || event.getLogicalSide() != LogicalSide.SERVER
+                || !(event.getShooter() instanceof ServerPlayer player)) return;
+        var gun = event.getGunItemStack();
+        var condition = GunDurability.condition(gun, rules().gunDurability());
+        if (condition != null && !condition.blocked()) {
+            var worn = new GunDurability.Condition(condition.maximum(), condition.remaining() - 1);
+            GunDurability.set(gun, worn);
+            player.getInventory().setChanged();
+            if (worn.worn() != condition.worn() && gun == player.getMainHandItem()) OrnamentGuns.refresh(player);
+            if (worn.blocked()) player.displayClientMessage(GunDurability.repairWarning(), true);
+        }
+        if (!isActive(player)) return;
         noteCombat(player);
         Vec3 shot = player.position();
         var listeners = arena.getEntitiesOfClass(YardGunner.class, player.getBoundingBox().inflate(YardGunner.MAX_HEARING),
@@ -1061,7 +1081,11 @@ final class RaidServer {
         }
         if (!weapon.isEmpty()) CustomData.update(DataComponents.CUSTOM_DATA, weapon,
                 tag -> tag.putBoolean("craftov_salvaged_weapon", true));
+        int carriedStart = loot.size();
         gunner.collectCarriedLoot(loot);
+        for (int i = carriedStart; i < loot.size(); i++) {
+            GunDurability.salvage(loot.get(i), rules().gunDurability(), gunner.getRandom());
+        }
         if (encounter.duty() == RaidEncounters.Duty.BOMBER) {
             loot.stream().filter(stack -> stack.is(Items.CROSSBOW))
                     .forEach(stack -> stack.set(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.EMPTY));
@@ -1294,6 +1318,39 @@ final class RaidServer {
         return local.getX() > 0 && local.getX() < BASE_WIDTH - 1
                 && local.getY() > 0 && local.getY() < BASE_HEIGHT - 1
                 && local.getZ() > 0 && local.getZ() < BASE_DEPTH - 1;
+    }
+
+    private void placeRepairAnvil() {
+        BlockPos preferred = config.base().origin().offset(12, 1, 4);
+        BlockPos saved = team.repairAnvil;
+        if (saved != null && canPlaceRepairAnvil(saved)) {
+            base.setBlockAndUpdate(saved, Blocks.ANVIL.defaultBlockState());
+            return;
+        }
+        for (BlockPos pos : BlockPos.withinManhattan(preferred, 7, 0, 5)) {
+            if (!canPlaceRepairAnvil(pos)) continue;
+            team.repairAnvil = pos.immutable();
+            base.setBlockAndUpdate(pos, Blocks.ANVIL.defaultBlockState());
+            team.setDirty();
+            return;
+        }
+        team.repairAnvil = null;
+        Craftov.LOG.warn("Could not find space for the base repair anvil near {}", preferred);
+    }
+
+    private boolean canPlaceRepairAnvil(BlockPos pos) {
+        return insideBaseWalls(pos) && base.getBlockState(pos.below()).isFaceSturdy(base, pos.below(), Direction.UP)
+                && (base.getBlockState(pos).is(BlockTags.ANVIL) || base.isEmptyBlock(pos) && base.isEmptyBlock(pos.above()));
+    }
+
+    boolean permanentAnvil(Level level, BlockPos pos) {
+        return level == base && team != null && pos.equals(team.repairAnvil);
+    }
+
+    void repairGun(AnvilUpdateEvent event) {
+        if (prices != null && event.getPlayer() instanceof ServerPlayer player && player.getServer() == server) {
+            GunRepair.update(event, prices);
+        }
     }
 
     private void openDeployment(ServerPlayer player, BlockPos pos) {

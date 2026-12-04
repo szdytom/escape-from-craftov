@@ -1,6 +1,7 @@
 package dev.craftov;
 
 import com.mojang.logging.LogUtils;
+import com.tacz.guns.api.event.common.GunFireEvent;
 import com.tacz.guns.api.event.common.GunFirePostEvent;
 import com.tacz.guns.api.event.common.GunMeleeEvent;
 import com.tacz.guns.api.event.common.GunReloadEvent;
@@ -58,6 +59,7 @@ public final class Craftov {
 
     public Craftov(IEventBus modBus) {
         Ornaments.register(modBus, ITEMS);
+        GunDurability.register(modBus);
         ITEMS.register(modBus);
         CraftovWeight.addEquipmentSource(Ornaments::equipped);
         modBus.addListener(EventPriority.LOWEST, Craftov::setStackSizes);
@@ -103,7 +105,9 @@ public final class Craftov {
         bus.addListener(game::startExplosion);
         bus.addListener(game::detonate);
         bus.addListener(game::entityJoin);
+        bus.addListener(game::repairGun);
         bus.addListener((GunShootEvent event) -> game.gunShot(event));
+        bus.addListener((GunFireEvent event) -> game.gunFire(event));
         bus.addListener((GunFirePostEvent event) -> game.gunFired(event));
         bus.addListener((GunMeleeEvent event) -> game.gunMelee(event));
         bus.addListener((GunReloadEvent event) -> {
@@ -139,6 +143,14 @@ public final class Craftov {
 
     public static boolean isDowned(ServerPlayer player) {
         return GAME.isDowned(player);
+    }
+
+    public static boolean permanentAnvil(Level level, BlockPos pos) {
+        return GAME.permanentAnvil(level, pos);
+    }
+
+    public static boolean isGunRepairResult(ItemStack input, ItemStack material, ItemStack output) {
+        return GunRepair.isResult(input, material, output);
     }
 
     public static boolean managesManufacturing(MinecraftServer server) {

@@ -186,6 +186,7 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
                  double bulletResistance, float raidExhaustionPerMinute,
                  Map<Station, List<Trade>> vendors, Map<ResourceLocation, Integer> sell,
                  Map<ResourceLocation, Integer> attachmentSell, Map<ResourceLocation, Integer> gunSell,
+                 Map<ResourceLocation, Integer> gunDurability,
                  Map<ResourceLocation, Integer> ammoSell, Map<ResourceLocation, Integer> potionSell,
                  Map<ResourceLocation, Integer> stackLimits, Map<Threat, Enemy> enemies, Map<Loadout, Enemy> loadouts,
                  NpcValueLoot npcValueLoot) {
@@ -484,8 +485,25 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
         var repeatStarter = json.has("repeat_starter") ? stacks(json, "repeat_starter") : starter;
         return new Rules(starter, repeatStarter, cargo, funds, chestPriceStep, bulletResistance,
                 raidExhaustionPerMinute, vendors, sell, Map.copyOf(attachmentSell), Map.copyOf(gunSell),
+                loadGunDurability(json),
                 ammoSell, potionSell, stackLimits, Map.copyOf(enemies), Map.copyOf(loadouts),
                 NpcValueLoot.load(json.getAsJsonObject("npc_value_loot")));
+    }
+
+    private static Map<ResourceLocation, Integer> loadGunDurability(JsonObject rules) {
+        if (!rules.has("gun_max_durability")) return Map.of();
+        var entries = rules.getAsJsonObject("gun_max_durability");
+        require(entries.size() <= MAX_GUN_PRICES, "Too many gun durability overrides");
+        var values = new LinkedHashMap<ResourceLocation, Integer>();
+        for (var entry : entries.entrySet()) {
+            var id = ResourceLocation.parse(entry.getKey());
+            int maximum = entry.getValue().getAsBigDecimal().intValueExact();
+            require(TimelessAPI.getCommonGunIndex(id).isPresent()
+                            && maximum >= 2 && maximum <= GunDurability.MAXIMUM_LIMIT,
+                    "Invalid maximum durability for " + id);
+            values.put(id, maximum);
+        }
+        return Map.copyOf(values);
     }
 
     private static Map<ResourceLocation, Integer> loadResalePrices(JsonObject rules, String key, Kind kind, int limit,

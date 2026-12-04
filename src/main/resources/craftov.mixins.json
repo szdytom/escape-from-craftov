@@ -13,6 +13,7 @@
     "CrafterBlockMixin",
     "BrewingStandMixin",
     "PotionItemMixin",
+    "AnvilMenuMixin",
     "GunAmmoUnloadMixin",
     "GunSmithTableMixin",
     "QuestStatusesMixin",

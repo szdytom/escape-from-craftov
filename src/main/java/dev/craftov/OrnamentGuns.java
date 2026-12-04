@@ -37,12 +37,17 @@ final class OrnamentGuns {
             Float aimTime = cache.getCache(GunProperties.ADS_TIME);
             if (aimTime != null) cache.setCache(GunProperties.ADS_TIME, aimTime * (1 - bonuses.aim / 100F));
         }
-        if (bonuses.spread > 0) {
+        boolean worn = GunDurability.worn(event.getGunItem());
+        if (bonuses.spread > 0 || worn) {
             var source = cache.getCache(GunProperties.INACCURACY);
             if (source != null) {
                 var adjusted = new EnumMap<InaccuracyType, Float>(InaccuracyType.class);
-                source.forEach((type, spread) -> adjusted.put(type, type == InaccuracyType.AIM
-                        ? spread : spread * (1 - bonuses.spread / 100F)));
+                source.forEach((type, spread) -> {
+                    boolean aiming = type == InaccuracyType.AIM;
+                    float withOrnaments = aiming ? spread : spread * (1 - bonuses.spread / 100F);
+                    int penalty = aiming ? GunDurability.AIM_SPREAD_PENALTY : GunDurability.HIP_SPREAD_PENALTY;
+                    adjusted.put(type, worn ? withOrnaments * (1 + penalty / 100F) : withOrnaments);
+                });
                 cache.setCache(GunProperties.INACCURACY, adjusted);
             }
         }

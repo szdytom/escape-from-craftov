@@ -1,9 +1,11 @@
 package dev.craftov;
 
+import com.tacz.guns.api.event.common.GunShootEvent;
 import dev.craftovweight.WeightClient;
 import dev.tradeui.TradeUi;
 import java.util.List;
 import net.minecraft.ChatFormatting;
+import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.AnimationUtils;
 import net.minecraft.client.model.HumanoidModel;
@@ -23,11 +25,13 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.LogicalSide;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
+import net.neoforged.neoforge.event.AnvilUpdateEvent;
 import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 import top.theillusivec4.curios.client.gui.CuriosScreen;
@@ -37,6 +41,8 @@ import top.theillusivec4.curios.common.network.client.CPacketOpenCurios;
 final class CraftovClient {
     private static TradePrices tradePrices;
     private static OrnamentGuns.Bonuses gunBonuses;
+    private static boolean wornGun;
+    private static long gunRepairNoticeAt;
 
     static void prices(TradePrices prices) {
         tradePrices = prices;
@@ -46,6 +52,8 @@ final class CraftovClient {
     public static void logout(ClientPlayerNetworkEvent.LoggingOut event) {
         tradePrices = null;
         gunBonuses = null;
+        wornGun = false;
+        gunRepairNoticeAt = 0;
     }
 
     @SubscribeEvent
@@ -72,10 +80,30 @@ final class CraftovClient {
         var player = Minecraft.getInstance().player;
         if (player == null) return;
         var current = OrnamentGuns.bonuses(player);
-        if (!current.equals(gunBonuses)) {
+        boolean worn = GunDurability.worn(player.getMainHandItem());
+        if (!current.equals(gunBonuses) || worn != wornGun) {
             gunBonuses = current;
+            wornGun = worn;
             OrnamentGuns.refresh(player);
         }
+    }
+
+    @SubscribeEvent
+    public static void checkGunDurability(GunShootEvent event) {
+        var player = Minecraft.getInstance().player;
+        if (tradePrices == null || event.getLogicalSide() != LogicalSide.CLIENT || player == null
+                || event.getShooter() != player || !GunDurability.blocked(event.getGunItemStack())) return;
+        event.setCanceled(true);
+        long now = Util.getMillis();
+        if (now >= gunRepairNoticeAt) {
+            player.displayClientMessage(GunDurability.repairWarning(), true);
+            gunRepairNoticeAt = now + 1_000;
+        }
+    }
+
+    @SubscribeEvent
+    public static void previewGunRepair(AnvilUpdateEvent event) {
+        if (tradePrices != null && event.getPlayer().level().isClientSide()) GunRepair.update(event, tradePrices);
     }
 
     @SubscribeEvent
@@ -95,6 +123,20 @@ final class CraftovClient {
             event.getToolTip().add(Component.translatable("tooltip.craftov.crossbow_tnt").withStyle(ChatFormatting.GRAY));
         }
         var player = Minecraft.getInstance().player;
+        if (tradePrices != null) {
+            var condition = GunDurability.condition(stack, tradePrices.gunDurability());
+            if (condition != null) {
+                event.getToolTip().add(Component.translatable("tooltip.craftov.gun_durability",
+                        condition.remaining(), condition.maximum()).withStyle(ChatFormatting.GRAY));
+                if (condition.blocked()) {
+                    event.getToolTip().add(GunDurability.repairWarning().copy().withStyle(ChatFormatting.RED));
+                } else if (condition.worn()) {
+                    event.getToolTip().add(Component.translatable("tooltip.craftov.gun_worn",
+                            GunDurability.HIP_SPREAD_PENALTY, GunDurability.AIM_SPREAD_PENALTY)
+                            .withStyle(ChatFormatting.GOLD));
+                }
+            }
+        }
         if (tradePrices == null || stack.isEmpty() || player != null && TradeUi.isOpen(player)) return;
         event.getToolTip().add(tradePrices.saleTooltip(stack).copy().withStyle(ChatFormatting.GRAY));
         var offer = tradePrices.offerFor(stack);

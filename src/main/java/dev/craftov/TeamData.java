@@ -5,6 +5,7 @@ import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -27,6 +28,7 @@ final class TeamData extends SavedData {
     private final Map<UUID, CompoundTag> training = new HashMap<>();
     boolean basePlaced;
     boolean baseTradeUpdated;
+    BlockPos repairAnvil;
     boolean arenaDirty;
     boolean cinderUnlocked;
     boolean snowExtracted;
@@ -88,6 +90,7 @@ final class TeamData extends SavedData {
         }
         state.basePlaced = root.getBoolean("basePlaced");
         state.baseTradeUpdated = root.getBoolean("baseTradeUpdated");
+        if (root.contains("repairAnvil", Tag.TAG_LONG)) state.repairAnvil = BlockPos.of(root.getLong("repairAnvil"));
         state.arenaDirty = root.getBoolean("arenaDirty");
         state.cinderUnlocked = root.getBoolean("cinderUnlocked");
         state.snowExtracted = root.getBoolean("snowExtracted");
@@ -118,6 +121,7 @@ final class TeamData extends SavedData {
         root.put("training", savedTraining);
         root.putBoolean("basePlaced", basePlaced);
         root.putBoolean("baseTradeUpdated", baseTradeUpdated);
+        if (repairAnvil != null) root.putLong("repairAnvil", repairAnvil.asLong());
         root.putBoolean("arenaDirty", arenaDirty);
         root.putBoolean("cinderUnlocked", cinderUnlocked);
         root.putBoolean("snowExtracted", snowExtracted);

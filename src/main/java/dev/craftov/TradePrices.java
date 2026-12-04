@@ -24,7 +24,8 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer> materials,
                    Map<ResourceLocation, Integer> attachmentPrices, Map<ResourceLocation, Integer> gunPrices,
-                   Map<ResourceLocation, Integer> ammoPrices, Map<ResourceLocation, Integer> potionPrices,
+                   Map<ResourceLocation, Integer> gunDurability, Map<ResourceLocation, Integer> ammoPrices,
+                   Map<ResourceLocation, Integer> potionPrices,
                    int chestStep, int boughtChests, Availability availability)
         implements CustomPacketPayload {
     static final Type<TradePrices> TYPE = new Type<>(Craftov.id("trade_prices"));
@@ -52,11 +53,12 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
         var offers = RaidConfig.VENDOR_STATIONS.stream()
                 .flatMap(station -> rules.vendors().get(station).stream()).toList();
         return new TradePrices(offers, Map.copyOf(rules.sell()), rules.attachmentSell(), rules.gunSell(),
-                rules.ammoSell(), rules.potionSell(), rules.chestPriceStep(), team.boughtChests, Availability.from(team));
+                rules.gunDurability(), rules.ammoSell(), rules.potionSell(), rules.chestPriceStep(),
+                team.boughtChests, Availability.from(team));
     }
 
     static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar("6").optional().playToClient(TYPE, CODEC, (prices, context) -> CraftovClient.prices(prices));
+        event.registrar("7").optional().playToClient(TYPE, CODEC, (prices, context) -> CraftovClient.prices(prices));
     }
 
     @Override
@@ -81,6 +83,12 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
     }
 
     int salePrice(ItemStack stack) {
+        int price = baseSalePrice(stack);
+        var condition = GunDurability.recorded(stack);
+        return condition != null && IGun.getIGunOrNull(stack) != null ? condition.resalePrice(price) : price;
+    }
+
+    int baseSalePrice(ItemStack stack) {
         if (stack.isEmpty()) return 0;
         int ornament = Ornaments.salePrice(stack);
         if (ornament >= 0) return ornament;
@@ -151,6 +159,7 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
         buffer.writeMap(materials, FriendlyByteBuf::writeResourceLocation, FriendlyByteBuf::writeVarInt);
         buffer.writeMap(attachmentPrices, FriendlyByteBuf::writeResourceLocation, FriendlyByteBuf::writeVarInt);
         buffer.writeMap(gunPrices, FriendlyByteBuf::writeResourceLocation, FriendlyByteBuf::writeVarInt);
+        buffer.writeMap(gunDurability, FriendlyByteBuf::writeResourceLocation, FriendlyByteBuf::writeVarInt);
         buffer.writeMap(ammoPrices, FriendlyByteBuf::writeResourceLocation, FriendlyByteBuf::writeVarInt);
         buffer.writeMap(potionPrices, FriendlyByteBuf::writeResourceLocation, FriendlyByteBuf::writeVarInt);
         buffer.writeVarInt(chestStep);
@@ -177,6 +186,9 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
         Map<ResourceLocation, Integer> gunPrices = buffer.readMap(
                 FriendlyByteBuf.limitValue(HashMap::new, RaidConfig.MAX_GUN_PRICES),
                 FriendlyByteBuf::readResourceLocation, FriendlyByteBuf::readVarInt);
+        Map<ResourceLocation, Integer> gunDurability = buffer.readMap(
+                FriendlyByteBuf.limitValue(HashMap::new, RaidConfig.MAX_GUN_PRICES),
+                FriendlyByteBuf::readResourceLocation, FriendlyByteBuf::readVarInt);
         Map<ResourceLocation, Integer> ammoPrices = buffer.readMap(
                 FriendlyByteBuf.limitValue(HashMap::new, RaidConfig.MAX_AMMO_PRICES),
                 FriendlyByteBuf::readResourceLocation, FriendlyByteBuf::readVarInt);
@@ -184,7 +196,7 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
                 FriendlyByteBuf.limitValue(HashMap::new, BuiltInRegistries.POTION.size()),
                 FriendlyByteBuf::readResourceLocation, FriendlyByteBuf::readVarInt);
         return new TradePrices(List.copyOf(offers), Map.copyOf(materials), Map.copyOf(attachmentPrices), Map.copyOf(gunPrices),
-                Map.copyOf(ammoPrices), Map.copyOf(potionPrices),
+                Map.copyOf(gunDurability), Map.copyOf(ammoPrices), Map.copyOf(potionPrices),
                 buffer.readVarInt(), buffer.readVarInt(),
                 new Availability(buffer.readVarInt(), buffer.readBoolean(), buffer.readBoolean()));
     }
