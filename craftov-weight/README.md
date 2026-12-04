@@ -1,6 +1,6 @@
 # Craftov Weight
 
-适用于 Minecraft Java 1.21.1、NeoForge 21.1.268 和 Java 21 的独立负重模组。将 `craftov-weight-1.0.3.jar` 安装到客户端和服务端的 `mods/`。单人世界只需安装到本机。TaCZ 1.2.0-hotfix 为可选兼容模组。
+适用于 Minecraft Java 1.21.1、NeoForge 21.1.268 和 Java 21 的独立负重模组。将 `craftov-weight-1.0.4.jar` 安装到客户端和服务端的 `mods/`。单人世界只需安装到本机。TaCZ 1.2.0-hotfix 为可选兼容模组。
 
 生存和冒险模式会统计物品栏、快捷栏、护甲、副手和光标拿着的物品。重量按件数累加，也包括潜影盒、收纳袋和已装填弩里的物品。TaCZ 枪械沿用当前枪包的枪重与配件算法。默认枪包的空 Glock 17 重 1 公斤，空 AK-47 重 3.5 公斤。已装填和上膛的弹药按 Craftov 弹药表另计，弹药盒里的备弹也计重。
 

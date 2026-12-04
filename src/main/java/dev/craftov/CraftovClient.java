@@ -48,6 +48,10 @@ final class CraftovClient {
         tradePrices = prices;
     }
 
+    static boolean hasTradePrices() {
+        return tradePrices != null;
+    }
+
     @SubscribeEvent
     public static void logout(ClientPlayerNetworkEvent.LoggingOut event) {
         tradePrices = null;

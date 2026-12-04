@@ -134,7 +134,7 @@ final class BaseShop implements TradeShop {
         return text("category." + category);
     }
 
-    private static boolean canSell(ItemStack stack) {
+    static boolean canSell(ItemStack stack) {
         return !FieldOperations.isDocument(stack) && !stack.is(Craftov.CINDER_KEY.get()) && !stack.is(Craftov.WARDEN_KEY.get());
     }
 

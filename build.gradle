@@ -121,6 +121,13 @@ def checkGunDurability = tasks.register('checkGunDurability', JavaExec) {
     mainClass = 'dev.craftov.GunDurabilityCheck'
 }
 
+def checkInventorySort = tasks.register('checkInventorySort', JavaExec) {
+    group = 'verification'
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.craftov.InventorySortCheck'
+}
+
 def checkDocs = tasks.register('checkDocs', Exec) {
     group = 'verification'
     inputs.files 'README.md', 'THIRD_PARTY_NOTICES.md', 'tools/check_docs.py', 'tools/package_release.py'
@@ -132,7 +139,7 @@ def checkDocs = tasks.register('checkDocs', Exec) {
 
 tasks.named('check') {
     dependsOn checkDocs, checkRaidLayouts, checkSnowLayouts, checkGunnerReaction, checkQuestProgression,
-            checkOrnaments, checkRaidRevive, checkGunDurability
+            checkOrnaments, checkRaidRevive, checkGunDurability, checkInventorySort
 }
 
 tasks.withType(AbstractArchiveTask).configureEach {

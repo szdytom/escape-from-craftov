@@ -3,6 +3,7 @@ package dev.craftovweight;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.OptionalLong;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import net.minecraft.resources.ResourceLocation;
@@ -22,7 +23,7 @@ public final class CraftovWeight {
     public static final String ID = "craftov_weight";
     private static final List<Function<Player, ? extends Iterable<ItemStack>>> EQUIPMENT_SOURCES = new ArrayList<>();
     private static final List<Predicate<ServerPlayer>> MOVEMENT_EXEMPTIONS = new ArrayList<>();
-    private WeightRules rules;
+    private static WeightRules rules;
 
     public CraftovWeight(IEventBus modBus) {
         WeightContent.register(modBus);
@@ -47,6 +48,11 @@ public final class CraftovWeight {
 
     public static void addMovementExemption(Predicate<ServerPlayer> exemption) {
         MOVEMENT_EXEMPTIONS.add(exemption);
+    }
+
+    /** Returns the total weight of this stack using the active server's rules. Call on the server thread. */
+    public static OptionalLong stackWeightGrams(ItemStack stack) {
+        return rules == null ? OptionalLong.empty() : OptionalLong.of(rules.stackGrams(stack));
     }
 
     static boolean isMovementExempt(ServerPlayer player) {

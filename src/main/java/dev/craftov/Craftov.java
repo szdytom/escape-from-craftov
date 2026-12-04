@@ -73,7 +73,10 @@ public final class Craftov {
         modBus.addListener(InventoryUnload::register);
         var game = GAME;
         QuestBook.registerTypes();
-        modBus.addListener((RegisterPayloadHandlersEvent event) -> QuestBook.registerPayloads(event, game));
+        modBus.addListener((RegisterPayloadHandlersEvent event) -> {
+            QuestBook.registerPayloads(event, game);
+            InventorySort.register(event, game);
+        });
         var bus = NeoForge.EVENT_BUS;
         bus.addListener(game::start);
         bus.addListener(game::stop);
