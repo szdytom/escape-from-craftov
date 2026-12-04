@@ -16,7 +16,6 @@ import net.minecraft.world.item.Items;
 final class BaseShop implements TradeShop {
     private static final ResourceLocation FUNDS = Craftov.id("funds");
     private static final ResourceLocation MAGIC = Craftov.id("magic");
-    private static final ResourceLocation EXCHANGE = Craftov.id("iron_exchange");
     private static final ResourceLocation DRAW = Craftov.id("ornament_draw");
     private static final int MAX_BUNDLES = 64;
 
@@ -31,7 +30,9 @@ final class BaseShop implements TradeShop {
                 offers.put(Craftov.id("offer/" + index++), offer);
             }
         }
-        offers.put(EXCHANGE, RaidConfig.CURRENCY_TRADE);
+        for (var offer : RaidConfig.CURRENCY_TRADES) {
+            offers.put(Craftov.id("iron_exchange/" + offer.stack().id().getPath()), offer);
+        }
     }
 
     @Override
@@ -123,7 +124,7 @@ final class BaseShop implements TradeShop {
             case ATTACHMENT -> "attachments";
             case POTION -> "supplies";
             case ITEM -> {
-                if (offer.isCurrency()) yield "exchange";
+                if (offer.stack().isCurrency()) yield "exchange";
                 if (stack.is(Items.CROSSBOW)) yield "weapons";
                 if (stack.is(Items.ARROW)) yield "ammo";
                 if (stack.getItem() instanceof ArmorItem) yield "armor";

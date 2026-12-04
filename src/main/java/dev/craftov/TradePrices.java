@@ -75,7 +75,8 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
     }
 
     RaidConfig.Trade offerFor(ItemStack stack) {
-        if (stack.is(Items.IRON_NUGGET)) return RaidConfig.CURRENCY_TRADE;
+        var exchange = RaidConfig.currencyTrade(BuiltInRegistries.ITEM.getKey(stack.getItem()));
+        if (exchange != null) return exchange;
         for (var offer : offers) {
             if (availability.unlocked(offer) && offer.stack().matches(stack)) return offer;
         }
@@ -92,7 +93,9 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
         if (stack.isEmpty()) return 0;
         int ornament = Ornaments.salePrice(stack);
         if (ornament >= 0) return ornament;
-        if (stack.is(Items.IRON_NUGGET)) return RaidConfig.IRON_NUGGET_VALUE;
+        var itemId = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        var exchange = RaidConfig.currencyTrade(itemId);
+        if (exchange != null) return exchange.sell();
         int fallback = FALLBACK_SALE_PRICE;
         for (var offer : offers) {
             if (!offer.stack().matches(stack)) continue;
@@ -117,7 +120,7 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
             var price = potion.flatMap(holder -> holder.unwrapKey()).map(key -> potionPrices.get(key.location()));
             if (price.isPresent()) return price.get();
         }
-        Integer price = materials.get(BuiltInRegistries.ITEM.getKey(stack.getItem()));
+        Integer price = materials.get(itemId);
         if (price != null) return price;
         return fallback == 0 ? fallback : TraderStock.resalePrice(stack, fallback);
     }

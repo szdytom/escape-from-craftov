@@ -39,14 +39,15 @@ import net.minecraft.world.item.component.ChargedProjectiles;
 import net.minecraft.world.level.storage.loot.LootTable;
 
 record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<CinderEnemy, Enemy> cinderEnemies) {
-    static final ResourceLocation IRON_NUGGET = ResourceLocation.withDefaultNamespace("iron_nugget");
     private static final ResourceKey<LootTable> FOOD_CRATE_TABLE = ResourceKey.create(Registries.LOOT_TABLE,
             ResourceLocation.fromNamespaceAndPath(Craftov.ID, "food_crate"));
     static final ResourceKey<LootTable> LATE_FOOD_CRATE_TABLE = ResourceKey.create(Registries.LOOT_TABLE,
             ResourceLocation.fromNamespaceAndPath(Craftov.ID, "late_food_crate"));
     static final int IRON_NUGGET_VALUE = 100;
-    static final Trade CURRENCY_TRADE = new Trade(new Stack(Kind.ITEM, IRON_NUGGET, 1),
-            IRON_NUGGET_VALUE, IRON_NUGGET_VALUE, 0);
+    static final List<Trade> CURRENCY_TRADES = List.of(
+            currencyTrade("iron_nugget", IRON_NUGGET_VALUE),
+            currencyTrade("iron_ingot", 9 * IRON_NUGGET_VALUE),
+            currencyTrade("iron_block", 81 * IRON_NUGGET_VALUE));
     static final List<Station> VENDOR_STATIONS = List.of(Station.ARMORER, Station.QUARTERMASTER);
     static final int MAX_TRADE_OFFERS = 27;
     static final int MAX_ATTACHMENT_PRICES = 4096;
@@ -69,13 +70,20 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
     record District(Map<RaidLayout.Role, List<Module>> modules, Map<RaidLayout.Role, DistrictLoot> loot) {}
     private static final ResourceLocation CHEST = ResourceLocation.withDefaultNamespace("chest");
 
+    private static Trade currencyTrade(String item, int price) {
+        return new Trade(new Stack(Kind.ITEM, ResourceLocation.withDefaultNamespace(item), 1), price, price, 0);
+    }
+
+    static Trade currencyTrade(ResourceLocation item) {
+        for (var trade : CURRENCY_TRADES) {
+            if (trade.stack.id.equals(item)) return trade;
+        }
+        return null;
+    }
+
     record Trade(Stack stack, int buy, int sell, int unlock, TradeGate gate) {
         Trade(Stack stack, int buy, int sell, int unlock) {
             this(stack, buy, sell, unlock, TradeGate.NONE);
-        }
-
-        boolean isCurrency() {
-            return stack.kind == Kind.ITEM && stack.id.equals(IRON_NUGGET);
         }
 
         boolean isStorageChest() {
@@ -213,6 +221,10 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
     }
 
     record Stack(Kind kind, ResourceLocation id, int count) {
+        boolean isCurrency() {
+            return kind == Kind.ITEM && currencyTrade(id) != null;
+        }
+
         Component displayName() {
             String key = switch (kind) {
                 case GUN -> TimelessAPI.getCommonGunIndex(id).map(index -> index.getPojo().getName()).orElse(null);
@@ -398,7 +410,7 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
                 int unlock = number(offer, "unlock");
                 require(buy > 0 && sell >= 0 && unlock >= 0, "Invalid trade prices");
                 Stack stack = stack(offer.getAsJsonObject("stack"));
-                if (stack.kind == Kind.ITEM && stack.id.equals(IRON_NUGGET)) continue;
+                if (stack.isCurrency()) continue;
                 require((long) sell * stack.count < buy, "Buy and resale form a profitable loop: " + stack.id);
                 var gate = offer.has("gate") ? TradeGate.valueOf(str(offer, "gate")) : TradeGate.NONE;
                 var trade = new Trade(stack, buy, sell, unlock, gate);
