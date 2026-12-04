@@ -32,7 +32,9 @@ final class ArenaPreparation {
 
     private final ServerLevel level;
     private final RaidDestination destination;
-    private final CompletableFuture<RaidLayout.Layout> planning;
+    private final RaidConfig.District district;
+    private final long seed;
+    private CompletableFuture<Plan> planning;
     private final List<Pending> pending = new ArrayList<>();
     private List<ChunkPos> positions;
     private RaidLayout.Layout layout;
@@ -40,21 +42,22 @@ final class ArenaPreparation {
     private int queued;
     private int painted;
 
+    private record Plan(RaidLayout.Layout layout, ArenaCover.Catalog catalog, List<RaidCover.Placement> cover) {}
+
     ArenaPreparation(ServerLevel level, RaidConfig.District district, RaidDestination destination, long seed) {
         this.level = level;
+        this.district = district;
         this.destination = destination;
-        planning = CompletableFuture.supplyAsync(() -> switch (destination) {
-            case SNOW -> SnowLayout.generate(seed);
-            case CINDER -> CinderLayout.generate(seed, ArenaWorld.footprints(district));
-            case YARD -> RaidLayout.generate(seed, ArenaWorld.footprints(district));
-        }, Util.backgroundExecutor());
+        this.seed = seed;
     }
 
     RaidLayout.Layout step() {
         if (layout == null) {
+            if (planning == null) startPlanning();
             if (!planning.isDone()) return null;
-            layout = planning.join();
-            surface = new ArenaSurface(layout);
+            var plan = planning.join();
+            layout = plan.layout();
+            surface = new ArenaSurface(layout, new ArenaCover(layout, plan.catalog(), plan.cover()));
             positions = new ArrayList<>();
             int last = (destination.edge - 1) >> 4;
             for (int z = 0; z <= last; z++) {
@@ -93,12 +96,25 @@ final class ArenaPreparation {
         return painted == positions.size() ? layout : null;
     }
 
+    private void startPlanning() {
+        var catalog = ArenaCover.load(level, destination);
+        var models = catalog.models();
+        planning = CompletableFuture.supplyAsync(() -> {
+            var layout = switch (destination) {
+                case SNOW -> SnowLayout.generate(seed);
+                case CINDER -> CinderLayout.generate(seed, ArenaWorld.footprints(district));
+                case YARD -> RaidLayout.generate(seed, ArenaWorld.footprints(district));
+            };
+            return new Plan(layout, catalog, RaidCover.plan(destination, layout, seed, models));
+        }, Util.backgroundExecutor());
+    }
+
     int percent() {
         return positions == null ? 0 : painted * 100 / positions.size();
     }
 
     void close() {
-        planning.cancel(false);
+        if (planning != null) planning.cancel(false);
         for (var entry : pending) {
             level.getChunkSource().removeRegionTicket(PREPARING, entry.pos, 0, entry.pos);
             entry.chunk.cancel(false);

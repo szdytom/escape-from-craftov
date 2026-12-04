@@ -89,6 +89,12 @@ def checkSnowLayouts = tasks.register('checkSnowLayouts', JavaExec) {
     mainClass = 'dev.craftov.SnowLayoutCheck'
 }
 
+def checkRaidCover = tasks.register('checkRaidCover', JavaExec) {
+    group = 'verification'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.craftov.RaidCoverCheck'
+}
+
 def checkGunnerReaction = tasks.register('checkGunnerReaction', JavaExec) {
     group = 'verification'
     classpath = sourceSets.test.runtimeClasspath
@@ -138,7 +144,7 @@ def checkDocs = tasks.register('checkDocs', Exec) {
 }
 
 tasks.named('check') {
-    dependsOn checkDocs, checkRaidLayouts, checkSnowLayouts, checkGunnerReaction, checkQuestProgression,
+    dependsOn checkDocs, checkRaidLayouts, checkSnowLayouts, checkRaidCover, checkGunnerReaction, checkQuestProgression,
             checkOrnaments, checkRaidRevive, checkGunDurability, checkInventorySort
 }
 
@@ -160,6 +166,7 @@ def buildDatapacks = tasks.register('buildDatapacks', Exec) {
     inputs.files 'LICENSE', 'tools/build_packs.py', 'tools/cargo_structures.py', 'tools/cinder_structures.py',
             'tools/development_structures.py', 'tools/yard_architecture.py', 'tools/snow_structures.py',
             'tools/manufacturing.json', 'tools/npc_value_loot.json'
+    inputs.dir 'tools/cover_templates'
     outputs.files(datapacks.map { it.file('craftov_world.zip') }, datapacks.map { it.file('craftov_gameplay.zip') })
     outputs.file worldPreset
     commandLine 'python3', 'tools/build_packs.py', datapacks.get().asFile, '--world-preset', worldPreset.get().asFile

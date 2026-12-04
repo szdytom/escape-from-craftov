@@ -224,7 +224,7 @@ public final class RaidLayoutCheck {
         return loadFootprints("settlement_layout");
     }
 
-    private static Map<RaidLayout.Role, List<RaidLayout.Footprint>> loadFootprints(String catalog) throws Exception {
+    static Map<RaidLayout.Role, List<RaidLayout.Footprint>> loadFootprints(String catalog) throws Exception {
         var pool = new EnumMap<RaidLayout.Role, List<RaidLayout.Footprint>>(RaidLayout.Role.class);
         try (var stream = RaidLayoutCheck.class.getResourceAsStream("/data/craftov/craftov/" + catalog + ".json");
              var reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {

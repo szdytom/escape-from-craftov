@@ -42,12 +42,14 @@ final class ArenaSurface {
     private final RaidTerrain terrain;
     private final CinderSurface cinder;
     private final SnowSurface snow;
+    private final ArenaCover cover;
     private final Map<Long, List<RaidTerrain.Tree>> treesByChunk = new HashMap<>();
 
-    ArenaSurface(RaidLayout.Layout layout) {
+    ArenaSurface(RaidLayout.Layout layout, ArenaCover cover) {
         terrain = layout.terrain();
         snow = layout.snow() == null ? null : new SnowSurface(layout.snow());
         cinder = terrain != null && terrain.cinder() ? new CinderSurface(layout) : null;
+        this.cover = cover;
         if (snow != null) return;
         for (var tree : terrain.trees()) {
             for (int cz = (tree.z() - 3) >> 4; cz <= (tree.z() + 3) >> 4; cz++) {
@@ -113,6 +115,7 @@ final class ArenaSurface {
             if (cinder == null) tree(chunk, tree);
             else cinder.fungus(chunk, tree);
         }
+        cover.paint(chunk);
         Heightmap.primeHeightmaps(chunk, HEIGHTMAPS);
         chunk.initializeLightSources();
         chunk.setUnsaved(true);

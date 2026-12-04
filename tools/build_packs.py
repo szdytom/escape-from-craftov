@@ -969,6 +969,10 @@ def manufacturing_recipe(spec):
 def build(destination, world_preset=None):
     world = {}
     gameplay = {}
+    cover_templates = Path(__file__).with_name("cover_templates")
+    for template in cover_templates.glob("*/*/*.nbt"):
+        path = template.relative_to(cover_templates).as_posix()
+        world[f"data/craftov/structure/cover/{path}"] = template.read_bytes()
     manufacturing = json.loads(Path(__file__).with_name("manufacturing.json").read_text(encoding="utf-8"))
     gameplay["data/craftov/craftov/manufacturing.json"] = manufacturing
     for spec in manufacturing["recipes"]:
