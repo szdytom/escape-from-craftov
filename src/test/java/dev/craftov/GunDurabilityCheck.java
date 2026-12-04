@@ -1,5 +1,8 @@
 package dev.craftov;
 
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtOps;
+
 final class GunDurabilityCheck {
     public static void main(String[] args) {
         var half = new GunDurability.Condition(1_000, 500);
@@ -19,6 +22,22 @@ final class GunDurabilityCheck {
         require(GunRepair.quote(full, 1_200, 100, 1).equals(GunRepair.Quote.EMPTY), "full gun cannot be repaired");
         require(GunRepair.quote(stopped, 200_000, 100, 3).equals(GunRepair.Quote.EMPTY), "underfunded repair");
         require(GunRepair.quote(stopped, 200_000, 100, 4).equals(new GunRepair.Quote(4, 1)), "exactly one point");
+
+        var capped = loadLegacy(1_000, 900);
+        require(capped.equals(new GunDurability.Condition(666, 666)), "legacy durability capped at new maximum");
+        require(loadLegacy(1_000, 500).equals(new GunDurability.Condition(666, 500)), "legacy wear kept in points");
+        require(loadLegacy(3_000, 2_000).equals(new GunDurability.Condition(2_000, 2_000)), "legacy durability at cap");
+        require(loadLegacy(2, 1).equals(new GunDurability.Condition(2, 1)), "minimum maximum remains usable");
+        var codec = GunDurability.Condition.CODEC;
+        var saved = codec.encodeStart(NbtOps.INSTANCE, capped).getOrThrow();
+        require(codec.parse(NbtOps.INSTANCE, saved).getOrThrow().equals(capped), "migration applies only once");
+    }
+
+    private static GunDurability.Condition loadLegacy(int maximum, int remaining) {
+        var saved = new CompoundTag();
+        saved.putInt("maximum", maximum);
+        saved.putInt("remaining", remaining);
+        return GunDurability.Condition.CODEC.parse(NbtOps.INSTANCE, saved).getOrThrow();
     }
 
     private static void require(boolean success, String description) {

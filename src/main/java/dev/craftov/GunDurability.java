@@ -25,7 +25,7 @@ final class GunDurability {
     static final int HIP_SPREAD_PENALTY = 25;
     static final int AIM_SPREAD_PENALTY = 10;
     private static final Map<ResourceLocation, Integer> DEFAULT_OVERRIDES = Map.of(
-            ResourceLocation.parse("tacz:ak47"), 2_500, ResourceLocation.parse("tacz:m4a1"), 3_000);
+            ResourceLocation.parse("tacz:ak47"), 1_666, ResourceLocation.parse("tacz:m4a1"), 2_000);
     private static final DeferredRegister.DataComponents COMPONENTS =
             DeferredRegister.createDataComponents(Registries.DATA_COMPONENT_TYPE, Craftov.ID);
     private static final Supplier<DataComponentType<Condition>> CONDITION =
@@ -35,11 +35,8 @@ final class GunDurability {
                             ByteBufCodecs.VAR_INT, Condition::remaining, Condition::new)));
 
     record Condition(int maximum, int remaining) {
-        private static final Codec<Condition> CODEC = RecordCodecBuilder.<Condition>create(instance -> instance.group(
-                Codec.intRange(2, MAXIMUM_LIMIT).fieldOf("maximum").forGetter(Condition::maximum),
-                Codec.intRange(1, MAXIMUM_LIMIT).fieldOf("remaining").forGetter(Condition::remaining)
-        ).apply(instance, Condition::new)).validate(condition -> condition.remaining <= condition.maximum
-                ? DataResult.success(condition) : DataResult.error(() -> "Gun durability exceeds its maximum"));
+        static final Codec<Condition> CODEC = SavedCondition.CODEC.xmap(SavedCondition::load,
+                condition -> new SavedCondition(condition.maximum, condition.remaining, SavedCondition.CURRENT_VERSION));
 
         boolean worn() {
             return 2 * remaining < maximum;
@@ -56,6 +53,21 @@ final class GunDurability {
 
         int minimumSalvage() {
             return Math.ceilDiv(maximum, 5);
+        }
+    }
+
+    private record SavedCondition(int maximum, int remaining, int version) {
+        private static final int CURRENT_VERSION = 1;
+        private static final Codec<SavedCondition> CODEC = RecordCodecBuilder.<SavedCondition>create(instance -> instance.group(
+                Codec.intRange(2, MAXIMUM_LIMIT).fieldOf("maximum").forGetter(SavedCondition::maximum),
+                Codec.intRange(1, MAXIMUM_LIMIT).fieldOf("remaining").forGetter(SavedCondition::remaining),
+                Codec.intRange(0, CURRENT_VERSION).optionalFieldOf("version", 0).forGetter(SavedCondition::version)
+        ).apply(instance, SavedCondition::new)).validate(saved -> saved.remaining <= saved.maximum
+                ? DataResult.success(saved) : DataResult.error(() -> "Gun durability exceeds its maximum"));
+
+        private Condition load() {
+            int loadedMaximum = version == 0 ? Math.max(2, maximum * 2 / 3) : maximum;
+            return new Condition(loadedMaximum, Math.min(remaining, loadedMaximum));
         }
     }
 
@@ -86,20 +98,20 @@ final class GunDurability {
         boolean automatic = modes.contains(FireMode.AUTO);
         boolean rapid = automatic || modes.contains(FireMode.BURST);
         return switch (type) {
-            case "pistol" -> rapid ? 1_500 : 1_000;
+            case "pistol" -> rapid ? 1_000 : 666;
             case "smg" -> smgMaximum(modes.stream().mapToInt(data::getRoundsPerMinute).max().orElse(0));
-            case "shotgun" -> automatic ? 450 : 300;
-            case "sniper" -> 500;
-            case "rifle" -> rapid ? 2_750 : 2_000;
-            case "mg" -> 5_000;
-            case "rpg" -> 100;
-            default -> 2_000;
+            case "shotgun" -> automatic ? 300 : 200;
+            case "sniper" -> 333;
+            case "rifle" -> rapid ? 1_833 : 1_333;
+            case "mg" -> 3_333;
+            case "rpg" -> 66;
+            default -> 1_333;
         };
     }
 
     private static int smgMaximum(int rpm) {
-        if (rpm < 750) return 3_000;
-        return rpm < 900 ? 4_000 : 5_000;
+        if (rpm < 750) return 2_000;
+        return rpm < 900 ? 2_666 : 3_333;
     }
 
     static void set(ItemStack stack, Condition condition) {
