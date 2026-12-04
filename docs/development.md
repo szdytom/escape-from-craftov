@@ -66,6 +66,8 @@ python3 tools/package_release.py --version 0.7.0 \
 
 仓库中的文档统一使用 ASCII 文件名。`tools/package_release.py` 在 ZIP 内将指南重命名为中文，并同步改写文档互链、模组 JAR、数据包、许可证和配置文件链接。新增或移动文档时必须按[文档维护指南](documentation.md)更新映射并运行检查。
 
+GitHub Actions 的 **Build install package** 工作流在每次 push 后运行。工作流进入默认分支后，也可在 Actions 页面手动触发。成功构建后的安装 ZIP 可从该次运行的 Artifacts 下载，保留 3 天。更新依赖版本时，需同步工作流的下载地址和打包脚本的 SHA-256。
+
 ### 发布到 GitHub Releases
 
 1. 在要发布的 Git 标签上构建，确认工作树干净、标签和产物版本一致。发布说明同时提供该标签的完整源码，包含 Gradle、数据包生成脚本和打包脚本。GitHub 同一 Release 的 `Source code (zip)` 可作为 Craftov 的源码下载入口。
