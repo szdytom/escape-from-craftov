@@ -42,11 +42,11 @@ final class Ornaments {
 
     enum Effect {
         CAPACITY("capacity", 4, 8, 12),
-        SPEED("speed", 2, 4, 6),
-        HEALTH("health", 1, 2, 3),
+        SPEED("speed", 5, 10, 15),
+        HEALTH("health", 1, 3, 5),
         SEARCH("search", 15, 30, 45),
         EXERTION("exertion", 15, 25, 35),
-        HEAT("heat", 10, 20, 30),
+        HEAT("heat", 20, 30, 50),
         FALL("fall", 1, 2, 3),
         DAMAGE("damage", 5, 8, 12),
         SPREAD("spread", 8, 16, 24),
@@ -57,7 +57,7 @@ final class Ornaments {
         FOOD("food", 10, 20, 30),
         RECOVERY("recovery", 18, 14, 10),
         ARMOR("armor", 1, 2, 3),
-        BLAST("blast", 8, 16, 24);
+        BLAST("blast", 20, 30, 50);
 
         final String id;
         private final int[] values;
@@ -190,12 +190,7 @@ final class Ornaments {
         @Override
         public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
             int value = effect.value(tier(stack));
-            Object display = effect == Effect.HEALTH ? switch (value) {
-                case 1 -> "0.5";
-                case 2 -> "1";
-                default -> "1.5";
-            } : value;
-            tooltip.add(Component.translatable(getDescriptionId() + ".effect", display).withStyle(ChatFormatting.GRAY));
+            tooltip.add(Component.translatable(getDescriptionId() + ".effect", value).withStyle(ChatFormatting.GRAY));
         }
 
         @Override
@@ -203,8 +198,6 @@ final class Ornaments {
             if (!validSlot(context) || !(context.entity() instanceof Player player) || player.isSpectator()) return false;
             var equipment = equipment(player);
             if (equipment == null || context.index() >= equipment.getSlots()) return false;
-            if (RaidDestination.isArena(player.level().dimension())
-                    && !equipment.getStackInSlot(context.index()).isEmpty()) return false;
             for (int slot = 0; slot < Math.min(SLOTS, equipment.getSlots()); slot++) {
                 if (slot != context.index() && equipment.getStackInSlot(slot).getItem() instanceof OrnamentItem other
                         && other.effect == effect) return false;
@@ -214,7 +207,7 @@ final class Ornaments {
 
         @Override
         public boolean canUnequip(SlotContext context, ItemStack stack) {
-            return context.entity() instanceof Player player && !RaidDestination.isArena(player.level().dimension());
+            return context.entity() instanceof Player;
         }
 
         private static boolean validSlot(SlotContext context) {
@@ -244,6 +237,7 @@ final class Ornaments {
             double amount = switch (effect) {
                 case CAPACITY, SPEED -> value / 100.0;
                 case SEARCH, EXERTION -> -value / 100.0;
+                case HEALTH -> value * 2;
                 default -> value;
             };
             var operation = switch (effect) {
