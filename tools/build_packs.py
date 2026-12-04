@@ -218,6 +218,18 @@ def lobby_cookyard(s):
     return before, after
 
 
+def lobby_repairs(s):
+    repair = Structure(*s.size)
+    repair.box(18, 3, 24, 24, 6, 24, "stone_bricks")
+    repair.box(18, 7, 21, 24, 7, 24, "oak_planks")
+    repair.box(18, 6, 23, 24, 6, 23, "stripped_spruce_log", axis="x")
+    for x in (12, 26):
+        repair.box(x, 1, 23, x + 4, 1, 23, "polished_andesite")
+    assert all(s.blocks[pos][0] == "air" for pos in repair.blocks)
+    s.blocks.update(repair.blocks)
+    return repair
+
+
 MODULES = {
     "START": (("West Checkpoint", 17, 18, "checkpoint"), ("Dispatch Bay", 19, 20, "dispatch")),
     "EXIT": (("Road Gate", 17, 18, "gate"), ("Rail Ramp", 15, 25, "rail"), ("Canal Gate", 19, 20, "canal")),
@@ -906,9 +918,12 @@ def pack(name, description, files, destination):
 
 
 def write_world_preset(path, yard, cinder, snow):
-    dimensions = {}
+    dimensions = {"minecraft:overworld": {
+        "type": "minecraft:overworld",
+        "generator": {"type": "minecraft:flat", "settings": {"biome": "minecraft:the_void",
+            "layers": [], "features": False, "lakes": False, "structure_overrides": []}},
+    }}
     for name, settings, biome in [
-        ("overworld", "overworld", {"type": "minecraft:multi_noise", "preset": "minecraft:overworld"}),
         ("the_nether", "nether", {"type": "minecraft:multi_noise", "preset": "minecraft:nether"}),
         ("the_end", "end", {"type": "minecraft:the_end"}),
     ]:
@@ -996,9 +1011,11 @@ def build(destination, world_preset=None):
     snow = build_snow(world, Structure, encode_json)
     base, stations = lobby()
     old_cookyard, cookyard = lobby_cookyard(base)
+    repairs = lobby_repairs(base)
     world["data/craftov/structure/base.nbt"] = base.encode()
     world["data/craftov/structure/base_cookyard_before.nbt"] = old_cookyard.encode()
     world["data/craftov/structure/base_cookyard.nbt"] = cookyard.encode()
+    world["data/craftov/structure/base_repairs.nbt"] = repairs.encode()
     for name, (size, builder) in development_structures.PARCELS.items():
         parcel = Structure(*size)
         builder(parcel)

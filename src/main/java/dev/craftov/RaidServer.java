@@ -212,6 +212,7 @@ final class RaidServer {
         if (!team.basePlaced) {
             ArenaWorld.place(base, config.base().structure(), config.base().origin(), Rotation.NONE,
                     RandomSource.create(1L));
+            base.setDefaultSpawnPos(config.base().spawn(), 0);
             team.basePlaced = true;
             team.setDirty();
         }
@@ -228,6 +229,7 @@ final class RaidServer {
         }
         if (!team.baseCookyardUpdated) team.baseCookyardUpdated = BaseCookyard.upgrade(base, config.base());
         if (!team.baseBookshelvesUpdated) team.baseBookshelvesUpdated = BaseBookshelves.upgrade(base, config.base());
+        if (team.baseCookyardUpdated && !team.baseRepairsApplied) team.baseRepairsApplied = BaseRepairs.apply(base, config.base());
         manufacturing.placeStations(base, team);
         placeRepairAnvil();
         boolean interrupted = team.arenaDirty || !team.inFlight.isEmpty();
