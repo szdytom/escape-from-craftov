@@ -628,6 +628,12 @@ final class RaidServer {
         return raid.site.traps().contains(trapBlock == Blocks.TNT ? pos : pos.below());
     }
 
+    boolean canHarvestAllotment(ServerPlayer player, BlockPos pos) {
+        if (!isActive(player) || raid.site == null) return false;
+        return raid.site.layout().parcels().stream().anyMatch(parcel -> parcel.kind() == RaidDevelopments.Kind.ALLOTMENTS
+                && pos.getY() == parcel.y() + 1 && parcel.bounds().contains(pos.getX(), pos.getZ()));
+    }
+
     void placeBlock(BlockEvent.EntityPlaceEvent event) {
         if (config == null || event.getLevel() != base || !(event.getEntity() instanceof ServerPlayer player)
                 || player.isCreative()) return;

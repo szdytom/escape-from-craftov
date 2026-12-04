@@ -1042,6 +1042,9 @@ def build(destination, world_preset=None):
     gameplay["data/craftov/tags/block/breachable.json"] = {
         "values": ["minecraft:" + block for block in block_values]
     }
+    gameplay["data/craftov/tags/block/allotment_crops.json"] = {
+        "values": ["minecraft:wheat", "minecraft:carrots", "minecraft:potatoes", "minecraft:beetroots"]
+    }
     pistol_sights = ("tacz:sight_rmr_dot", "tacz:sight_sro_dot")
     fire_resistance = item("POTION", "minecraft:fire_resistance")
     cinder_modules = []
@@ -1199,6 +1202,7 @@ def build(destination, world_preset=None):
             "minecraft:redstone": 300, "minecraft:quartz": 650, "minecraft:gold_nugget": 300,
             "minecraft:leather": 260, "minecraft:gold_ingot": 2700, "minecraft:amethyst_shard": 1600,
             "minecraft:blaze_powder": 50, "minecraft:gunpowder": 100, "minecraft:wheat": 300,
+            "minecraft:potato": 80, "minecraft:beetroot": 90,
             "craftov:refined_alloy": 500, "craftov:heat_catalyst": 650,
             "minecraft:emerald": 4700, "minecraft:echo_shard": 1800, "minecraft:diamond": 8100,
             "minecraft:netherite_scrap": 14000, "minecraft:heart_of_the_sea": 24300,

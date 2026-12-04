@@ -151,7 +151,7 @@ def allotments(s):
             for x in range(left, right + 1):
                 for z in (front, front + 1, front + 3, front + 4):
                     crop = "carrots" if left > 30 else {7: "potatoes", 15: "wheat", 23: "beetroots"}[front]
-                    s.block(x, 1, z, crop, age="3" if crop == "beetroots" else "7")
+                    s.block(x, 1, z, crop)
     room(s, 35, 17, 51, 29, 5, "spruce_planks", "stripped_spruce_log")
     s.box(40, 1, 17, 43, 3, 17, "air")
     paired_doors(s, 41, 0, 17, "oak")

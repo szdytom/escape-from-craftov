@@ -13,10 +13,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(Player.class)
 abstract class PlayerMixin {
     @Inject(method = "blockActionRestricted", at = @At("HEAD"), cancellable = true)
-    private void craftov$allowTrapMining(Level level, BlockPos pos, GameType mode,
+    private void craftov$allowRaidMining(Level level, BlockPos pos, GameType mode,
                                         CallbackInfoReturnable<Boolean> result) {
         var player = (Player) (Object) this;
-        if (mode == GameType.ADVENTURE && level == player.level() && Craftov.canMineTrap(player, pos)) {
+        if (mode == GameType.ADVENTURE && level == player.level() && Craftov.canMineInRaid(player, pos)) {
             result.setReturnValue(false);
         }
     }

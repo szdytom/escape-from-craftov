@@ -151,7 +151,7 @@ final class ArenaWorld {
 
         var parcelPosts = new HashMap<RaidDevelopments.Parcel, List<BlockPos>>();
         for (var parcel : layout.parcels()) {
-            var structures = ArenaDevelopments.place(level, parcel);
+            var structures = ArenaDevelopments.place(level, parcel, seed);
             for (int i = 0; i < structures.loot().size(); i++) {
                 fill(level, config.rules(), district.loot().get(parcel.district()), false, destination, false,
                         List.of(), structures.loot().get(i), random, manufacturing,

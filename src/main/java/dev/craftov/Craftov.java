@@ -15,12 +15,15 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CropBlock;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.LogicalSide;
@@ -41,6 +44,7 @@ public final class Craftov {
     public static final String ID = "craftov";
     static final Logger LOG = LogUtils.getLogger();
     private static final RaidServer GAME = new RaidServer();
+    private static final TagKey<Block> ALLOTMENT_CROPS = TagKey.create(Registries.BLOCK, id("allotment_crops"));
     private static final DeferredRegister<Item> ITEMS = DeferredRegister.create(Registries.ITEM, ID);
     static final DeferredHolder<Item, Item> CINDER_KEY = ITEMS.register("cinder_key",
             () -> new Item(new Item.Properties().stacksTo(1).fireResistant()));
@@ -143,13 +147,20 @@ public final class Craftov {
         });
     }
 
-    public static boolean canMineTrap(Player player, BlockPos pos) {
+    public static boolean canMineInRaid(Player player, BlockPos pos) {
         var level = player.level();
         if (!RaidDestination.isArena(level.dimension())) return false;
-        var block = level.getBlockState(pos).getBlock();
-        if (block != Blocks.TNT && block != Blocks.HEAVY_WEIGHTED_PRESSURE_PLATE) return false;
-        // The client predicts mining from the block type. The server checks the raid's generated positions.
-        return level.isClientSide() || player instanceof ServerPlayer serverPlayer && GAME.canMineTrap(serverPlayer, pos, block);
+        var state = level.getBlockState(pos);
+        var block = state.getBlock();
+        // The client predicts from the block state. The server also checks the player's raid and the block's location.
+        if (block == Blocks.TNT || block == Blocks.HEAVY_WEIGHTED_PRESSURE_PLATE) {
+            return level.isClientSide()
+                    || player instanceof ServerPlayer serverPlayer && GAME.canMineTrap(serverPlayer, pos, block);
+        }
+        if (!(block instanceof CropBlock crop) || !state.is(ALLOTMENT_CROPS) || !crop.isMaxAge(state)
+                || !level.getBlockState(pos.below()).is(Blocks.FARMLAND)) return false;
+        return level.isClientSide()
+                || player instanceof ServerPlayer serverPlayer && GAME.canHarvestAllotment(serverPlayer, pos);
     }
 
     public static boolean isDowned(ServerPlayer player) {
@@ -192,7 +203,7 @@ public final class Craftov {
         var player = event.getEntity();
         if (!player.mayBuild() && !player.isSpectator() && event.getLevel() == player.level()
                 && event.getTargetBlock().is(Blocks.HEAVY_WEIGHTED_PRESSURE_PLATE)
-                && canMineTrap(player, event.getPos())) {
+                && canMineInRaid(player, event.getPos())) {
             event.setCanHarvest(true);
         }
     }
