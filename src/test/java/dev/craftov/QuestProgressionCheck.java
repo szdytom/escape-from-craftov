@@ -31,7 +31,9 @@ public final class QuestProgressionCheck {
         checkOldSave();
         checkMobilityTraining();
         checkShootingTraining();
+        checkSpreadAndDefenseTraining();
         checkChorusFruitDrops();
+        checkHoneyDrops();
         checkAdvancedLoadTraining();
         checkLoadTrainingCostMigration();
         System.out.printf("Validated the two-side-job limit across %d reachable states, legacy progress, and personal training.%n",
@@ -140,12 +142,89 @@ public final class QuestProgressionCheck {
         require(Operations.shootingTrainingBonusPercent(reloaded, teammate) == 0, "Marksmanship must remain personal");
     }
 
-    private static void checkChorusFruitDrops() throws IOException {
-        JsonObject config;
-        try (var stream = QuestProgressionCheck.class.getResourceAsStream("/data/craftov/craftov/district_rules.json");
-             var reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
-            config = JsonParser.parseReader(reader).getAsJsonObject().getAsJsonObject("npc_value_loot");
+    private static void checkSpreadAndDefenseTraining() {
+        var team = new TeamData();
+        var player = UUID.randomUUID();
+        var teammate = UUID.randomUUID();
+        finish(team, Operations.order(Operations.OPEN));
+        for (String training : List.of("spread", "defense")) {
+            require(!Operations.ready(team, Operations.order(training + "_1"), player),
+                    training + " I must wait for a personal extraction");
         }
+        finish(team, Operations.order(Operations.FIRST_PERSONAL), player);
+        for (String training : List.of("spread", "defense")) {
+            var first = Operations.order(training + "_1");
+            require(Operations.ready(team, first, player), training + " I must open after a personal extraction");
+            finish(team, first, player);
+            require(!Operations.ready(team, Operations.order(training + "_2"), player),
+                    training + " II must wait for Bonded Inspection");
+        }
+        for (String id : List.of("line_plan", Operations.WEST, "rail_survey", Operations.BONDED)) {
+            finish(team, Operations.order(id));
+        }
+        for (String training : List.of("spread", "defense")) {
+            var second = Operations.order(training + "_2");
+            require(Operations.ready(team, second, player) && !Operations.ready(team, second, teammate),
+                    training + " II must open after Bonded Inspection and a personal tier I");
+        }
+        checkTrainingIronCost("spread_2_iron", 14);
+        checkTrainingIronCost("defense_2_iron", 24);
+        var honey = Operations.objective("defense_2_food");
+        require(honey.target() == 2 && honey.cost().test(new ItemStack(Items.HONEY_BOTTLE))
+                        && !honey.cost().test(new ItemStack(Items.GLASS_BOTTLE)),
+                "Defense II must require two filled honey bottles");
+        team.objective(player, "defense_2_iron", 24);
+        team.objective(player, honey.id(), 1);
+        require(Operations.trainingLevel(team, player, "defense") == 1, "Defense II must wait for both bottles");
+        team.objective(player, honey.id(), 2);
+        finish(team, Operations.order("spread_2"), player);
+        var reloaded = TeamData.load(team.save(new CompoundTag(), RegistryAccess.EMPTY), RegistryAccess.EMPTY);
+        for (String training : List.of("spread", "defense")) {
+            require(Operations.trainingLevel(reloaded, player, training) == 2
+                            && Operations.trainingLevel(reloaded, teammate, training) == 0,
+                    training + " II must persist for the player who completed it");
+        }
+        require(Math.abs(Operations.bulletResistanceAfterTraining(0.60, 1) - 0.64) < 0.000001
+                        && Math.abs(Operations.bulletResistanceAfterTraining(0.60, 2) - 0.68) < 0.000001,
+                "Defense I and II must grant 64% and 68% resistance by default");
+        require(Operations.bulletResistanceAfterTraining(0.50, 0) == 0.50
+                        && Operations.bulletResistanceAfterTraining(0.50, 2) == 0.60
+                        && Operations.bulletResistanceAfterTraining(1.0, 2) == 1.0,
+                "Defense must scale the damage remaining under the configured resistance");
+        require(Math.abs(OrnamentGuns.spreadMultiplier(false, 0, 0.06F, false) - 0.94F) < 0.000001F
+                        && Math.abs(OrnamentGuns.spreadMultiplier(true, 0, 0.06F, false) - 0.97F) < 0.000001F,
+                "Spread I must reduce hip-fire spread by 6% and aimed spread by 3%");
+        require(Math.abs(OrnamentGuns.spreadMultiplier(false, 24, 0.12F, true) - 0.836F) < 0.000001F
+                        && Math.abs(OrnamentGuns.spreadMultiplier(true, 24, 0.12F, true) - 1.034F) < 0.000001F,
+                "Spread II must stack multiplicatively with wear and with the hip-fire ornament");
+    }
+
+    private static void checkHoneyDrops() throws IOException {
+        var yard = readResource("loot_table/food_crate.json").getAsJsonArray("pools").get(0).getAsJsonObject();
+        require(yard.getAsJsonArray("entries").asList().stream().noneMatch(entry ->
+                entry.getAsJsonObject().get("name").getAsString().equals("minecraft:honey_bottle")),
+                "The Cargo Yard food loot must not include honey");
+        var late = readResource("loot_table/late_food_crate.json").getAsJsonArray("pools").get(0).getAsJsonObject();
+        var entries = late.getAsJsonArray("entries").asList().stream().map(entry -> entry.getAsJsonObject())
+                .filter(entry -> entry.get("name").getAsString().equals("minecraft:honey_bottle")).toList();
+        require(late.get("rolls").getAsInt() == 2 && entries.size() == 1 && entries.getFirst().get("weight").getAsInt() == 6,
+                "Late food crates must roll twice with a single weight-six honey entry");
+        var quantity = entries.getFirst().getAsJsonArray("functions").get(0).getAsJsonObject().getAsJsonObject("count");
+        require(quantity.get("min").getAsInt() == 2 && quantity.get("max").getAsInt() == 2,
+                "Honey drops must always contain two bottles");
+        var prices = readResource("craftov/district_rules.json").getAsJsonObject("sell");
+        require(prices.get("minecraft:honey_bottle").getAsInt() == 600, "Honey must sell for 600 per bottle");
+    }
+
+    private static JsonObject readResource(String path) throws IOException {
+        try (var stream = QuestProgressionCheck.class.getResourceAsStream("/data/craftov/" + path);
+             var reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
+            return JsonParser.parseReader(reader).getAsJsonObject();
+        }
+    }
+
+    private static void checkChorusFruitDrops() throws IOException {
+        var config = readResource("craftov/district_rules.json").getAsJsonObject("npc_value_loot");
         // Substitute vanilla items for rewards whose mods are unavailable in this check.
         for (var tier : config.getAsJsonObject("pools").asMap().values()) {
             for (var value : tier.getAsJsonArray()) {

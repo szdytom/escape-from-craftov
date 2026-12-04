@@ -12,7 +12,7 @@
 
 玩法包的 `data/craftov/craftov/district_rules.json` 控制各地区行动规则：
 
-- `bullet_resistance`：出击时的防弹属性加成，范围 `0` 至 `1`；省略时使用 `0.60`。
+- `bullet_resistance` 控制出击时的基础防弹属性加成，范围 `0` 至 `1`，省略时使用 `0.60`。防御 I 和 II 在这个值结算后分别将剩余子弹伤害降低 10% 和 20%。
 - `raid_exhaustion_per_minute`：每分钟行动时间额外累积的原版消耗值（exhaustion），默认 `4.0`；设为 `0` 可关闭基础消耗。
 - `starter`、`repeat_starter`：分别指定队伍首次货运园区撤离前后的安全屋补给。
 - `loot`：每个地区的默认掉落；`variants` 可按箱子方块 ID 覆盖。
@@ -29,7 +29,7 @@
 
 ## 食品与木桶
 
-货运园区的食品箱使用 `data/craftov/loot_table/food_crate.json`，烬火裂谷和寒原实验区使用 `data/craftov/loot_table/late_food_crate.json`。每箱抽两次，普通食物每次出 1–3 份，金胡萝卜和紫颂果每次出 1 个。
+货运园区的食品箱使用 `data/craftov/loot_table/food_crate.json`，烬火裂谷和寒原实验区使用 `data/craftov/loot_table/late_food_crate.json`。每箱抽两次，普通食物每次出 1–3 份，金胡萝卜和紫颂果每次出 1 个，蜂蜜每次出 2 瓶。
 
 可搜索木桶使用 `loot_table/yard/*_barrel.json` 和 `loot_table/cinder/*_barrel.json` 按区域掉落，外层抽取为每只桶独立设置 50% 的空桶概率。
 

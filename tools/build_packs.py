@@ -711,13 +711,15 @@ def ordinary(name, count=1):
 
 
 def loot_table(entries, rolls, extra_pools):
-    pools = [{
-        "rolls": rolls,
-        "entries": [{"type": "minecraft:item", "name": "minecraft:" + name, "weight": weight,
-                     "functions": [{"function": "minecraft:set_count",
-                                    "count": {"type": "minecraft:uniform", "min": 1, "max": quantity}}]}
-                    for name, weight, quantity in entries]
-    }]
+    items = []
+    for name, weight, quantity in entries:
+        minimum, maximum = (1, quantity) if isinstance(quantity, int) else quantity
+        items.append({
+            "type": "minecraft:item", "name": "minecraft:" + name, "weight": weight,
+            "functions": [{"function": "minecraft:set_count",
+                           "count": {"type": "minecraft:uniform", "min": minimum, "max": maximum}}],
+        })
+    pools = [{"rolls": rolls, "entries": items}]
     for chance, items in extra_pools:
         pools.append({
             "rolls": 1,
@@ -1109,7 +1111,8 @@ def build(destination, world_preset=None):
         ("cooked_cod", 8, 3), ("cooked_beef", 6, 3), ("pumpkin_pie", 6, 3), ("golden_carrot", 3, 1),
     ]
     gameplay["data/craftov/loot_table/food_crate.json"] = loot_table(food_entries, 2, ())
-    gameplay["data/craftov/loot_table/late_food_crate.json"] = loot_table([*food_entries, ("chorus_fruit", 3, 1)], 2, ())
+    gameplay["data/craftov/loot_table/late_food_crate.json"] = loot_table(
+        [*food_entries, ("chorus_fruit", 3, 1), ("honey_bottle", 6, (2, 2))], 2, ())
     for district, loot in (("yard", yard_loot), ("cinder", cinder_loot)):
         barrels = barrel_loot(gameplay, district)
         food_table = "craftov:food_crate" if district == "yard" else "craftov:late_food_crate"
@@ -1202,7 +1205,7 @@ def build(destination, world_preset=None):
             "minecraft:sweet_berries": 100, "minecraft:apple": 275, "minecraft:baked_potato": 475,
             "minecraft:cooked_cod": 475, "minecraft:pumpkin_pie": 550, "minecraft:cooked_chicken": 575,
             "minecraft:cooked_beef": 900, "minecraft:golden_carrot": 2650,
-            "minecraft:chorus_fruit": 600,
+            "minecraft:chorus_fruit": 600, "minecraft:honey_bottle": 600,
             "minecraft:beef": 250, "minecraft:chicken": 90,
             "minecraft:porkchop": 100, "minecraft:cooked_porkchop": 300,
             "minecraft:mutton": 110, "minecraft:cooked_mutton": 285,

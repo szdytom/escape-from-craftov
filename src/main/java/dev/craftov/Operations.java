@@ -147,6 +147,11 @@ final class Operations {
                 cost("carry_4_iron", 40, Items.IRON_INGOT),
                 cost("carry_4_material", 2, Items.PRISMARINE_CRYSTALS, stack -> stack.is(Craftov.COLD_LOAD_CORE.get())),
                 3, Items.RABBIT_STEW);
+        training("spread_1", 72, 256, Items.SPYGLASS, FIRST_PERSONAL, 40, 4, Items.STRING, Items.BREAD);
+        training("spread_2", 144, 256, Items.SPYGLASS, "spread_1", 14, 4, Items.QUARTZ, Items.PUMPKIN_PIE);
+        training("defense_1", 72, 320, Items.SHIELD, FIRST_PERSONAL, 50, 6, Items.LEATHER, Items.COOKED_CHICKEN);
+        add("defense_2", TRAINING, 144, 320, Items.SHIELD, List.of("defense_1", BONDED), 0, List.of(),
+                cost("defense_2_iron", 24, Items.IRON_INGOT), cost("defense_2_food", 2, Items.HONEY_BOTTLE));
     }
 
     private Operations() {}
@@ -208,6 +213,10 @@ final class Operations {
             case 2 -> 20;
             default -> 0;
         };
+    }
+
+    static double bulletResistanceAfterTraining(double baseResistance, int defenseLevel) {
+        return baseResistance + (1 - baseResistance) * (0.10 * defenseLevel);
     }
 
     static int carryTrainingBonusGrams(TeamData team, UUID player) {

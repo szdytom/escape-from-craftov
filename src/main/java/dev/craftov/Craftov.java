@@ -59,6 +59,7 @@ public final class Craftov {
 
     public Craftov(IEventBus modBus) {
         Ornaments.register(modBus, ITEMS);
+        OrnamentGuns.register(modBus);
         GunDurability.register(modBus);
         ITEMS.register(modBus);
         CraftovWeight.addEquipmentSource(Ornaments::equipped);

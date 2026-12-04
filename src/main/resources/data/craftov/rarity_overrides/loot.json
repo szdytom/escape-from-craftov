@@ -20,7 +20,7 @@
       "rarity": "uncommon",
       "targets": [
         "minecraft:iron_helmet", "minecraft:iron_chestplate", "minecraft:iron_leggings", "minecraft:iron_boots",
-        "minecraft:cooked_beef", "minecraft:carrot", "minecraft:golden_carrot",
+        "minecraft:cooked_beef", "minecraft:carrot", "minecraft:golden_carrot", "minecraft:honey_bottle",
         "minecraft:quartz", "minecraft:glowstone_dust", "minecraft:magma_cream", "minecraft:blaze_rod", "minecraft:glistering_melon_slice",
         "minecraft:gold_nugget", "minecraft:gold_ingot", "minecraft:gold_block", "minecraft:amethyst_shard", "craftov:refined_alloy",
         "minecraft:tnt", "minecraft:chest", "minecraft:brewing_stand"

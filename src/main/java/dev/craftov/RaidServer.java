@@ -255,7 +255,6 @@ final class RaidServer {
             for (ServerPlayer player : server.getPlayerList().getPlayers()) {
                 if (raid.members.containsKey(player.getUUID())) {
                     if (isDowned(player)) clearDownedPose(player);
-                    setRaidBulletResistance(player, 0);
                     training(player, false);
                     takeInventory(player);
                 }
@@ -319,7 +318,6 @@ final class RaidServer {
 
     void logout(PlayerEvent.PlayerLoggedOutEvent event) {
         if (config == null || !(event.getEntity() instanceof ServerPlayer player)) return;
-        setRaidBulletResistance(player, 0);
         training(player, false);
         UUID id = player.getUUID();
         ready.remove(id);
@@ -1291,7 +1289,6 @@ final class RaidServer {
 
     private void spectate(ServerPlayer player) {
         raid.spectators.add(player.getUUID());
-        setRaidBulletResistance(player, 0);
         training(player, false);
         if (player.serverLevel() == arena && ArenaWorld.inside(raid.destination, player.position())) {
             player.setGameMode(GameType.SPECTATOR);
@@ -1920,7 +1917,6 @@ final class RaidServer {
     }
 
     private void returnToBase(ServerPlayer player) {
-        setRaidBulletResistance(player, 0);
         training(player, false);
         restoreHealth(player);
         player.getFoodData().setFoodLevel(20);
@@ -1933,7 +1929,6 @@ final class RaidServer {
         move(player, arena, position, GameType.ADVENTURE);
         if (isActive(player)) {
             noteCombat(player);
-            setRaidBulletResistance(player, rules().bulletResistance());
             training(player, true);
         }
     }
@@ -1943,9 +1938,12 @@ final class RaidServer {
         var health = player.getAttribute(Attributes.MAX_HEALTH);
         speed.removeModifier(TRAINING_MOBILITY);
         health.removeModifier(TRAINING_FITNESS);
+        int spreadLevel = 0;
+        double bulletResistance = 0;
         if (inRaid) {
-            int mobility = Operations.trainingLevel(team, player.getUUID(), "mobility");
-            int fitnessHealthBonus = switch (Operations.trainingLevel(team, player.getUUID(), "fitness")) {
+            UUID id = player.getUUID();
+            int mobility = Operations.trainingLevel(team, id, "mobility");
+            int fitnessHealthBonus = switch (Operations.trainingLevel(team, id, "fitness")) {
                 case 1 -> 4;
                 case 2 -> 10;
                 default -> 0;
@@ -1954,7 +1952,12 @@ final class RaidServer {
                     TRAINING_MOBILITY, 0.05 * mobility, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
             if (fitnessHealthBonus > 0) health.addTransientModifier(new AttributeModifier(
                     TRAINING_FITNESS, fitnessHealthBonus, AttributeModifier.Operation.ADD_VALUE));
+            spreadLevel = Operations.trainingLevel(team, id, "spread");
+            int defenseLevel = Operations.trainingLevel(team, id, "defense");
+            bulletResistance = Operations.bulletResistanceAfterTraining(rules().bulletResistance(), defenseLevel);
         }
+        setRaidBulletResistance(player, bulletResistance);
+        OrnamentGuns.setSpreadTraining(player, spreadLevel);
         if (player.getHealth() > player.getMaxHealth()) player.setHealth(player.getMaxHealth());
     }
 

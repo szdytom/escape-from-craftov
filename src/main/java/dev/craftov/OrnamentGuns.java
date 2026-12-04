@@ -6,18 +6,52 @@ import com.tacz.guns.api.event.common.EntityHurtByGunEvent;
 import com.tacz.guns.resource.modifier.AttachmentPropertyManager;
 import com.tacz.guns.resource.pojo.data.gun.InaccuracyType;
 import java.util.EnumMap;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ai.attributes.Attribute;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.RangedAttribute;
 import net.minecraft.world.entity.player.Player;
+import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.LogicalSide;
+import net.neoforged.neoforge.event.entity.EntityAttributeModificationEvent;
+import net.neoforged.neoforge.registries.DeferredHolder;
+import net.neoforged.neoforge.registries.DeferredRegister;
 import top.theillusivec4.curios.api.event.CurioChangeEvent;
 
 final class OrnamentGuns {
-    record Bonuses(int aim, int spread, int range) {}
+    private static final DeferredRegister<Attribute> ATTRIBUTES = DeferredRegister.create(Registries.ATTRIBUTE, Craftov.ID);
+    private static final DeferredHolder<Attribute, Attribute> SPREAD_REDUCTION =
+            ATTRIBUTES.register("spread_training_reduction", () -> new RangedAttribute(
+                    "attribute.name.craftov.spread_training_reduction", 0, 0, 1).setSyncable(true));
+    private static final ResourceLocation SPREAD_TRAINING = Craftov.id("training_spread");
+
+    record Bonuses(int aim, int spread, int range, float spreadTraining) {}
+
+    static void register(IEventBus modBus) {
+        ATTRIBUTES.register(modBus);
+        modBus.addListener((EntityAttributeModificationEvent event) -> event.add(EntityType.PLAYER, SPREAD_REDUCTION));
+    }
 
     static Bonuses bonuses(Player player) {
         return new Bonuses(
                 Ornaments.value(player, Ornaments.Effect.AIM),
                 Ornaments.value(player, Ornaments.Effect.SPREAD),
-                Ornaments.value(player, Ornaments.Effect.RANGE));
+                Ornaments.value(player, Ornaments.Effect.RANGE),
+                (float) player.getAttributeValue(SPREAD_REDUCTION));
+    }
+
+    static void setSpreadTraining(Player player, int level) {
+        var reduction = player.getAttribute(SPREAD_REDUCTION);
+        double previous = reduction.getValue();
+        if (level > 0) {
+            reduction.addOrUpdateTransientModifier(new AttributeModifier(
+                    SPREAD_TRAINING, 0.06 * level, AttributeModifier.Operation.ADD_VALUE));
+        } else {
+            reduction.removeModifier(SPREAD_TRAINING);
+        }
+        if (previous != reduction.getValue()) refresh(player);
     }
 
     static void refresh(Player player) {
@@ -38,15 +72,13 @@ final class OrnamentGuns {
             if (aimTime != null) cache.setCache(GunProperties.ADS_TIME, aimTime * (1 - bonuses.aim / 100F));
         }
         boolean worn = GunDurability.worn(event.getGunItem());
-        if (bonuses.spread > 0 || worn) {
+        if (bonuses.spread > 0 || bonuses.spreadTraining > 0 || worn) {
             var source = cache.getCache(GunProperties.INACCURACY);
             if (source != null) {
                 var adjusted = new EnumMap<InaccuracyType, Float>(InaccuracyType.class);
                 source.forEach((type, spread) -> {
-                    boolean aiming = type == InaccuracyType.AIM;
-                    float withOrnaments = aiming ? spread : spread * (1 - bonuses.spread / 100F);
-                    int penalty = aiming ? GunDurability.AIM_SPREAD_PENALTY : GunDurability.HIP_SPREAD_PENALTY;
-                    adjusted.put(type, worn ? withOrnaments * (1 + penalty / 100F) : withOrnaments);
+                    adjusted.put(type, spread * spreadMultiplier(type == InaccuracyType.AIM,
+                            bonuses.spread, bonuses.spreadTraining, worn));
                 });
                 cache.setCache(GunProperties.INACCURACY, adjusted);
             }
@@ -62,6 +94,13 @@ final class OrnamentGuns {
             }
             cache.setCache(GunProperties.EFFECTIVE_RANGE, adjusted);
         }
+    }
+
+    static float spreadMultiplier(boolean aiming, int ornamentPercent, float trainingReduction, boolean worn) {
+        float training = 1 - (aiming ? trainingReduction / 2 : trainingReduction);
+        float ornament = aiming ? 1 : 1 - ornamentPercent / 100F;
+        int wearPenalty = aiming ? GunDurability.AIM_SPREAD_PENALTY : GunDurability.HIP_SPREAD_PENALTY;
+        return training * ornament * (worn ? 1 + wearPenalty / 100F : 1);
     }
 
     static void headshot(EntityHurtByGunEvent.Pre event) {
