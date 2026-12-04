@@ -1,5 +1,7 @@
 package dev.searchablecrates;
 
+import java.util.HashMap;
+import java.util.function.ToIntFunction;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
@@ -9,14 +11,14 @@ import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.DataSlot;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 final class CrateMenu extends AbstractContainerMenu {
     private final LootCrate crate;
     private final int revision;
-    private final DataSlot revealed = addDataSlot(DataSlot.standalone());
-    private final DataSlot searchable = addDataSlot(DataSlot.standalone());
-    private final DataSlot progress = addDataSlot(DataSlot.standalone());
-    private int ticks;
+    private final DataSlot revealed;
+    private final DataSlot searchable;
+    private final DataSlot progress;
 
     CrateMenu(int id, Inventory inventory) {
         this(id, inventory, null);
@@ -26,12 +28,10 @@ final class CrateMenu extends AbstractContainerMenu {
         super(SearchableCrates.CRATE_MENU.get(), id);
         this.crate = crate;
         revision = crate == null ? 0 : crate.revision();
+        revealed = searchData(LootCrate::revealed);
+        searchable = searchData(LootCrate::searchable);
+        progress = searchData(LootCrate::progress);
         var contents = crate == null ? new SimpleContainer(LootCrate.CAPACITY) : crate.items();
-        if (crate != null) {
-            // Keep slots that start outside the search area usable as players fill them.
-            searchable.set(crate.lastOccupiedSlot() + 1);
-            revealed.set(Math.min(searchable.get(), crate.revealed(inventory.player.getUUID())));
-        }
         for (int index = 0; index < LootCrate.CAPACITY; index++) {
             addSlot(new Slot(contents, index, 8 + index % 9 * 18, 18 + index / 9 * 18) {
                 @Override
@@ -70,19 +70,36 @@ final class CrateMenu extends AbstractContainerMenu {
         return progress.get();
     }
 
+    private DataSlot searchData(ToIntFunction<LootCrate> getter) {
+        if (crate == null) return addDataSlot(DataSlot.standalone());
+        return addDataSlot(new DataSlot() {
+            @Override
+            public int get() {
+                return getter.applyAsInt(crate);
+            }
+
+            @Override
+            public void set(int value) {
+                // The server reads search state directly from the crate.
+            }
+        });
+    }
+
     private boolean accessible(int index) {
         return (index < revealed() || index >= searchable()) && (crate == null || crate.revision() == revision);
     }
 
-    void searchTick(ServerPlayer player) {
-        if (!stillValid(player) || revealed() >= searchable()) return;
-        int duration = Math.max(1, (int) Math.round(crate.searchTicks() * player.getAttributeValue(SearchableCrates.SEARCH_TIME)));
-        if (++ticks >= duration) {
-            revealed.set(revealed() + 1);
-            crate.remember(player.getUUID(), revealed());
-            ticks = 0;
+    static void tick(ServerTickEvent.Post event) {
+        var searchDurations = new HashMap<LootCrate, Integer>();
+        for (var player : event.getServer().getPlayerList().getPlayers()) {
+            if (player.containerMenu instanceof CrateMenu menu && menu.stillValid(player)
+                    && menu.revealed() < menu.searchable()) {
+                int duration = Math.max(1, (int) Math.round(menu.crate.searchTicks()
+                        * player.getAttributeValue(SearchableCrates.SEARCH_TIME)));
+                searchDurations.merge(menu.crate, duration, Math::min);
+            }
         }
-        progress.set(100 * ticks / duration);
+        searchDurations.forEach(LootCrate::searchTick);
     }
 
     @Override

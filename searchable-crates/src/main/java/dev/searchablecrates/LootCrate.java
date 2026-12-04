@@ -1,9 +1,6 @@
 package dev.searchablecrates;
 
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.Registries;
@@ -31,13 +28,14 @@ public final class LootCrate extends BlockEntity {
     public static final int CAPACITY = 27;
     private static final int DEFAULT_SEARCH_TICKS = 14;
     private static final int BARREL_SEARCH_TICKS = 8;
-    private static final int MAX_REMEMBERED_PLAYERS = 64;
     private final SimpleContainer items = new SimpleContainer(CAPACITY);
-    private final Map<UUID, Integer> revealed = new LinkedHashMap<>();
     private ResourceKey<LootTable> lootTable;
     private long seed;
     private int searchTicks;
     private Component name;
+    private int searchable;
+    private int revealed;
+    private double searchProgress;
     private int revision;
 
     LootCrate(BlockPos pos, BlockState state) {
@@ -53,7 +51,10 @@ public final class LootCrate extends BlockEntity {
         for (int i = 0; i < stacks.size(); i++) items.setItem(i, stacks.get(i).copy());
         lootTable = null;
         seed = 0L;
-        resetSearch();
+        searchable = lootSlotCount();
+        revealed = 0;
+        searchProgress = 0;
+        revision++;
         this.name = name;
         setChanged();
     }
@@ -70,11 +71,11 @@ public final class LootCrate extends BlockEntity {
         player.openMenu(new SimpleMenuProvider((id, inventory, viewer) -> new CrateMenu(id, inventory, this), title));
     }
 
-    int lastOccupiedSlot() {
+    private int lootSlotCount() {
         for (int i = CAPACITY - 1; i >= 0; i--) {
-            if (!items.getItem(i).isEmpty()) return i;
+            if (!items.getItem(i).isEmpty()) return i + 1;
         }
-        return -1;
+        return 0;
     }
 
     SimpleContainer items() {
@@ -89,24 +90,31 @@ public final class LootCrate extends BlockEntity {
         return getBlockState().getBlock() instanceof LootBarrelBlock ? BARREL_SEARCH_TICKS : DEFAULT_SEARCH_TICKS;
     }
 
-    int revealed(UUID viewer) {
-        return revealed.getOrDefault(viewer, 0);
+    int searchable() {
+        return searchable;
+    }
+
+    int revealed() {
+        return revealed;
+    }
+
+    int progress() {
+        return (int) (100 * searchProgress);
     }
 
     int revision() {
         return revision;
     }
 
-    private void resetSearch() {
-        revealed.clear();
-        revision++;
-    }
-
-    void remember(UUID viewer, int count) {
-        if (!revealed.containsKey(viewer) && revealed.size() >= MAX_REMEMBERED_PLAYERS) {
-            revealed.remove(revealed.keySet().iterator().next());
+    void searchTick(int duration) {
+        if (revealed >= searchable) return;
+        searchProgress += 1.0 / duration;
+        // Repeated additions can end just below 1 even after a full slot's worth of ticks.
+        if (searchProgress >= 1 - 1e-9) {
+            revealed++;
+            searchProgress = 0;
         }
-        revealed.put(viewer, count);
+        setChanged();
     }
 
     boolean canOpen(ServerPlayer player) {
@@ -126,7 +134,13 @@ public final class LootCrate extends BlockEntity {
         name = customName.isBlank() ? null : parseCustomNameSafe(customName, registries);
         for (int i = 0; i < CAPACITY; i++) items.getItems().set(i, ItemStack.EMPTY);
         ContainerHelper.loadAllItems(tag, items.getItems(), registries);
-        resetSearch();
+        // Legacy crates only stored their items, including any deposits.
+        searchable = tag.contains("SearchableSlots", Tag.TAG_ANY_NUMERIC)
+                ? Mth.clamp(tag.getInt("SearchableSlots"), 0, CAPACITY) : lootSlotCount();
+        revealed = Mth.clamp(tag.getInt("RevealedSlots"), 0, searchable);
+        double savedProgress = tag.getDouble("SearchProgress");
+        searchProgress = revealed < searchable && savedProgress >= 0 && savedProgress < 1 ? savedProgress : 0;
+        revision++;
     }
 
     @Override
@@ -137,6 +151,9 @@ public final class LootCrate extends BlockEntity {
             tag.putLong("LootTableSeed", seed);
         }
         tag.putInt("SearchTicks", searchTicks);
+        tag.putInt("SearchableSlots", searchable);
+        tag.putInt("RevealedSlots", revealed);
+        tag.putDouble("SearchProgress", searchProgress);
         if (name != null) tag.putString("CustomName", Component.Serializer.toJson(name, registries));
         ContainerHelper.saveAllItems(tag, items.getItems(), registries);
     }

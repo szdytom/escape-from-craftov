@@ -2,7 +2,6 @@ package dev.searchablecrates;
 
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.RangedAttribute;
@@ -17,7 +16,6 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.EntityAttributeModificationEvent;
-import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -54,7 +52,7 @@ public final class SearchableCrates {
         MENUS.register(bus);
         ATTRIBUTES.register(bus);
         bus.addListener((EntityAttributeModificationEvent event) -> event.add(EntityType.PLAYER, SEARCH_TIME));
-        NeoForge.EVENT_BUS.addListener(SearchableCrates::tick);
+        NeoForge.EVENT_BUS.addListener(CrateMenu::tick);
     }
 
     static ResourceLocation id(String path) {
@@ -71,11 +69,5 @@ public final class SearchableCrates {
 
     private static BlockBehaviour.Properties crateProperties() {
         return BlockBehaviour.Properties.of().strength(-1, 3_600_000).pushReaction(PushReaction.BLOCK).noLootTable();
-    }
-
-    private static void tick(PlayerTickEvent.Post event) {
-        if (event.getEntity() instanceof ServerPlayer player && player.containerMenu instanceof CrateMenu menu) {
-            menu.searchTick(player);
-        }
     }
 }
