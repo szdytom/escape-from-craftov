@@ -14,6 +14,7 @@
 | `trade-ui/` | 独立交易界面与服务端接入 API |
 | `craftov-weight/` | 独立的负重模组，含物品重量、移动档位和整合包配置说明 |
 | `craftov-rarity-overrider/` | 独立的稀有度覆盖模组，含数据包规则与同步 |
+| `lootbeams-craftov-fork/` | 客户端掉落物光柱、光晕和名称标签 |
 | `src/test/java/` | 地图布局与玩法规则检查 |
 | `tools/` | 数据包生成、文档检查和完整安装包打包脚本 |
 | `gradle/wrapper/` | 固定版本的 Gradle 启动器 |
@@ -37,6 +38,7 @@
 ./gradlew :searchable-crates:build
 ./gradlew :craftov-weight:build
 ./gradlew :craftov-rarity-overrider:build
+./gradlew :lootbeams-craftov-fork:build
 ./gradlew :trade-ui:build
 ```
 

@@ -2,6 +2,8 @@
 
 面向 Minecraft Java 1.21.1 和 NeoForge 21.1.268 的独立模组。单人安装到客户端，联机时服务端和客户端都安装。服务端在玩家加入和执行 `/reload` 时同步当前世界的规则。
 
+打开背包或容器时，罕见、稀有和史诗物品分别显示黄色、青色和淡紫色边框。搜索箱的物品格在揭示后显示彩边。
+
 ## 数据包配置
 
 在 Minecraft 1.21.1 的数据包里创建 `data/<命名空间>/rarity_overrides/<文件名>.json`。例如，在 `data/mypack/rarity_overrides/equipment.json` 写入以下内容，把剑设为水蓝、钻石剑设为淡紫。

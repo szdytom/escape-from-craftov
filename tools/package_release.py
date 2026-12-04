@@ -13,7 +13,8 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 ROOT = Path(__file__).resolve().parents[1]
 CRATES = "searchable-crates-1.3.0"
 WEIGHT = "craftov-weight-1.0.3"
-RARITY = "craftov-rarity-overrider-1.0.0"
+RARITY = "craftov-rarity-overrider-1.1.0"
+LOOT_BEAMS = "lootbeams-craftov-fork-1.0.0"
 TRADE_UI = "trade-ui-1.0.0"
 WEIGHT_RULES = "src/main/resources/data/craftov_weight/weight_rules.json"
 
@@ -36,12 +37,14 @@ GUIDE_SOURCES = {
     "searchable-crates/README.md": "Searchable Crates.md",
     "craftov-weight/README.md": "Craftov Weight.md",
     "craftov-rarity-overrider/README.md": "Craftov Rarity Overrider.md",
+    "lootbeams-craftov-fork/README.md": "Lootbeams Craftov Fork.md",
     "trade-ui/README.md": "Trade UI.md",
 }
 
 RESOURCE_TARGETS = {
     "searchable-crates/LICENSE": "extras/searchable-crates/LICENSE",
     "craftov-weight/LICENSE": "extras/craftov-weight/LICENSE",
+    "lootbeams-craftov-fork/LICENSE": "extras/lootbeams-craftov-fork/LICENSE",
     "trade-ui/LICENSE": "extras/trade-ui/LICENSE",
     f"craftov-weight/{WEIGHT_RULES}": "extras/craftov-weight/weight_rules.json",
     "tools/manufacturing.json": "tools/manufacturing.json",
@@ -116,6 +119,7 @@ def install_guides(installer, tacz, odyssey_quests, resourceful_lib, appleskin, 
     guides["Searchable Crates.md"] += f"\n[Source JAR](extras/{CRATES}-sources.jar)\n"
     guides["Craftov Weight.md"] += f"\n[源码 JAR](extras/{WEIGHT}-sources.jar)\n"
     guides["Craftov Rarity Overrider.md"] += f"\n[源码 JAR](extras/{RARITY}-sources.jar)\n"
+    guides["Lootbeams Craftov Fork.md"] += f"\n[源码 JAR](extras/{LOOT_BEAMS}-sources.jar)\n"
     guides["Trade UI.md"] += f"\n[Source JAR](extras/{TRADE_UI}-sources.jar)\n"
     return guides
 
@@ -164,13 +168,16 @@ def package(version, installer, tacz, odyssey_quests, resourceful_lib, appleskin
         f"mods/{CRATES}.jar": dist / f"{CRATES}.jar",
         f"mods/{WEIGHT}.jar": dist / f"{WEIGHT}.jar",
         f"mods/{RARITY}.jar": dist / f"{RARITY}.jar",
+        f"mods/{LOOT_BEAMS}.jar": dist / f"{LOOT_BEAMS}.jar",
         f"mods/{TRADE_UI}.jar": dist / f"{TRADE_UI}.jar",
         f"extras/{CRATES}-sources.jar": dist / f"{CRATES}-sources.jar",
         f"extras/{WEIGHT}-sources.jar": dist / f"{WEIGHT}-sources.jar",
         f"extras/{RARITY}-sources.jar": dist / f"{RARITY}-sources.jar",
+        f"extras/{LOOT_BEAMS}-sources.jar": dist / f"{LOOT_BEAMS}-sources.jar",
         f"extras/{TRADE_UI}-sources.jar": dist / f"{TRADE_UI}-sources.jar",
         "extras/searchable-crates/LICENSE": ROOT / "searchable-crates/LICENSE",
         "extras/craftov-weight/LICENSE": ROOT / "craftov-weight/LICENSE",
+        "extras/lootbeams-craftov-fork/LICENSE": ROOT / "lootbeams-craftov-fork/LICENSE",
         "extras/trade-ui/LICENSE": ROOT / "trade-ui/LICENSE",
         "extras/craftov-weight/weight_rules.json": ROOT / "craftov-weight" / WEIGHT_RULES,
         "tools/manufacturing.json": ROOT / "tools/manufacturing.json",
@@ -178,7 +185,7 @@ def package(version, installer, tacz, odyssey_quests, resourceful_lib, appleskin
         "world/datapacks/craftov_world.zip": dist / "craftov_world.zip",
         "world/datapacks/craftov_gameplay.zip": dist / "craftov_gameplay.zip",
     }
-    if len(binaries) != 23:
+    if len(binaries) != 26:
         raise ValueError("Mod JARs must have distinct names")
     for source in binaries.values():
         if not source.is_file():

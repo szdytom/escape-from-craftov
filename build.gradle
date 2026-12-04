@@ -7,6 +7,7 @@ evaluationDependsOn(':searchable-crates')
 evaluationDependsOn(':craftov-weight')
 evaluationDependsOn(':trade-ui')
 evaluationDependsOn(':craftov-rarity-overrider')
+evaluationDependsOn(':lootbeams-craftov-fork')
 
 group = 'dev.craftov'
 version = '0.7.0'
@@ -53,7 +54,12 @@ neoForge {
         craftov_weight { sourceSet project(':craftov-weight').sourceSets.main }
         trade_ui { sourceSet project(':trade-ui').sourceSets.main }
         craftov_rarity_overrider { sourceSet project(':craftov-rarity-overrider').sourceSets.main }
+        lootbeams_craftov { sourceSet project(':lootbeams-craftov-fork').sourceSets.main }
     }
+}
+
+neoForge.runs.named('server') {
+    loadedMods.set(neoForge.mods.findAll { it.name != 'lootbeams_craftov' })
 }
 
 dependencies {
@@ -119,7 +125,8 @@ def checkDocs = tasks.register('checkDocs', Exec) {
     group = 'verification'
     inputs.files 'README.md', 'tools/check_docs.py', 'tools/package_release.py'
     inputs.files fileTree('docs') { include '*.md' }
-    inputs.files 'searchable-crates/README.md', 'craftov-weight/README.md', 'trade-ui/README.md'
+    inputs.files 'searchable-crates/README.md', 'craftov-weight/README.md', 'trade-ui/README.md',
+            'craftov-rarity-overrider/README.md', 'lootbeams-craftov-fork/README.md'
     commandLine 'python3', 'tools/check_docs.py'
 }
 
@@ -171,5 +178,7 @@ tasks.register('release', Copy) {
     from(project(':trade-ui').tasks.named('sourcesJar'))
     from(project(':craftov-rarity-overrider').tasks.named('jar'))
     from(project(':craftov-rarity-overrider').tasks.named('sourcesJar'))
+    from(project(':lootbeams-craftov-fork').tasks.named('jar'))
+    from(project(':lootbeams-craftov-fork').tasks.named('sourcesJar'))
     into('dist')
 }

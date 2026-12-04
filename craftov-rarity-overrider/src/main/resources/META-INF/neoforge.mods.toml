@@ -4,9 +4,9 @@ license="All Rights Reserved"
 
 [[mods]]
 modId="craftov_rarity_overrider"
-version="1.0.0"
+version="1.1.0"
 displayName="Craftov Rarity Overrider"
-description="Data-driven overrides for Minecraft item rarity."
+description="Data-driven Minecraft item rarity overrides and inventory borders."
 
 [[mixins]]
 config="craftov_rarity_overrider.mixins.json"

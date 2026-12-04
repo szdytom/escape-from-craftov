@@ -2,7 +2,7 @@
 
 Escape from Craftov 需要 **Minecraft Java 版 1.21.1、NeoForge 21.1.268 和 Java 21**。可单人游玩，也可由一名玩家的客户端或一台专用服务器主持 1–4 人的合作行动。队伍进度保存在房主的世界存档中。
 
-所有玩家和主机都要安装[模组清单](mods.md)中的同版本模组。完整安装包已包含自研模组、第三方依赖、NeoForge 安装程序和专服数据包。
+所有玩家和主机按[模组清单](mods.md)的安装端要求安装对应版本。完整安装包已包含自研模组、第三方依赖、NeoForge 安装程序和专服数据包。
 
 ## 客户端安装
 
@@ -10,7 +10,7 @@ Escape from Craftov 需要 **Minecraft Java 版 1.21.1、NeoForge 21.1.268 和 J
 
 [NeoForge 21.1.268 安装程序](https://maven.neoforged.net/releases/net/neoforged/neoforge/21.1.268/neoforge-21.1.268-installer.jar)
 
-替换已有实例里的同名模组后，为重构后的地图创建新存档。不要把第三方依赖只装在客户端：联机主机也需要相同模组。
+替换已有实例里的同名模组后，为重构后的地图创建新存档。局域网房主按客户端步骤安装。
 
 ## 单人和局域网
 
@@ -22,7 +22,7 @@ Escape from Craftov 需要 **Minecraft Java 版 1.21.1、NeoForge 21.1.268 和 J
 
 ## 专用服务器
 
-1. 用同版本的 NeoForge 安装专服，把表中的 JAR 放进服务端的 `mods/`。
+1. 用同版本的 NeoForge 安装专服，把[模组清单](mods.md)中标有服务端的 JAR 放进服务端的 `mods/`。
 2. 创建新存档前，选择世界预设或独立数据包。使用预设时，在 `server.properties` 中设置 `level-type=craftov:escape_from_craftov`，地图和玩法都从 Core JAR 加载。使用独立包时，保留默认世界类型，按[数据包指南](data-packs.md#专用服务器)放入两个 ZIP。完整安装包的 `world/` 已为后一种方式准备好数据包。
 3. 在 `server.properties` 保留 `pvp=true` 以启用行动中的友伤，并设 `spawn-protection=0`，让普通玩家可在靠近世界出生点的基地放置箱子。
 4. 首次按提示确认 Minecraft EULA，再运行 `run.bat` 或 `run.sh`。看到日志中的 `Craftov ready.` 后即可进入基地。

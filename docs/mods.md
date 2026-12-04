@@ -12,7 +12,8 @@
 | Craftov Core（自研） | 0.7.0 | 客户端、服务端 | [craftov-core-0.7.0.jar](../dist/craftov-core-0.7.0.jar) |
 | Searchable Crates（自研） | 1.3.0 | 客户端、服务端 | [searchable-crates-1.3.0.jar](../dist/searchable-crates-1.3.0.jar) |
 | Craftov Weight（自研） | 1.0.3 | 客户端、服务端 | [craftov-weight-1.0.3.jar](../dist/craftov-weight-1.0.3.jar) |
-| Craftov Rarity Overrider（自研） | 1.0.0 | 客户端、服务端 | [craftov-rarity-overrider-1.0.0.jar](../dist/craftov-rarity-overrider-1.0.0.jar) |
+| Craftov Rarity Overrider（自研） | 1.1.0 | 客户端、服务端 | [craftov-rarity-overrider-1.1.0.jar](../dist/craftov-rarity-overrider-1.1.0.jar) |
+| Lootbeams: Craftov Fork（自研） | 1.0.0 | 客户端 | [lootbeams-craftov-fork-1.0.0.jar](../dist/lootbeams-craftov-fork-1.0.0.jar) |
 | Trade UI（自研） | 1.0.0 | 客户端、服务端 | [trade-ui-1.0.0.jar](../dist/trade-ui-1.0.0.jar) |
 
 Craftov Core 实现行动、基地菜单、共享进度和四类敌人。敌人的武器池包含 TaCZ 默认枪包的枪械，以及原版弩和箭。自研附属模组也提供源码 JAR，构建方法见[构建与发布](development.md)。
@@ -21,7 +22,8 @@ Craftov Core 实现行动、基地菜单、共享进度和四类敌人。敌人�
 
 - [Searchable Crates](../searchable-crates/README.md)：逐格搜索箱和木桶，以及地图作者放置接口。
 - [Craftov Weight](../craftov-weight/README.md)：物品重量、移动档位、负重药水和数据包配置。
-- [Craftov Rarity Overrider](../craftov-rarity-overrider/README.md) 提供原版物品稀有度的数据包覆盖规则。
+- [Craftov Rarity Overrider](../craftov-rarity-overrider/README.md) 提供原版物品稀有度的数据包覆盖规则和背包彩边。
+- [Lootbeams Craftov Fork](../lootbeams-craftov-fork/README.md) 为地面掉落物显示稀有度光柱和标签。
 - [Trade UI](../trade-ui/README.md)：商店界面和服务端交易 API。
 
 玩家通常不需要配置这些独立模组。想调整规则时，从[配置参考](configuration.md)进入对应主题。

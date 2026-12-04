@@ -4,5 +4,6 @@
   "package": "dev.craftovrarity.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": ["ItemStackRarityMixin"],
+  "client": ["ContainerRarityBorderMixin"],
   "injectors": {"defaultRequire": 1}
 }
