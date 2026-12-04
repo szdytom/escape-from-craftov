@@ -44,7 +44,7 @@
 
 ## 完整安装包
 
-先运行 `./gradlew release`，然后把当前版本对应的 NeoForge 安装器、TaCZ、Odyssey Quests、Resourceful Lib、AppleSkin 和 Curios JAR 路径传给打包脚本。固定版本见[模组清单](mods.md)。
+先运行 `./gradlew release`，然后把 NeoForge 安装器和第三方模组的 JAR 路径传给打包脚本。下载链接和安装端见[模组清单](mods.md)。Iris 1.8.12 与 Sodium 0.6.13 配套使用。
 
 ```sh
 python3 tools/package_release.py --version 0.7.0 \
@@ -53,7 +53,13 @@ python3 tools/package_release.py --version 0.7.0 \
   --odyssey-quests local/heracles-neoforge-1.21.1-2.0.3.jar \
   --resourceful-lib local/resourcefullib-neoforge-1.21-3.0.12.jar \
   --appleskin local/appleskin-neoforge-mc1.21-3.0.9.jar \
-  --curios local/curios-neoforge-9.6.1-1.21.1.jar
+  --curios local/curios-neoforge-9.6.1+1.21.1.jar \
+  --ferritecore local/ferritecore-7.0.3-neoforge.jar \
+  --lithium local/lithium-neoforge-0.15.4+mc1.21.1.jar \
+  --modernfix local/modernfix-neoforge-5.28.0+mc1.21.1.jar \
+  --sodium local/sodium-neoforge-0.6.13+mc1.21.1.jar \
+  --immediatelyfast local/ImmediatelyFast-NeoForge-1.6.15+1.21.1.jar \
+  --iris local/iris-neoforge-1.8.12+mc1.21.1.jar
 ```
 
 完整 ZIP 默认写到 `dist/`。下载的依赖和手动联机测试文件可放在 `local/`，Gradle 开发实例位于 `run/`；两个目录都由 Git 忽略。

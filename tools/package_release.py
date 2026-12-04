@@ -18,6 +18,20 @@ LOOT_BEAMS = "lootbeams-craftov-fork-1.0.0"
 TRADE_UI = "trade-ui-1.0.0"
 WEIGHT_RULES = "src/main/resources/data/craftov_weight/weight_rules.json"
 
+DEPENDENCY_LABELS = {
+    "tacz": "TaCZ",
+    "odyssey_quests": "Odyssey Quests",
+    "resourceful_lib": "Resourceful Lib",
+    "appleskin": "AppleSkin",
+    "curios": "Curios",
+    "ferritecore": "FerriteCore",
+    "lithium": "Lithium",
+    "modernfix": "ModernFix",
+    "sodium": "Sodium",
+    "immediatelyfast": "ImmediatelyFast",
+    "iris": "Iris",
+}
+
 # Repository paths stay ASCII. User-facing names are assigned only in the ZIP.
 GUIDE_SOURCES = {
     "docs/README.md": "文档索引.md",
@@ -42,6 +56,7 @@ GUIDE_SOURCES = {
 }
 
 RESOURCE_TARGETS = {
+    "config/lithium.properties": "config/lithium.properties",
     "searchable-crates/LICENSE": "extras/searchable-crates/LICENSE",
     "craftov-weight/LICENSE": "extras/craftov-weight/LICENSE",
     "lootbeams-craftov-fork/LICENSE": "extras/lootbeams-craftov-fork/LICENSE",
@@ -87,7 +102,7 @@ def render_guide(source, contents):
     return LINK.sub(replace, contents)
 
 
-def install_guides(installer, tacz, odyssey_quests, resourceful_lib, appleskin, curios):
+def install_guides(installer, dependencies):
     if len(set(GUIDE_SOURCES.values())) != len(GUIDE_SOURCES):
         raise ValueError("Packed guide names must be distinct")
     guides = {
@@ -106,14 +121,9 @@ def install_guides(installer, tacz, odyssey_quests, resourceful_lib, appleskin, 
     )
 
     mods = GUIDE_SOURCES["docs/mods.md"]
-    dependencies = (
-        ("[TaCZ 发布页]", tacz),
-        ("[Odyssey Quests 发布页]", odyssey_quests),
-        ("[Resourceful Lib 发布页]", resourceful_lib),
-        ("[AppleSkin 发布页]", appleskin),
-        ("[Curios 发布页]", curios),
-    )
-    for label, filename in dependencies:
+    for key, source in dependencies.items():
+        label = f"[{DEPENDENCY_LABELS[key]} 发布页]"
+        filename = source.name
         guides[mods] = guides[mods].replace(label, f"[{filename}](mods/{filename}) · {label}")
 
     guides["Searchable Crates.md"] += f"\n[Source JAR](extras/{CRATES}-sources.jar)\n"
@@ -153,17 +163,12 @@ def verify(staging, release, binaries, guides):
                     raise ValueError(f"Missing link target in {guide}: {destination}")
 
 
-def package(version, installer, tacz, odyssey_quests, resourceful_lib, appleskin, curios, output):
+def package(version, installer, dependencies, output):
     release = f"Escape-from-Craftov-{version}"
     core = f"craftov-core-{version}.jar"
     dist = ROOT / "dist"
     binaries = {
         f"installer/{installer.name}": installer,
-        f"mods/{tacz.name}": tacz,
-        f"mods/{odyssey_quests.name}": odyssey_quests,
-        f"mods/{resourceful_lib.name}": resourceful_lib,
-        f"mods/{appleskin.name}": appleskin,
-        f"mods/{curios.name}": curios,
         f"mods/{core}": dist / core,
         f"mods/{CRATES}.jar": dist / f"{CRATES}.jar",
         f"mods/{WEIGHT}.jar": dist / f"{WEIGHT}.jar",
@@ -175,6 +180,7 @@ def package(version, installer, tacz, odyssey_quests, resourceful_lib, appleskin
         f"extras/{RARITY}-sources.jar": dist / f"{RARITY}-sources.jar",
         f"extras/{LOOT_BEAMS}-sources.jar": dist / f"{LOOT_BEAMS}-sources.jar",
         f"extras/{TRADE_UI}-sources.jar": dist / f"{TRADE_UI}-sources.jar",
+        "config/lithium.properties": ROOT / "config/lithium.properties",
         "extras/searchable-crates/LICENSE": ROOT / "searchable-crates/LICENSE",
         "extras/craftov-weight/LICENSE": ROOT / "craftov-weight/LICENSE",
         "extras/lootbeams-craftov-fork/LICENSE": ROOT / "lootbeams-craftov-fork/LICENSE",
@@ -185,15 +191,18 @@ def package(version, installer, tacz, odyssey_quests, resourceful_lib, appleskin
         "world/datapacks/craftov_world.zip": dist / "craftov_world.zip",
         "world/datapacks/craftov_gameplay.zip": dist / "craftov_gameplay.zip",
     }
-    if len(binaries) != 26:
-        raise ValueError("Mod JARs must have distinct names")
+    for source in dependencies.values():
+        destination = f"mods/{source.name}"
+        if destination in binaries:
+            raise ValueError(f"Duplicate mod JAR name: {source.name}")
+        binaries[destination] = source
     for source in binaries.values():
         if not source.is_file():
             raise ValueError(f"Required file is missing: {source}")
     output = output or dist / f"{release}-install.zip"
     if any(output.resolve() == source.resolve() for source in binaries.values()):
         raise ValueError("Output must be separate from the input files")
-    guides = install_guides(installer.name, tacz.name, odyssey_quests.name, resourceful_lib.name, appleskin.name, curios.name)
+    guides = install_guides(installer.name, dependencies)
     output.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix=".craftov-", dir=output.parent) as temp:
         staging = Path(temp) / output.name
@@ -211,20 +220,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--version", required=True, help="Version built by ./gradlew release")
     parser.add_argument("--installer", required=True, type=Path, help="Local NeoForge installer JAR")
-    parser.add_argument("--tacz", required=True, type=Path, help="Local TaCZ mod JAR")
-    parser.add_argument("--odyssey-quests", required=True, type=Path, help="Local Odyssey Quests mod JAR")
-    parser.add_argument("--resourceful-lib", required=True, type=Path, help="Local Resourceful Lib mod JAR")
-    parser.add_argument("--appleskin", required=True, type=Path, help="Local AppleSkin mod JAR")
-    parser.add_argument("--curios", required=True, type=Path, help="Local Curios mod JAR")
+    for key, label in DEPENDENCY_LABELS.items():
+        parser.add_argument(f"--{key.replace('_', '-')}", required=True, type=Path, help=f"Local {label} mod JAR")
     parser.add_argument("--output", type=Path, help="Install archive destination (defaults to dist/)")
     args = parser.parse_args()
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?", args.version):
         parser.error("expected a release version such as 0.7.0")
-    jars = (args.installer, args.tacz, args.odyssey_quests, args.resourceful_lib, args.appleskin, args.curios)
+    dependencies = {key: getattr(args, key) for key in DEPENDENCY_LABELS}
+    jars = (args.installer, *dependencies.values())
     if any(jar.suffix != ".jar" for jar in jars):
         parser.error("The installer and mod dependencies must be JAR files")
     try:
-        output = package(args.version, *jars, args.output)
+        output = package(args.version, args.installer, dependencies, args.output)
     except (OSError, ValueError) as error:
         parser.error(str(error))
     print(f"Validated {output.name}, {output.stat().st_size:,} bytes.")

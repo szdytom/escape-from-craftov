@@ -21,6 +21,8 @@
   ],
   "client": [
     "ClientDaylightMixin",
+    "CuriosKeyMappingMixin",
+    "IrisKeyMappingMixin",
     "PinnedQuestDecodeMixin",
     "QuestOverviewMixin",
     "SideQuestTreeMixin"

@@ -15,6 +15,12 @@
 | Craftov Rarity Overrider（自研） | 1.1.0 | 客户端、服务端 | [craftov-rarity-overrider-1.1.0.jar](../dist/craftov-rarity-overrider-1.1.0.jar) |
 | Lootbeams: Craftov Fork（自研） | 1.0.0 | 客户端 | [lootbeams-craftov-fork-1.0.0.jar](../dist/lootbeams-craftov-fork-1.0.0.jar) |
 | Trade UI（自研） | 1.0.0 | 客户端、服务端 | [trade-ui-1.0.0.jar](../dist/trade-ui-1.0.0.jar) |
+| FerriteCore | 7.0.3，NeoForge 版 | 客户端、服务端 | [FerriteCore 发布页](https://modrinth.com/mod/ferrite-core/version/x7kQWVju) |
+| Lithium | 0.15.4，NeoForge 1.21.1 版 | 客户端、服务端 | [Lithium 发布页](https://modrinth.com/mod/lithium/version/DDUrRVCA) |
+| ModernFix | 5.28.0，NeoForge 1.21.1 版 | 客户端、服务端 | [ModernFix 发布页](https://modrinth.com/mod/modernfix/version/bxqTIGhS) |
+| Sodium | 0.6.13，NeoForge 1.21.1 版 | 客户端 | [Sodium 发布页](https://modrinth.com/mod/sodium/version/Pb3OXVqC) |
+| ImmediatelyFast | 1.6.15，NeoForge 1.21.1 版 | 客户端 | [ImmediatelyFast 发布页](https://modrinth.com/mod/immediatelyfast/version/EJzmEPZV) |
+| Iris | 1.8.12，NeoForge 1.21.1 版 | 客户端 | [Iris 发布页](https://modrinth.com/mod/iris/version/t3ruzodq) |
 
 Craftov Core 实现行动、基地菜单、共享进度和四类敌人。敌人的武器池包含 TaCZ 默认枪包的枪械，以及原版弩和箭。自研附属模组也提供源码 JAR，构建方法见[构建与发布](development.md)。
 

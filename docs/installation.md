@@ -8,9 +8,19 @@ Escape from Craftov 需要 **Minecraft Java 版 1.21.1、NeoForge 21.1.268 和 J
 
 在普通启动器中选择 Minecraft 1.21.1 的 NeoForge 21.1.268 配置，把[模组清单](mods.md)中的 JAR 放进该游戏实例的 `mods/`。也可以直接使用完整安装包 `mods/` 内的全部 JAR。
 
+按[性能配置](#性能配置)应用随包的 Lithium 设置。
+
+从旧版升级时，如果 Curios 饰品栏仍绑定在 `G`，可在「选项 → 控制 → 按键绑定」重置该项，将它改为 `J`，给 TaCZ 切换射击模式留出 `G`。
+
 [NeoForge 21.1.268 安装程序](https://maven.neoforged.net/releases/net/neoforged/neoforge/21.1.268/neoforge-21.1.268-installer.jar)
 
 替换已有实例里的同名模组后，为重构后的地图创建新存档。局域网房主按客户端步骤安装。
+
+### 可选光影
+
+安装包内含 Iris。想使用光影时，把自己下载的光影包 ZIP 放进游戏实例的 `shaderpacks/`。进入世界后按 `I` 打开光影包菜单并启用，也可以从「选项 → 视频设置 → 光影包」打开菜单。安装包默认没有光影包。
+
+如果已有实例曾用过 Iris，可在「选项 → 控制 → 按键绑定」重置 Iris 的光影包菜单和重载光影两项，以应用整合包默认键位。`O` 和 `R` 分别用于 TaCZ 交互和换弹。
 
 ## 单人和局域网
 
@@ -22,11 +32,15 @@ Escape from Craftov 需要 **Minecraft Java 版 1.21.1、NeoForge 21.1.268 和 J
 
 ## 专用服务器
 
-1. 用同版本的 NeoForge 安装专服，把[模组清单](mods.md)中标有服务端的 JAR 放进服务端的 `mods/`。
+1. 用同版本的 NeoForge 安装专服，把[模组清单](mods.md)中标有服务端的 JAR 放进服务端的 `mods/`，并应用[性能配置](#性能配置)。
 2. 创建新存档前，选择世界预设或独立数据包。使用预设时，在 `server.properties` 中设置 `level-type=craftov:escape_from_craftov`，地图和玩法都从 Core JAR 加载。使用独立包时，保留默认世界类型，按[数据包指南](data-packs.md#专用服务器)放入两个 ZIP。完整安装包的 `world/` 已为后一种方式准备好数据包。
 3. 在 `server.properties` 保留 `pvp=true` 以启用行动中的友伤，并设 `spawn-protection=0`，让普通玩家可在靠近世界出生点的基地放置箱子。
 4. 首次按提示确认 Minecraft EULA，再运行 `run.bat` 或 `run.sh`。看到日志中的 `Craftov ready.` 后即可进入基地。
 
 世界预设在创建新存档时生效。更新已有存档或独立数据包时，请查阅[数据包指南](data-packs.md#更新与存档)。
+
+## 性能配置
+
+客户端和专用服务器都需要把随包的 [lithium.properties](../config/lithium.properties) 放到各自的 `config/` 目录。如果已有同名文件，把随包的两项设置合并进去即可。它们关闭 Lithium 里和 ModernFix 重复的区块票据及生物群系温度优化。
 
 接下来阅读[行动手册](gameplay.md)了解交战、救援和撤离；需要修改规则时查阅[配置参考](configuration.md)。
