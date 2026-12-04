@@ -706,8 +706,8 @@ final class RaidServer {
         }
         if (event.getEntity() instanceof YardGunner && event.getSource().getEntity() instanceof ServerPlayer player
                 && event.getSource().getDirectEntity() instanceof EntityKineticBullet && isActive(player)) {
-            int level = Operations.trainingLevel(team, player.getUUID(), "shooting");
-            int bonus = 5 * level + Ornaments.value(player, Ornaments.Effect.DAMAGE);
+            int bonus = Operations.shootingTrainingBonusPercent(team, player.getUUID())
+                    + Ornaments.value(player, Ornaments.Effect.DAMAGE);
             event.setAmount(event.getAmount() * (1 + bonus / 100F));
         }
         if (event.getEntity() instanceof YardGunner victim && event.getSource().getEntity() instanceof YardGunner shooter) {

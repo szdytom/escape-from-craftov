@@ -30,6 +30,7 @@ public final class QuestProgressionCheck {
         int states = checkReachableStates();
         checkOldSave();
         checkMobilityTraining();
+        checkShootingTraining();
         checkChorusFruitDrops();
         checkAdvancedLoadTraining();
         checkLoadTrainingCostMigration();
@@ -124,6 +125,19 @@ public final class QuestProgressionCheck {
         team.objective(player, fruit.id(), 3);
         require(Operations.trainingLevel(team, player, "mobility") == 3, "Mobility III must add a personal level");
         require(Operations.trainingLevel(team, teammate, "mobility") == 0, "Mobility must remain personal");
+    }
+
+    private static void checkShootingTraining() {
+        var team = new TeamData();
+        var player = UUID.randomUUID();
+        var teammate = UUID.randomUUID();
+        require(Operations.shootingTrainingBonusPercent(team, player) == 0, "Untrained players must receive no bonus");
+        finish(team, Operations.order("shooting_1"), player);
+        require(Operations.shootingTrainingBonusPercent(team, player) == 8, "Marksmanship I must grant +8%");
+        finish(team, Operations.order("shooting_2"), player);
+        var reloaded = TeamData.load(team.save(new CompoundTag(), RegistryAccess.EMPTY), RegistryAccess.EMPTY);
+        require(Operations.shootingTrainingBonusPercent(reloaded, player) == 20, "Marksmanship II must grant +20% total");
+        require(Operations.shootingTrainingBonusPercent(reloaded, teammate) == 0, "Marksmanship must remain personal");
     }
 
     private static void checkChorusFruitDrops() throws IOException {

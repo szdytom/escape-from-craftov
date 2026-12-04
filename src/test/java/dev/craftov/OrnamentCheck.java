@@ -8,6 +8,10 @@ final class OrnamentCheck {
         for (int roll = 0; roll < 100; roll++) tiers[Ornaments.tierForRoll(roll)]++;
         require(tiers[1] == 75 && tiers[2] == 20 && tiers[3] == 5, "Tier odds must be 75/20/5");
         require(Ornaments.Effect.values().length == 17, "All 17 ornament effects must be in the pool");
+        require(Ornaments.Effect.DAMAGE.value(1) == 5 && Ornaments.Effect.DAMAGE.value(2) == 8
+                        && Ornaments.Effect.DAMAGE.value(3) == 12, "Bullet Damage tiers must grant +5%, +8%, and +12%");
+        require(Ornaments.Effect.HEADSHOT.value(1) == 6 && Ornaments.Effect.HEADSHOT.value(2) == 10
+                        && Ornaments.Effect.HEADSHOT.value(3) == 14, "Headshot Damage tiers must grant +6%, +10%, and +14%");
 
         RandomSource random = RandomSource.create(712L);
         int extra = 0;

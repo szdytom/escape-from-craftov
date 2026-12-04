@@ -202,6 +202,14 @@ final class Operations {
         }
     }
 
+    static int shootingTrainingBonusPercent(TeamData team, UUID player) {
+        return switch (trainingLevel(team, player, "shooting")) {
+            case 1 -> 8;
+            case 2 -> 20;
+            default -> 0;
+        };
+    }
+
     static int carryTrainingBonusGrams(TeamData team, UUID player) {
         return switch (trainingLevel(team, player, CARRY_TRAINING)) {
             case 1 -> 5_000;
