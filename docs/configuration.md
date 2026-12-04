@@ -1,6 +1,6 @@
 # 配置参考
 
-本文面向专服房主和整合包作者，说明独立玩法包与负重规则的覆盖入口。数据包安装方式见[数据包指南](data-packs.md)，玩家规则不在此重复展开。
+本文面向专服房主和整合包作者，说明玩法、负重和稀有度规则的覆盖入口。数据包安装方式见[数据包指南](data-packs.md)，玩家规则不在此重复展开。
 
 ## 基地与货单
 
@@ -46,6 +46,10 @@ Core 把食物默认堆叠上限压至 4，曲奇和干海带设为 16，以容�
 物品重量、移动速度和负重阈值由 Craftov Weight 提供。将 `data/craftov_weight/weight_rules.json` 放进启用的数据包，即可为当前世界覆盖默认值；主机向联机玩家同步规则。
 
 默认文件、字段含义、TaCZ 枪包权重、训练属性和完整约束均维护在 [Craftov Weight 配置文档](../craftov-weight/README.md#整合包配置)，不要在本文复制第二份字段表。
+
+## 稀有度配置
+
+Craftov Rarity Overrider 从 `data/<命名空间>/rarity_overrides/` 读取当前世界的物品分级规则。可按物品 ID、物品标签或 Craftov 变体选择器覆盖默认表，修改后执行 `/reload`。[规则格式与优先级](../craftov-rarity-overrider/README.md#数据包配置)
 
 ## 存档数据
 

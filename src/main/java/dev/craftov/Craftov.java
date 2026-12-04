@@ -63,6 +63,7 @@ public final class Craftov {
         ITEMS.register(modBus);
         CraftovWeight.addEquipmentSource(Ornaments::equipped);
         modBus.addListener(EventPriority.LOWEST, Craftov::setStackSizes);
+        LootRaritySelectors.register();
         EnemySupport.register(modBus);
         FieldTrader.register(modBus);
         modBus.addListener(RaidMap::register);

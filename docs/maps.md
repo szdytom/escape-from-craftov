@@ -45,4 +45,4 @@ Escape from Craftov 包含货运园区、烬火裂谷和寒原实验区。出击
 
 ## 存档与地图更新
 
-单人和局域网通过 **Escape from Craftov** 世界类型加载内置地图；专服使用独立场景包。重构后的地图需要新存档，更新步骤和独立 ZIP 见[数据包指南](data-packs.md)，地形与容器自定义见[配置参考](configuration.md)。
+单人、局域网和专服都可以通过 **Escape from Craftov** 世界预设加载内置地图，专服也可以使用独立场景包。重构后的地图需要新存档，更新步骤和独立 ZIP 见[数据包指南](data-packs.md)，地形与容器自定义见[配置参考](configuration.md)。

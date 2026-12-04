@@ -112,7 +112,8 @@ final class BaseShop implements TradeShop {
         if (!TradeInventory.tryGive(inventory, reward, 1)) return rejected("inventory_full");
         team.magicPoints -= Ornaments.DRAW_COST;
         team.setDirty();
-        return Result.accepted(Component.translatable("ornament.craftov.reward", reward.getHoverName()));
+        var name = reward.getHoverName().copy().withStyle(reward.getRarity().getStyleModifier());
+        return Result.accepted(Component.translatable("ornament.craftov.reward", name));
     }
 
     private static Component category(RaidConfig.Trade offer, ItemStack stack) {

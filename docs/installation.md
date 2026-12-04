@@ -23,10 +23,10 @@ Escape from Craftov 需要 **Minecraft Java 版 1.21.1、NeoForge 21.1.268 和 J
 ## 专用服务器
 
 1. 用同版本的 NeoForge 安装专服，把表中的 JAR 放进服务端的 `mods/`。
-2. 按[数据包指南](data-packs.md)准备新存档。完整安装包可直接把包内 `mods/` 和 `world/` 复制到服务端目录。
-3. 在 `server.properties` 保留 `pvp=true`，使行动中的友伤生效；设 `spawn-protection=0`，让普通玩家可在靠近世界出生点的基地放置箱子。
+2. 创建新存档前，选择世界预设或独立数据包。使用预设时，在 `server.properties` 中设置 `level-type=craftov:escape_from_craftov`，地图和玩法都从 Core JAR 加载。使用独立包时，保留默认世界类型，按[数据包指南](data-packs.md#专用服务器)放入两个 ZIP。完整安装包的 `world/` 已为后一种方式准备好数据包。
+3. 在 `server.properties` 保留 `pvp=true` 以启用行动中的友伤，并设 `spawn-protection=0`，让普通玩家可在靠近世界出生点的基地放置箱子。
 4. 首次按提示确认 Minecraft EULA，再运行 `run.bat` 或 `run.sh`。看到日志中的 `Craftov ready.` 后即可进入基地。
 
-修改独立数据包后，需要重启专服应用更新。已有 Craftov 存档会沿用队伍任务进度；地图结构重构仍需新存档。寒原更新应同时升级 Core 和场景包，详见[数据包指南](data-packs.md)。
+世界预设在创建新存档时生效。更新已有存档或独立数据包时，请查阅[数据包指南](data-packs.md#更新与存档)。
 
 接下来阅读[行动手册](gameplay.md)了解交战、救援和撤离；需要修改规则时查阅[配置参考](configuration.md)。

@@ -16,6 +16,7 @@
 - [数据包指南](data-packs.md)：场景包、玩法包的用途与独立安装方式。
 - [配置参考](configuration.md)：地区规则、掉落、货单、制造、负重和存档数据。
 - [Craftov Weight](../craftov-weight/README.md)：独立负重模组的完整物品与移动配置。
+- [Craftov Rarity Overrider](../craftov-rarity-overrider/README.md) 提供物品稀有度、标签匹配和优先级配置。
 - [Searchable Crates](../searchable-crates/README.md)：地图作者放置和配置搜索容器的方法。
 - [Trade UI](../trade-ui/README.md)：独立交易界面的服务端接入 API。
 

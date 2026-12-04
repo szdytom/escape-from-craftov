@@ -6,6 +6,7 @@ plugins {
 evaluationDependsOn(':searchable-crates')
 evaluationDependsOn(':craftov-weight')
 evaluationDependsOn(':trade-ui')
+evaluationDependsOn(':craftov-rarity-overrider')
 
 group = 'dev.craftov'
 version = '0.7.0'
@@ -51,6 +52,7 @@ neoForge {
         searchable_crates { sourceSet project(':searchable-crates').sourceSets.main }
         craftov_weight { sourceSet project(':craftov-weight').sourceSets.main }
         trade_ui { sourceSet project(':trade-ui').sourceSets.main }
+        craftov_rarity_overrider { sourceSet project(':craftov-rarity-overrider').sourceSets.main }
     }
 }
 
@@ -58,6 +60,7 @@ dependencies {
     implementation project(':searchable-crates')
     implementation project(':craftov-weight')
     implementation project(':trade-ui')
+    implementation project(':craftov-rarity-overrider')
     implementation 'curse.maven:timeless-and-classics-zero-1028108:9623169'
     implementation 'top.theillusivec4.curios:curios-neoforge:9.6.1+1.21.1'
     implementation 'maven.modrinth:odyssey-quests:DYaRmc9w'
@@ -166,5 +169,7 @@ tasks.register('release', Copy) {
     from(project(':craftov-weight').tasks.named('sourcesJar'))
     from(project(':trade-ui').tasks.named('jar'))
     from(project(':trade-ui').tasks.named('sourcesJar'))
+    from(project(':craftov-rarity-overrider').tasks.named('jar'))
+    from(project(':craftov-rarity-overrider').tasks.named('sourcesJar'))
     into('dist')
 }

@@ -13,11 +13,12 @@
 | `searchable-crates/` | 独立的逐格搜索箱模组，含地图作者使用说明和许可 |
 | `trade-ui/` | 独立交易界面与服务端接入 API |
 | `craftov-weight/` | 独立的负重模组，含物品重量、移动档位和整合包配置说明 |
+| `craftov-rarity-overrider/` | 独立的稀有度覆盖模组，含数据包规则与同步 |
 | `src/test/java/` | 地图布局与玩法规则检查 |
 | `tools/` | 数据包生成、文档检查和完整安装包打包脚本 |
 | `gradle/wrapper/` | 固定版本的 Gradle 启动器 |
 
-三个附属模组的功能与接入方式分别见 [Searchable Crates](../searchable-crates/README.md)、[Craftov Weight](../craftov-weight/README.md) 和 [Trade UI](../trade-ui/README.md)。
+附属模组的功能与接入方式见 [Searchable Crates](../searchable-crates/README.md)、[Craftov Weight](../craftov-weight/README.md)、[Craftov Rarity Overrider](../craftov-rarity-overrider/README.md) 和 [Trade UI](../trade-ui/README.md)。
 
 ## 检查与构建
 
@@ -28,13 +29,14 @@
 
 `check` 包括地图布局、敌人反应、任务进度、饰品、救援等检查，并验证 Markdown 文件名和内部链接。布局测试对货运园区和烬火裂谷各检查 128 个种子，同时检查 128 个寒原实验区布局，覆盖道路坡度、跨河路线和撤离连通性。
 
-`release` 会运行检查，并在 `dist/` 生成 Core、[Searchable Crates](mods.md)、[Craftov Weight](mods.md)、[Trade UI](mods.md) 和两个独立数据包。三个独立模组均提供二进制和源码 JAR。世界类型、场景模板和玩法数据由 `tools/build_packs.py` 生成，打包时一并嵌入 Core。
+`release` 会运行检查，并在 `dist/` 生成 Core、[附属模组](mods.md)和两个独立数据包。附属模组均提供二进制和源码 JAR。世界类型、场景模板和玩法数据由 `tools/build_packs.py` 生成，打包时一并嵌入 Core。
 
 单独构建附属模组：
 
 ```sh
 ./gradlew :searchable-crates:build
 ./gradlew :craftov-weight:build
+./gradlew :craftov-rarity-overrider:build
 ./gradlew :trade-ui:build
 ```
 

@@ -1,0 +1,26 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="All Rights Reserved"
+
+[[mods]]
+modId="craftov_rarity_overrider"
+version="1.0.0"
+displayName="Craftov Rarity Overrider"
+description="Data-driven overrides for Minecraft item rarity."
+
+[[mixins]]
+config="craftov_rarity_overrider.mixins.json"
+
+[[dependencies.craftov_rarity_overrider]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.268,21.2)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.craftov_rarity_overrider]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1]"
+ordering="NONE"
+side="BOTH"

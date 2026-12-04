@@ -113,6 +113,15 @@ final class Ornaments {
         return Math.clamp(stack.getOrDefault(TierComponent.TYPE.get(), 1), 1, 3);
     }
 
+    static ResourceLocation rarityVariant(ItemStack stack) {
+        if (!(stack.getItem() instanceof OrnamentItem)) return null;
+        return switch (tier(stack)) {
+            case 1 -> Craftov.id("ornament_tier_1");
+            case 2 -> Craftov.id("ornament_tier_2");
+            default -> Craftov.id("ornament_tier_3");
+        };
+    }
+
     static int value(LivingEntity wearer, Effect effect) {
         var equipment = equipment(wearer);
         if (equipment == null) return 0;
@@ -175,10 +184,6 @@ final class Ornaments {
                 case 1 -> "I";
                 case 2 -> "II";
                 default -> "III";
-            }).withStyle(switch (tier(stack)) {
-                case 1 -> ChatFormatting.WHITE;
-                case 2 -> ChatFormatting.GREEN;
-                default -> ChatFormatting.AQUA;
             });
         }
 

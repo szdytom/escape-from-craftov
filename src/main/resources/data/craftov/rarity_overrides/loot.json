@@ -1,0 +1,155 @@
+{
+  "rules": [
+    {
+      "priority": -100,
+      "rarity": "common",
+      "targets": [
+        "minecraft:crossbow", "minecraft:arrow",
+        "minecraft:leather_helmet", "minecraft:leather_chestplate", "minecraft:leather_leggings", "minecraft:leather_boots",
+        "minecraft:sweet_berries", "minecraft:apple", "minecraft:bread", "minecraft:baked_potato", "minecraft:cooked_cod",
+        "minecraft:cooked_chicken", "minecraft:pumpkin_pie",
+        "minecraft:iron_nugget", "minecraft:iron_ingot", "minecraft:iron_block", "minecraft:copper_ingot", "minecraft:redstone",
+        "minecraft:leather", "minecraft:paper", "minecraft:glass_bottle", "minecraft:glass", "minecraft:sand", "minecraft:string",
+        "minecraft:stick", "minecraft:feather", "minecraft:flint", "minecraft:coal", "minecraft:charcoal", "minecraft:sugar",
+        "minecraft:wheat", "minecraft:gunpowder", "minecraft:blaze_powder", "minecraft:heavy_weighted_pressure_plate",
+        "minecraft:minecart", "minecraft:writable_book", "minecraft:clock", "minecraft:item_frame"
+      ]
+    },
+    {
+      "priority": -100,
+      "rarity": "uncommon",
+      "targets": [
+        "minecraft:iron_helmet", "minecraft:iron_chestplate", "minecraft:iron_leggings", "minecraft:iron_boots",
+        "minecraft:cooked_beef", "minecraft:carrot", "minecraft:golden_carrot",
+        "minecraft:quartz", "minecraft:glowstone_dust", "minecraft:magma_cream", "minecraft:blaze_rod", "minecraft:glistering_melon_slice",
+        "minecraft:gold_nugget", "minecraft:gold_ingot", "minecraft:gold_block", "minecraft:amethyst_shard", "craftov:refined_alloy",
+        "minecraft:tnt", "minecraft:chest", "minecraft:brewing_stand"
+      ]
+    },
+    {
+      "priority": -100,
+      "rarity": "rare",
+      "targets": [
+        "minecraft:cooked_porkchop", "minecraft:rabbit_stew", "minecraft:enchanted_golden_apple",
+        "minecraft:emerald", "minecraft:diamond", "minecraft:netherite_scrap", "craftov:heat_catalyst",
+        "craftov:cinder_key", "craftov:heat_load_plate", "craftov:cold_load_core"
+      ]
+    },
+    {
+      "priority": -100,
+      "rarity": "epic",
+      "targets": ["minecraft:heart_of_the_sea", "minecraft:echo_shard", "craftov:warden_key", "craftov:field_document"]
+    },
+    {
+      "priority": -100,
+      "selector": "craftov:gun",
+      "rarity": "common",
+      "targets": ["tacz:glock_17", "tacz:cz75", "tacz:m9a4", "tacz:m1911", "tacz:db_short"]
+    },
+    {
+      "priority": -100,
+      "selector": "craftov:gun",
+      "rarity": "uncommon",
+      "targets": [
+        "tacz:p320", "tacz:b93r", "tacz:tec_9", "tacz:hk_mk23", "tacz:uzi", "tacz:hk_mp5a5", "tacz:ump45",
+        "tacz:m870", "tacz:m1897", "tacz:m1014", "tacz:spas_12"
+      ]
+    },
+    {
+      "priority": -100,
+      "selector": "craftov:gun",
+      "rarity": "rare",
+      "targets": [
+        "tacz:ak47", "tacz:type_81", "tacz:m4a1", "tacz:m16a1", "tacz:m16a4", "tacz:g36k", "tacz:aug",
+        "tacz:hk416d", "tacz:qbz_95", "tacz:ak12", "tacz:mk18", "tacz:fn_fal",
+        "tacz:sks_tactical", "tacz:m700", "tacz:kar98", "tacz:svd", "tacz:mk14", "tacz:scar_mk20", "tacz:ai_awp", "tacz:mrad",
+        "tacz:rpk", "tacz:m249", "tacz:fn_evolys", "tacz:aa12",
+        "tacz:hk_mp7a1", "tacz:p90", "tacz:vector45", "tacz:ak74m", "tacz:mcx_spear_lt", "tacz:scar_h"
+      ]
+    },
+    {"priority": -100, "selector": "craftov:gun", "rarity": "epic", "targets": ["tacz:pkm", "tacz:rpg7"]},
+    {"priority": -100, "selector": "craftov:ammo", "rarity": "common", "targets": ["tacz:9mm"]},
+    {
+      "priority": -100,
+      "selector": "craftov:ammo",
+      "rarity": "uncommon",
+      "targets": ["tacz:45acp", "tacz:12g", "tacz:762x39", "tacz:556x45"]
+    },
+    {
+      "priority": -100,
+      "selector": "craftov:ammo",
+      "rarity": "rare",
+      "targets": [
+        "tacz:30_06", "tacz:308", "tacz:762x54", "tacz:338", "tacz:792x57", "tacz:58x42", "tacz:545x39",
+        "tacz:46x30", "tacz:57x28", "tacz:300blk", "tacz:rpg_rocket"
+      ]
+    },
+    {
+      "priority": -100,
+      "selector": "craftov:attachment",
+      "rarity": "common",
+      "targets": ["tacz:sight_rmr_dot", "tacz:sight_sro_dot"]
+    },
+    {
+      "priority": -100,
+      "selector": "craftov:attachment",
+      "rarity": "uncommon",
+      "targets": [
+        "tacz:sight_t2", "tacz:sight_552", "tacz:sight_okp7", "tacz:grip_magpul_afg_2", "tacz:grip_vertical_ranger",
+        "tacz:stock_moe", "tacz:light_extended_mag_1", "tacz:muzzle_brake_cyclone_d2"
+      ]
+    },
+    {
+      "priority": -100,
+      "selector": "craftov:attachment",
+      "rarity": "rare",
+      "targets": ["tacz:scope_acog_ta31", "tacz:scope_elcan_4x", "tacz:scope_reap_ir", "tacz:extended_mag_1", "tacz:muzzle_silencer_socom_rc1"]
+    },
+    {
+      "priority": -100,
+      "selector": "craftov:potion",
+      "rarity": "common",
+      "targets": ["minecraft:healing", "minecraft:strong_healing", "craftov_weight:load_boost"]
+    },
+    {
+      "priority": -100,
+      "selector": "craftov:potion",
+      "rarity": "uncommon",
+      "targets": [
+        "minecraft:fire_resistance", "minecraft:swiftness", "minecraft:regeneration", "minecraft:long_regeneration",
+        "minecraft:strong_regeneration", "craftov_weight:long_load_boost"
+      ]
+    },
+    {
+      "priority": -100,
+      "selector": "craftov:potion",
+      "rarity": "rare",
+      "targets": ["minecraft:long_fire_resistance", "craftov_weight:strong_load_boost"]
+    },
+    {"priority": -100, "selector": "craftov:recipe_book", "rarity": "common", "targets": ["craftov:ammo_9mm"]},
+    {
+      "priority": -100,
+      "selector": "craftov:recipe_book",
+      "rarity": "uncommon",
+      "targets": [
+        "craftov:ammo_12g", "craftov:ammo_45acp", "craftov:potion_healing", "craftov:potion_load", "craftov:potion_long_load",
+        "craftov:potion_swiftness", "craftov:attachment_rmr", "craftov:attachment_t2", "craftov:attachment_light_mag",
+        "craftov:attachment_afg", "craftov:attachment_moe", "craftov:supply_bread", "craftov:supply_arrows",
+        "craftov:supply_tnt", "craftov:supply_leather_boots"
+      ]
+    },
+    {
+      "priority": -100,
+      "selector": "craftov:recipe_book",
+      "rarity": "rare",
+      "targets": [
+        "craftov:ammo_762x39", "craftov:ammo_556x45", "craftov:ammo_30_06", "craftov:potion_strong_healing",
+        "craftov:potion_strong_load", "craftov:potion_fire_resistance", "craftov:potion_long_fire_resistance", "craftov:attachment_socom"
+      ]
+    },
+    {"priority": -100, "selector": "craftov:ornament", "rarity": "common", "targets": ["craftov:ornament_tier_1"]},
+    {"priority": -100, "selector": "craftov:ornament", "rarity": "uncommon", "targets": ["craftov:ornament_tier_2"]},
+    {"priority": -100, "selector": "craftov:ornament", "rarity": "rare", "targets": ["craftov:ornament_tier_3"]},
+    {"priority": -100, "selector": "craftov:task_item", "rarity": "epic", "targets": ["craftov:field_document"]}
+  ]
+}
