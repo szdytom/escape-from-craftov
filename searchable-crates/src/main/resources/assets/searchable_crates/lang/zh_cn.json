@@ -4,6 +4,7 @@
   "block.searchable_crates.material_crate": "材料箱",
   "block.searchable_crates.ammo_crate": "弹药箱",
   "block.searchable_crates.food_crate": "食品箱",
+  "block.searchable_crates.archive_crate": "资料箱",
   "block.searchable_crates.loot_barrel": "可搜索木桶",
   "menu.searchable_crates.progress": "搜索中 %s/%s"
 }

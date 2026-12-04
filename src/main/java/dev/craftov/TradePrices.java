@@ -26,7 +26,7 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
                    Map<ResourceLocation, Integer> attachmentPrices, Map<ResourceLocation, Integer> gunPrices,
                    Map<ResourceLocation, Integer> gunDurability, Map<ResourceLocation, Integer> ammoPrices,
                    Map<ResourceLocation, Integer> potionPrices,
-                   int chestStep, int boughtChests, Availability availability)
+                   int boughtStorageDisks, Availability availability)
         implements CustomPacketPayload {
     static final Type<TradePrices> TYPE = new Type<>(Craftov.id("trade_prices"));
     private static final StreamCodec<FriendlyByteBuf, TradePrices> CODEC =
@@ -53,12 +53,12 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
         var offers = RaidConfig.VENDOR_STATIONS.stream()
                 .flatMap(station -> rules.vendors().get(station).stream()).toList();
         return new TradePrices(offers, Map.copyOf(rules.sell()), rules.attachmentSell(), rules.gunSell(),
-                rules.gunDurability(), rules.ammoSell(), rules.potionSell(), rules.chestPriceStep(),
-                team.boughtChests, Availability.from(team));
+                rules.gunDurability(), rules.ammoSell(), rules.potionSell(),
+                team.boughtStorageDisks, Availability.from(team));
     }
 
     static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar("7").optional().playToClient(TYPE, CODEC, (prices, context) -> CraftovClient.prices(prices));
+        event.registrar("8").optional().playToClient(TYPE, CODEC, (prices, context) -> CraftovClient.prices(prices));
     }
 
     @Override
@@ -71,7 +71,10 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
     }
 
     long buyPrice(RaidConfig.Trade offer) {
-        return offer.buy() + (offer.isStorageChest() ? (long) chestStep * boughtChests : 0);
+        if (!offer.isStorageDisk() || boughtStorageDisks == 0) return offer.buy();
+        double hundreds = offer.buy() * Math.pow(1.35, boughtStorageDisks) / 100;
+        if (hundreds >= Long.MAX_VALUE / 100) return Long.MAX_VALUE;
+        return Math.max(offer.buy(), Math.round(hundreds) * 100);
     }
 
     RaidConfig.Trade offerFor(ItemStack stack) {
@@ -165,8 +168,7 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
         buffer.writeMap(gunDurability, FriendlyByteBuf::writeResourceLocation, FriendlyByteBuf::writeVarInt);
         buffer.writeMap(ammoPrices, FriendlyByteBuf::writeResourceLocation, FriendlyByteBuf::writeVarInt);
         buffer.writeMap(potionPrices, FriendlyByteBuf::writeResourceLocation, FriendlyByteBuf::writeVarInt);
-        buffer.writeVarInt(chestStep);
-        buffer.writeVarInt(boughtChests);
+        buffer.writeVarInt(boughtStorageDisks);
         buffer.writeVarInt(availability.tier());
         buffer.writeBoolean(availability.cinderUnlocked());
         buffer.writeBoolean(availability.snowExtracted());
@@ -200,7 +202,7 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
                 FriendlyByteBuf::readResourceLocation, FriendlyByteBuf::readVarInt);
         return new TradePrices(List.copyOf(offers), Map.copyOf(materials), Map.copyOf(attachmentPrices), Map.copyOf(gunPrices),
                 Map.copyOf(gunDurability), Map.copyOf(ammoPrices), Map.copyOf(potionPrices),
-                buffer.readVarInt(), buffer.readVarInt(),
+                buffer.readVarInt(),
                 new Availability(buffer.readVarInt(), buffer.readBoolean(), buffer.readBoolean()));
     }
 }

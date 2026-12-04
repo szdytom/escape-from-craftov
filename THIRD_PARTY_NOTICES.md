@@ -10,6 +10,7 @@ Craftov 自有代码、数据和构建脚本的完整源码在安装包同一 Gi
 |---|---|---|
 | NeoForge 安装器 21.1.268 | LegacyInstaller 及 NeoForge 补丁采用 [LGPL-2.1](third-party/licenses/LGPL-2.1.txt) | [LegacyInstaller 3.0.48 源码](https://maven.neoforged.net/releases/net/neoforged/legacyinstaller/3.0.48/legacyinstaller-3.0.48-sources.jar) · [NeoForge 21.1.268 源码](https://maven.neoforged.net/releases/net/neoforged/neoforge/21.1.268/neoforge-21.1.268-sources.jar) · [补丁和构建脚本](https://github.com/neoforged/NeoForge/tree/2ffbdab6d4ef41bce895fbeb14cca0795af239f0) |
 | TaCZ 1.2.0-hotfix，NeoForge 1.21.1 | 代码采用 [GPL-3.0-only](LICENSE)，素材采用 [CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/) | [官方源码标签，含构建脚本](https://github.com/MCModderAnchor/TACZ/releases/tag/1.2.0-hotfix-neoforge-mc1.21.1) · [该版本与 sources JAR](https://modrinth.com/mod/timeless-and-classics-zero/version/tJiZL0He) |
+| Refined Storage 2.0.9，NeoForge 1.21.1 | MIT，许可随 JAR 提供 | [源码和许可](https://github.com/refinedmods/refinedstorage2/tree/v2.0.9) · [官方版本](https://modrinth.com/mod/refined-storage/version/lHHiI26k) |
 | Odyssey Quests（Heracles）2.0.3 | MIT | [官方版本](https://modrinth.com/mod/odyssey-quests/version/DYaRmc9w) |
 | Resourceful Lib 3.0.12 | MIT | [源码标签](https://github.com/Team-Resourceful/ResourcefulLib/tree/v3.0.12) |
 | AppleSkin 3.0.9 | [The Unlicense](third-party/licenses/Unlicense.txt) | [源码标签](https://github.com/squeek502/AppleSkin/tree/v3.0.9) |

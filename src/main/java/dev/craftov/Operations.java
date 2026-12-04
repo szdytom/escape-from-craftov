@@ -13,6 +13,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -42,7 +43,8 @@ final class Operations {
     private static final Map<String, Order> OBJECTIVE_ORDERS = new LinkedHashMap<>();
     private static final Map<String, List<Order>> PREREQUISITES = new LinkedHashMap<>();
 
-    record Objective(String id, int target, Item icon, Predicate<ItemStack> cost) {
+    record Objective(String id, int target, ResourceLocation iconId, Predicate<ItemStack> cost) {
+        Item icon() { return BuiltInRegistries.ITEM.get(iconId); }
         boolean submits() { return cost != null; }
     }
 
@@ -71,8 +73,8 @@ final class Operations {
 
         side("wobbly_stool", 0, 0, Items.SCAFFOLDING, List.of(OPEN), 2500, List.of(),
                 cost("stool_copper", 4, Items.COPPER_INGOT), cost("stool_leather", 2, Items.LEATHER));
-        side("warehouse_labels", 48, 0, Items.CHEST, List.of("wobbly_stool"), 0,
-                supplies(vanilla("chest", 1), ammo("9mm", 24)), field("base_chest", Items.CHEST),
+        side("warehouse_labels", 48, 0, Items.COMPARATOR, List.of("wobbly_stool"), 0,
+                supplies(ammo("9mm", 24)), field("base_chest", Items.COMPARATOR),
                 cost("warehouse_paper", 3, Items.PAPER));
         side("bridge_plates", 0, 80, Items.OAK_SIGN, List.of(WEST), 3600, List.of(),
                 field("bridge_road", Items.OAK_SIGN), field("bridge_service", Items.OAK_SIGN),
@@ -153,11 +155,14 @@ final class Operations {
         training("defense_1", 72, 320, Items.SHIELD, FIRST_PERSONAL, 50, 6, Items.LEATHER, Items.COOKED_CHICKEN);
         add("defense_2", TRAINING, 144, 320, Items.SHIELD, List.of("defense_1", BONDED), 0, List.of(),
                 cost("defense_2_iron", 24, Items.IRON_INGOT), cost("defense_2_food", 2, Items.HONEY_BOTTLE));
-        training(SAFE_TRAINING + "_1", 72, 384, Items.CHEST, FIRST_PERSONAL, 15, 1, Items.CHEST, Items.APPLE);
-        training(SAFE_TRAINING + "_2", 144, 384, Items.CHEST, SAFE_TRAINING + "_1",
-                9, 1, Items.CHEST, Items.PUMPKIN_PIE);
-        training(SAFE_TRAINING + "_3", 216, 384, Items.CHEST, List.of(SAFE_TRAINING + "_2", CINDER),
-                cost("safe_3_iron", 23, Items.IRON_INGOT), cost("safe_3_material", 1, Items.CHEST),
+        training(SAFE_TRAINING + "_1", 72, 384, Items.ENDER_CHEST, List.of(FIRST_PERSONAL),
+                cost("safe_1_iron", 15, Items.IRON_NUGGET), diskCost("safe_1_material", StorageDisk.SMALL),
+                2, Items.APPLE);
+        training(SAFE_TRAINING + "_2", 144, 384, Items.ENDER_CHEST, List.of(SAFE_TRAINING + "_1", BONDED),
+                cost("safe_2_iron", 9, Items.IRON_INGOT), diskCost("safe_2_material", StorageDisk.SMALL),
+                3, Items.PUMPKIN_PIE);
+        training(SAFE_TRAINING + "_3", 216, 384, Items.ENDER_CHEST, List.of(SAFE_TRAINING + "_2", CINDER),
+                cost("safe_3_iron", 23, Items.IRON_INGOT), diskCost("safe_3_material", StorageDisk.LARGE),
                 3, Items.CHORUS_FRUIT);
     }
 
@@ -280,12 +285,17 @@ final class Operations {
         }
     }
 
-    private static Objective field(String id, Item icon) { return new Objective(id, 1, icon, null); }
+    private static Objective field(String id, Item icon) {
+        return new Objective(id, 1, BuiltInRegistries.ITEM.getKey(icon), null);
+    }
     private static Objective cost(String id, int target, Item item) {
         return cost(id, target, item, stack -> stack.is(item));
     }
     private static Objective cost(String id, int target, Item icon, Predicate<ItemStack> predicate) {
-        return new Objective(id, target, icon, predicate);
+        return new Objective(id, target, BuiltInRegistries.ITEM.getKey(icon), predicate);
+    }
+    private static Objective diskCost(String id, ResourceLocation disk) {
+        return new Objective(id, 1, disk, stack -> BuiltInRegistries.ITEM.getKey(stack.getItem()).equals(disk));
     }
 
     static boolean healing(ItemStack stack) {

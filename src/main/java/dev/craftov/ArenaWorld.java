@@ -22,6 +22,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.RedstoneLampBlock;
@@ -98,6 +99,7 @@ final class ArenaWorld {
         var placementRandom = RandomSource.create(seed);
         var exits = new ArrayList<Exit>();
         var posts = new ArrayList<RaidEncounters.Post>();
+        var archives = new ArrayList<YardArchives.Candidate>();
         BlockPos wardenCache = null;
 
         for (var building : layout.buildings()) {
@@ -106,6 +108,11 @@ final class ArenaWorld {
             place(level, module.structure(), at(building, 0, 0, 0), rotation(building.front()), placementRandom);
             verifyDoor(level, building, 0);
             if (role == RaidLayout.Role.HIGH) verifyDoor(level, building, building.size().depth() - 1);
+            if (destination == RaidDestination.YARD) {
+                for (var offset : config.yardArchives().getOrDefault(module.structure(), List.of())) {
+                    archives.add(new YardArchives.Candidate(at(building, offset), role, rotation(building.front())));
+                }
+            }
 
             for (int i = 0; i < module.loot().size(); i++) {
                 boolean prize = role == RaidLayout.Role.HIGH && i == 0;
@@ -195,6 +202,7 @@ final class ArenaWorld {
                         random, manufacturing, null, role);
             }
         }
+        if (destination == RaidDestination.YARD) YardArchives.place(level, archives, seed);
         var encounters = RaidEncounters.plan(level, config, destination, layout, posts, parcelPosts,
                 spawns.getFirst(), exits, squadSize, random);
         var traps = RaidTraps.place(level, layout, seed, encounters);
@@ -264,7 +272,9 @@ final class ArenaWorld {
                 }
             }
         }
-        rollCrateLoot(level, specification.table(), pos, lootSeed).forEach(stack -> rules.addLoot(contents, stack));
+        rollCrateLoot(level, specification.table(), pos, lootSeed).stream()
+                .filter(stack -> !stack.is(Items.CHEST))
+                .forEach(stack -> rules.addLoot(contents, stack));
         // The opening supplies and guaranteed progression items take priority over ordinary loot.
         var slots = new ArrayList<>(contents.subList(0, Math.min(contents.size(), LootCrate.CAPACITY)));
         int reserved = Math.min(protectedSlots, slots.size());

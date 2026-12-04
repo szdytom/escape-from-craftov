@@ -36,12 +36,13 @@ public final class SearchableCrates {
     public static final DeferredBlock<LootCrateBlock> MATERIAL_CRATE = crate("material_crate", LootCrateBlock.Design.MATERIAL);
     public static final DeferredBlock<LootCrateBlock> AMMO_CRATE = crate("ammo_crate", LootCrateBlock.Design.AMMO);
     public static final DeferredBlock<LootCrateBlock> FOOD_CRATE = crate("food_crate", LootCrateBlock.Design.FOOD);
+    public static final DeferredBlock<LootCrateBlock> ARCHIVE_CRATE = crate("archive_crate", LootCrateBlock.Design.ARCHIVE);
     public static final DeferredBlock<LootCrateBlock> LOOT_BARREL =
             BLOCKS.registerBlock("loot_barrel", LootBarrelBlock::new, crateProperties());
     static final DeferredHolder<BlockEntityType<?>, BlockEntityType<LootCrate>> CRATE_ENTITY =
             ENTITIES.register("loot_crate", () -> BlockEntityType.Builder.of(LootCrate::new,
                     LOOT_CRATE.get(), TACTICAL_CRATE.get(), MATERIAL_CRATE.get(), AMMO_CRATE.get(), FOOD_CRATE.get(),
-                    LOOT_BARREL.get())
+                    LOOT_BARREL.get(), ARCHIVE_CRATE.get())
                     .build(null));
     static final DeferredHolder<MenuType<?>, MenuType<CrateMenu>> CRATE_MENU =
             MENUS.register("loot_crate", () -> new MenuType<>(CrateMenu::new, FeatureFlags.DEFAULT_FLAGS));

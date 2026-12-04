@@ -11,7 +11,7 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-CRATES = "searchable-crates-1.3.0"
+CRATES = "searchable-crates-1.4.0"
 WEIGHT = "craftov-weight-1.0.4"
 RARITY = "craftov-rarity-overrider-1.1.0"
 LOOT_BEAMS = "lootbeams-craftov-fork-1.0.0"
@@ -20,6 +20,7 @@ WEIGHT_RULES = "src/main/resources/data/craftov_weight/weight_rules.json"
 
 DEPENDENCY_LABELS = {
     "tacz": "TaCZ",
+    "refined_storage": "Refined Storage",
     "odyssey_quests": "Odyssey Quests",
     "resourceful_lib": "Resourceful Lib",
     "appleskin": "AppleSkin",
@@ -36,6 +37,7 @@ DEPENDENCY_LABELS = {
 UPSTREAM_SHA256 = {
     "installer": "6e9da1f350ab34b303ebdec2d446389bd176632d84b61f7ba52eb5a80086c8ff",
     "tacz": "f07dc9cab8c3baa27bbbb740e38c30512cae38972d5d4792a3c0d21bc82ad601",
+    "refined_storage": "e9c758dddcdfa9c02a7370ca3f4f972a285a1e38ca434bd1fc15cb223ffa06ab",
     "odyssey_quests": "2b720c56b0628caf9de4a094a9b930124700fa9174c3b441c06df9f1eee08c6b",
     "resourceful_lib": "5e36f2c69de008dc5795f730c84ab767688f15c810944b585485349a0c911261",
     "appleskin": "38b48dd6231341c9f964ce6e42c57ec866c6cc8f72bec938390a59bafb3922df",
@@ -75,6 +77,7 @@ GUIDE_SOURCES = {
 RESOURCE_TARGETS = {
     "LICENSE": "LICENSE",
     "config/lithium.properties": "config/lithium.properties",
+    "config/refinedstorage-common.toml": "config/refinedstorage-common.toml",
     "searchable-crates/LICENSE": "extras/searchable-crates/LICENSE",
     "craftov-weight/LICENSE-MIT": "extras/craftov-weight/LICENSE-MIT",
     "lootbeams-craftov-fork/LICENSE": "extras/lootbeams-craftov-fork/LICENSE",

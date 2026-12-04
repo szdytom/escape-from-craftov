@@ -4,6 +4,7 @@
   "block.searchable_crates.material_crate": "Material Crate",
   "block.searchable_crates.ammo_crate": "Ammunition Box",
   "block.searchable_crates.food_crate": "Food Crate",
+  "block.searchable_crates.archive_crate": "Archive Crate",
   "block.searchable_crates.loot_barrel": "Searchable Barrel",
   "menu.searchable_crates.progress": "Searching %s/%s"
 }

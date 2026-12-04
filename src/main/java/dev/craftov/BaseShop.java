@@ -51,9 +51,9 @@ final class BaseShop implements TradeShop {
             if (!availability.unlocked(offer)) continue;
             var stack = offer.stack().create();
             if (stack.isEmpty()) continue;
-            Component details = offer.isStorageChest() ? text("chest_step") : Component.empty();
+            Component details = offer.isStorageDisk() ? text("storage_disk_price") : Component.empty();
             visible.add(new Offer(entry.getKey(), category(offer, stack), stack, offer.stack().displayName(), details,
-                    FUNDS, prices.buyPrice(offer), offer.stack().count(), offer.isStorageChest() ? 1 : MAX_BUNDLES));
+                    FUNDS, prices.buyPrice(offer), offer.stack().count(), offer.isStorageDisk() ? 1 : MAX_BUNDLES));
         }
         visible.add(new Offer(DRAW, text("category.exchange"), new ItemStack(Items.AMETHYST_SHARD),
                 Component.translatable("ornament.craftov.draw"), Component.translatable("ornament.craftov.odds"),
@@ -80,7 +80,7 @@ final class BaseShop implements TradeShop {
             return rejected("inventory_full");
         }
         team.funds -= price;
-        if (offer.isStorageChest()) game.chestPurchased();
+        if (offer.isStorageDisk()) game.storageDiskPurchased();
         team.setDirty();
         return Result.accepted(Component.translatable("shop.craftov.bought", quote.itemsPerBundle() * bundles, quote.name(), price));
     }
@@ -135,7 +135,8 @@ final class BaseShop implements TradeShop {
     }
 
     static boolean canSell(ItemStack stack) {
-        return !FieldOperations.isDocument(stack) && !stack.is(Craftov.CINDER_KEY.get()) && !stack.is(Craftov.WARDEN_KEY.get());
+        return !FieldOperations.isDocument(stack) && !stack.is(Craftov.CINDER_KEY.get()) && !stack.is(Craftov.WARDEN_KEY.get())
+                && !StorageDisk.isDisk(stack);
     }
 
     private static Component text(String suffix) {

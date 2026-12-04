@@ -1,5 +1,7 @@
 package dev.craftov;
 
+import com.refinedmods.refinedstorage.common.grid.GridBlockEntity;
+import com.refinedmods.refinedstorage.common.grid.GridContainerMenu;
 import com.tacz.guns.api.event.common.GunFireEvent;
 import com.tacz.guns.api.event.common.GunFirePostEvent;
 import com.tacz.guns.api.event.common.GunMeleeEvent;
@@ -207,13 +209,19 @@ final class RaidServer {
         }
         team.initializeFunds(config.rules().funds());
         QuestBook.install();
-        prices = TradePrices.from(config.rules(), team);
-        shop = new BaseShop(this);
         if (!team.basePlaced) {
             ArenaWorld.place(base, config.base().structure(), config.base().origin(), Rotation.NONE,
                     RandomSource.create(1L));
             team.basePlaced = true;
+            team.setDirty();
         }
+        try {
+            WarehouseMigration.run(base, config.base(), team);
+        } catch (IOException failure) {
+            throw new IllegalStateException("Could not upgrade Craftov warehouse", failure);
+        }
+        prices = TradePrices.from(config.rules(), team);
+        shop = new BaseShop(this);
         if (!team.baseTradeUpdated) {
             BaseTrader.updateOldCounters(base, config.base());
             team.baseTradeUpdated = true;
@@ -431,6 +439,16 @@ final class RaidServer {
             }
             if (atBase(player) && event.getHand() == InteractionHand.MAIN_HAND && !player.isShiftKeyDown()) {
                 var stations = config.base().stations();
+                if (pos.equals(BaseStorage.terminal(config.base())) && base.getBlockEntity(pos) instanceof GridBlockEntity) {
+                    var oldMenu = player.containerMenu;
+                    var result = base.getBlockState(pos).useWithoutItem(base, player, event.getHitVec());
+                    if (result.consumesAction()) {
+                        consume(event);
+                        if (player.containerMenu != oldMenu && player.containerMenu instanceof GridContainerMenu
+                                && advance(player, "base_chest", 1)) syncQuests(player);
+                        return;
+                    }
+                }
                 if (pos.equals(stations.get(RaidConfig.Station.TASKS))) {
                     consume(event);
                     QuestBook.open(team, player);
@@ -641,8 +659,6 @@ final class RaidServer {
         if (!atBase(player) || !insideBaseWalls(event.getPos()) || !event.getPlacedBlock().is(Blocks.CHEST)
                 || event.getPos().equals(trader) || event.getPos().equals(trader.above())) {
             event.setCanceled(true);
-        } else if (advance(player, "base_chest", 1)) {
-            syncQuests(player);
         }
     }
 
@@ -1362,7 +1378,8 @@ final class RaidServer {
         if (config == null || player.serverLevel() != base) return false;
         BlockPos origin = config.base().origin();
         Vec3 pos = player.position();
-        return pos.x > origin.getX() && pos.x < origin.getX() + BASE_WIDTH
+        return BaseStorage.insideGallery(config.base(), team.storageGalleryColumns, pos)
+                || pos.x > origin.getX() && pos.x < origin.getX() + BASE_WIDTH
                 && pos.y > origin.getY() && pos.y < origin.getY() + BASE_HEIGHT
                 && pos.z > origin.getZ() && pos.z < origin.getZ() + BASE_DEPTH;
     }
@@ -1425,9 +1442,9 @@ final class RaidServer {
         return prices;
     }
 
-    void chestPurchased() {
-        if (team.boughtChests == Integer.MAX_VALUE) return;
-        team.boughtChests++;
+    void storageDiskPurchased() {
+        if (team.boughtStorageDisks == Integer.MAX_VALUE) return;
+        team.boughtStorageDisks++;
         refreshPrices();
     }
 
@@ -1732,8 +1749,8 @@ final class RaidServer {
                 returnToBase(player);
                 ItemStack cursor = carriedOnCursor.get(id);
                 if (cursor != null && !cursor.isEmpty()) player.getInventory().placeItemBackInInventory(cursor);
-                message(player, success ? "Squad extracted. Store your carried supplies in your chests."
-                        : "Squad lost. The raid is closed.");
+                if (success) player.sendSystemMessage(Component.translatable("message.craftov.extracted_storage"));
+                else message(player, "Squad lost. The raid is closed.");
             }
         }
 
@@ -1809,6 +1826,7 @@ final class RaidServer {
         if (choice != 0) return;
         var inventory = player.getInventory();
         int submitted = 0;
+        boolean loadedDisk = false;
         for (int slot = 0; slot < inventory.getContainerSize() && submitted < remaining; slot++) {
             ItemStack stack = inventory.getItem(slot);
             if (stack.isEmpty()) continue;
@@ -1816,12 +1834,17 @@ final class RaidServer {
                     ? stack.is(net.minecraft.core.registries.BuiltInRegistries.ITEM.get(rules().cargo()))
                     : objective.cost().test(stack);
             if (!valid) continue;
+            if (stack.getItem() instanceof StorageDisk && !StorageDisk.emptyForSubmission(base, stack)) {
+                loadedDisk = true;
+                continue;
+            }
             int count = Math.min(remaining - submitted, stack.getCount());
             stack.shrink(count);
             submitted += count;
         }
         if (submitted == 0) {
-            player.sendSystemMessage(Component.translatable("quest.craftov.no_material"));
+            player.sendSystemMessage(Component.translatable(loadedDisk
+                    ? "quest.craftov.empty_storage_disk" : "quest.craftov.no_material"));
             return;
         }
         inventory.setChanged();

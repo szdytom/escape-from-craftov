@@ -7,12 +7,13 @@
 | 模组 | 版本 | 安装端 | 获取 |
 |---|---|---|---|
 | TaCZ | 1.2.0-hotfix，官方 NeoForge 版 | 客户端、服务端 | [TaCZ 发布页](https://www.curseforge.com/minecraft/mc-mods/timeless-and-classics-zero/files/9623169) |
+| Refined Storage | 2.0.9，NeoForge 1.21.1 版 | 客户端、服务端 | [Refined Storage 发布页](https://modrinth.com/mod/refined-storage/version/lHHiI26k) |
 | Odyssey Quests（Heracles） | 2.0.3，NeoForge 版 | 客户端、服务端 | [Odyssey Quests 发布页](https://modrinth.com/mod/odyssey-quests/version/DYaRmc9w) |
 | Resourceful Lib | 3.0.12，NeoForge 版 | 客户端、服务端 | [Resourceful Lib 发布页](https://modrinth.com/mod/resourceful-lib/version/x99nCLTm) |
 | AppleSkin | 3.0.9，NeoForge 版 | 客户端、服务端（同步饱和度和消耗值） | [AppleSkin 发布页](https://modrinth.com/mod/appleskin/version/uAKA6Laj) |
 | Curios API | 9.6.1，NeoForge 1.21.1 版 | 客户端、服务端 | [Curios 发布页](https://www.curseforge.com/minecraft/mc-mods/curios/files/9806453) · [对应源码](https://maven.theillusivec4.top/top/theillusivec4/curios/curios-neoforge/9.6.1%2B1.21.1/curios-neoforge-9.6.1%2B1.21.1-sources.jar) |
 | Craftov Core（自研） | 0.7.0 | 客户端、服务端 | [craftov-core-0.7.0.jar](../dist/craftov-core-0.7.0.jar) |
-| Searchable Crates（自研） | 1.3.0 | 客户端、服务端 | [searchable-crates-1.3.0.jar](../dist/searchable-crates-1.3.0.jar) |
+| Searchable Crates（自研） | 1.4.0 | 客户端、服务端 | [searchable-crates-1.4.0.jar](../dist/searchable-crates-1.4.0.jar) |
 | Craftov Weight（自研） | 1.0.4 | 客户端、服务端 | [craftov-weight-1.0.4.jar](../dist/craftov-weight-1.0.4.jar) |
 | Craftov Rarity Overrider（自研） | 1.1.0 | 客户端、服务端 | [craftov-rarity-overrider-1.1.0.jar](../dist/craftov-rarity-overrider-1.1.0.jar) |
 | Lootbeams: Craftov Fork（自研） | 1.0.0 | 客户端 | [lootbeams-craftov-fork-1.0.0.jar](../dist/lootbeams-craftov-fork-1.0.0.jar) |

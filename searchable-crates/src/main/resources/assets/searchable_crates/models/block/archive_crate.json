@@ -1,0 +1,9 @@
+{
+  "parent": "searchable_crates:block/material_crate",
+  "textures": {
+    "body": "minecraft:block/green_terracotta",
+    "board": "minecraft:block/oxidized_copper",
+    "brace": "minecraft:block/stripped_dark_oak_log",
+    "nail": "minecraft:block/iron_block"
+  }
+}

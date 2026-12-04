@@ -83,7 +83,7 @@
       {"kind": "ITEM", "id": "minecraft:gold_nugget", "count": 8, "max": 16},
       {"kind": "ITEM", "id": "craftov:heat_catalyst", "count": 5, "max": 7},
       {"kind": "ITEM", "id": "craftov:refined_alloy", "count": 6, "max": 10},
-      {"kind": "ITEM", "id": "minecraft:chest", "count": 1},
+      {"kind": "ITEM", "id": "craftov:27_slot_storage_disk", "count": 1},
       {"kind": "ITEM", "id": "minecraft:golden_carrot", "count": 2},
       {"kind": "ITEM", "id": "minecraft:chorus_fruit", "count": 2, "destinations": ["CINDER", "SNOW"]},
       {"kind": "ATTACHMENT", "id": "tacz:muzzle_silencer_socom_rc1", "count": 1},

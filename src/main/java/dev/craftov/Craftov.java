@@ -1,6 +1,7 @@
 package dev.craftov;
 
 import com.mojang.logging.LogUtils;
+import com.refinedmods.refinedstorage.common.api.RefinedStorageApi;
 import com.tacz.guns.api.event.common.GunFireEvent;
 import com.tacz.guns.api.event.common.GunFirePostEvent;
 import com.tacz.guns.api.event.common.GunMeleeEvent;
@@ -20,6 +21,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.Rarity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -30,6 +32,7 @@ import net.neoforged.fml.LogicalSide;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
+import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.ModifyDefaultComponentsEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
@@ -62,6 +65,10 @@ public final class Craftov {
             () -> new Item(new Item.Properties().fireResistant()));
     static final DeferredHolder<Item, Item> COLD_LOAD_CORE = ITEMS.register("cold_load_core",
             () -> new Item(new Item.Properties()));
+    static final DeferredHolder<Item, StorageDisk> SMALL_STORAGE_DISK = ITEMS.register("27_slot_storage_disk",
+            () -> new StorageDisk(StorageDisk.SMALL_SLOTS, Rarity.UNCOMMON));
+    static final DeferredHolder<Item, StorageDisk> LARGE_STORAGE_DISK = ITEMS.register("54_slot_storage_disk",
+            () -> new StorageDisk(StorageDisk.LARGE_SLOTS, Rarity.RARE));
 
     public Craftov(IEventBus modBus, ModContainer container) {
         container.registerConfig(ModConfig.Type.SERVER, SafeInventory.SPEC);
@@ -70,6 +77,8 @@ public final class Craftov {
         OrnamentGuns.register(modBus);
         GunDurability.register(modBus);
         ITEMS.register(modBus);
+        modBus.addListener((FMLCommonSetupEvent event) -> event.enqueueWork(() ->
+                RefinedStorageApi.INSTANCE.getStorageTypeRegistry().register(id("stack_disk"), StackDiskStorage.TYPE)));
         CraftovWeight.addEquipmentSource(Ornaments::equipped);
         CraftovWeight.addMovementExemption(GAME::atBase);
         modBus.addListener(EventPriority.LOWEST, Craftov::setStackSizes);

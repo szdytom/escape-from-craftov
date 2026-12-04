@@ -50,6 +50,7 @@
 python3 tools/package_release.py --version 0.7.0 \
   --installer local/neoforge-21.1.268-installer.jar \
   --tacz local/tacz-neoforge-1.21.1-1.2.0-hotfix.jar \
+  --refined-storage local/refinedstorage-neoforge-2.0.9.jar \
   --odyssey-quests local/heracles-neoforge-1.21.1-2.0.3.jar \
   --resourceful-lib local/resourcefullib-neoforge-1.21-3.0.12.jar \
   --appleskin local/appleskin-neoforge-mc1.21-3.0.9.jar \

@@ -32,6 +32,9 @@ record NpcValueLoot(Map<Tier, Map<RaidDestination, WeightedRandomList<WeightedEn
             for (var value : json.getAsJsonObject("pools").getAsJsonArray(tier.name().toLowerCase(Locale.ROOT))) {
                 var entry = value.getAsJsonObject();
                 var stack = RaidConfig.stack(entry);
+                if (stack.kind() == RaidConfig.Kind.ITEM && stack.id().equals(RaidConfig.CHEST)) {
+                    stack = new RaidConfig.Stack(RaidConfig.Kind.ITEM, StorageDisk.SMALL, 1);
+                }
                 int max = entry.has("max") ? entry.get("max").getAsInt() : stack.count();
                 int weight = entry.has("weight") ? entry.get("weight").getAsInt() : 1;
                 if (stack.kind() == RaidConfig.Kind.AMMO || stack.kind() == RaidConfig.Kind.GUN

@@ -23,12 +23,14 @@ final class TeamData extends SavedData {
     final Set<UUID> clearOnLogin = new LinkedHashSet<>();
     long funds = -1;
     long magicPoints;
-    int boughtChests;
+    int boughtStorageDisks;
     private final CompoundTag objectives = new CompoundTag();
     private final Map<UUID, CompoundTag> training = new HashMap<>();
     boolean basePlaced;
     boolean baseTradeUpdated;
     boolean baseCookyardUpdated;
+    boolean baseStorageUpdated;
+    int storageGalleryColumns;
     BlockPos repairAnvil;
     boolean arenaDirty;
     boolean cinderUnlocked;
@@ -81,7 +83,7 @@ final class TeamData extends SavedData {
         if (!state.currentFormat) return state;
         state.funds = root.contains("funds", Tag.TAG_LONG) ? root.getLong("funds") : -1;
         state.magicPoints = Math.max(0, root.getLong("magicPoints"));
-        state.boughtChests = Math.max(0, root.getInt("boughtChests"));
+        state.boughtStorageDisks = Math.max(0, root.getInt("boughtStorageDisks"));
         var savedObjectives = root.getCompound("objectives");
         savedObjectives.getAllKeys().forEach(id -> state.objectives.putInt(id, savedObjectives.getInt(id)));
         boolean oldTrainingIronItems = !root.getBoolean("trainingIronItemsUpdated");
@@ -97,6 +99,8 @@ final class TeamData extends SavedData {
         state.basePlaced = root.getBoolean("basePlaced");
         state.baseTradeUpdated = root.getBoolean("baseTradeUpdated");
         state.baseCookyardUpdated = root.getBoolean("baseCookyardUpdated");
+        state.baseStorageUpdated = root.getBoolean("baseStorageUpdated");
+        state.storageGalleryColumns = Math.max(0, root.getInt("storageGalleryColumns"));
         if (root.contains("repairAnvil", Tag.TAG_LONG)) state.repairAnvil = BlockPos.of(root.getLong("repairAnvil"));
         state.arenaDirty = root.getBoolean("arenaDirty");
         state.cinderUnlocked = root.getBoolean("cinderUnlocked");
@@ -142,7 +146,7 @@ final class TeamData extends SavedData {
         root.putInt("format", SAVE_FORMAT);
         root.putLong("funds", funds);
         root.putLong("magicPoints", magicPoints);
-        root.putInt("boughtChests", boughtChests);
+        root.putInt("boughtStorageDisks", boughtStorageDisks);
         root.put("objectives", objectives.copy());
         var savedTraining = new ListTag();
         training.forEach((id, objectives) -> {
@@ -156,6 +160,8 @@ final class TeamData extends SavedData {
         root.putBoolean("basePlaced", basePlaced);
         root.putBoolean("baseTradeUpdated", baseTradeUpdated);
         root.putBoolean("baseCookyardUpdated", baseCookyardUpdated);
+        root.putBoolean("baseStorageUpdated", baseStorageUpdated);
+        root.putInt("storageGalleryColumns", storageGalleryColumns);
         if (repairAnvil != null) root.putLong("repairAnvil", repairAnvil.asLong());
         root.putBoolean("arenaDirty", arenaDirty);
         root.putBoolean("cinderUnlocked", cinderUnlocked);

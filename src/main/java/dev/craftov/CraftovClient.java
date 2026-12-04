@@ -142,7 +142,9 @@ final class CraftovClient {
             }
         }
         if (tradePrices == null || stack.isEmpty() || player != null && TradeUi.isOpen(player)) return;
-        event.getToolTip().add(tradePrices.saleTooltip(stack).copy().withStyle(ChatFormatting.GRAY));
+        if (!StorageDisk.isDisk(stack)) {
+            event.getToolTip().add(tradePrices.saleTooltip(stack).copy().withStyle(ChatFormatting.GRAY));
+        }
         var offer = tradePrices.offerFor(stack);
         if (offer != null) {
             event.getToolTip().add(tradePrices.buyTooltip(offer).copy().withStyle(ChatFormatting.GRAY));

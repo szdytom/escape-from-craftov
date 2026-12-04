@@ -30,6 +30,7 @@ repositories {
             includeModule 'maven.modrinth', 'odyssey-quests'
             includeModule 'maven.modrinth', 'resourceful-lib'
             includeModule 'maven.modrinth', 'appleskin'
+            includeModule 'maven.modrinth', 'refined-storage'
         }
     }
     maven {
@@ -62,6 +63,18 @@ neoForge.runs.named('server') {
     loadedMods.set(neoForge.mods.findAll { it.name != 'lootbeams_craftov' })
 }
 
+tasks.matching { it.name in ['runClient', 'runServer'] }.configureEach {
+    doFirst {
+        def configDir = gameDirectory.dir('config').get().asFile
+        if (!new File(configDir, 'refinedstorage-common.toml').exists()) {
+            project.copy {
+                from project.file('config/refinedstorage-common.toml')
+                into configDir
+            }
+        }
+    }
+}
+
 dependencies {
     implementation project(':searchable-crates')
     implementation project(':craftov-weight')
@@ -71,6 +84,7 @@ dependencies {
     implementation 'top.theillusivec4.curios:curios-neoforge:9.6.1+1.21.1'
     implementation 'maven.modrinth:odyssey-quests:DYaRmc9w'
     implementation 'maven.modrinth:resourceful-lib:x99nCLTm'
+    implementation 'maven.modrinth:refined-storage:lHHiI26k'
     runtimeOnly 'maven.modrinth:appleskin:uAKA6Laj'
     testImplementation 'com.google.code.gson:gson:2.10.1'
 }
@@ -134,6 +148,12 @@ def checkInventorySort = tasks.register('checkInventorySort', JavaExec) {
     mainClass = 'dev.craftov.InventorySortCheck'
 }
 
+def checkWarehouse = tasks.register('checkWarehouse', JavaExec) {
+    group = 'verification'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.craftov.WarehouseCheck'
+}
+
 def checkDocs = tasks.register('checkDocs', Exec) {
     group = 'verification'
     inputs.files 'README.md', 'THIRD_PARTY_NOTICES.md', 'tools/check_docs.py', 'tools/package_release.py'
@@ -145,7 +165,7 @@ def checkDocs = tasks.register('checkDocs', Exec) {
 
 tasks.named('check') {
     dependsOn checkDocs, checkRaidLayouts, checkSnowLayouts, checkRaidCover, checkGunnerReaction, checkQuestProgression,
-            checkOrnaments, checkRaidRevive, checkGunDurability, checkInventorySort
+            checkOrnaments, checkRaidRevive, checkGunDurability, checkInventorySort, checkWarehouse
 }
 
 tasks.withType(AbstractArchiveTask).configureEach {

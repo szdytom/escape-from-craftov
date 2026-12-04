@@ -38,7 +38,8 @@ import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.component.ChargedProjectiles;
 import net.minecraft.world.level.storage.loot.LootTable;
 
-record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<CinderEnemy, Enemy> cinderEnemies) {
+record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<CinderEnemy, Enemy> cinderEnemies,
+                  Map<ResourceLocation, List<BlockPos>> yardArchives) {
     private static final ResourceKey<LootTable> FOOD_CRATE_TABLE = ResourceKey.create(Registries.LOOT_TABLE,
             ResourceLocation.fromNamespaceAndPath(Craftov.ID, "food_crate"));
     static final ResourceKey<LootTable> LATE_FOOD_CRATE_TABLE = ResourceKey.create(Registries.LOOT_TABLE,
@@ -68,7 +69,7 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
     record Module(ResourceLocation structure, RaidLayout.Footprint footprint,
                   List<BlockPos> loot, List<BlockPos> posts, int deploymentFloor, int controlX, int controlFloor, int controlDepth) {}
     record District(Map<RaidLayout.Role, List<Module>> modules, Map<RaidLayout.Role, DistrictLoot> loot) {}
-    private static final ResourceLocation CHEST = ResourceLocation.withDefaultNamespace("chest");
+    static final ResourceLocation CHEST = ResourceLocation.withDefaultNamespace("chest");
 
     private static Trade currencyTrade(String item, int price) {
         return new Trade(new Stack(Kind.ITEM, ResourceLocation.withDefaultNamespace(item), 1), price, price, 0);
@@ -86,8 +87,8 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
             this(stack, buy, sell, unlock, TradeGate.NONE);
         }
 
-        boolean isStorageChest() {
-            return stack.kind == Kind.ITEM && stack.id.equals(CHEST);
+        boolean isStorageDisk() {
+            return stack.kind == Kind.ITEM && stack.id.equals(StorageDisk.SMALL);
         }
     }
     record LootPool(List<Stack> items, int rolls, int extraChance) {}
@@ -194,7 +195,7 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
             return new Stack(Kind.ITEM, ARROW, budget - arrows.size()).create();
         }
     }
-    record Rules(List<Stack> starter, List<Stack> repeatStarter, ResourceLocation cargo, long funds, int chestPriceStep,
+    record Rules(List<Stack> starter, List<Stack> repeatStarter, ResourceLocation cargo, long funds,
                  double bulletResistance, float raidExhaustionPerMinute,
                  Map<Station, List<Trade>> vendors, Map<ResourceLocation, Integer> sell,
                  Map<ResourceLocation, Integer> attachmentSell, Map<ResourceLocation, Integer> gunSell,
@@ -316,11 +317,17 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
         var cinderEnemies = read(server, "cinder_enemies");
         var profiles = new EnumMap<CinderEnemy, Enemy>(CinderEnemy.class);
         for (var role : CinderEnemy.values()) profiles.put(role, enemy(cinderEnemies.getAsJsonObject(role.name())));
+        var archives = new LinkedHashMap<ResourceLocation, List<BlockPos>>();
+        read(server, "yard_archives").entrySet().forEach(entry -> {
+            var points = new ArrayList<BlockPos>();
+            entry.getValue().getAsJsonArray().forEach(point -> points.add(pos(point)));
+            archives.put(ResourceLocation.parse(entry.getKey()), List.copyOf(points));
+        });
         return new RaidConfig(base, new District(loadModules(server, world, 24, 16, 28),
                 loadLoot(server, rules.getAsJsonObject("loot"), FOOD_CRATE_TABLE)),
                 new District(loadModules(server, cinder, 27, 24, 29),
                         loadLoot(server, cinder.getAsJsonObject("loot"), LATE_FOOD_CRATE_TABLE)),
-                loadRules(rules), Map.copyOf(profiles));
+                loadRules(rules), Map.copyOf(profiles), Map.copyOf(archives));
     }
 
     static Gun snowGun(Stack stack, WeaponStyle style, FireMode mode, int spare) {
@@ -390,9 +397,6 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
         int currencyScale = json.has("currency_scale") ? number(json, "currency_scale") : 1;
         long funds = json.get("funds").getAsLong();
         require(currencyScale > 0 && funds >= 0, "Invalid currency denomination or starting funds");
-        int chestPriceStep = json.has("chest_price_step") ? number(json, "chest_price_step")
-                : Math.multiplyExact(15, currencyScale);
-        require(chestPriceStep > 0, "Invalid chest price step");
         double bulletResistance = json.has("bullet_resistance") ? json.get("bullet_resistance").getAsDouble() : 0.60;
         require(bulletResistance >= 0 && bulletResistance <= 1, "Invalid bullet resistance");
         float raidExhaustionPerMinute = json.has("raid_exhaustion_per_minute")
@@ -411,14 +415,17 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
                 require(buy > 0 && sell >= 0 && unlock >= 0, "Invalid trade prices");
                 Stack stack = stack(offer.getAsJsonObject("stack"));
                 if (stack.isCurrency()) continue;
+                if (stack.kind == Kind.ITEM && (stack.id.equals(CHEST) || stack.id.equals(StorageDisk.LARGE)
+                        || stack.id.equals(StorageDisk.NATIVE))) continue;
                 require((long) sell * stack.count < buy, "Buy and resale form a profitable loop: " + stack.id);
                 var gate = offer.has("gate") ? TradeGate.valueOf(str(offer, "gate")) : TradeGate.NONE;
                 var trade = new Trade(stack, buy, sell, unlock, gate);
-                require(!trade.isStorageChest() || stack.count == 1, "Sell storage chests individually");
+                require(!trade.isStorageDisk() || stack.count == 1 && station == Station.QUARTERMASTER
+                        && offers.stream().noneMatch(Trade::isStorageDisk), "Sell one storage disk at the quartermaster");
                 offers.add(trade);
             }
-            if (station == Station.QUARTERMASTER && offers.stream().noneMatch(Trade::isStorageChest)) {
-                offers.add(new Trade(new Stack(Kind.ITEM, CHEST, 1), Math.multiplyExact(20, currencyScale), 0, 0));
+            if (station == Station.QUARTERMASTER && offers.stream().noneMatch(Trade::isStorageDisk)) {
+                offers.add(new Trade(new Stack(Kind.ITEM, StorageDisk.SMALL, 1), 14_000, 0, 0));
             }
             require(offers.size() <= MAX_TRADE_OFFERS, "Too many offers: " + station);
             vendors.put(station, List.copyOf(offers));
@@ -500,7 +507,11 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
         new Stack(Kind.ITEM, cargo, 1).validate();
         var starter = stacks(json, "starter");
         var repeatStarter = json.has("repeat_starter") ? stacks(json, "repeat_starter") : starter;
-        return new Rules(starter, repeatStarter, cargo, funds, chestPriceStep, bulletResistance,
+        sell.putIfAbsent(CHEST, 3_000);
+        sell.putIfAbsent(ResourceLocation.withDefaultNamespace("book"), 800);
+        sell.putIfAbsent(ResourceLocation.withDefaultNamespace("glow_ink_sac"), 450);
+        sell.putIfAbsent(ResourceLocation.withDefaultNamespace("oak_sign"), 120);
+        return new Rules(starter, repeatStarter, cargo, funds, bulletResistance,
                 raidExhaustionPerMinute, vendors, sell, Map.copyOf(attachmentSell), Map.copyOf(gunSell),
                 loadGunDurability(json),
                 ammoSell, potionSell, stackLimits, Map.copyOf(enemies), Map.copyOf(loadouts),

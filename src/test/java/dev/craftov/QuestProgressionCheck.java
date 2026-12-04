@@ -372,16 +372,17 @@ public final class QuestProgressionCheck {
         require(Operations.ready(team, first, player), "Safe Upgrade I must open after personal extraction");
         int level = 0;
         for (var order : List.of(first, second, third)) {
-            var chest = Operations.objective(order.id() + "_material");
-            require(chest.target() == 1 && chest.cost().test(new ItemStack(Items.CHEST))
-                            && !chest.cost().test(new ItemStack(Items.BARREL)),
-                    order.id() + " must require one vanilla chest");
+            var disk = Operations.objective(order.id() + "_material");
+            var expectedDisk = order == third ? StorageDisk.LARGE : StorageDisk.SMALL;
+            require(disk.target() == 1 && disk.iconId().equals(expectedDisk)
+                            && !disk.cost().test(new ItemStack(Items.CHEST)),
+                    order.id() + " must require one " + expectedDisk);
             for (var objective : order.objectives()) {
-                if (objective != chest) team.objective(player, objective.id(), objective.target());
+                if (objective != disk) team.objective(player, objective.id(), objective.target());
             }
             require(Operations.trainingLevel(team, player, Operations.SAFE_TRAINING) == level,
-                    order.id() + " must wait for the chest");
-            team.objective(player, chest.id(), 1);
+                    order.id() + " must wait for the disk");
+            team.objective(player, disk.id(), 1);
             level++;
             require(SafeInventory.capacity(Operations.trainingLevel(team, player, Operations.SAFE_TRAINING)) == 1 + level,
                     order.id() + " must unlock one safe slot");

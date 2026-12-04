@@ -171,16 +171,8 @@ def lobby_warehouse(s):
         for x in (2, 8):
             s.block(x, 0, z, "sea_lantern")
         s.block(5, 7, z, "shroomlight")
-    for z in (10, 14, 18):
-        for x in (2, 7):
-            s.block(x, 1, z, "chest", facing="south", type="right", waterlogged="false")
-            s.block(x + 1, 1, z, "chest", facing="south", type="left", waterlogged="false")
     s.box(2, 1, 21, 3, 1, 21, "spruce_slab", type="top")
-    s.block(1, 1, 21, "barrel", facing="east")
-    s.block(9, 1, 21, "barrel", facing="west")
     s.box(3, 3, 23, 7, 3, 23, "spruce_slab", type="top")
-    for x in (3, 4, 6, 7):
-        s.block(x, 4, 23, "barrel", facing="north")
 
 
 def lobby_back_wall(s):
@@ -769,8 +761,35 @@ def barrel_loot(gameplay, district):
     }
 
 
+ARCHIVE_POINTS = {
+    "cottage": ((4, 1, 10), (11, 1, 2)),
+    "garage": ((4, 1, 16), (15, 1, 8)),
+    "fuel": ((15, 1, 12), (1, 1, 7)),
+    "garden": ((3, 1, 4), (15, 1, 4)),
+    "shed": ((9, 1, 2), (3, 1, 4)),
+    "siding": ((9, 2, 25), (21, 2, 3)),
+    "containers": ((1, 1, 3), (19, 1, 3)),
+    "hall": ((15, 1, 10), (19, 1, 3)),
+    "crane": ((1, 1, 2), (19, 1, 2)),
+    "cold": ((5, 1, 19), (3, 1, 4)),
+    "barracks": ((3, 1, 4), (13, 1, 2)),
+    "scanners": ((1, 1, 2), (1, 1, 23)),
+    "tower": ((1, 1, 2), (15, 1, 4)),
+    "depot": ((17, 1, 14), (3, 1, 5)),
+    "relay": ((3, 1, 2), (11, 1, 2)),
+}
+
+
+def archive_loot(gameplay):
+    table = loot_table([
+        ("book", 25, 1), ("writable_book", 10, 1), ("ink_sac", 20, 2),
+        ("glow_ink_sac", 5, 1), ("leather", 25, 2), ("oak_sign", 15, 2),
+    ], 1, [])
+    table["pools"].insert(0, loot_table([("paper", 1, (2, 4))], 1, [])["pools"][0])
+    gameplay["data/craftov/loot_table/yard/archive_crate.json"] = table
+
+
 def crate_loot(gameplay, pistol_sights):
-    storage = {"service": [(0.01, ("chest",))], "freight": [(0.02, ("chest",))]}
     armor = {
         "freight": [(0.12, ("leather_helmet", "leather_leggings", "leather_boots"))],
         "security": [(0.15, ("iron_boots", "iron_helmet"))],
@@ -787,14 +806,13 @@ def crate_loot(gameplay, pistol_sights):
         ("vault", [("diamond", 5, 1), ("emerald", 5, 1), ("gold_ingot", 3, 2),
                    ("amethyst_shard", 2, 4), ("netherite_scrap", 2, 1), ("heart_of_the_sea", 1, 1)], 4),
     ]:
-        extras = storage.get(name, [])
         gear = armor.get(name, [])
         path = f"data/craftov/loot_table/yard/{name}"
-        gameplay[f"{path}.json"] = loot_table(entries, rolls, extras + gear)
+        gameplay[f"{path}.json"] = loot_table(entries, rolls, gear)
         if name in ("service", "freight", "security"):
-            gameplay[f"{path}_material.json"] = loot_table(entries, rolls + 1, extras)
-            gameplay[f"{path}_tactical.json"] = loot_table(entries, rolls - 1, extras + gear)
-            gameplay[f"{path}_ammo.json"] = loot_table(entries, 2, extras)
+            gameplay[f"{path}_material.json"] = loot_table(entries, rolls + 1, [])
+            gameplay[f"{path}_tactical.json"] = loot_table(entries, rolls - 1, gear)
+            gameplay[f"{path}_ammo.json"] = loot_table(entries, 2, [])
 
     common_material = ("minecraft:glass_bottle", "minecraft:coal", "minecraft:feather", "minecraft:flint",
                        "minecraft:string", "minecraft:stick", "minecraft:gunpowder", "minecraft:sand")
@@ -1018,6 +1036,7 @@ def build(destination, world_preset=None):
     }
     cinder_biomes(world)
     modules = []
+    archives = {}
     for role, names in MODULES.items():
         for name, width, depth, design in names:
             key = name.lower().replace(" ", "_")
@@ -1025,6 +1044,13 @@ def build(destination, world_preset=None):
             world[f"data/craftov/structure/settlement/{key}.nbt"] = template.encode()
             modules.append({"id": f"craftov:settlement/{key}", "role": role, "size": template.size,
                             "loot": loot, "posts": posts})
+            if role in ("SERVICE", "FREIGHT", "BONDED"):
+                points = ARCHIVE_POINTS[design]
+                for x, y, z in points:
+                    if (x, y, z) in loot or (x, y, z) in posts or clear_at(template, x, y - 1, z) or not all(
+                            clear_at(template, x, h, z) for h in (y, y + 1)):
+                        raise ValueError((name, "obstructed archives position", (x, y, z)))
+                archives[f"craftov:settlement/{key}"] = points
             if role == "EXIT":
                 modules[-1]["control_floor"] = control_floor(design)
                 modules[-1]["control_depth"] = control_depth(design, depth)
@@ -1034,6 +1060,8 @@ def build(destination, world_preset=None):
         "modules": modules,
     }
 
+    world["data/craftov/craftov/yard_archives.json"] = archives
+    archive_loot(gameplay)
     protected_blocks = ["bedrock", "light", "chest", "trapped_chest", "ender_chest", "barrel",
                         "hopper", "dispenser", "dropper", "furnace", "blast_furnace", "smoker", "brewing_stand"]
     gameplay["data/craftov/tags/block/unbreachable.json"] = {
@@ -1144,7 +1172,6 @@ def build(destination, world_preset=None):
         "cargo": "minecraft:echo_shard",
         "currency_scale": 100,
         "funds": 14000,
-        "chest_price_step": 6000,
         "bullet_resistance": 0.60,
         "raid_exhaustion_per_minute": 4.0,
         "stack_limits": {
@@ -1184,7 +1211,7 @@ def build(destination, world_preset=None):
                 trade("AMMO", "tacz:556x45", 18, 5400, 120, 3),
                 trade("POTION", HEALING_POTION, 2, 1500, 325),
                 trade("ITEM", "minecraft:tnt", 1, 3400, 800),
-                trade("ITEM", "minecraft:chest", 1, 14000, 3000),
+                trade("ITEM", "craftov:27_slot_storage_disk", 1, 14000, 0),
                 trade("AMMO", "tacz:12g", 10, 2500, 100, 1),
                 trade("AMMO", "tacz:30_06", 10, 6000, 180, 3),
                 trade("AMMO", "tacz:45acp", 16, 2200, 45, 1),
@@ -1226,7 +1253,8 @@ def build(destination, world_preset=None):
             "minecraft:rabbit": 100, "minecraft:cooked_rabbit": 265,
             "minecraft:salmon": 110, "minecraft:cooked_salmon": 300, "minecraft:cod": 145,
             "minecraft:white_wool": 125, "minecraft:rabbit_hide": 90, "minecraft:rabbit_foot": 350,
-            "minecraft:ink_sac": 90, "minecraft:egg": 45,
+            "minecraft:ink_sac": 90, "minecraft:glow_ink_sac": 450, "minecraft:oak_sign": 120,
+            "minecraft:book": 800, "minecraft:chest": 3000, "minecraft:egg": 45,
         },
         "ammo_sell": {"tacz:792x57": 145, "tacz:58x42": 125, "tacz:545x39": 80, "tacz:rpg_rocket": 600},
         "potion_sell": {"minecraft:healing": 250, "minecraft:long_fire_resistance": 600,

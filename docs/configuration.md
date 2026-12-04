@@ -8,6 +8,8 @@
 
 玩法包的 `vendors.armorer` 和 `vendors.quartermaster` 接受现有货单格式，两个货单合并显示在同一个交易页。货单的 `gate` 可另要求 `CINDER_UNLOCKED` 或 `SNOW_EXTRACTED`。货单内容和解锁的玩家说明见[经济与商店](economy.md)。
 
+货运园区的 `data/craftov/craftov/yard_archives.json` 按建筑模板列出资料箱候选点。三个区域当局生成的候选点须等量。资料箱的普通物资由 `data/craftov/loot_table/yard/archive_crate.json` 控制，存储盘概率由 Core 控制。
+
 ## 地区规则
 
 玩法包的 `data/craftov/craftov/district_rules.json` 控制各地区行动规则：
@@ -66,8 +68,8 @@ Craftov Rarity Overrider 从 `data/<命名空间>/rarity_overrides/` 读取当�
 
 ## 存档数据
 
-队伍余额、箱子购买次数、主支线进度、按玩家保存的训练进度及烬火裂谷解锁状态保存在 `data/craftov_team.dat`。配方、工作站和剩余酿造燃料也保存在该文件。
+队伍余额、27 格盘购买次数、主支线进度、按玩家保存的训练进度及烬火裂谷解锁状态保存在 `data/craftov_team.dat`。配方、工作站和剩余酿造燃料也保存在该文件。
 
-实体箱子和随身物品由世界存档保存。重启时若有一局尚未完成，该局作废，队伍从基地开始下一局。安装或升级数据包前请备份整个存档。
+仓库盘内容保存在 `data/refinedstorage_storages.dat`，驱动器和随身物品由世界存档保存。升级中断时保留 `data/craftov_warehouse_migration.dat`，Core 下次启动时从中恢复。重启时若有一局尚未完成，该局作废，队伍从基地开始下一局。安装或升级数据包前请备份整个存档。
 
 升级后，旧枪首次从存档载入时会按原上限的三分之二更新耐久上限，向下取整且最低为 2 点。超过新上限的剩余耐久按满耐久计，其余保留原有点数。

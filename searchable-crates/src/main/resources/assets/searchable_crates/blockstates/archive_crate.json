@@ -1,0 +1,8 @@
+{
+  "variants": {
+    "facing=north": {"model": "searchable_crates:block/archive_crate"},
+    "facing=east": {"model": "searchable_crates:block/archive_crate", "y": 90},
+    "facing=south": {"model": "searchable_crates:block/archive_crate", "y": 180},
+    "facing=west": {"model": "searchable_crates:block/archive_crate", "y": 270}
+  }
+}
