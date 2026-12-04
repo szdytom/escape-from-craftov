@@ -40,6 +40,10 @@ import net.minecraft.world.level.storage.loot.LootTable;
 
 record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<CinderEnemy, Enemy> cinderEnemies) {
     static final ResourceLocation IRON_NUGGET = ResourceLocation.withDefaultNamespace("iron_nugget");
+    private static final ResourceKey<LootTable> FOOD_CRATE_TABLE = ResourceKey.create(Registries.LOOT_TABLE,
+            ResourceLocation.fromNamespaceAndPath(Craftov.ID, "food_crate"));
+    static final ResourceKey<LootTable> LATE_FOOD_CRATE_TABLE = ResourceKey.create(Registries.LOOT_TABLE,
+            ResourceLocation.fromNamespaceAndPath(Craftov.ID, "late_food_crate"));
     static final int IRON_NUGGET_VALUE = 100;
     static final Trade CURRENCY_TRADE = new Trade(new Stack(Kind.ITEM, IRON_NUGGET, 1),
             IRON_NUGGET_VALUE, IRON_NUGGET_VALUE, 0);
@@ -301,8 +305,9 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
         var profiles = new EnumMap<CinderEnemy, Enemy>(CinderEnemy.class);
         for (var role : CinderEnemy.values()) profiles.put(role, enemy(cinderEnemies.getAsJsonObject(role.name())));
         return new RaidConfig(base, new District(loadModules(server, world, 24, 16, 28),
-                loadLoot(server, rules.getAsJsonObject("loot"))),
-                new District(loadModules(server, cinder, 27, 24, 29), loadLoot(server, cinder.getAsJsonObject("loot"))),
+                loadLoot(server, rules.getAsJsonObject("loot"), FOOD_CRATE_TABLE)),
+                new District(loadModules(server, cinder, 27, 24, 29),
+                        loadLoot(server, cinder.getAsJsonObject("loot"), LATE_FOOD_CRATE_TABLE)),
                 loadRules(rules), Map.copyOf(profiles));
     }
 
@@ -529,10 +534,10 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
         return Map.copyOf(prices);
     }
 
-    private static Map<RaidLayout.Role, DistrictLoot> loadLoot(MinecraftServer server, JsonObject json) {
+    private static Map<RaidLayout.Role, DistrictLoot> loadLoot(MinecraftServer server, JsonObject json,
+                                                             ResourceKey<LootTable> foodTable) {
         var loot = new EnumMap<RaidLayout.Role, DistrictLoot>(RaidLayout.Role.class);
         var foodCrate = SearchableCrates.FOOD_CRATE.getId();
-        var foodTable = ResourceKey.create(Registries.LOOT_TABLE, Craftov.id("food_crate"));
         var barrel = SearchableCrates.LOOT_BARREL.getId();
         var barrelFallback = new Loot(ResourceKey.create(Registries.LOOT_TABLE, Craftov.id("yard/staging_barrel")), List.of());
         for (var role : RaidLayout.Role.values()) {
@@ -549,8 +554,12 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
                     variants.put(block, loot(server, variant.getValue().getAsJsonObject()));
                 });
             }
-            // Older standalone packs omit the food crate variant.
-            variants.putIfAbsent(foodCrate, new Loot(foodTable, List.of()));
+            // Older standalone packs omit the food variant or use the original shared food table.
+            variants.compute(foodCrate, (block, configured) -> {
+                if (configured == null) return new Loot(foodTable, List.of());
+                if (configured.table().equals(FOOD_CRATE_TABLE)) return new Loot(foodTable, configured.pools());
+                return configured;
+            });
             variants.putIfAbsent(barrel, barrelFallback);
             loot.put(role, new DistrictLoot(loot(server, entry), Map.copyOf(variants)));
         }

@@ -127,6 +127,9 @@ final class Operations {
                 field("personal_extract", Items.COMPASS));
         training("mobility_1", 72, 0, Items.LEATHER_BOOTS, FIRST_PERSONAL, 30, 4, Items.LEATHER, Items.APPLE);
         training("mobility_2", 144, 0, Items.LEATHER_BOOTS, "mobility_1", 11, 8, Items.LEATHER, Items.PUMPKIN_PIE);
+        training("mobility_3", 216, 0, Items.LEATHER_BOOTS, List.of("mobility_2", CINDER),
+                cost("mobility_3_iron", 24, Items.IRON_INGOT), cost("mobility_3_material", 12, Items.LEATHER),
+                3, Items.CHORUS_FRUIT);
         training("shooting_1", 72, 64, Items.TARGET, FIRST_PERSONAL, 40, 4, Items.COPPER_INGOT, Items.BAKED_POTATO);
         training("shooting_2", 144, 64, Items.TARGET, "shooting_1", 14, 4, Items.AMETHYST_SHARD, Items.COOKED_COD);
         training("fitness_1", 72, 128, Items.GLISTERING_MELON_SLICE, FIRST_PERSONAL,

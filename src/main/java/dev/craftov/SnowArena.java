@@ -214,15 +214,24 @@ final class SnowArena {
     private void crate(ServerLevel level, BlockPos at, Random random, int tier, Guard gun, boolean cache,
                        boolean coldCache) {
         if (!placedCrates.add(at)) throw new IllegalStateException("Duplicate Snowfield container at " + at);
-        var block = cache ? SearchableCrates.TACTICAL_CRATE.get() : random.nextInt(5) == 0
-                ? SearchableCrates.AMMO_CRATE.get() : SearchableCrates.LOOT_BARREL.get();
+        var block = cache ? SearchableCrates.TACTICAL_CRATE.get() : switch (random.nextInt(10)) {
+            case 0, 1 -> SearchableCrates.AMMO_CRATE.get();
+            case 2 -> coldCache ? SearchableCrates.LOOT_BARREL.get() : SearchableCrates.FOOD_CRATE.get();
+            default -> SearchableCrates.LOOT_BARREL.get();
+        };
         level.setBlock(at, block.defaultBlockState(), Block.UPDATE_CLIENTS);
         if (!(level.getBlockEntity(at) instanceof LootCrate crate)) throw new IllegalStateException("Missing crate at " + at);
+        if (block == SearchableCrates.FOOD_CRATE.get()) {
+            var food = ArenaWorld.rollCrateLoot(level, RaidConfig.LATE_FOOD_CRATE_TABLE, at, random.nextLong());
+            crate.setLoot(food.stream().limit(LootCrate.CAPACITY).toList(), null);
+            return;
+        }
         var loot = new ArrayList<ItemStack>();
         if (cache || coldCache) {
             loot.add(new ItemStack(Craftov.COLD_LOAD_CORE.get()));
             loot.add(new ItemStack(Items.RABBIT_STEW));
             if (coldCache) loot.add(new ItemStack(Items.RABBIT_STEW));
+            loot.add(new ItemStack(Items.CHORUS_FRUIT, coldCache ? 2 : 1));
         }
         int roll = random.nextInt(8);
         loot.add(switch (roll) {

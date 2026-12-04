@@ -3,6 +3,8 @@ package dev.craftov;
 import com.google.gson.JsonObject;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import net.minecraft.util.RandomSource;
@@ -10,7 +12,7 @@ import net.minecraft.util.random.WeightedEntry;
 import net.minecraft.util.random.WeightedRandomList;
 import net.minecraft.world.item.ItemStack;
 
-record NpcValueLoot(Map<Tier, WeightedRandomList<WeightedEntry.Wrapper<Entry>>> pools,
+record NpcValueLoot(Map<Tier, Map<RaidDestination, WeightedRandomList<WeightedEntry.Wrapper<Entry>>>> pools,
                     Map<Profile, WeightedRandomList<WeightedEntry.Wrapper<Tier>>> profiles) {
     enum Tier { MISC, SUPPLIES, QUALITY, RARE, JACKPOT }
     enum Profile { LOOKOUT, PATROL, WARDEN, MARKSMAN, MERCENARY, FURNACE_WARDEN, BOMBER }
@@ -23,9 +25,10 @@ record NpcValueLoot(Map<Tier, WeightedRandomList<WeightedEntry.Wrapper<Entry>>> 
 
     static NpcValueLoot load(JsonObject json) {
         if (json == null) return new NpcValueLoot(Map.of(), Map.of());
-        var pools = new EnumMap<Tier, WeightedRandomList<WeightedEntry.Wrapper<Entry>>>(Tier.class);
+        var pools = new EnumMap<Tier, Map<RaidDestination, WeightedRandomList<WeightedEntry.Wrapper<Entry>>>>(Tier.class);
         for (var tier : Tier.values()) {
-            var entries = new ArrayList<WeightedEntry.Wrapper<Entry>>();
+            var entries = new EnumMap<RaidDestination, List<WeightedEntry.Wrapper<Entry>>>(RaidDestination.class);
+            for (var destination : RaidDestination.values()) entries.put(destination, new ArrayList<>());
             for (var value : json.getAsJsonObject("pools").getAsJsonArray(tier.name().toLowerCase(Locale.ROOT))) {
                 var entry = value.getAsJsonObject();
                 var stack = RaidConfig.stack(entry);
@@ -36,10 +39,15 @@ record NpcValueLoot(Map<Tier, WeightedRandomList<WeightedEntry.Wrapper<Entry>>> 
                         || stack.kind() == RaidConfig.Kind.ATTACHMENT && max != 1) {
                     throw new IllegalArgumentException("Invalid NPC value loot: " + entry);
                 }
-                entries.add(WeightedEntry.wrap(new Entry(stack, max), weight));
+                var reward = WeightedEntry.wrap(new Entry(stack, max), weight);
+                for (var destination : destinations(entry)) entries.get(destination).add(reward);
             }
-            if (entries.isEmpty()) throw new IllegalArgumentException("Empty NPC value loot tier: " + tier);
-            pools.put(tier, WeightedRandomList.create(entries));
+            var tierPools = new EnumMap<RaidDestination, WeightedRandomList<WeightedEntry.Wrapper<Entry>>>(RaidDestination.class);
+            entries.forEach((destination, rewards) -> {
+                if (rewards.isEmpty()) throw new IllegalArgumentException("Empty NPC value loot tier: " + tier + " for " + destination);
+                tierPools.put(destination, WeightedRandomList.create(rewards));
+            });
+            pools.put(tier, Map.copyOf(tierPools));
         }
         var profiles = new EnumMap<Profile, WeightedRandomList<WeightedEntry.Wrapper<Tier>>>(Profile.class);
         for (var profile : Profile.values()) {
@@ -58,11 +66,20 @@ record NpcValueLoot(Map<Tier, WeightedRandomList<WeightedEntry.Wrapper<Entry>>> 
         return new NpcValueLoot(Map.copyOf(pools), Map.copyOf(profiles));
     }
 
-    ItemStack roll(Profile profile, RandomSource random) {
+    private static EnumSet<RaidDestination> destinations(JsonObject entry) {
+        var names = entry.getAsJsonArray("destinations");
+        if (names == null) return EnumSet.allOf(RaidDestination.class);
+        if (names.isEmpty()) throw new IllegalArgumentException("Empty NPC value loot destinations: " + entry);
+        var destinations = EnumSet.noneOf(RaidDestination.class);
+        for (var name : names) destinations.add(RaidDestination.valueOf(name.getAsString()));
+        return destinations;
+    }
+
+    ItemStack roll(Profile profile, RaidDestination destination, RandomSource random) {
         var tiers = profiles.get(profile);
         if (tiers == null) return ItemStack.EMPTY;
         var tier = tiers.getRandom(random).orElseThrow().data();
-        return pools.get(tier).getRandom(random).orElseThrow().data().roll(random);
+        return pools.get(tier).get(destination).getRandom(random).orElseThrow().data().roll(random);
     }
 
     static Profile profile(RaidEncounters.Duty duty, RaidConfig.Threat threat, RaidConfig.Weapon weapon) {

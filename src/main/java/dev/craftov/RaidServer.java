@@ -1067,7 +1067,7 @@ final class RaidServer {
         if (killer instanceof ServerPlayer player && isActive(player)) {
             RaidExperience.drop(arena, gunner.position(), RaidExperience.amount(encounter.duty(), encounter.profile().type()));
             var profile = NpcValueLoot.profile(encounter.duty(), encounter.profile().type(), loadout);
-            rules().addLoot(loot, rules().npcValueLoot().roll(profile, gunner.getRandom()));
+            rules().addLoot(loot, rules().npcValueLoot().roll(profile, raid.destination, gunner.getRandom()));
             if (event.getSource().getDirectEntity() instanceof EntityKineticBullet bullet) {
                 raid.operations.kill(encounter, gunner.blockPosition(), bullet.getGunId());
             }

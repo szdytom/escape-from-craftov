@@ -1,6 +1,11 @@
 package dev.craftov;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import earth.terrarium.heracles.common.utils.ModUtils.QuestStatus;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.HashSet;
 import java.util.List;
@@ -12,20 +17,23 @@ import net.minecraft.SharedConstants;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.Bootstrap;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.neoforged.fml.loading.LoadingModList;
 
 public final class QuestProgressionCheck {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws IOException {
         SharedConstants.tryDetectVersion();
         LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
         Bootstrap.bootStrap();
         int states = checkReachableStates();
         checkOldSave();
+        checkMobilityTraining();
+        checkChorusFruitDrops();
         checkAdvancedLoadTraining();
         checkLoadTrainingCostMigration();
-        System.out.printf("Validated the two-side-job limit across %d reachable states, legacy progress, and load training.%n",
+        System.out.printf("Validated the two-side-job limit across %d reachable states, legacy progress, and personal training.%n",
                 states);
     }
 
@@ -86,6 +94,75 @@ public final class QuestProgressionCheck {
         return Operations.orders().stream().filter(Operations.Order::side)
                 .filter(order -> Operations.ready(team, order, null) && !Operations.complete(team, order, null))
                 .map(Operations.Order::id).collect(Collectors.toSet());
+    }
+
+    private static void checkMobilityTraining() {
+        var team = new TeamData();
+        var player = UUID.randomUUID();
+        var teammate = UUID.randomUUID();
+        for (String id : List.of(Operations.OPEN, "line_plan", Operations.WEST, "rail_survey", Operations.BONDED)) {
+            finish(team, Operations.order(id));
+        }
+        for (String id : List.of(Operations.FIRST_PERSONAL, "mobility_1", "mobility_2")) {
+            finish(team, Operations.order(id), player);
+        }
+
+        var third = Operations.order("mobility_3");
+        require(!Operations.ready(team, third, player), "Mobility III must wait for Cinder Reach");
+        finish(team, Operations.order(Operations.CINDER));
+        require(Operations.ready(team, third, player), "Mobility III must open before Frostfield");
+        require(!Operations.ready(team, third, teammate), "Mobility II must be completed personally");
+        checkTrainingIronCost("mobility_3_iron", 24);
+        var fruit = Operations.objective("mobility_3_food");
+        require(fruit.target() == 3 && fruit.cost().test(new ItemStack(Items.CHORUS_FRUIT))
+                        && !fruit.cost().test(new ItemStack(Items.POPPED_CHORUS_FRUIT)),
+                "Mobility III must take three edible chorus fruit");
+        team.objective(player, "mobility_3_iron", 24);
+        team.objective(player, "mobility_3_material", 12);
+        team.objective(player, fruit.id(), 2);
+        require(Operations.trainingLevel(team, player, "mobility") == 2, "Mobility III must require all three fruit");
+        team.objective(player, fruit.id(), 3);
+        require(Operations.trainingLevel(team, player, "mobility") == 3, "Mobility III must add a personal level");
+        require(Operations.trainingLevel(team, teammate, "mobility") == 0, "Mobility must remain personal");
+    }
+
+    private static void checkChorusFruitDrops() throws IOException {
+        JsonObject config;
+        try (var stream = QuestProgressionCheck.class.getResourceAsStream("/data/craftov/craftov/district_rules.json");
+             var reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
+            config = JsonParser.parseReader(reader).getAsJsonObject().getAsJsonObject("npc_value_loot");
+        }
+        // Substitute vanilla items for rewards whose mods are unavailable in this check.
+        for (var tier : config.getAsJsonObject("pools").asMap().values()) {
+            for (var value : tier.getAsJsonArray()) {
+                var entry = value.getAsJsonObject();
+                if (entry.get("id").getAsString().startsWith("minecraft:")) continue;
+                entry.addProperty("kind", "ITEM");
+                entry.addProperty("id", "minecraft:paper");
+            }
+        }
+        var loot = NpcValueLoot.load(config);
+        for (var destination : RaidDestination.values()) {
+            boolean hasFruit = destination != RaidDestination.YARD;
+            var rare = loot.pools().get(NpcValueLoot.Tier.RARE).get(destination).unwrap();
+            var fruit = rare.stream().filter(entry -> entry.data().stack().id().getPath().equals("chorus_fruit")).toList();
+            require(fruit.size() == (hasFruit ? 1 : 0), "Unexpected rare chorus fruit entry for " + destination);
+            if (hasFruit) {
+                var carrot = rare.stream().filter(entry -> entry.data().stack().id().getPath().equals("golden_carrot"))
+                        .findFirst().orElseThrow();
+                require(fruit.getFirst().weight().equals(carrot.weight()), "Chorus fruit and golden carrot must be equally rare");
+            }
+            var random = RandomSource.create(53172);
+            int fruitDrops = 0;
+            for (int draw = 0; draw < 512; draw++) {
+                var stack = loot.roll(NpcValueLoot.Profile.FURNACE_WARDEN, destination, random);
+                if (stack.is(Items.CHORUS_FRUIT)) {
+                    require(stack.getCount() == 2, "A chorus fruit reward must contain two fruit");
+                    fruitDrops++;
+                }
+            }
+            require((fruitDrops > 0) == hasFruit, "Unexpected NPC chorus fruit availability for " + destination);
+        }
     }
 
     private static void checkAdvancedLoadTraining() {

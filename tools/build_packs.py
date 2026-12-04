@@ -1076,19 +1076,21 @@ def build(destination, world_preset=None):
     ]
     cinder_loot["HIGH"]["pools"] = [{"items": precision_ammo, "rolls": 0, "extra_chance": 75}]
     yard_loot = crate_loot(gameplay, pistol_sights)
-    gameplay["data/craftov/loot_table/food_crate.json"] = loot_table([
+    food_entries = [
         ("baked_potato", 12, 3), ("apple", 10, 3), ("cooked_chicken", 10, 3), ("sweet_berries", 8, 3),
         ("cooked_cod", 8, 3), ("cooked_beef", 6, 3), ("pumpkin_pie", 6, 3), ("golden_carrot", 3, 1),
-    ], 2, ())
-    food_variant = {"searchable_crates:food_crate": {"table": "craftov:food_crate"}}
+    ]
+    gameplay["data/craftov/loot_table/food_crate.json"] = loot_table(food_entries, 2, ())
+    gameplay["data/craftov/loot_table/late_food_crate.json"] = loot_table([*food_entries, ("chorus_fruit", 3, 1)], 2, ())
     for district, loot in (("yard", yard_loot), ("cinder", cinder_loot)):
         barrels = barrel_loot(gameplay, district)
+        food_table = "craftov:food_crate" if district == "yard" else "craftov:late_food_crate"
         loot["EXIT"] = barrels["EXIT"]
         for role in ("START", "SERVICE", "FREIGHT", "BONDED"):
             variants = loot[role].setdefault("variants", {})
             variants["searchable_crates:loot_barrel"] = barrels[role]
             if role != "START":
-                variants.update(food_variant)
+                variants["searchable_crates:food_crate"] = {"table": food_table}
     world["data/craftov/craftov/cinder_layout.json"] = {"modules": cinder_modules, "loot": cinder_loot}
 
     gameplay["data/craftov/craftov/district_rules.json"] = {
@@ -1172,6 +1174,7 @@ def build(destination, world_preset=None):
             "minecraft:sweet_berries": 100, "minecraft:apple": 275, "minecraft:baked_potato": 475,
             "minecraft:cooked_cod": 475, "minecraft:pumpkin_pie": 550, "minecraft:cooked_chicken": 575,
             "minecraft:cooked_beef": 900, "minecraft:golden_carrot": 2650,
+            "minecraft:chorus_fruit": 600,
         },
         "ammo_sell": {"tacz:792x57": 145, "tacz:58x42": 125, "tacz:545x39": 80, "tacz:rpg_rocket": 600},
         "potion_sell": {"minecraft:healing": 250, "minecraft:long_fire_resistance": 600,

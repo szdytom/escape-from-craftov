@@ -15,6 +15,7 @@ import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
@@ -28,6 +29,7 @@ import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.world.level.storage.loot.LootParams;
+import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.AABB;
@@ -117,7 +119,9 @@ final class ArenaWorld {
                     guaranteed = List.of(
                             new RaidConfig.Stack(RaidConfig.Kind.ITEM, Craftov.HEAT_LOAD_PLATE.getId(), 1),
                             new RaidConfig.Stack(RaidConfig.Kind.ITEM,
-                                    ResourceLocation.withDefaultNamespace("cooked_porkchop"), wardenSupplies ? 1 : 2));
+                                    ResourceLocation.withDefaultNamespace("cooked_porkchop"), wardenSupplies ? 1 : 2),
+                            new RaidConfig.Stack(RaidConfig.Kind.ITEM,
+                                    ResourceLocation.withDefaultNamespace("chorus_fruit"), wardenSupplies ? 1 : 2));
                 }
                 fill(level, config.rules(), district.loot().get(lootRole), prize, destination, includeKey, guaranteed,
                         pos, random, manufacturing, source, lootRole);
@@ -235,9 +239,6 @@ final class ArenaWorld {
         }
         var block = BuiltInRegistries.BLOCK.getKey(crate.getBlockState().getBlock());
         var specification = districtLoot.forBlock(block);
-        var loot = level.getServer().reloadableRegistries().getLootTable(specification.table());
-        var context = new LootParams.Builder(level).withParameter(LootContextParams.ORIGIN, Vec3.atCenterOf(pos))
-                .create(LootContextParamSets.CHEST);
         var contents = new ArrayList<ItemStack>();
         for (var supply : guaranteed) {
             rules.addLoot(contents, supply.create());
@@ -263,7 +264,7 @@ final class ArenaWorld {
                 }
             }
         }
-        loot.getRandomItems(context, lootSeed).forEach(stack -> rules.addLoot(contents, stack));
+        rollCrateLoot(level, specification.table(), pos, lootSeed).forEach(stack -> rules.addLoot(contents, stack));
         // The opening supplies and guaranteed progression items take priority over ordinary loot.
         var slots = new ArrayList<>(contents.subList(0, Math.min(contents.size(), LootCrate.CAPACITY)));
         int reserved = Math.min(protectedSlots, slots.size());
@@ -276,6 +277,13 @@ final class ArenaWorld {
         var title = prize ? Component.translatable(destination == RaidDestination.CINDER
                 ? "container.craftov.cinder_cache" : "container.craftov.armory_cache") : supplies.title();
         crate.setLoot(slots, title);
+    }
+
+    static List<ItemStack> rollCrateLoot(ServerLevel level, ResourceKey<LootTable> table, BlockPos pos, long seed) {
+        var loot = level.getServer().reloadableRegistries().getLootTable(table);
+        var context = new LootParams.Builder(level).withParameter(LootContextParams.ORIGIN, Vec3.atCenterOf(pos))
+                .create(LootContextParamSets.CHEST);
+        return loot.getRandomItems(context, seed);
     }
 
     static void lamp(ServerLevel level, Exit exit, boolean lit) {

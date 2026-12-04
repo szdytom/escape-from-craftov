@@ -25,11 +25,11 @@
 
 ## NPC 价值物
 
-`npc_value_loot` 来自 [NPC 价值池](../tools/npc_value_loot.json)，包含玩家击杀不同身份 NPC 时使用的档位权重和档内物品。完整档位、条目与理论统计见[容器与击杀掉落](loot.md#npc-价值池)，武器和弹药掉落则见[敌人武器与缴获](enemies.md)。
+`npc_value_loot` 来自 [NPC 价值池](../tools/npc_value_loot.json)，包含玩家击杀不同身份 NPC 时使用的档位权重和档内物品。物品条目可用 `destinations` 指定适用地图，取值为 `YARD`、`CINDER`、`SNOW`。省略时适用全部地图。完整档位、条目与理论统计见[容器与击杀掉落](loot.md#npc-价值池)，武器和弹药掉落见[敌人武器与缴获](enemies.md)。
 
 ## 食品与木桶
 
-货运园区和烬火裂谷的食品箱共用 `data/craftov/loot_table/food_crate.json`。每箱抽两次，普通食物每次出 1–3 份，金胡萝卜每次出 1 根。
+货运园区的食品箱使用 `data/craftov/loot_table/food_crate.json`，烬火裂谷和寒原实验区使用 `data/craftov/loot_table/late_food_crate.json`。每箱抽两次，普通食物每次出 1–3 份，金胡萝卜和紫颂果每次出 1 个。
 
 可搜索木桶使用 `loot_table/yard/*_barrel.json` 和 `loot_table/cinder/*_barrel.json` 按区域掉落，外层抽取为每只桶独立设置 50% 的空桶概率。
 
