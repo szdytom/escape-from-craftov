@@ -26,6 +26,7 @@ public final class RaidLayoutCheck {
         var passages = new HashSet<List<Integer>>();
         var traderLocations = new HashSet<RaidLayout.Point>();
         var cinderStarts = new HashSet<Boolean>();
+        var yardSpecies = new HashSet<WildlifeLayout.Species>();
         for (long index = 0; index < SEEDS; index++) {
             long seed = (index % 2 == 0 ? index : -index) * 0x9E3779B97F4A7C15L;
             var layout = RaidLayout.generate(seed, pool);
@@ -33,6 +34,7 @@ public final class RaidLayoutCheck {
             check(layout, seed);
             checkDamagedServiceBridge(layout, seed);
             checkManufacturingSites(layout, seed);
+            checkYardWildlife(layout, seed, yardSpecies);
             checkRoadPatrols(layout, seed, (int) (index % 4) + 1);
             if (index % 4 != 3) checkRoadPatrols(layout, seed, 4);
             starts.add(layout.start().door().z() < RaidLayout.EDGE / 2);
@@ -41,6 +43,7 @@ public final class RaidLayoutCheck {
             var cinder = CinderLayout.generate(seed, cinderPool);
             checkExtent(cinder, seed);
             checkCinder(cinder, seed);
+            checkCinderWildlife(cinder, seed);
             checkRoadPatrols(cinder, seed, (int) (index % 4) + 1);
             if (index % 4 != 3) checkRoadPatrols(cinder, seed, 4);
             cinderStarts.add(cinder.start().door().z() < RaidLayout.EDGE / 2);
@@ -57,9 +60,43 @@ public final class RaidLayoutCheck {
         require(starts.size() == 2 && passages.size() > SEEDS / 2, 0, "Too little variation in passages or spawn regions");
         require(traderLocations.size() > SEEDS / 2, 0, "Trader locations should vary across raids");
         require(cinderStarts.size() == 2, 0, "Cinder layout never mirrors deployment");
+        require(yardSpecies.size() == 10, 0, "Not all ten Cargo Yard animals appeared");
         System.out.printf("Validated %d seeds each for Cargo Yard and Cinder Reach, including road grades, "
                 + "independent crossings, the service bridge gap, bridge-free trader access, safe extraction, "
-                + "road patrol capacity, mercenary squads and Cargo Yard recipe sites.%n", SEEDS);
+                + "road patrol capacity, mercenary squads, recipe sites and wildlife habitats.%n", SEEDS);
+    }
+
+    private static void checkYardWildlife(RaidLayout.Layout layout, long seed, HashSet<WildlifeLayout.Species> allSpecies) {
+        var groups = WildlifeLayout.plan(RaidDestination.YARD, layout, seed);
+        var terrain = layout.terrain();
+        long species = groups.stream().map(WildlifeLayout.Group::species).distinct().count();
+        require(species >= 7 && species <= 10, seed, "Wrong Cargo Yard wildlife diversity: " + species);
+        require(groups.equals(WildlifeLayout.plan(RaidDestination.YARD, layout, seed)), seed, "Unstable wildlife plan");
+        require(groups.stream().anyMatch(group -> group.species() == WildlifeLayout.Species.FROG), seed, "Frogs missing from riverbank");
+        require(groups.stream().anyMatch(group -> group.species() == WildlifeLayout.Species.SALMON
+                && layout.crossings().stream().anyMatch(crossing -> crossing.kind() == RaidLayout.RoadKind.FOOTBRIDGE
+                        && Math.abs(group.anchor().getZ() - crossing.west().z()) <= 32)), seed, "No salmon near a footbridge");
+        for (var group : groups) {
+            allSpecies.add(group.species());
+            var pos = group.anchor();
+            int x = pos.getX();
+            int z = pos.getZ();
+            require(!terrain.road(x, z) && !terrain.yard(x, z), seed, "Wildlife occupies a road or yard");
+            require(group.species().aquatic() ? pos.getY() > terrain.ground(x, z) && pos.getY() <= RaidTerrain.WATER
+                    : pos.getY() > RaidTerrain.WATER, seed, "Wildlife in wrong medium: " + group);
+        }
+    }
+
+    private static void checkCinderWildlife(RaidLayout.Layout layout, long seed) {
+        var groups = WildlifeLayout.plan(RaidDestination.CINDER, layout, seed);
+        var terrain = layout.terrain();
+        require(groups.size() == 2, seed, "Both lava rivers need a strider group");
+        for (var group : groups) {
+            var pos = group.anchor();
+            require(group.species() == WildlifeLayout.Species.STRIDER && group.size() <= 2
+                    && terrain.lava(pos.getX(), pos.getZ()) && !terrain.bridge(pos.getX(), pos.getZ()), seed,
+                    "Cinder wildlife outside its lava habitat");
+        }
     }
 
     private static void checkRaiderRelations() {

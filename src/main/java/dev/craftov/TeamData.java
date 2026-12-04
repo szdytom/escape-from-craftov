@@ -28,6 +28,7 @@ final class TeamData extends SavedData {
     private final Map<UUID, CompoundTag> training = new HashMap<>();
     boolean basePlaced;
     boolean baseTradeUpdated;
+    boolean baseCookyardUpdated;
     BlockPos repairAnvil;
     boolean arenaDirty;
     boolean cinderUnlocked;
@@ -95,6 +96,7 @@ final class TeamData extends SavedData {
         if (oldTrainingIronItems) state.setDirty();
         state.basePlaced = root.getBoolean("basePlaced");
         state.baseTradeUpdated = root.getBoolean("baseTradeUpdated");
+        state.baseCookyardUpdated = root.getBoolean("baseCookyardUpdated");
         if (root.contains("repairAnvil", Tag.TAG_LONG)) state.repairAnvil = BlockPos.of(root.getLong("repairAnvil"));
         state.arenaDirty = root.getBoolean("arenaDirty");
         state.cinderUnlocked = root.getBoolean("cinderUnlocked");
@@ -153,6 +155,7 @@ final class TeamData extends SavedData {
         root.putBoolean("trainingIronItemsUpdated", true);
         root.putBoolean("basePlaced", basePlaced);
         root.putBoolean("baseTradeUpdated", baseTradeUpdated);
+        root.putBoolean("baseCookyardUpdated", baseCookyardUpdated);
         if (repairAnvil != null) root.putLong("repairAnvil", repairAnvil.asLong());
         root.putBoolean("arenaDirty", arenaDirty);
         root.putBoolean("cinderUnlocked", cinderUnlocked);

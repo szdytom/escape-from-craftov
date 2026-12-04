@@ -61,6 +61,7 @@ final class SnowLayout {
     final List<Link> sideLinks;
     final List<Peak> peaks;
     final List<Point> traps;
+    final List<Point> lakeOpenings;
     final List<Feature> features;
     final Rect track;
     private final byte[] road = new byte[EDGE * EDGE];
@@ -206,6 +207,8 @@ final class SnowLayout {
         }
         traps = List.copyOf(patches);
         features = List.copyOf(details);
+        lakeOpenings = List.of(new Point(lakeX - 103, lakeZ - 20), new Point(lakeX + 5, lakeZ - 86),
+                new Point(lakeX + 45, lakeZ + 70));
     }
 
     private Peak peak(Random random, int x, int z, int radius) {
@@ -265,6 +268,15 @@ final class SnowLayout {
     }
 
     boolean lake(int x, int z) { return !road(x, z) && !pad(x, z) && lakeRadius(x, z) < 1.0; }
+
+    boolean lakeOpening(int x, int z) {
+        for (var center : lakeOpenings) {
+            int dx = x - center.x();
+            int dz = z - center.z();
+            if (dx * dx + dz * dz <= 16) return true;
+        }
+        return false;
+    }
 
     private double peakRadius(Peak peak, int x, int z) {
         long dx = x - peak.center.x();

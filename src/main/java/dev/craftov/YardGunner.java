@@ -34,6 +34,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.animal.PolarBear;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
@@ -72,6 +73,7 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
     private static final int RIVAL_ENGAGEMENT_RANGE = 31;
     private static final String BOMBER_AGGRESSOR = "craftov_bomber_aggressor";
     private static final String MERCENARY_AGGRESSOR = "craftov_mercenary_aggressor";
+    private static final String BEAR_AGGRESSOR = "craftov_bear_aggressor";
     private static final String BELL_RUNG = "craftov_bell_rung";
     private static final EntityDataAccessor<Integer> SNOW_SKIN =
             SynchedEntityData.defineId(YardGunner.class, EntityDataSerializers.INT);
@@ -350,6 +352,13 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
     }
 
     void respondToHit(LivingEntity attacker) {
+        if (attacker instanceof PolarBear bear) {
+            if (tactics == null || bear.getTarget() != this) return;
+            getPersistentData().putUUID(BEAR_AGGRESSOR, bear.getUUID());
+            reaction.raiseAlert(80, tickCount);
+            if (!hasVisibleContact()) remember(bear.position(), true);
+            return;
+        }
         if (attacker instanceof YardGunner other) {
             var attitude = attitudeTo(other);
             if (attitude == Attitude.ALLIED) return;
@@ -411,11 +420,11 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
         LivingEntity target = null;
         if (candidate != null) {
             Vec3 point = candidate.position();
-            boolean rival = candidate instanceof YardGunner;
+            boolean rival = candidate instanceof YardGunner || candidate instanceof PolarBear;
             remember(point, rival);
             if (reaction.observe(candidate, point, tickCount, tactics.reactionSpeed)) {
                 target = candidate;
-                if (previous != target) radio(point, rival);
+                if (previous != target && !(candidate instanceof PolarBear)) radio(point, rival);
             }
         }
         if (previous != target) setTarget(target);
@@ -424,6 +433,12 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
     private LivingEntity seekTarget(LivingEntity current) {
         LivingEntity best = null;
         double bestScore = Double.POSITIVE_INFINITY;
+        var data = getPersistentData();
+        if (data.hasUUID(BEAR_AGGRESSOR) && level() instanceof net.minecraft.server.level.ServerLevel server
+                && server.getEntity(data.getUUID(BEAR_AGGRESSOR)) instanceof PolarBear bear && canNotice(bear)) {
+            best = bear;
+            bestScore = distanceToSqr(bear) * (bear == current ? 0.65 : 1);
+        }
         for (Player player : level().players()) {
             double distance = distanceToSqr(player);
             double score = player == current ? distance * 0.65 : distance;
@@ -462,6 +477,11 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
     }
 
     private boolean isEligible(LivingEntity entity) {
+        if (entity instanceof PolarBear bear) {
+            var data = getPersistentData();
+            return bear.isAlive() && bear.getTarget() == this && data.hasUUID(BEAR_AGGRESSOR)
+                    && data.getUUID(BEAR_AGGRESSOR).equals(bear.getUUID());
+        }
         if (entity == null || !entity.isAlive() || !ArenaWorld.inside(entity.position())) return false;
         if (entity instanceof Player player) return !player.isSpectator() && !player.isCreative()
                 && !(player instanceof net.minecraft.server.level.ServerPlayer serverPlayer && Craftov.isDowned(serverPlayer))

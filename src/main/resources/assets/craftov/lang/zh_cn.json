@@ -439,6 +439,7 @@
   "container.craftov.snow_cache": "封控主管储备柜",
   "message.craftov.snow_cache_locked": "储备柜封锁中。击败实验室封控主管即可解锁。",
   "shop.craftov.title": "基地补给",
+  "block.craftov.cookyard": "烹饪区",
   "shop.craftov.funds": "队伍公款",
   "shop.craftov.magic": "队伍魔法点",
   "shop.craftov.category.weapons": "武器",

@@ -12,6 +12,7 @@ import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.biome.Climate;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeavesBlock;
+import net.minecraft.world.level.block.LightBlock;
 import net.minecraft.world.level.block.PoweredRailBlock;
 import net.minecraft.world.level.block.RailBlock;
 import net.minecraft.world.level.block.SnowLayerBlock;
@@ -68,12 +69,13 @@ final class SnowSurface {
     void column(LevelChunk chunk, int x, int z) {
         int top = layout.ground(x, z);
         boolean lake = layout.lake(x, z);
+        boolean opening = lake && layout.lakeOpening(x, z);
         boolean road = layout.road(x, z);
         boolean peak = layout.peak(x, z);
         double grain = layout.grain(x, z);
         set(chunk, x, BOTTOM, z, Blocks.BEDROCK.defaultBlockState());
         for (int y = BOTTOM + 1; y < top; y++) {
-            BlockState material = lake && y >= top - 7 && y <= top - 2 ? Blocks.WATER.defaultBlockState()
+            BlockState material = lake && y >= top - 7 && (opening || y <= top - 2) ? Blocks.WATER.defaultBlockState()
                     : lake && y == top - 1 ? Blocks.PACKED_ICE.defaultBlockState() : STONE;
             set(chunk, x, y, z, material);
         }
@@ -81,9 +83,13 @@ final class SnowSurface {
                 : road ? (grain < 0.22 ? Blocks.SMOOTH_BASALT.defaultBlockState() : Blocks.GRAY_CONCRETE.defaultBlockState())
                 : layout.pad(x, z) ? padSurface(x, z, grain)
                 : peak && grain < 0.25 ? Blocks.ANDESITE.defaultBlockState() : SNOW;
-        set(chunk, x, top, z, crust);
+        set(chunk, x, top, z, opening ? Blocks.WATER.defaultBlockState() : crust);
+        if (opening && layout.lakeOpenings.contains(new RaidLayout.Point(x, z))) {
+            // A submerged light source keeps the small opening from freezing over during snowfall.
+            set(chunk, x, top - 1, z, Blocks.LIGHT.defaultBlockState().setValue(LightBlock.WATERLOGGED, true));
+        }
         if (road && layout.mainRoad(x, z) && stripe(x, z)) set(chunk, x, top, z, Blocks.LIGHT_GRAY_CONCRETE.defaultBlockState());
-        if (!road && !layout.pad(x, z) && (!lake || grain < 0.07)) {
+        if (!road && !layout.pad(x, z) && !opening && (!lake || grain < 0.07)) {
             set(chunk, x, top + 1, z, SNOW_LAYER.setValue(SnowLayerBlock.LAYERS, lake ? 1 : 1 + (int) (grain * 4)));
         }
 

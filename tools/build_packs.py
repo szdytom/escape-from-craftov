@@ -209,6 +209,31 @@ def lobby_back_wall(s):
     s.block(21, 2, 23, "campfire", facing="north", lit="true", signal_fire="false", waterlogged="false")
 
 
+def lobby_cookyard(s):
+    before = Structure(*s.size)
+    after = Structure(*s.size)
+    after.box(18, 2, 21, 24, 7, 24, "air")
+    after.box(18, 0, 21, 24, 0, 24, "stone_bricks")
+    after.box(18, 1, 22, 24, 1, 23, "air")
+    after.box(18, 1, 24, 24, 2, 24, "stone_bricks")
+    after.box(19, 1, 23, 23, 1, 23, "polished_andesite")
+    for x in (20, 22):
+        after.block(x, 2, 23, "campfire", facing="north", lit="true", signal_fire="false", waterlogged="false")
+    for x in (18, 24):
+        after.block(x, 1, 22, "stone_bricks")
+        after.block(x, 2, 22, "lantern", hanging="false", waterlogged="false")
+    after.block(21, 1, 23, "smoker", facing="north", lit="false")
+    after.sign(21, 2, 23, {"translate": "block.craftov.cookyard", "fallback": "COOKYARD"}, facing="north")
+    for position, new in list(after.blocks.items()):
+        old = s.blocks[position]
+        if old == new:
+            del after.blocks[position]
+        else:
+            before.blocks[position] = old
+            s.blocks[position] = new
+    return before, after
+
+
 MODULES = {
     "START": (("West Checkpoint", 17, 18, "checkpoint"), ("Dispatch Bay", 19, 20, "dispatch")),
     "EXIT": (("Road Gate", 17, 18, "gate"), ("Rail Ramp", 15, 25, "rail"), ("Canal Gate", 19, 20, "canal")),
@@ -953,7 +978,10 @@ def build(destination, world_preset=None):
     }
     snow = build_snow(world, Structure, encode_json)
     base, stations = lobby()
+    old_cookyard, cookyard = lobby_cookyard(base)
     world["data/craftov/structure/base.nbt"] = base.encode()
+    world["data/craftov/structure/base_cookyard_before.nbt"] = old_cookyard.encode()
+    world["data/craftov/structure/base_cookyard.nbt"] = cookyard.encode()
     for name, (size, builder) in development_structures.PARCELS.items():
         parcel = Structure(*size)
         builder(parcel)
@@ -1175,6 +1203,13 @@ def build(destination, world_preset=None):
             "minecraft:cooked_cod": 475, "minecraft:pumpkin_pie": 550, "minecraft:cooked_chicken": 575,
             "minecraft:cooked_beef": 900, "minecraft:golden_carrot": 2650,
             "minecraft:chorus_fruit": 600,
+            "minecraft:beef": 250, "minecraft:chicken": 90,
+            "minecraft:porkchop": 100, "minecraft:cooked_porkchop": 300,
+            "minecraft:mutton": 110, "minecraft:cooked_mutton": 285,
+            "minecraft:rabbit": 100, "minecraft:cooked_rabbit": 265,
+            "minecraft:salmon": 110, "minecraft:cooked_salmon": 300, "minecraft:cod": 145,
+            "minecraft:white_wool": 125, "minecraft:rabbit_hide": 90, "minecraft:rabbit_foot": 350,
+            "minecraft:ink_sac": 90, "minecraft:egg": 45,
         },
         "ammo_sell": {"tacz:792x57": 145, "tacz:58x42": 125, "tacz:545x39": 80, "tacz:rpg_rocket": 600},
         "potion_sell": {"minecraft:healing": 250, "minecraft:long_fire_resistance": 600,

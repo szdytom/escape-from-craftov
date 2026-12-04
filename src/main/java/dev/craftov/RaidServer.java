@@ -35,6 +35,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.stats.Stats;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
@@ -45,9 +46,11 @@ import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.animal.PolarBear;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.entity.player.Player;
@@ -59,12 +62,14 @@ import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.fml.LogicalSide;
 import net.neoforged.neoforge.common.util.TriState;
@@ -89,6 +94,7 @@ import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.level.ExplosionEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
+import net.neoforged.neoforge.event.tick.EntityTickEvent;
 
 final class RaidServer {
     private static final int BASE_WIDTH = 33;
@@ -97,6 +103,7 @@ final class RaidServer {
     private static final int EXTRACT_TICKS = 100;
     private static final String RAID_SEED = "craftov_raid_seed";
     private static final String WARDEN_KEY = "craftov_warden_key";
+    private static final String WILDLIFE_WATER_HIT = "craftov_water_hit";
     private static final long RECONNECT_MILLIS = 60_000;
     private static final int RECOVERY_DELAY = 10 * 20;
     private static final TagKey<Block> BREACHABLE = TagKey.create(Registries.BLOCK, Craftov.id("breachable"));
@@ -151,6 +158,7 @@ final class RaidServer {
         FieldOperations operations;
         boolean traderSpawned;
         SnowArena snow;
+        RaidWildlife wildlife;
         boolean snowSecondPhase;
 
         Raid(long seed, RaidDestination destination) {
@@ -208,6 +216,7 @@ final class RaidServer {
             BaseTrader.updateOldCounters(base, config.base());
             team.baseTradeUpdated = true;
         }
+        if (!team.baseCookyardUpdated) team.baseCookyardUpdated = BaseCookyard.upgrade(base, config.base());
         manufacturing.placeStations(base, team);
         placeRepairAnvil();
         boolean interrupted = team.arenaDirty || !team.inFlight.isEmpty();
@@ -360,6 +369,9 @@ final class RaidServer {
             } else {
                 activateTrader();
                 activateEncounters();
+                if (server.getTickCount() % 5 == 0) {
+                    raid.wildlife.activate(arena, raid.destination, arena.players().stream().filter(this::isActive).toList());
+                }
                 if (raid.snow != null) tickSnow();
                 tickExtraction();
             }
@@ -484,6 +496,10 @@ final class RaidServer {
     }
 
     void interactTrader(PlayerInteractEvent.EntityInteract event) {
+        if (RaidWildlife.isWildlife(event.getTarget())) {
+            event.setCanceled(true);
+            return;
+        }
         if (config == null || !(event.getEntity() instanceof ServerPlayer player)
                 || event.getLevel() != base || !BaseTrader.isTrader(event.getTarget())) return;
         event.setCancellationResult(InteractionResult.SUCCESS);
@@ -739,8 +755,13 @@ final class RaidServer {
     }
 
     void gunFired(GunFirePostEvent event) {
-        if (config == null || event.getLogicalSide() != LogicalSide.SERVER
-                || !(event.getShooter() instanceof ServerPlayer player)) return;
+        if (config == null || event.getLogicalSide() != LogicalSide.SERVER) return;
+        var shooter = event.getShooter();
+        if (raid != null && raid.site != null && shooter.level() == arena && raid.destination != RaidDestination.CINDER
+                && (shooter instanceof YardGunner || shooter instanceof ServerPlayer member && isActive(member))) {
+            RaidWildlife.gunfire(arena, shooter.position());
+        }
+        if (!(shooter instanceof ServerPlayer player)) return;
         var gun = event.getGunItemStack();
         var condition = GunDurability.condition(gun, rules().gunDurability());
         if (condition != null && !condition.blocked()) {
@@ -774,6 +795,13 @@ final class RaidServer {
         if (event.getNewDamage() <= 0) return;
         if (event.getEntity() instanceof ServerPlayer victim) stopRescuing(victim, "hurt");
         var source = event.getSource();
+        if (raid != null && event.getEntity().level() == arena && event.getEntity() instanceof PolarBear bear
+                && RaidWildlife.isWildlife(bear)) {
+            Entity attacker = source.getEntity();
+            var bomber = RaidExplosives.bomberOwner(source.getDirectEntity());
+            if (attacker == null && bomber != null) attacker = arena.getEntity(bomber);
+            if (attacker instanceof LivingEntity living) RaidWildlife.provoke(bear, living);
+        }
         if (source.getEntity() instanceof ServerPlayer attacker && isActive(attacker)
                 && event.getEntity() instanceof YardGunner) noteCombat(attacker);
         if (event.getEntity() instanceof ServerPlayer victim && isActive(victim) && isCombatDamage(source)) {
@@ -818,6 +846,7 @@ final class RaidServer {
         }
         if (source instanceof ServerPlayer player && isActive(player)) enemy.respondToHit(player);
         if (source instanceof YardGunner rival && !enemy.isFriendlyTo(rival)) enemy.respondToHit(rival);
+        if (source instanceof PolarBear bear && RaidWildlife.isWildlife(bear)) enemy.respondToHit(bear);
     }
 
     void death(LivingDeathEvent event) {
@@ -1046,7 +1075,12 @@ final class RaidServer {
         if (event.getPlayer() instanceof ServerPlayer player && isDowned(player)) event.setCanPickup(TriState.FALSE);
     }
 
-    void enemyDrops(LivingDropsEvent event) {
+    void entityDrops(LivingDropsEvent event) {
+        if (raid != null && event.getEntity().level() == arena && event.getEntity() instanceof Mob mob
+                && RaidWildlife.isWildlife(mob)) {
+            RaidWildlife.drops(event, mob);
+            return;
+        }
         if (raid == null || !(event.getEntity() instanceof YardGunner gunner)) return;
         var encounter = raid.enemies.remove(gunner.getUUID());
         if (encounter == null) return;
@@ -1125,6 +1159,10 @@ final class RaidServer {
             return;
         }
         var explosive = event.getExplosion().getDirectSourceEntity();
+        if (raid.destination != RaidDestination.CINDER) {
+            RaidWildlife.gunfire(arena, event.getExplosion().center());
+            RaidWildlife.waterImpact(arena, event.getExplosion().center());
+        }
         if (raidExplosive(explosive)) {
             var bomber = RaidExplosives.bomberOwner(explosive);
             event.getAffectedEntities().removeIf(entity -> protectedFromExplosive(entity.position())
@@ -1183,6 +1221,26 @@ final class RaidServer {
             if (entity instanceof EntityKineticBullet projectile
                     && projectile.getOwner() instanceof YardGunner gunner && gunner.isBomber()) {
                 RaidExplosives.markBomberExplosive(projectile, gunner);
+            }
+        }
+        if (entity instanceof Mob mob && RaidWildlife.isWildlife(mob)) RaidWildlife.configure(mob);
+    }
+
+    void tickWildlife(EntityTickEvent.Pre event) {
+        var entity = event.getEntity();
+        if (raid == null || raid.site == null || entity.level() != arena || raid.destination == RaidDestination.CINDER) return;
+        if (entity instanceof PolarBear bear && RaidWildlife.isWildlife(bear)) {
+            RaidWildlife.tickBear(arena, bear);
+        } else if (entity instanceof EntityKineticBullet bullet && !bullet.getPersistentData().getBoolean(WILDLIFE_WATER_HIT)) {
+            var start = bullet.position();
+            var end = start.add(bullet.getDeltaMovement());
+            int water = raid.destination == RaidDestination.SNOW ? SnowLayout.LAKE_HEIGHT : RaidTerrain.WATER;
+            if (Math.min(start.y, end.y) > water + 1 || Math.max(start.y, end.y) < water - 8
+                    || !arena.hasChunksAt(BlockPos.containing(start), BlockPos.containing(end))) return;
+            var impact = arena.clip(new ClipContext(start, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.WATER, bullet));
+            if (impact.getType() != HitResult.Type.MISS && arena.getFluidState(impact.getBlockPos()).is(FluidTags.WATER)) {
+                bullet.getPersistentData().putBoolean(WILDLIFE_WATER_HIT, true);
+                RaidWildlife.waterImpact(arena, impact.getLocation());
             }
         }
     }
@@ -1488,6 +1546,7 @@ final class RaidServer {
                     next.seed, next.serviceBridge);
             next.map = RaidMap.create(layout, next.site.exits(), next.destination, district)
                     .withObjectives(next.operations.markers()).withObjectives(supplies.markers());
+            next.wildlife = new RaidWildlife(next.destination, layout, next.seed);
             if (next.serviceBridge != null) next.map = next.map.withServiceBridge(layout.terrain(), next.serviceBridge);
             for (var encounter : next.site.encounters()) {
                 if (encounter.duty() == RaidEncounters.Duty.MERCENARY) {

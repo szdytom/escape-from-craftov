@@ -15,7 +15,8 @@ public final class SnowLayoutCheck {
         var compositions = new HashSet<List<Module>>();
         for (long i = 0; i < 128; i++) {
             long seed = (i % 2 == 0 ? i : -i) * 0x9E3779B97F4A7C15L;
-            var snow = SnowLayout.generate(seed).snow();
+            var layout = SnowLayout.generate(seed);
+            var snow = layout.snow();
             var sites = new ArrayList<>(snow.outposts);
             snow.stations.forEach(station -> sites.add(station.headhouse()));
             sites.add(SnowLayout.entry(START));
@@ -58,6 +59,7 @@ public final class SnowLayoutCheck {
             }
             require(snow.peak(snow.peaks.getFirst().center().x(), snow.peaks.getFirst().center().z()), seed, "Missing peak");
             require(snow.lake(232, 342), seed, "Missing lake");
+            checkWildlife(layout, seed);
             for (int index = 0; index < snow.stations.size(); index++) {
                 var station = snow.stations.get(index);
                 stationPositions.get(index).add(station.track());
@@ -77,7 +79,27 @@ public final class SnowLayoutCheck {
         }
         require(stationPositions.stream().allMatch(positions -> positions.size() >= 4), 0, "Station location never varied");
         require(compositions.size() == 128, 0, "Laboratory composition did not vary");
-        System.out.println("Validated 128 Frostfield layouts, laboratory corridors, station sites, hazards and crate budgets.");
+        System.out.println("Validated 128 Frostfield layouts, laboratory corridors, station sites, hazards, crate budgets and wildlife habitats.");
+    }
+
+    private static void checkWildlife(RaidLayout.Layout layout, long seed) {
+        var groups = WildlifeLayout.plan(RaidDestination.SNOW, layout, seed);
+        var snow = layout.snow();
+        require(groups.stream().map(WildlifeLayout.Group::species).distinct().count() == 5, seed, "Frostfield species missing");
+        long bears = groups.stream().filter(group -> group.species() == WildlifeLayout.Species.POLAR_BEAR).count();
+        require(bears >= 1 && bears <= 2, seed, "Wrong number of bears: " + bears);
+        for (var opening : snow.lakeOpenings) {
+            require(snow.lake(opening.x(), opening.z()) && snow.lakeOpening(opening.x(), opening.z()), seed, "Dry lake opening");
+            require(groups.stream().anyMatch(group -> group.species() == WildlifeLayout.Species.SALMON
+                    && group.anchor().getX() == opening.x() && group.anchor().getZ() == opening.z()), seed, "Opening has no salmon");
+        }
+        for (var group : groups) {
+            var pos = group.anchor();
+            if (group.species().aquatic()) continue;
+            require(!snow.lake(pos.getX(), pos.getZ()) && !snow.road(pos.getX(), pos.getZ())
+                    && !snow.pad(pos.getX(), pos.getZ()) && !snow.peak(pos.getX(), pos.getZ()), seed,
+                    "Land wildlife overlaps a landmark: " + group);
+        }
     }
 
     private static boolean[] connectedRoads(SnowLayout snow) {

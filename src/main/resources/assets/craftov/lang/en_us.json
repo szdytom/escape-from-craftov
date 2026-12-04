@@ -439,6 +439,7 @@
   "container.craftov.snow_cache": "Containment Reserve",
   "message.craftov.snow_cache_locked": "Defeat the Containment Commander to release the reserve.",
   "shop.craftov.title": "Base supply",
+  "block.craftov.cookyard": "COOKYARD",
   "shop.craftov.funds": "Team funds",
   "shop.craftov.magic": "Team magic",
   "shop.craftov.category.weapons": "Weapons",
