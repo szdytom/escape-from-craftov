@@ -1,5 +1,6 @@
 {
   "container.craftov.armory_cache": "保税军械库物资箱",
+  "container.craftov.safe": "保险箱",
   "entity.craftov.raider": "货场枪手",
   "entity.craftov.field_trader": "流浪商人",
   "entity.craftov.bell_sentry": "敲钟哨兵",

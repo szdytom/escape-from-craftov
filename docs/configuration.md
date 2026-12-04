@@ -48,6 +48,10 @@ Core 把食物默认堆叠上限压至 4，曲奇和干海带设为 16，以容�
 
 默认文件、字段含义、TaCZ 枪包权重、训练属性和完整约束均维护在 [Craftov Weight 配置文档](../craftov-weight/README.md#整合包配置)，不要在本文复制第二份字段表。
 
+## 保险箱配置
+
+`config/craftov-server.toml` 中的 `safeSlots` 控制背包可直接访问的末影箱格数，范围为 1–4，默认 4。服务器会把格数同步给联机玩家。调低格数后，原有物品仍可从末影箱取出。
+
 ## 稀有度配置
 
 Craftov Rarity Overrider 从 `data/<命名空间>/rarity_overrides/` 读取当前世界的物品分级规则。可按物品 ID、物品标签或 Craftov 变体选择器覆盖默认表，修改后执行 `/reload`。[规则格式与优先级](../craftov-rarity-overrider/README.md#数据包配置)

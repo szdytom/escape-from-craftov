@@ -1,5 +1,6 @@
 {
   "container.craftov.armory_cache": "Bonded Armory Cache",
+  "container.craftov.safe": "Safe",
   "entity.craftov.raider": "Cargo Yard Gunner",
   "entity.craftov.field_trader": "Wandering Trader",
   "entity.craftov.bell_sentry": "Bell Sentry",

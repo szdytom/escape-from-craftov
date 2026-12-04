@@ -24,7 +24,9 @@ import net.minecraft.world.level.block.Blocks;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.LogicalSide;
+import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.ModifyDefaultComponentsEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
@@ -57,7 +59,8 @@ public final class Craftov {
     static final DeferredHolder<Item, Item> COLD_LOAD_CORE = ITEMS.register("cold_load_core",
             () -> new Item(new Item.Properties()));
 
-    public Craftov(IEventBus modBus) {
+    public Craftov(IEventBus modBus, ModContainer container) {
+        container.registerConfig(ModConfig.Type.SERVER, SafeInventory.SPEC);
         Ornaments.register(modBus, ITEMS);
         OrnamentGuns.register(modBus);
         GunDurability.register(modBus);
