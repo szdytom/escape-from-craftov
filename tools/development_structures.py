@@ -1,6 +1,7 @@
 """Authored Cargo Yard parcels, in the parcel's north-facing coordinate system."""
 
 from cargo_structures import paired_doors, pitched_roof, walls
+from yard_architecture import distribution, security_yard, service_row
 
 STONE = "polished_andesite"
 BASE = "stone_bricks"
@@ -449,10 +450,13 @@ def trader_camp(s):
 
 
 PARCELS = {
+    "service_row": ((48, 14, 32), service_row),
     "motor_pool": ((48, 14, 33), motor_pool),
     "allotments": ((58, 17, 36), allotments),
+    "distribution": ((76, 15, 51), distribution),
     "rail_terminal": ((63, 16, 40), rail_terminal),
     "tank_farm": ((46, 17, 35), tank_farm),
+    "security_yard": ((66, 17, 46), security_yard),
     "utilities": ((38, 17, 30), utilities),
     "trader_camp": ((13, 12, 11), trader_camp),
 }

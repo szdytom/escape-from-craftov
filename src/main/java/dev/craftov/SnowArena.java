@@ -12,7 +12,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -23,9 +22,6 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeverBlock;
-import net.minecraft.world.level.block.SnowLayerBlock;
-import net.minecraft.world.level.block.StairBlock;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.minecraft.world.phys.AABB;
 
@@ -33,14 +29,6 @@ import static dev.craftov.SnowLayout.*;
 import static dev.craftov.RaidEncounters.Duty;
 
 final class SnowArena {
-    private static final BlockState AIR = Blocks.AIR.defaultBlockState();
-    private static final BlockState PANEL = Blocks.LIGHT_GRAY_CONCRETE.defaultBlockState();
-    private static final BlockState BASE = Blocks.STONE_BRICKS.defaultBlockState();
-    private static final BlockState FRAME = Blocks.POLISHED_DEEPSLATE.defaultBlockState();
-    private static final BlockState SLAB = Blocks.SMOOTH_STONE.defaultBlockState();
-    private static final BlockState LIGHT = Blocks.SEA_LANTERN.defaultBlockState();
-    private static final BlockState SNOW = Blocks.SNOW.defaultBlockState().setValue(SnowLayerBlock.LAYERS, 2);
-
     enum Guard {
         PATROL("MK18", "mk18", "556x45", RaidConfig.Threat.PATROL, RaidConfig.WeaponStyle.STANDARD, 24, 1),
         FACILITY("HK MK23", "hk_mk23", "45acp", RaidConfig.Threat.LOOKOUT, RaidConfig.WeaponStyle.STANDARD, 20, 1),
@@ -127,20 +115,9 @@ final class SnowArena {
         var placement = RandomSource.create(layout.seed);
         var spawns = new ArrayList<BlockPos>();
         var exits = new ArrayList<ArenaWorld.Exit>();
-        yardWalls(level, OUTER, 7, true);
-        yardWalls(level, INNER, 9, false);
+        SnowArchitecture.walls(level);
         for (var gate : gates) gate.build(level);
-        hall(level, 420, 495, 579, 505, FLOOR, true);
-        hall(level, 429, 495, 570, 505, FLOOR + 8, true);
-        for (var link : layout.links) {
-            int x = link.first().x();
-            hall(level, x - 3, Math.min(link.first().z(), link.second().z()),
-                    x + 3, Math.max(link.first().z(), link.second().z()), link.floor(), false);
-            int spine = link.first().z() < 500 ? 495 : 505;
-            fill(level, x - 2, link.floor() + 1, spine, x + 2, link.floor() + 4, spine, AIR);
-        }
-        stairs(level, 426, 502, Direction.EAST);
-        stairs(level, 573, 502, Direction.WEST);
+        SnowArchitecture.mainHalls(level, layout);
         place(level, SnowLayout.entry(START), placement);
         for (int dx = 0; dx <= 1; dx++) {
             for (int dz = 6; dz <= 7; dz++) spawns.add(world(SnowLayout.entry(START), 8 + dx, 1, dz));
@@ -160,15 +137,7 @@ final class SnowArena {
             place(level, module, placement);
             stock(level, module, random, 2, module.equals(coldRoom));
         }
-        for (var link : layout.sideLinks) {
-            int low = link.first().x();
-            int high = link.second().x();
-            int y = link.floor();
-            int z = link.first().z();
-            hall(level, low, z - 2, high, z + 2, y, true);
-            fill(level, low, y + 1, z - 1, high, y + 3, z + 1, AIR);
-        }
-        for (var module : layout.rooms) roof(level, module);
+        SnowArchitecture.completeRooms(level, layout);
         for (int index = 0; index < metros.size(); index++) {
             place(level, layout.stations.get(index).headhouse(), placement);
             for (var position : metros.get(index).build(level)) {
@@ -263,7 +232,7 @@ final class SnowArena {
         var module = SnowLayout.entry(point);
         ArenaWorld.place(level, Craftov.id("snow/entry"), world(module, 0, 0, 0), ArenaWorld.rotation(module.front()), random);
         var let = world(module, 5, 2, 6);
-        level.setBlock(let.below(), FRAME, Block.UPDATE_CLIENTS);
+        level.setBlock(let.below(), Blocks.POLISHED_DEEPSLATE.defaultBlockState(), Block.UPDATE_CLIENTS);
         level.setBlock(let, Blocks.LEVER.defaultBlockState().setValue(LeverBlock.FACE, AttachFace.FLOOR), Block.UPDATE_ALL);
         var lamp = world(module, 4, 1, 6);
         level.setBlock(lamp, Blocks.REDSTONE_LAMP.defaultBlockState(), Block.UPDATE_CLIENTS);
@@ -278,7 +247,7 @@ final class SnowArena {
         var initial = world(hall, 12, 1, 7);
         var retreat = world(hall, 12, 1, 17);
         alarmLights = List.of(world(hall, 10, 4, 6), world(hall, 14, 4, 16));
-        for (var alarm : alarmLights) level.setBlock(alarm, LIGHT, Block.UPDATE_CLIENTS);
+        for (var alarm : alarmLights) level.setBlock(alarm, Blocks.SEA_LANTERN.defaultBlockState(), Block.UPDATE_CLIENTS);
         add(level, encounters, Guard.COMMANDER, Duty.SNOW_COMMANDER, List.of(initial), retreat, hall.bounds(), spawn, squad);
         var checkpoint = new BlockPos(INNER.maxX() - 8, FLOOR + 1, 502);
         add(level, encounters, Guard.BREACHER, Duty.SNOW_BREACHER, List.of(checkpoint, checkpoint.west(3)),
@@ -346,117 +315,5 @@ final class SnowArena {
     static BlockPos world(Module module, int x, int y, int z) {
         var point = module.at(x, z);
         return new BlockPos(point.x(), module.floor() + y, point.z());
-    }
-
-    private static void yardWalls(ServerLevel level, RaidLayout.Rect rect, int height, boolean outer) {
-        for (int x = rect.minX(); x < rect.maxX(); x++) {
-            for (int z : new int[]{rect.minZ(), rect.maxZ() - 1}) {
-                var out = z == rect.minZ() ? Direction.NORTH : Direction.SOUTH;
-                wallColumn(level, x, z, x - rect.minX(), out, height, outer);
-            }
-        }
-        for (int z = rect.minZ() + 1; z < rect.maxZ() - 1; z++) {
-            for (int x : new int[]{rect.minX(), rect.maxX() - 1}) {
-                var out = x == rect.minX() ? Direction.WEST : Direction.EAST;
-                if (Math.abs(z - 500) <= (outer ? 3 : 7)) {
-                    int doorTop = FLOOR + (outer ? 5 : 3);
-                    fill(level, x, doorTop + 1, z, x, FLOOR + height, z, FRAME);
-                    put(level, x, FLOOR + height + 1, z, SNOW);
-                    for (int i = 1; i <= 2; i++) put(level, x + out.getStepX() * i, doorTop + 1, z, SLAB);
-                } else if (!outer && z >= 527 && z <= 529) {
-                    fill(level, x, FLOOR + 4, z, x, FLOOR + height, z, FRAME);
-                    put(level, x, FLOOR + 4, z, LIGHT);
-                } else {
-                    wallColumn(level, x, z, z - rect.minZ(), out, height, outer);
-                }
-            }
-        }
-    }
-
-    private static void wallColumn(ServerLevel level, int x, int z, int offset, Direction out, int height, boolean outer) {
-        boolean stonePier = offset % 14 < 2;
-        boolean window = !outer && offset % 14 >= 5 && offset % 14 < 10;
-        for (int y = 1; y <= height; y++) {
-            if (window && y >= 4 && y <= 6) {
-                put(level, x - out.getStepX(), FLOOR + y, z - out.getStepZ(),
-                        Blocks.CYAN_STAINED_GLASS.defaultBlockState());
-            } else {
-                put(level, x, FLOOR + y, z, stonePier ? FRAME : y < 3 ? BASE : PANEL);
-            }
-            if (stonePier && y <= height - 1) {
-                put(level, x + out.getStepX(), FLOOR + y, z + out.getStepZ(), FRAME);
-                if (y <= height - 2) put(level, x + 2 * out.getStepX(), FLOOR + y, z + 2 * out.getStepZ(), FRAME);
-            }
-        }
-        put(level, x, FLOOR + height + 1, z, stonePier ? LIGHT : SNOW);
-        if (stonePier) put(level, x + out.getStepX(), FLOOR + 3, z + out.getStepZ(), LIGHT);
-    }
-
-    private static void hall(ServerLevel level, int minX, int minZ, int maxX, int maxZ, int floor, boolean eastWest) {
-        for (int x = minX; x <= maxX; x++) {
-            for (int z = minZ; z <= maxZ; z++) {
-                int along = eastWest ? x : z;
-                boolean wall = eastWest ? z == minZ || z == maxZ : x == minX || x == maxX;
-                put(level, x, floor, z, along % 6 == 0 && !wall ? LIGHT : SLAB);
-                put(level, x, floor + 7, z, wall ? FRAME : PANEL);
-                // The second floor starts at +8, so snow only caps the top floor.
-                if (floor > FLOOR) put(level, x, floor + 8, z, SNOW);
-                if (wall) {
-                    for (int y = 1; y <= 6; y++) {
-                        put(level, x, floor + y, z, along % 13 == 0 ? FRAME
-                                : y == 3 ? Blocks.BLUE_TERRACOTTA.defaultBlockState() : PANEL);
-                    }
-                } else if (along % 8 == 0) {
-                    put(level, x, floor + 6, z, LIGHT);
-                }
-            }
-        }
-    }
-
-    private static void roof(ServerLevel level, Module module) {
-        int y = module.floor() + 8;
-        var bounds = module.bounds();
-        for (int x = bounds.minX(); x < bounds.maxX(); x++) {
-            for (int z = bounds.minZ(); z < bounds.maxZ(); z++) {
-                var point = new BlockPos(x, y, z);
-                if (!level.isEmptyBlock(point) || !level.isEmptyBlock(point.above())) continue;
-                int margin = Math.min(Math.min(x - bounds.minX(), bounds.maxX() - 1 - x),
-                        Math.min(z - bounds.minZ(), bounds.maxZ() - 1 - z));
-                if (margin >= 3) {
-                    put(level, x, y, z, Blocks.SNOW_BLOCK.defaultBlockState());
-                    put(level, x, y + 1, z, SNOW);
-                } else if (margin == 0) {
-                    put(level, x, y, z, Blocks.POLISHED_ANDESITE_SLAB.defaultBlockState());
-                } else {
-                    put(level, x, y, z, SNOW);
-                }
-            }
-        }
-    }
-
-    private static void stairs(ServerLevel level, int x, int z, Direction direction) {
-        var step = Blocks.SMOOTH_QUARTZ_STAIRS.defaultBlockState().setValue(StairBlock.FACING, direction);
-        for (int i = 0; i < 8; i++) {
-            for (int width = 0; width < 2; width++) {
-                int xx = x + i * direction.getStepX();
-                put(level, xx, FLOOR + i - 1, z + width, BASE);
-                put(level, xx, FLOOR + i, z + width, step);
-                fill(level, xx, FLOOR + i + 1, z + width, xx, FLOOR + i + 4, z + width, AIR);
-            }
-        }
-        put(level, x + 8 * direction.getStepX(), FLOOR + 8, z, LIGHT);
-        put(level, x + 8 * direction.getStepX(), FLOOR + 8, z + 1, SLAB);
-    }
-
-    private static void fill(ServerLevel level, int x1, int y1, int z1, int x2, int y2, int z2, BlockState state) {
-        for (int x = x1; x <= x2; x++) {
-            for (int z = z1; z <= z2; z++) {
-                for (int y = y1; y <= y2; y++) put(level, x, y, z, state);
-            }
-        }
-    }
-
-    private static void put(ServerLevel level, int x, int y, int z, BlockState block) {
-        level.setBlock(new BlockPos(x, y, z), block, Block.UPDATE_CLIENTS);
     }
 }

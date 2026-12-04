@@ -206,7 +206,185 @@ def room(name, s):
     return rack_sites(s, (2, 22), (3, 6, 9, 12, 15, 18), 12)
 
 
+def perimeter(s, height, gate_z, gate_width, service_opening=None):
+    left, front = 2, 2
+    right, rear = s.size[0] - 3, s.size[2] - 3
+
+    def column(x, z, offset, dx, dz):
+        pier = offset % 14 < 2
+        window = service_opening is not None and 5 <= offset % 14 < 10
+        for y in range(1, height + 1):
+            if window and 4 <= y <= 6:
+                s.block(x - dx, y, z - dz, "cyan_stained_glass")
+            else:
+                s.block(x, y, z, FRAME if pier else STONE if y < 3 else PANEL)
+            if pier and y < height:
+                s.block(x + dx, y, z + dz, FRAME)
+                if y < height - 1:
+                    s.block(x + 2 * dx, y, z + 2 * dz, FRAME)
+        if pier:
+            s.block(x, height + 1, z, LAMP)
+            s.block(x + dx, 3, z + dz, LAMP)
+        else:
+            s.block(x, height + 1, z, SNOW, layers="2")
+
+    for x in range(left, right + 1):
+        column(x, front, x - left, 0, -1)
+        column(x, rear, x - left, 0, 1)
+    for z in range(front + 1, rear):
+        for x, dx in ((left, -1), (right, 1)):
+            if abs(z - front - gate_z) <= gate_width:
+                lintel = 4 if service_opening is not None else 6
+                s.box(x, lintel, z, x, height, z, FRAME)
+                s.block(x, height + 1, z, SNOW, layers="2")
+                for step in (1, 2):
+                    s.block(x + step * dx, lintel, z, TRIM)
+            elif service_opening is not None and z - front in service_opening:
+                s.box(x, 4, z, x, height, z, FRAME)
+                s.block(x, 4, z, LAMP)
+            else:
+                column(x, z, z - front, dx, 0)
+
+
+def sliding_gate(s):
+    guide = "gray_glazed_terracotta"
+    for z in range(11):
+        s.block(3, 1, z, guide)
+        s.block(3, 5, z, guide)
+        s.box(3, 2, z, 3, 4, z, "air")
+        for x in (2, 4):
+            s.box(x, 2, z, x, 4, z, "air" if 2 <= z <= 4 else guide)
+    for z in (2, 3, 4):
+        s.box(3, 2, z, 3, 4, z, "slime_block" if z == 3 else PANEL)
+    s.block(3, 0, 0, "copper_bulb")
+    for side in (-1, 1):
+        for offset in (1, 2, 3):
+            s.block(3 + side * offset, 0, 0, "redstone_wire")
+        x = 3 + side * 3
+        s.block(x, 1, 0, FRAME)
+        s.block(x, 2, 0, "stone_button", face="floor")
+        s.block(x, 5, 0, "copper_bulb")
+
+
+def lab_hall(s, open_passage=False):
+    length, _, width = s.size
+    s.box(0, 0, 0, length - 1, 0, width - 1, TRIM)
+    s.box(0, 6, 1, length - 1, 6, width - 2, LAMP)
+    s.box(0, 7, 1, length - 1, 7, width - 2, PANEL)
+    s.box(0, 8, 0, length - 1, 8, width - 1, SNOW, layers="2")
+    for z in (0, width - 1):
+        s.box(0, 1, z, length - 1, 6, z, PANEL)
+        s.box(0, 3, z, length - 1, 3, z, "blue_terracotta")
+        s.box(0, 7, z, length - 1, 7, z, FRAME)
+    if open_passage:
+        s.box(0, 1, 1, length - 1, 3, width - 2, "air")
+
+
+def lab_stairs(s):
+    for x in range(8):
+        for z in range(2):
+            s.block(x, x, z, STONE)
+            s.block(x, x + 1, z, "smooth_quartz_stairs", facing="east")
+            s.box(x, x + 2, z, x, x + 5, z, "air")
+    s.block(8, 9, 0, LAMP)
+    s.block(8, 9, 1, TRIM)
+
+
+def room_roof(s):
+    width, _, depth = s.size
+    for x in range(width):
+        for z in range(depth):
+            margin = min(x, width - 1 - x, z, depth - 1 - z)
+            if margin >= 3:
+                s.block(x, 0, z, "snow_block")
+                s.block(x, 1, z, SNOW, layers="2")
+            elif margin:
+                s.block(x, 0, z, SNOW, layers="2")
+            else:
+                s.block(x, 0, z, "polished_andesite_slab")
+
+
+def metro_platform(s):
+    # Along the track is east and the platform is south before rotation or mirroring.
+    rail = 2
+    floor = 41
+
+    def block(along, y, side, name, **properties):
+        s.block(along + 14, y, side - 1, name, **properties)
+
+    def stair(along, y, side, ascending):
+        for width in range(3):
+            block(along, y - 1, side + width, TRIM)
+            block(along, y, side + width, "polished_andesite_stairs", facing="east" if ascending else "west")
+            for dy in range(1, 5):
+                block(along, y + dy, side + width, "air")
+        if along % 3 == 0:
+            block(along, y + 2, side - 1 if ascending else side + 3, LAMP)
+        block(along, y + 1, side + 3 if ascending else side - 1, "iron_bars")
+
+    for along in range(-14, 15):
+        for side in range(1, 24):
+            shell = side == 23 or abs(along) == 14 and side >= 4
+            beam = along % 7 == 0
+            block(along, rail - 1, side,
+                  "yellow_concrete" if side == 1 else LAMP if along % 4 == 0 and side % 4 == 0 else TRIM)
+            for y in range(rail, rail + 5):
+                block(along, y, side, ("stripped_spruce_log" if beam else STONE) if shell or y == rail + 4 else "air")
+            if not shell and along % 6 == 0 and side % 5 == 0:
+                block(along, rail + 3, side, LAMP)
+    for along in range(-10, 11):
+        for side in range(14, 24):
+            for y in range(rail, floor + 1):
+                block(along, y, side, STONE if side in (14, 23) else "air")
+    for offset in range(20):
+        stair(-10 + offset, rail - 1 + offset, 15, True)
+        stair(9 - offset, rail + 19 + offset, 20, False)
+    for along in (10, 11):
+        for side in range(15, 23):
+            block(along, rail + 18, side, LAMP if along == 10 and side in (17, 21) else TRIM)
+            for y in range(rail + 19, rail + 24):
+                block(along, y, side, "air")
+    for along in range(-11, 12):
+        for side in (14, 23):
+            block(along, floor + 1, side, "iron_bars")
+    for side in range(15, 23):
+        block(11, floor + 1, side, "iron_bars")
+        if side < 20:
+            block(-11, floor + 1, side, "iron_bars")
+        else:
+            block(-11, floor, side, TRIM)
+            for y in range(floor + 1, floor + 4):
+                block(-11, y, side, "air")
+
+    block(1, rail, 4, "chest")
+    block(-3, rail, 3, "stripped_spruce_log")
+    block(-3, rail + 1, 3, "stone_button", face="floor")
+    for along in (-10, 8):
+        block(along, rail + 1, 2, LAMP)
+        block(along, rail, 2, "stripped_spruce_log")
+
+
+def build_facilities(world, structure):
+    templates = (
+        ("outer_wall", (252, 9, 228), lambda s: perimeter(s, 7, 112, 3)),
+        ("inner_wall", (170, 11, 148), lambda s: perimeter(s, 9, 72, 7, range(99, 102))),
+        ("sliding_gate", (7, 6, 11), sliding_gate),
+        ("main_hall", (160, 9, 11), lab_hall),
+        ("room_connector", (40, 9, 7), lab_hall),
+        ("side_passage", (4, 9, 5), lambda s: lab_hall(s, open_passage=True)),
+        ("hall_doorway", (5, 4, 1), lambda s: s.box(0, 0, 0, 4, 3, 0, "air")),
+        ("lab_stairs", (9, 13, 2), lab_stairs),
+        ("room_roof", (25, 2, 22), room_roof),
+        ("metro_platform", (29, 45, 23), metro_platform),
+    )
+    for name, size, builder in templates:
+        facility = structure(*size)
+        builder(facility)
+        world[f"data/craftov/structure/snow/facility/{name}.nbt"] = facility.encode()
+
+
 def build_snow(world, structure, encode_json):
+    build_facilities(world, structure)
     models = {}
     for name in (*SIZES, *ROOMS):
         size = SIZES.get(name, (25, 8, 22))

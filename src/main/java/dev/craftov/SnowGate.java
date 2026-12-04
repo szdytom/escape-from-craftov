@@ -5,18 +5,15 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.ButtonBlock;
 import net.minecraft.world.level.block.CopperBulbBlock;
 import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.AttachFace;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
 
 import static dev.craftov.SnowLayout.FLOOR;
 
 final class SnowGate {
     private static final BlockState AIR = Blocks.AIR.defaultBlockState();
-    private static final BlockState LINTEL = Blocks.POLISHED_DEEPSLATE.defaultBlockState();
-    private static final BlockState GUIDE = Blocks.GRAY_GLAZED_TERRACOTTA.defaultBlockState();
     private final int x;
     private final int z;
     private int slide;
@@ -34,34 +31,8 @@ final class SnowGate {
     }
 
     void build(ServerLevel level) {
-        for (int zz = z - 3; zz <= z + 7; zz++) {
-            set(level, new BlockPos(x, FLOOR, zz), GUIDE);
-            set(level, new BlockPos(x, FLOOR + 4, zz), GUIDE);
-            for (int y = 1; y <= 3; y++) {
-                set(level, new BlockPos(x, FLOOR + y, zz), AIR);
-                for (int side : new int[]{-1, 1}) {
-                    if (zz < z - 1 || zz > z + 1) set(level, new BlockPos(x + side, FLOOR + y, zz), GUIDE);
-                    else set(level, new BlockPos(x + side, FLOOR + y, zz), AIR);
-                }
-            }
-        }
-        for (int y = 1; y <= 3; y++) {
-            for (int d = -1; d <= 1; d++) {
-                set(level, new BlockPos(x, FLOOR + y, z + d),
-                        (d == 0 ? Blocks.SLIME_BLOCK : Blocks.LIGHT_GRAY_CONCRETE).defaultBlockState());
-            }
-        }
-        level.setBlock(latch(), Blocks.COPPER_BULB.defaultBlockState(), Block.UPDATE_ALL);
-        for (int side : new int[]{-1, 1}) {
-            for (int offset = 1; offset <= 3; offset++) {
-                level.setBlock(latch().offset(side * offset, 0, 0), Blocks.REDSTONE_WIRE.defaultBlockState(),
-                        Block.UPDATE_ALL);
-            }
-            var button = button(side);
-            set(level, button.below(), LINTEL);
-            set(level, button, Blocks.STONE_BUTTON.defaultBlockState().setValue(ButtonBlock.FACE, AttachFace.FLOOR));
-            set(level, button.above(3), Blocks.COPPER_BULB.defaultBlockState());
-        }
+        SnowArchitecture.place(level, "sliding_gate", new BlockPos(x - 3, FLOOR - 1, z - 3),
+                new StructurePlaceSettings());
     }
 
     void tick(ServerLevel level) {
