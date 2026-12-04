@@ -8,14 +8,17 @@ import java.util.Map;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
 import static dev.craftov.RaidDevelopments.Kind.*;
@@ -24,6 +27,7 @@ import static dev.craftov.RaidLayout.*;
 final class FieldOperations {
     private static final String DOCUMENT = "craftov_objective";
     private static final String SEED = "craftov_raid_seed";
+    private static final TagKey<Block> BREACH_OBJECTIVE_BLOCKS = TagKey.create(Registries.BLOCK, Craftov.id("breachable"));
 
     private enum Action { RECORD, TAKE, DELIVER }
     private record Target(String label, String objective, Action action, String document) {}
@@ -281,8 +285,9 @@ final class FieldOperations {
         }
     }
 
-    void breach(BlockPos pos) {
-        if (pending("east_breach") && destination == RaidDestination.YARD && district(pos.getX()) == Role.BONDED) {
+    void breach(BlockPos pos, BlockState state) {
+        if (pending("east_breach") && destination == RaidDestination.YARD && district(pos.getX()) == Role.BONDED
+                && state.is(BREACH_OBJECTIVE_BLOCKS) && pos.getY() > layout.walkingFloor(pos.getX(), pos.getZ())) {
             eastBreach = true;
         }
     }

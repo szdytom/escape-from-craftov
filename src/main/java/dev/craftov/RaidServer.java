@@ -107,7 +107,7 @@ final class RaidServer {
     private static final String WILDLIFE_WATER_HIT = "craftov_water_hit";
     private static final long RECONNECT_MILLIS = 60_000;
     private static final int RECOVERY_DELAY = 10 * 20;
-    private static final TagKey<Block> BREACHABLE = TagKey.create(Registries.BLOCK, Craftov.id("breachable"));
+    private static final TagKey<Block> UNBREACHABLE = TagKey.create(Registries.BLOCK, Craftov.id("unbreachable"));
     private static final ResourceLocation RAID_BULLET_RESISTANCE = Craftov.id("raid_bullet_resistance");
     private static final ResourceLocation TRAINING_MOBILITY = Craftov.id("training_mobility");
     private static final ResourceLocation TRAINING_FITNESS = Craftov.id("training_fitness");
@@ -654,8 +654,7 @@ final class RaidServer {
     private void primeTnt(ServerPlayer player, PlayerInteractEvent.RightClickBlock event) {
         if (event.getFace() == null) return;
         BlockPos adjacent = event.getPos().relative(event.getFace());
-        if (!ArenaWorld.inside(raid.destination, Vec3.atCenterOf(adjacent)) || !aboveFloor(adjacent)
-                || !arena.isEmptyBlock(adjacent) || ArenaWorld.protectedByExit(adjacent, raid.site.exits())) return;
+        if (protectedFromExplosive(Vec3.atCenterOf(adjacent)) || !arena.isEmptyBlock(adjacent)) return;
         var tnt = new PrimedTnt(arena, adjacent.getX() + 0.5, adjacent.getY(), adjacent.getZ() + 0.5, player);
         if (arena.addFreshEntity(tnt)) {
             event.getItemStack().shrink(1);
@@ -1174,18 +1173,14 @@ final class RaidServer {
             event.getAffectedEntities().removeIf(entity -> protectedFromExplosive(entity.position())
                     || entity.getUUID().equals(bomber));
         }
-        var allowed = new ArrayList<BlockPos>();
-        for (BlockPos pos : event.getAffectedBlocks()) {
-            if (ArenaWorld.inside(raid.destination, Vec3.atCenterOf(pos)) && aboveFloor(pos)
-                    && !ArenaWorld.protectedByExit(pos, raid.site.exits())
-                    && !raid.operations.isTarget(pos)
-                    && !SearchableCrates.isCrate(arena.getBlockState(pos))
-                    && arena.getBlockState(pos).is(BREACHABLE)) allowed.add(pos.immutable());
-        }
+        var affectedBlocks = List.copyOf(event.getAffectedBlocks());
         event.getAffectedBlocks().clear();
         boolean fromSquad = event.getExplosion().getIndirectSourceEntity() instanceof ServerPlayer player && isActive(player);
-        for (BlockPos pos : allowed) {
-            if (arena.destroyBlock(pos, false) && fromSquad) raid.operations.breach(pos);
+        for (BlockPos pos : affectedBlocks) {
+            if (protectedFromExplosive(Vec3.atCenterOf(pos)) || raid.operations.isTarget(pos)) continue;
+            var state = arena.getBlockState(pos);
+            if (state.is(UNBREACHABLE) || SearchableCrates.isCrate(state)) continue;
+            if (arena.destroyBlock(pos, false) && fromSquad) raid.operations.breach(pos, state);
         }
     }
 
@@ -1683,10 +1678,6 @@ final class RaidServer {
                 return;
             }
         }
-    }
-
-    private boolean aboveFloor(BlockPos pos) {
-        return pos.getY() > raid.site.layout().walkingFloor(pos.getX(), pos.getZ());
     }
 
     private void finish(boolean success) {

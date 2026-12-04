@@ -1034,13 +1034,18 @@ def build(destination, world_preset=None):
         "modules": modules,
     }
 
-    block_values = ["oak_planks", "spruce_planks", "birch_planks", "glass", "bricks",
-                    "yellow_concrete", "blue_concrete", "green_concrete", "gray_concrete",
-                    "orange_concrete", "brown_concrete", "red_concrete", "white_concrete", "stripped_spruce_wood",
-                    "cyan_concrete", "light_blue_concrete", "black_concrete", "bookshelf",
-                    "crimson_planks", "warped_planks"]
+    protected_blocks = ["bedrock", "light", "chest", "trapped_chest", "ender_chest", "barrel",
+                        "hopper", "dispenser", "dropper", "furnace", "blast_furnace", "smoker", "brewing_stand"]
+    gameplay["data/craftov/tags/block/unbreachable.json"] = {
+        "values": ["minecraft:" + block for block in protected_blocks] + ["#minecraft:shulker_boxes"]
+    }
+    breach_objective_blocks = ["oak_planks", "spruce_planks", "birch_planks", "glass", "bricks",
+                               "yellow_concrete", "blue_concrete", "green_concrete", "gray_concrete",
+                               "orange_concrete", "brown_concrete", "red_concrete", "white_concrete", "stripped_spruce_wood",
+                               "cyan_concrete", "light_blue_concrete", "black_concrete", "bookshelf",
+                               "crimson_planks", "warped_planks"]
     gameplay["data/craftov/tags/block/breachable.json"] = {
-        "values": ["minecraft:" + block for block in block_values]
+        "values": ["minecraft:" + block for block in breach_objective_blocks]
     }
     gameplay["data/craftov/tags/block/allotment_crops.json"] = {
         "values": ["minecraft:wheat", "minecraft:carrots", "minecraft:potatoes", "minecraft:beetroots"]

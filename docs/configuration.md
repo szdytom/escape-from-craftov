@@ -26,6 +26,12 @@
 
 玩法包的方块标签 `data/craftov/tags/block/allotment_crops.json` 指定菜圃里允许冒险模式玩家采收的作物。标签适用于直接种在菜圃耕地上的成熟 `CropBlock`，采收使用方块自身的掉落表。
 
+## 爆炸保护与破拆任务
+
+`data/craftov/tags/block/unbreachable.json` 定义行动区内免受爆炸破坏的方块类型。默认保护基岩、隐形光源、各类储物箱、木桶、潜影盒、漏斗、发射器、投掷器、熔炉、高炉、烟熏炉和酿造台。撤离区、任务目标和可搜索容器也受保护。
+
+`data/craftov/tags/block/breachable.json` 定义「破拆掩体并从东侧撤离」任务认可的材料。任务要求由队伍炸毁保税区内高于地表的对应方块。
+
 ## NPC 价值物
 
 `npc_value_loot` 来自 [NPC 价值池](../tools/npc_value_loot.json)，包含玩家击杀不同身份 NPC 时使用的档位权重和档内物品。物品条目可用 `destinations` 指定适用地图，取值为 `YARD`、`CINDER`、`SNOW`。省略时适用全部地图。完整档位、条目与理论统计见[容器与击杀掉落](loot.md#npc-价值池)，武器和弹药掉落见[敌人武器与缴获](enemies.md)。
