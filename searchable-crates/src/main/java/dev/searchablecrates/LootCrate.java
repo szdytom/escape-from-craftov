@@ -16,6 +16,7 @@ import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Rarity;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.loot.LootParams;
@@ -82,10 +83,6 @@ public final class LootCrate extends BlockEntity {
         return items;
     }
 
-    int searchTicks() {
-        return searchTicks;
-    }
-
     private int defaultSearchTicks() {
         return getBlockState().getBlock() instanceof LootBarrelBlock ? BARREL_SEARCH_TICKS : DEFAULT_SEARCH_TICKS;
     }
@@ -106,15 +103,26 @@ public final class LootCrate extends BlockEntity {
         return revision;
     }
 
-    void searchTick(int duration) {
-        if (revealed >= searchable) return;
+    Rarity searchTick(double playerTimeMultiplier) {
+        if (revealed >= searchable) return null;
+        ItemStack stack = items.getItem(revealed);
+        Rarity rarity = stack.isEmpty() ? null : stack.getRarity();
+        double rarityMultiplier = switch (rarity) {
+            case COMMON -> 0.75;
+            case RARE -> 1.5;
+            case EPIC -> 2.25;
+            case null, default -> 1.0;
+        };
+        long duration = Math.max(1, Math.round(searchTicks * rarityMultiplier * playerTimeMultiplier));
         searchProgress += 1.0 / duration;
         // Repeated additions can end just below 1 even after a full slot's worth of ticks.
-        if (searchProgress >= 1 - 1e-9) {
+        boolean finished = searchProgress >= 1 - 1e-9;
+        if (finished) {
             revealed++;
             searchProgress = 0;
         }
         setChanged();
+        return finished ? rarity : null;
     }
 
     boolean canOpen(ServerPlayer player) {

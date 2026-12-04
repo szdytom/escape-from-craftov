@@ -1,9 +1,12 @@
 package dev.searchablecrates;
 
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.player.Inventory;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -24,6 +27,21 @@ final class CrateScreen extends AbstractContainerScreen<CrateMenu> {
     @SubscribeEvent
     public static void register(RegisterMenuScreensEvent event) {
         event.register(SearchableCrates.CRATE_MENU.get(), CrateScreen::new);
+    }
+
+    static void playReveal(CrateReveal reveal) {
+        var minecraft = Minecraft.getInstance();
+        if (!(minecraft.screen instanceof CrateScreen screen) || screen.menu.containerId != reveal.containerId()) return;
+        var sounds = minecraft.getSoundManager();
+        switch (reveal.rarity()) {
+            case RARE -> sounds.play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_PLING.value(), 1.1F, 0.35F));
+            case EPIC -> {
+                var chime = SoundEvents.NOTE_BLOCK_CHIME.value();
+                sounds.play(SimpleSoundInstance.forUI(chime, 1.0F, 0.40F));
+                sounds.playDelayed(SimpleSoundInstance.forUI(chime, 1.26F, 0.40F), 3);
+            }
+            default -> sounds.play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK.value(), 1.0F, 0.20F));
+        }
     }
 
     @Override

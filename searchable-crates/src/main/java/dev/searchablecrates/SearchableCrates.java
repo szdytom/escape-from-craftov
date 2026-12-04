@@ -52,6 +52,7 @@ public final class SearchableCrates {
         MENUS.register(bus);
         ATTRIBUTES.register(bus);
         bus.addListener((EntityAttributeModificationEvent event) -> event.add(EntityType.PLAYER, SEARCH_TIME));
+        bus.addListener(CrateReveal::register);
         NeoForge.EVENT_BUS.addListener(CrateMenu::tick);
     }
 

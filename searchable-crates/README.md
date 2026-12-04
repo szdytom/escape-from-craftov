@@ -4,6 +4,8 @@ Searchable Crates adds five map-maker loot crates and a searchable barrel to Min
 
 Right-click a crate to start searching. Items appear one slot at a time and can be taken as they appear. The crate saves its search progress and shares it with all players. When several players search the same crate, it advances at the fastest active player's rate. You can place items in revealed slots and in empty slots after the search area. Deposited items stay visible when anyone reopens the crate. Shift-click moves stacks in either direction. The crate can be placed with commands, structure templates, or a mod. It cannot be mined in Survival or emptied by hoppers.
 
+Each stack's effective rarity multiplies the base search time by 0.75 for common, 1 for uncommon, 1.5 for rare, or 2.25 for epic. Other rarities and empty slots inside the search area take the base time. Players viewing the crate hear a single note for rare loot, two rising notes for epic loot, and a click for other loot as the item appears.
+
 ## Place a crate
 
 | Block ID | Model |
@@ -28,7 +30,7 @@ setblock ~ ~ ~6 searchable_crates:loot_barrel[facing=up]{LootTable:"minecraft:ch
 | `LootTable` | Optional ID of a chest loot table. The first player to open the crate rolls one shared inventory, with room for up to 27 stacks. |
 | `LootTableSeed` | Optional nonzero seed for a repeatable roll. |
 | `Items` | Fixed stacks in vanilla container NBT format. Use slots 0 through 26 in order for a compact search. |
-| `SearchTicks` | Ticks per slot, from 1 to 200. Crates default to 14 ticks and barrels default to 8. |
+| `SearchTicks` | Base ticks per slot, from 1 to 200. Crates default to 14 ticks and barrels default to 8. |
 | `CustomName` | Optional JSON text component for the menu title. |
 
 Java mods can place `SearchableCrates.LOOT_CRATE`, `TACTICAL_CRATE`, `MATERIAL_CRATE`, `AMMO_CRATE`, `FOOD_CRATE`, or `LOOT_BARREL` and call `LootCrate.setLoot(stacks, title)` on the server thread. Store a placed container in a structure template to reuse it in a datapack.

@@ -1,6 +1,8 @@
 package dev.searchablecrates;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.function.ToIntFunction;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.SimpleContainer;
@@ -90,16 +92,25 @@ final class CrateMenu extends AbstractContainerMenu {
     }
 
     static void tick(ServerTickEvent.Post event) {
-        var searchDurations = new HashMap<LootCrate, Integer>();
+        var viewersByCrate = new HashMap<LootCrate, List<ServerPlayer>>();
         for (var player : event.getServer().getPlayerList().getPlayers()) {
             if (player.containerMenu instanceof CrateMenu menu && menu.stillValid(player)
                     && menu.revealed() < menu.searchable()) {
-                int duration = Math.max(1, (int) Math.round(menu.crate.searchTicks()
-                        * player.getAttributeValue(SearchableCrates.SEARCH_TIME)));
-                searchDurations.merge(menu.crate, duration, Math::min);
+                viewersByCrate.computeIfAbsent(menu.crate, ignored -> new ArrayList<>()).add(player);
             }
         }
-        searchDurations.forEach(LootCrate::searchTick);
+        viewersByCrate.forEach((crate, viewers) -> {
+            double fastestTimeMultiplier = viewers.stream()
+                    .mapToDouble(player -> player.getAttributeValue(SearchableCrates.SEARCH_TIME))
+                    .min().orElseThrow();
+            var rarity = crate.searchTick(fastestTimeMultiplier);
+            if (rarity == null) return;
+            for (var player : viewers) {
+                var menu = player.containerMenu;
+                menu.broadcastChanges();
+                new CrateReveal(menu.containerId, rarity).sendTo(player);
+            }
+        });
     }
 
     @Override
