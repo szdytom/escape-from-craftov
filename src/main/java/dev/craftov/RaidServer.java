@@ -1864,11 +1864,15 @@ final class RaidServer {
         health.removeModifier(TRAINING_FITNESS);
         if (inRaid) {
             int mobility = Operations.trainingLevel(team, player.getUUID(), "mobility");
-            int fitness = Operations.trainingLevel(team, player.getUUID(), "fitness");
+            int fitnessHealthBonus = switch (Operations.trainingLevel(team, player.getUUID(), "fitness")) {
+                case 1 -> 4;
+                case 2 -> 10;
+                default -> 0;
+            };
             if (mobility > 0) speed.addTransientModifier(new AttributeModifier(
                     TRAINING_MOBILITY, 0.05 * mobility, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
-            if (fitness > 0) health.addTransientModifier(new AttributeModifier(
-                    TRAINING_FITNESS, 2.0 * fitness, AttributeModifier.Operation.ADD_VALUE));
+            if (fitnessHealthBonus > 0) health.addTransientModifier(new AttributeModifier(
+                    TRAINING_FITNESS, fitnessHealthBonus, AttributeModifier.Operation.ADD_VALUE));
         }
         if (player.getHealth() > player.getMaxHealth()) player.setHealth(player.getMaxHealth());
     }

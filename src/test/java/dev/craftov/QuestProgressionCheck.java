@@ -9,6 +9,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import net.minecraft.SharedConstants;
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -22,7 +24,8 @@ public final class QuestProgressionCheck {
         int states = checkReachableStates();
         checkOldSave();
         checkAdvancedLoadTraining();
-        System.out.printf("Validated the two-side-job limit across %d reachable states and out-of-order legacy progress.%n",
+        checkLoadTrainingCostMigration();
+        System.out.printf("Validated the two-side-job limit across %d reachable states, legacy progress, and load training.%n",
                 states);
     }
 
@@ -118,6 +121,63 @@ public final class QuestProgressionCheck {
         finish(team, fourth, player);
         require(Operations.carryTrainingBonusGrams(team, player) == 45_000, "Load IV must grant 45 kg total");
         require(Operations.carryTrainingBonusGrams(team, teammate) == 0, "Load training must remain personal");
+    }
+
+    private static void checkLoadTrainingCostMigration() {
+        var team = new TeamData();
+        var trained = UUID.randomUUID();
+        var inProgress = UUID.randomUUID();
+        var second = Operations.order("carry_2");
+        var third = Operations.order("carry_3");
+        var fourth = Operations.order("carry_4");
+        checkTrainingIronCost("mobility_2_iron", 11);
+        checkTrainingIronCost("shooting_2_iron", 14);
+        checkTrainingIronCost("fitness_2_iron", 11);
+        checkTrainingIronCost("carry_2_iron", 14);
+        checkTrainingIronCost("carry_3_iron", 27);
+        checkTrainingIronCost("carry_4_iron", 40);
+
+        finish(team, second, trained);
+        finish(team, third, trained);
+        finish(team, fourth, trained);
+        team.objective(trained, "carry_2_iron", 94);
+        team.objective(trained, "carry_2_material", 4);
+        team.objective(trained, "carry_3_iron", 120);
+        team.objective(trained, "carry_4_iron", 150);
+        team.objective(inProgress, "carry_2_iron", 52);
+        team.objective(inProgress, "carry_2_material", 2);
+        team.objective(inProgress, "carry_3_iron", 120);
+        team.objective(inProgress, "carry_3_material", 2);
+        team.objective(inProgress, "carry_3_food", 2);
+        var oldSave = team.save(new CompoundTag(), RegistryAccess.EMPTY);
+        oldSave.remove("trainingIronItemsUpdated");
+
+        var migrated = TeamData.load(oldSave, RegistryAccess.EMPTY);
+        require(Operations.complete(migrated, second, trained) && Operations.complete(migrated, third, trained)
+                        && Operations.complete(migrated, fourth, trained),
+                "Migrated players must keep completed load tiers");
+        require(migrated.objective(inProgress, "carry_2_iron") == 8, "Load II must combine old nugget and ingot progress");
+        require(migrated.objective(inProgress, "carry_3_iron") == 14, "Load III must round up submitted iron");
+
+        migrated.objective(inProgress, "carry_3_food", 3);
+        var reloaded = TeamData.load(migrated.save(new CompoundTag(), RegistryAccess.EMPTY), RegistryAccess.EMPTY);
+        require(!Operations.complete(reloaded, third, inProgress) && reloaded.objective(inProgress, "carry_3_iron") == 14,
+                "Reloading must keep the converted progress");
+
+        var repricedSave = team.save(new CompoundTag(), RegistryAccess.EMPTY);
+        repricedSave.remove("trainingIronItemsUpdated");
+        repricedSave.putBoolean("advancedLoadTrainingCostsUpdated", true);
+        var repriced = TeamData.load(repricedSave, RegistryAccess.EMPTY);
+        require(repriced.objective(trained, "carry_3_iron") == 14 && repriced.objective(trained, "carry_4_iron") == 17,
+                "Repriced saves must use their higher original thresholds for completion");
+    }
+
+    private static void checkTrainingIronCost(String id, int count) {
+        var objective = Operations.objective(id);
+        require(objective.target() == count && objective.cost().test(new ItemStack(Items.IRON_INGOT))
+                        && !objective.cost().test(new ItemStack(Items.IRON_NUGGET))
+                        && !objective.cost().test(new ItemStack(Items.IRON_BLOCK)),
+                id + " must require exactly " + count + " iron ingots");
     }
 
     private static void finish(TeamData team, Operations.Order order) {

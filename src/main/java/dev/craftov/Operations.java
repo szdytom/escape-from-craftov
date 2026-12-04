@@ -126,20 +126,22 @@ final class Operations {
         add(FIRST_PERSONAL, TRAINING, 0, 64, Items.COMPASS, List.of(OPEN), 0, List.of(),
                 field("personal_extract", Items.COMPASS));
         training("mobility_1", 72, 0, Items.LEATHER_BOOTS, FIRST_PERSONAL, 30, 4, Items.LEATHER, Items.APPLE);
-        training("mobility_2", 144, 0, Items.LEATHER_BOOTS, "mobility_1", 100, 8, Items.LEATHER, Items.PUMPKIN_PIE);
+        training("mobility_2", 144, 0, Items.LEATHER_BOOTS, "mobility_1", 11, 8, Items.LEATHER, Items.PUMPKIN_PIE);
         training("shooting_1", 72, 64, Items.TARGET, FIRST_PERSONAL, 40, 4, Items.COPPER_INGOT, Items.BAKED_POTATO);
-        training("shooting_2", 144, 64, Items.TARGET, "shooting_1", 130, 4, Items.AMETHYST_SHARD, Items.COOKED_COD);
+        training("shooting_2", 144, 64, Items.TARGET, "shooting_1", 14, 4, Items.AMETHYST_SHARD, Items.COOKED_COD);
         training("fitness_1", 72, 128, Items.GLISTERING_MELON_SLICE, FIRST_PERSONAL,
                 40, 4, Items.QUARTZ, Items.COOKED_CHICKEN);
         training("fitness_2", 144, 128, Items.GLISTERING_MELON_SLICE, "fitness_1",
-                99, 2, Items.GOLD_INGOT, Items.GOLDEN_CARROT);
+                11, 2, Items.GOLD_INGOT, Items.GOLDEN_CARROT);
         training(CARRY_TRAINING + "_1", 72, 192, Items.ANVIL, FIRST_PERSONAL, 40, 4, Items.LEATHER, Items.SWEET_BERRIES);
-        training(CARRY_TRAINING + "_2", 144, 192, Items.ANVIL, CARRY_TRAINING + "_1",
-                94, 4, Items.IRON_INGOT, Items.COOKED_BEEF);
-        training(CARRY_TRAINING + "_3", 216, 192, Items.ANVIL, List.of(CARRY_TRAINING + "_2", CINDER), 120,
+        add(CARRY_TRAINING + "_2", TRAINING, 144, 192, Items.ANVIL, List.of(CARRY_TRAINING + "_1", BONDED), 0, List.of(),
+                cost("carry_2_iron", 14, Items.IRON_INGOT), cost("carry_2_food", 3, Items.COOKED_BEEF));
+        training(CARRY_TRAINING + "_3", 216, 192, Items.ANVIL, List.of(CARRY_TRAINING + "_2", CINDER),
+                cost("carry_3_iron", 27, Items.IRON_INGOT),
                 cost("carry_3_material", 2, Items.BRICK, stack -> stack.is(Craftov.HEAT_LOAD_PLATE.get())),
                 3, Items.COOKED_PORKCHOP);
-        training(CARRY_TRAINING + "_4", 288, 192, Items.ANVIL, List.of(CARRY_TRAINING + "_3", FINAL), 150,
+        training(CARRY_TRAINING + "_4", 288, 192, Items.ANVIL, List.of(CARRY_TRAINING + "_3", FINAL),
+                cost("carry_4_iron", 40, Items.IRON_INGOT),
                 cost("carry_4_material", 2, Items.PRISMARINE_CRYSTALS, stack -> stack.is(Craftov.COLD_LOAD_CORE.get())),
                 3, Items.RABBIT_STEW);
     }
@@ -220,13 +222,14 @@ final class Operations {
                                  Item food) {
         boolean advanced = id.endsWith("_2");
         var dependencies = advanced ? List.of(before, BONDED) : List.of(before);
-        training(id, x, y, icon, dependencies, iron, cost(id + "_material", amount, material), advanced ? 3 : 2, food);
+        var ironItem = advanced ? Items.IRON_INGOT : Items.IRON_NUGGET;
+        training(id, x, y, icon, dependencies, cost(id + "_iron", iron, ironItem),
+                cost(id + "_material", amount, material), advanced ? 3 : 2, food);
     }
 
-    private static void training(String id, int x, int y, Item icon, List<String> dependencies, int iron,
+    private static void training(String id, int x, int y, Item icon, List<String> dependencies, Objective iron,
                                  Objective material, int foodAmount, Item food) {
-        add(id, TRAINING, x, y, icon, dependencies, 0, List.of(), cost(id + "_iron", iron, Items.IRON_NUGGET),
-                material, cost(id + "_food", foodAmount, food));
+        add(id, TRAINING, x, y, icon, dependencies, 0, List.of(), iron, material, cost(id + "_food", foodAmount, food));
     }
 
     private static void add(String id, String group, int x, int y, Item icon, List<String> before, int funds,

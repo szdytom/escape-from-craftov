@@ -74,7 +74,7 @@ final class TeamData extends SavedData {
         setDirty();
     }
 
-    private static TeamData load(CompoundTag root, HolderLookup.Provider registries) {
+    static TeamData load(CompoundTag root, HolderLookup.Provider registries) {
         var state = new TeamData();
         state.currentFormat = root.getInt("format") == SAVE_FORMAT;
         if (!state.currentFormat) return state;
@@ -83,11 +83,16 @@ final class TeamData extends SavedData {
         state.boughtChests = Math.max(0, root.getInt("boughtChests"));
         var savedObjectives = root.getCompound("objectives");
         savedObjectives.getAllKeys().forEach(id -> state.objectives.putInt(id, savedObjectives.getInt(id)));
+        boolean oldTrainingIronItems = !root.getBoolean("trainingIronItemsUpdated");
+        boolean oldLoadTrainingCosts = !root.getBoolean("advancedLoadTrainingCostsUpdated");
         var savedTraining = root.getList("training", Tag.TAG_COMPOUND);
         for (Tag entry : savedTraining) {
             var player = (CompoundTag) entry;
-            state.training.put(player.getUUID("player"), player.getCompound("objectives"));
+            var progress = player.getCompound("objectives");
+            if (oldTrainingIronItems) migrateTrainingIron(progress, oldLoadTrainingCosts);
+            state.training.put(player.getUUID("player"), progress);
         }
+        if (oldTrainingIronItems) state.setDirty();
         state.basePlaced = root.getBoolean("basePlaced");
         state.baseTradeUpdated = root.getBoolean("baseTradeUpdated");
         if (root.contains("repairAnvil", Tag.TAG_LONG)) state.repairAnvil = BlockPos.of(root.getLong("repairAnvil"));
@@ -102,6 +107,32 @@ final class TeamData extends SavedData {
         for (Tag entry : root.getList("clearOnLogin", Tag.TAG_INT_ARRAY)) state.clearOnLogin.add(NbtUtils.loadUUID(entry));
 
         return state;
+    }
+
+    private static void migrateTrainingIron(CompoundTag progress, boolean oldLoadTrainingCosts) {
+        convertTrainingIron(progress, "mobility_2_iron", 0);
+        convertTrainingIron(progress, "shooting_2_iron", 0);
+        convertTrainingIron(progress, "fitness_2_iron", 0);
+        convertTrainingIron(progress, "carry_2_iron", progress.getInt("carry_2_material"));
+        convertAdvancedTrainingIron(progress, "carry_3", oldLoadTrainingCosts ? 120 : 240);
+        convertAdvancedTrainingIron(progress, "carry_4", oldLoadTrainingCosts ? 150 : 360);
+    }
+
+    private static void convertAdvancedTrainingIron(CompoundTag progress, String id, int oldIronTarget) {
+        String iron = id + "_iron";
+        if (progress.getInt(iron) >= oldIronTarget
+                && progress.getInt(id + "_material") >= 2 && progress.getInt(id + "_food") >= 3) {
+            progress.putInt(iron, Operations.objective(iron).target());
+        } else {
+            convertTrainingIron(progress, iron, 0);
+        }
+    }
+
+    private static void convertTrainingIron(CompoundTag progress, String id, int submittedIngots) {
+        int submittedNuggets = progress.getInt(id);
+        if (submittedNuggets == 0 && submittedIngots == 0) return;
+        int ingots = Math.ceilDiv(submittedNuggets, 9) + submittedIngots;
+        progress.putInt(id, Math.min(ingots, Operations.objective(id).target()));
     }
 
     @Override
@@ -119,6 +150,7 @@ final class TeamData extends SavedData {
             savedTraining.add(player);
         });
         root.put("training", savedTraining);
+        root.putBoolean("trainingIronItemsUpdated", true);
         root.putBoolean("basePlaced", basePlaced);
         root.putBoolean("baseTradeUpdated", baseTradeUpdated);
         if (repairAnvil != null) root.putLong("repairAnvil", repairAnvil.asLong());
