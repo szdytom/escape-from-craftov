@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Random;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 
 import static dev.craftov.RaidLayout.*;
 
@@ -29,6 +30,13 @@ record TraderCamp(Point gate, Facing front, int y, int approachLength) {
     BlockPos traderPosition() {
         var point = trader();
         return new BlockPos(point.x(), y + 1, point.z());
+    }
+
+    BoundingBox tentFloor() {
+        // Inside the side walls and behind the entrance carpet in the trader_camp template.
+        var a = at(-4, 3);
+        var b = at(4, 9);
+        return BoundingBox.fromCorners(new BlockPos(a.x(), y + 1, a.z()), new BlockPos(b.x(), y + 1, b.z()));
     }
 
     Point roadConnection() {
