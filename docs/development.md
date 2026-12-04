@@ -4,7 +4,7 @@
 
 ## 环境与源码结构
 
-需要 **Java 21 和 Python 3.8 或更新版本**。首次构建时 Gradle 会下载构建依赖。
+需要 **Java 21、Python 3.9 或更新版本及 Git**。建议用 `git clone` 获取源码。从发布页的源码 ZIP 解压后构建时，先在源码根目录执行 `git init`，让文档检查能枚举文件。首次构建时 Gradle 会下载构建依赖。
 
 | 路径 | 内容 |
 |---|---|
@@ -65,3 +65,12 @@ python3 tools/package_release.py --version 0.7.0 \
 完整 ZIP 默认写到 `dist/`。下载的依赖和手动联机测试文件可放在 `local/`，Gradle 开发实例位于 `run/`；两个目录都由 Git 忽略。
 
 仓库中的文档统一使用 ASCII 文件名。`tools/package_release.py` 在 ZIP 内将指南重命名为中文，并同步改写文档互链、模组 JAR、数据包、许可证和配置文件链接。新增或移动文档时必须按[文档维护指南](documentation.md)更新映射并运行检查。
+
+### 发布到 GitHub Releases
+
+1. 在要发布的 Git 标签上构建，确认工作树干净、标签和产物版本一致。发布说明同时提供该标签的完整源码，包含 Gradle、数据包生成脚本和打包脚本。GitHub 同一 Release 的 `Source code (zip)` 可作为 Craftov 的源码下载入口。
+2. 用模组清单里的官方原版 JAR 打包。打包器按 SHA-256 检查安装器和各依赖，并带上[第三方许可与源码清单](../THIRD_PARTY_NOTICES.md)及配套许可文本。升级依赖时，同时更新模组清单、源码对应关系和打包器中的校验值。
+3. 在同一 Release 的安装 ZIP 旁提供 GPL、LGPL 和 AGPL 组件的对应源码。可以上传源码附件，或在发布说明里列出清单中已核对的精确源码入口。需包含生成相应二进制所需的源码和构建脚本，并在该 ZIP 可用期间保持源码可得。NeoForge 安装器的 LGPL-2.1 源码随 Release 一并提供。发布前核对每个入口及源码与实际 JAR 的对应关系。
+4. 以非商业方式提供含原版 TaCZ 的完整 ZIP，保留 TaCZ 的署名和素材许可。在发布页注明维护者、公开联系方式，并沿用[安装指南](installation.md)开头的社区制作声明。Minecraft 游戏文件由官方启动器或 NeoForge 安装流程获取。服主首次开服时按[安装指南](installation.md#专用服务器)确认 Minecraft EULA。
+
+[GPLv3 对应源码条款](https://www.gnu.org/licenses/gpl-3.0.en.html#section6) · [Minecraft EULA](https://www.minecraft.net/en-us/eula) · [Minecraft 使用指南](https://www.minecraft.net/en-us/usage-guidelines)

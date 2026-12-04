@@ -887,6 +887,7 @@ def add_manufacturing_loot(table, chance, items):
 
 def pack(name, description, files, destination):
     files["pack.mcmeta"] = {"pack": {"pack_format": PACK_FORMAT, "description": description}}
+    files["LICENSE"] = (Path(__file__).resolve().parents[1] / "LICENSE").read_bytes()
     with zipfile.ZipFile(destination / name, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as output:
         for path, value in sorted(files.items()):
             info = zipfile.ZipInfo(path)

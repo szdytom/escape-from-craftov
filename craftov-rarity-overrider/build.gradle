@@ -30,6 +30,7 @@ def checkRarityRules = tasks.register('checkRarityRules', JavaExec) {
 tasks.named('check') { dependsOn checkRarityRules }
 
 tasks.withType(Jar).configureEach {
+    from('../LICENSE')
     preserveFileTimestamps = false
     reproducibleFileOrder = true
 }

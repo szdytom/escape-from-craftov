@@ -47,7 +47,8 @@ def checkWeightRules = tasks.register('checkWeightRules', JavaExec) {
 tasks.named('check') { dependsOn checkWeightRules }
 
 tasks.withType(Jar).configureEach {
-    from('LICENSE')
+    from('../LICENSE')
+    from('LICENSE-MIT')
     preserveFileTimestamps = false
     reproducibleFileOrder = true
 }

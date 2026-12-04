@@ -2,6 +2,8 @@
 
 以下版本适用于 Escape from Craftov 0.7.0。除特别说明外，客户端、单人或局域网主机、专用服务器都需要安装；安装步骤见[安装与联机](installation.md)。
 
+完整安装包中的许可文本、内嵌组件和对应源码入口见[第三方许可与源码](../THIRD_PARTY_NOTICES.md)。
+
 | 模组 | 版本 | 安装端 | 获取 |
 |---|---|---|---|
 | TaCZ | 1.2.0-hotfix，官方 NeoForge 版 | 客户端、服务端 | [TaCZ 发布页](https://www.curseforge.com/minecraft/mc-mods/timeless-and-classics-zero/files/9623169) |

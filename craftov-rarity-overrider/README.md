@@ -52,3 +52,5 @@ Craftov Core 自带的行动物品表优先级为 `-100`。修改表里的单个
 ## 构建
 
 在仓库根目录运行 `./gradlew :craftov-rarity-overrider:build`。独立 JAR 和源码 JAR 位于 `craftov-rarity-overrider/build/libs/`。
+
+本模组按 [GPL-3.0-only](../LICENSE) 发布。

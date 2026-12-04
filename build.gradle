@@ -123,7 +123,7 @@ def checkGunDurability = tasks.register('checkGunDurability', JavaExec) {
 
 def checkDocs = tasks.register('checkDocs', Exec) {
     group = 'verification'
-    inputs.files 'README.md', 'tools/check_docs.py', 'tools/package_release.py'
+    inputs.files 'README.md', 'THIRD_PARTY_NOTICES.md', 'tools/check_docs.py', 'tools/package_release.py'
     inputs.files fileTree('docs') { include '*.md' }
     inputs.files 'searchable-crates/README.md', 'craftov-weight/README.md', 'trade-ui/README.md',
             'craftov-rarity-overrider/README.md', 'lootbeams-craftov-fork/README.md'
@@ -140,13 +140,17 @@ tasks.withType(AbstractArchiveTask).configureEach {
     reproducibleFileOrder = true
 }
 
+tasks.named('jar') {
+    from('LICENSE')
+}
+
 def worldPresetDir = layout.buildDirectory.dir('generated/craftovPreset')
 def worldPreset = worldPresetDir.map { it.file('data/craftov/worldgen/world_preset/escape_from_craftov.json') }
 
 def datapacks = layout.buildDirectory.dir('generated/craftovPacks')
 def buildDatapacks = tasks.register('buildDatapacks', Exec) {
     group = 'build'
-    inputs.files 'tools/build_packs.py', 'tools/cargo_structures.py', 'tools/cinder_structures.py',
+    inputs.files 'LICENSE', 'tools/build_packs.py', 'tools/cargo_structures.py', 'tools/cinder_structures.py',
             'tools/development_structures.py', 'tools/yard_architecture.py', 'tools/snow_structures.py',
             'tools/manufacturing.json', 'tools/npc_value_loot.json'
     outputs.files(datapacks.map { it.file('craftov_world.zip') }, datapacks.map { it.file('craftov_gameplay.zip') })
@@ -158,7 +162,7 @@ def embedDatapacks = tasks.register('embedDatapacks', Sync) {
     dependsOn buildDatapacks
     from { zipTree(datapacks.get().file('craftov_world.zip')) }
     from { zipTree(datapacks.get().file('craftov_gameplay.zip')) }
-    exclude 'pack.mcmeta', 'data/craftov/dimension/yard.json', 'data/craftov/dimension/cinder.json'
+    exclude 'LICENSE', 'pack.mcmeta', 'data/craftov/dimension/yard.json', 'data/craftov/dimension/cinder.json'
     into layout.buildDirectory.dir('generated/embeddedDatapacks')
 }
 

@@ -2,6 +2,8 @@
 
 Escape from Craftov 需要 **Minecraft Java 版 1.21.1、NeoForge 21.1.268 和 Java 21**。可单人游玩，也可由一名玩家的客户端或一台专用服务器主持 1–4 人的合作行动。队伍进度保存在房主的世界存档中。
 
+这是社区制作的 Minecraft 整合包，由 Escape from Craftov 维护者发布，与 Mojang 或 Microsoft 无关，未经两者认可。
+
 所有玩家和主机按[模组清单](mods.md)的安装端要求安装对应版本。完整安装包已包含自研模组、第三方依赖、NeoForge 安装程序和专服数据包。
 
 ## 客户端安装

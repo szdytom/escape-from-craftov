@@ -27,3 +27,9 @@ Minecraft Java 1.21.1 的 NeoForge PvE 搜打撤整合项目。单人或与朋�
 服务器房主和整合包作者可查阅[数据包指南](docs/data-packs.md)与[配置参考](docs/configuration.md)。需要精确价格、掉率或敌人武器池时，请从[文档索引](docs/README.md)进入数值参考。
 
 本项目也提供独立模组与源码；构建、检查和发布安装包的方法见[构建与发布](docs/development.md)。
+
+## 许可
+
+Craftov Core、Craftov Weight、Craftov Rarity Overrider、项目自有素材、数据包、工具和文档采用 [GPL-3.0-only](LICENSE)。Searchable Crates、Trade UI 和 Lootbeams: Craftov Fork 按各自目录中的 MIT 许可发布。完整安装包内的依赖及其内嵌组件沿用各自许可，详见[第三方许可与源码](THIRD_PARTY_NOTICES.md)。
+
+这是社区制作的 Minecraft 项目，由 Escape from Craftov 维护者发布，与 Mojang 或 Microsoft 无关，未经两者认可。

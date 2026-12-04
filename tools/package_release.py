@@ -32,8 +32,25 @@ DEPENDENCY_LABELS = {
     "iris": "Iris",
 }
 
+# The redistribution notices cover these exact upstream artifacts.
+UPSTREAM_SHA256 = {
+    "installer": "6e9da1f350ab34b303ebdec2d446389bd176632d84b61f7ba52eb5a80086c8ff",
+    "tacz": "f07dc9cab8c3baa27bbbb740e38c30512cae38972d5d4792a3c0d21bc82ad601",
+    "odyssey_quests": "2b720c56b0628caf9de4a094a9b930124700fa9174c3b441c06df9f1eee08c6b",
+    "resourceful_lib": "5e36f2c69de008dc5795f730c84ab767688f15c810944b585485349a0c911261",
+    "appleskin": "38b48dd6231341c9f964ce6e42c57ec866c6cc8f72bec938390a59bafb3922df",
+    "curios": "84188457b9ef22e74113f1856fca7ffeb1195445627bfdf976f2e3006f0f3f5b",
+    "ferritecore": "d87ea28262715ebff45b8a82d493e6b468e7a4521bc021df5d88302196d030a8",
+    "lithium": "488f33216030c1cb0baa33e59de3d657d08d5795a6c2080c8c8bbbc133fc8757",
+    "modernfix": "a2a6c96a5b56a1ab329a6dab1b1ae84eb73942df394201bb53f3904b061d153a",
+    "sodium": "7acd7af2ef75ec883a6872c17494ead65e38025151eb08a1d60e36d34377f403",
+    "immediatelyfast": "7d7b1d7b9f71d5303e42b2fa45f222a5ab06e0ef5982abb6da5dd9cc449b3702",
+    "iris": "3e3f94d2d5cdcb8145c4385d521974aa2d8669b2cc212351f70cf06488182e83",
+}
+
 # Repository paths stay ASCII. User-facing names are assigned only in the ZIP.
 GUIDE_SOURCES = {
+    "THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md",
     "docs/README.md": "文档索引.md",
     "docs/installation.md": "安装指南.md",
     "docs/mods.md": "模组清单.md",
@@ -56,15 +73,20 @@ GUIDE_SOURCES = {
 }
 
 RESOURCE_TARGETS = {
+    "LICENSE": "LICENSE",
     "config/lithium.properties": "config/lithium.properties",
     "searchable-crates/LICENSE": "extras/searchable-crates/LICENSE",
-    "craftov-weight/LICENSE": "extras/craftov-weight/LICENSE",
+    "craftov-weight/LICENSE-MIT": "extras/craftov-weight/LICENSE-MIT",
     "lootbeams-craftov-fork/LICENSE": "extras/lootbeams-craftov-fork/LICENSE",
     "trade-ui/LICENSE": "extras/trade-ui/LICENSE",
     f"craftov-weight/{WEIGHT_RULES}": "extras/craftov-weight/weight_rules.json",
     "tools/manufacturing.json": "tools/manufacturing.json",
     "tools/npc_value_loot.json": "tools/npc_value_loot.json",
 }
+
+for license_file in (ROOT / "third-party/licenses").glob("*.txt"):
+    relative = license_file.relative_to(ROOT).as_posix()
+    RESOURCE_TARGETS[relative] = relative
 
 LINK = re.compile(r"\[([^\]]+)\]\(([^)]+)\)")
 
@@ -138,7 +160,7 @@ def checksum(stream):
     digest = sha256()
     while chunk := stream.read(1024 * 1024):
         digest.update(chunk)
-    return digest.digest()
+    return digest.hexdigest()
 
 
 def verify(staging, release, binaries, guides):
@@ -164,6 +186,11 @@ def verify(staging, release, binaries, guides):
 
 
 def package(version, installer, dependencies, output):
+    for key, source in {"installer": installer, **dependencies}.items():
+        with source.open("rb") as stream:
+            if checksum(stream) != UPSTREAM_SHA256[key]:
+                raise ValueError(f"{source.name} does not match the upstream SHA-256 for {key}")
+
     release = f"Escape-from-Craftov-{version}"
     core = f"craftov-core-{version}.jar"
     dist = ROOT / "dist"
@@ -180,17 +207,10 @@ def package(version, installer, dependencies, output):
         f"extras/{RARITY}-sources.jar": dist / f"{RARITY}-sources.jar",
         f"extras/{LOOT_BEAMS}-sources.jar": dist / f"{LOOT_BEAMS}-sources.jar",
         f"extras/{TRADE_UI}-sources.jar": dist / f"{TRADE_UI}-sources.jar",
-        "config/lithium.properties": ROOT / "config/lithium.properties",
-        "extras/searchable-crates/LICENSE": ROOT / "searchable-crates/LICENSE",
-        "extras/craftov-weight/LICENSE": ROOT / "craftov-weight/LICENSE",
-        "extras/lootbeams-craftov-fork/LICENSE": ROOT / "lootbeams-craftov-fork/LICENSE",
-        "extras/trade-ui/LICENSE": ROOT / "trade-ui/LICENSE",
-        "extras/craftov-weight/weight_rules.json": ROOT / "craftov-weight" / WEIGHT_RULES,
-        "tools/manufacturing.json": ROOT / "tools/manufacturing.json",
-        "tools/npc_value_loot.json": ROOT / "tools/npc_value_loot.json",
         "world/datapacks/craftov_world.zip": dist / "craftov_world.zip",
         "world/datapacks/craftov_gameplay.zip": dist / "craftov_gameplay.zip",
     }
+    binaries.update({target: ROOT / source for source, target in RESOURCE_TARGETS.items()})
     for source in dependencies.values():
         destination = f"mods/{source.name}"
         if destination in binaries:

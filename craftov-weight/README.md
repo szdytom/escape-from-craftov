@@ -49,4 +49,6 @@ TaCZ 枪械和配件优先使用 `by_id` 中的显式配置，其余按当前枪
 
 ## 从源码构建
 
-在项目根目录运行 `./gradlew :craftov-weight:build`，二进制与源码 JAR 输出到 `craftov-weight/build/libs/`。独立模组采用 MIT 许可。[LICENSE](LICENSE)
+在项目根目录运行 `./gradlew :craftov-weight:build`，二进制与源码 JAR 输出到 `craftov-weight/build/libs/`。
+
+当前版本按 [GPL-3.0-only](../LICENSE) 发布。此前授出的 [MIT 许可](LICENSE-MIT) 继续适用于当时以 MIT 发布的代码，JAR 内以 `LICENSE-MIT` 保留原版权和许可声明。
