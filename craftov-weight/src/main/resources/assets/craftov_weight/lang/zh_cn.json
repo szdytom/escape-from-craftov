@@ -4,6 +4,7 @@
   "hud.craftov_weight.burdened": "负重偏高",
   "hud.craftov_weight.overloaded": "严重超重",
   "hud.craftov_weight.immobile": "无法移动",
+  "hud.craftov_weight.extreme_load": "极度超重",
   "tooltip.craftov_weight.unit": "重量 · %s 公斤",
   "tooltip.craftov_weight.stack": "重量 · 每件 %s 公斤（整组 %s 公斤）",
   "attribute.name.craftov_weight.carry_capacity": "承重能力",

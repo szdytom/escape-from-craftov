@@ -62,6 +62,7 @@ public final class Craftov {
         GunDurability.register(modBus);
         ITEMS.register(modBus);
         CraftovWeight.addEquipmentSource(Ornaments::equipped);
+        CraftovWeight.addMovementExemption(GAME::atBase);
         modBus.addListener(EventPriority.LOWEST, Craftov::setStackSizes);
         LootRaritySelectors.register();
         EnemySupport.register(modBus);

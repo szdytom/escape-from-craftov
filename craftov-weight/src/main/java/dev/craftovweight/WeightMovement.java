@@ -22,7 +22,7 @@ public final class WeightMovement {
         if (appliesTo(player)) {
             long carried = rules.carriedGrams(player);
             var thresholds = rules.thresholds(player);
-            stage = thresholds.stage(carried);
+            if (!CraftovWeight.isMovementExempt(player)) stage = thresholds.stage(carried);
             exhaustion = rules.hungerExhaustionPerBlock() * Math.min(1, (double) carried / thresholds.immobile())
                     * player.getAttributeValue(WeightContent.LOAD_EXERTION);
         }

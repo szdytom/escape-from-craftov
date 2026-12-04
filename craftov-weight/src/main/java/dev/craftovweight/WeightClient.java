@@ -25,12 +25,14 @@ public final class WeightClient {
     private static long carried = -1;
     private static Component status;
     private static WeightRules.Thresholds thresholds;
+    private static boolean immobilized;
 
     static void setRules(WeightRules incoming) {
         rules = incoming;
         carried = -1;
         status = null;
         thresholds = null;
+        immobilized = false;
     }
 
     @SubscribeEvent
@@ -58,14 +60,18 @@ public final class WeightClient {
         if (rules == null || player == null || !WeightMovement.appliesTo(player)) return;
         long grams = rules.carriedGrams(player);
         var currentThresholds = rules.thresholds(player);
-        if (grams == carried && currentThresholds.equals(thresholds)) return;
+        var stage = currentThresholds.stage(grams);
+        boolean currentlyImmobilized = stage == WeightRules.Stage.IMMOBILE && WeightMovement.isImmobilized(player);
+        if (grams == carried && currentThresholds.equals(thresholds) && currentlyImmobilized == immobilized) return;
         carried = grams;
         thresholds = currentThresholds;
-        var label = switch (thresholds.stage(grams)) {
+        immobilized = currentlyImmobilized;
+        var label = switch (stage) {
             case NORMAL -> Component.translatable("hud.craftov_weight.normal").withStyle(ChatFormatting.WHITE);
             case BURDENED -> Component.translatable("hud.craftov_weight.burdened").withStyle(ChatFormatting.YELLOW);
             case OVERLOADED -> Component.translatable("hud.craftov_weight.overloaded").withStyle(ChatFormatting.GOLD);
-            case IMMOBILE -> Component.translatable("hud.craftov_weight.immobile").withStyle(ChatFormatting.RED);
+            case IMMOBILE -> Component.translatable(immobilized ? "hud.craftov_weight.immobile"
+                    : "hud.craftov_weight.extreme_load").withStyle(ChatFormatting.RED);
         };
         status = Component.translatable("hud.craftov_weight.load", kg(grams), label);
     }

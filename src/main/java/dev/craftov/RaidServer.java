@@ -1358,8 +1358,8 @@ final class RaidServer {
         return member != null && member.status == Status.DOWNED;
     }
 
-    private boolean atBase(ServerPlayer player) {
-        if (player.serverLevel() != base) return false;
+    boolean atBase(ServerPlayer player) {
+        if (config == null || player.serverLevel() != base) return false;
         BlockPos origin = config.base().origin();
         Vec3 pos = player.position();
         return pos.x > origin.getX() && pos.x < origin.getX() + BASE_WIDTH

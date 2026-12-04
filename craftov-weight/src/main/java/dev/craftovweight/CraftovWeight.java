@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
@@ -20,6 +21,7 @@ import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 public final class CraftovWeight {
     public static final String ID = "craftov_weight";
     private static final List<Function<Player, ? extends Iterable<ItemStack>>> EQUIPMENT_SOURCES = new ArrayList<>();
+    private static final List<Predicate<ServerPlayer>> MOVEMENT_EXEMPTIONS = new ArrayList<>();
     private WeightRules rules;
 
     public CraftovWeight(IEventBus modBus) {
@@ -41,6 +43,17 @@ public final class CraftovWeight {
 
     static Iterable<Function<Player, ? extends Iterable<ItemStack>>> equipmentSources() {
         return EQUIPMENT_SOURCES;
+    }
+
+    public static void addMovementExemption(Predicate<ServerPlayer> exemption) {
+        MOVEMENT_EXEMPTIONS.add(exemption);
+    }
+
+    static boolean isMovementExempt(ServerPlayer player) {
+        for (var exemption : MOVEMENT_EXEMPTIONS) {
+            if (exemption.test(player)) return true;
+        }
+        return false;
     }
 
     private void start(ServerStartedEvent event) {
