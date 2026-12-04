@@ -28,6 +28,7 @@ final class Operations {
     static final String FINAL = "cinder_reopened";
     static final String FIRST_PERSONAL = "field_qualified";
     static final String CARRY_TRAINING = "carry";
+    static final String SAFE_TRAINING = "safe";
     static final String MAIN = "主线";
     static final String SIDE = "支线";
     static final String TRAINING = "个人训练";
@@ -152,6 +153,12 @@ final class Operations {
         training("defense_1", 72, 320, Items.SHIELD, FIRST_PERSONAL, 50, 6, Items.LEATHER, Items.COOKED_CHICKEN);
         add("defense_2", TRAINING, 144, 320, Items.SHIELD, List.of("defense_1", BONDED), 0, List.of(),
                 cost("defense_2_iron", 24, Items.IRON_INGOT), cost("defense_2_food", 2, Items.HONEY_BOTTLE));
+        training(SAFE_TRAINING + "_1", 72, 384, Items.CHEST, FIRST_PERSONAL, 15, 1, Items.CHEST, Items.APPLE);
+        training(SAFE_TRAINING + "_2", 144, 384, Items.CHEST, SAFE_TRAINING + "_1",
+                9, 1, Items.CHEST, Items.PUMPKIN_PIE);
+        training(SAFE_TRAINING + "_3", 216, 384, Items.CHEST, List.of(SAFE_TRAINING + "_2", CINDER),
+                cost("safe_3_iron", 23, Items.IRON_INGOT), cost("safe_3_material", 1, Items.CHEST),
+                3, Items.CHORUS_FRUIT);
     }
 
     private Operations() {}

@@ -276,7 +276,7 @@ final class RaidServer {
 
     void login(PlayerEvent.PlayerLoggedInEvent event) {
         if (config == null || !(event.getEntity() instanceof ServerPlayer player)) return;
-        updateCarryCapacity(player);
+        updateTrainingCapacities(player);
         prices.sendTo(player);
         syncCraftingBook(player);
         UUID id = player.getUUID();
@@ -313,7 +313,7 @@ final class RaidServer {
     }
 
     void respawn(PlayerEvent.PlayerRespawnEvent event) {
-        if (team != null && event.getEntity() instanceof ServerPlayer player) updateCarryCapacity(player);
+        if (team != null && event.getEntity() instanceof ServerPlayer player) updateTrainingCapacities(player);
     }
 
     void logout(PlayerEvent.PlayerLoggedOutEvent event) {
@@ -1841,7 +1841,7 @@ final class RaidServer {
         if (previous >= objective.target()) return false;
         team.objective(order.personal() ? uuid : null, id, Math.min(objective.target(), previous + amount));
         if (Operations.complete(team, order, uuid)) {
-            if (order.personal()) updateCarryCapacity(player);
+            if (order.personal()) updateTrainingCapacities(player);
             if (order.funds() > 0) team.credit(order.funds());
             if (order.id().equals(Operations.OPEN)) manufacturing.giveStarter(player);
             if (order.id().equals(Operations.BONDED)) {
@@ -1961,7 +1961,8 @@ final class RaidServer {
         if (player.getHealth() > player.getMaxHealth()) player.setHealth(player.getMaxHealth());
     }
 
-    private void updateCarryCapacity(ServerPlayer player) {
+    private void updateTrainingCapacities(ServerPlayer player) {
+        SafeInventory.updateTraining(player, Operations.trainingLevel(team, player.getUUID(), Operations.SAFE_TRAINING));
         var capacityBonus = player.getAttribute(WeightContent.CARRY_CAPACITY_BONUS);
         int bonusGrams = Operations.carryTrainingBonusGrams(team, player.getUUID());
         if (bonusGrams == 0) {

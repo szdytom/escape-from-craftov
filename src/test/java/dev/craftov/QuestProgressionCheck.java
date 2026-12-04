@@ -36,6 +36,7 @@ public final class QuestProgressionCheck {
         checkHoneyDrops();
         checkAdvancedLoadTraining();
         checkLoadTrainingCostMigration();
+        checkSafeTraining();
         System.out.printf("Validated the two-side-job limit across %d reachable states, legacy progress, and personal training.%n",
                 states);
     }
@@ -348,6 +349,58 @@ public final class QuestProgressionCheck {
                         && !objective.cost().test(new ItemStack(Items.IRON_NUGGET))
                         && !objective.cost().test(new ItemStack(Items.IRON_BLOCK)),
                 id + " must require exactly " + count + " iron ingots");
+    }
+
+    private static void checkSafeTraining() {
+        var team = new TeamData();
+        var player = UUID.randomUUID();
+        var teammate = UUID.randomUUID();
+        var first = Operations.order("safe_1");
+        var second = Operations.order("safe_2");
+        var third = Operations.order("safe_3");
+        var iron = Operations.objective("safe_1_iron");
+        require(iron.target() == 15 && iron.cost().test(new ItemStack(Items.IRON_NUGGET)),
+                "Safe Upgrade I must require 15 iron nuggets");
+        checkTrainingIronCost("safe_2_iron", 9);
+        checkTrainingIronCost("safe_3_iron", 23);
+        require(SafeInventory.capacity(Operations.trainingLevel(team, player, Operations.SAFE_TRAINING)) == 1,
+                "Untrained players must start with one safe slot");
+
+        finish(team, Operations.order(Operations.OPEN));
+        require(!Operations.ready(team, first, player), "Safe Upgrade I must wait for personal extraction");
+        finish(team, Operations.order(Operations.FIRST_PERSONAL), player);
+        require(Operations.ready(team, first, player), "Safe Upgrade I must open after personal extraction");
+        int level = 0;
+        for (var order : List.of(first, second, third)) {
+            var chest = Operations.objective(order.id() + "_material");
+            require(chest.target() == 1 && chest.cost().test(new ItemStack(Items.CHEST))
+                            && !chest.cost().test(new ItemStack(Items.BARREL)),
+                    order.id() + " must require one vanilla chest");
+            for (var objective : order.objectives()) {
+                if (objective != chest) team.objective(player, objective.id(), objective.target());
+            }
+            require(Operations.trainingLevel(team, player, Operations.SAFE_TRAINING) == level,
+                    order.id() + " must wait for the chest");
+            team.objective(player, chest.id(), 1);
+            level++;
+            require(SafeInventory.capacity(Operations.trainingLevel(team, player, Operations.SAFE_TRAINING)) == 1 + level,
+                    order.id() + " must unlock one safe slot");
+            if (order == first) {
+                require(!Operations.ready(team, second, player), "Safe Upgrade II must wait for Bonded Inspection");
+                for (String id : List.of("line_plan", Operations.WEST, "rail_survey", Operations.BONDED)) {
+                    finish(team, Operations.order(id));
+                }
+                require(Operations.ready(team, second, player), "Bonded Inspection must open Safe Upgrade II");
+            } else if (order == second) {
+                require(!Operations.ready(team, third, player), "Safe Upgrade III must wait for Cinder Reach");
+                finish(team, Operations.order(Operations.CINDER));
+                require(Operations.ready(team, third, player), "Cinder Reach must open Safe Upgrade III");
+            }
+        }
+        var reloaded = TeamData.load(team.save(new CompoundTag(), RegistryAccess.EMPTY), RegistryAccess.EMPTY);
+        require(Operations.trainingLevel(reloaded, player, Operations.SAFE_TRAINING) == 3
+                        && Operations.trainingLevel(reloaded, teammate, Operations.SAFE_TRAINING) == 0,
+                "Safe Upgrade levels must persist per player");
     }
 
     private static void finish(TeamData team, Operations.Order order) {

@@ -61,6 +61,7 @@ public final class Craftov {
 
     public Craftov(IEventBus modBus, ModContainer container) {
         container.registerConfig(ModConfig.Type.SERVER, SafeInventory.SPEC);
+        SafeInventory.register(modBus);
         Ornaments.register(modBus, ITEMS);
         OrnamentGuns.register(modBus);
         GunDurability.register(modBus);
