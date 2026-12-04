@@ -15,6 +15,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.RegistryAccess;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.util.RandomSource;
@@ -33,6 +34,7 @@ public final class QuestProgressionCheck {
         checkShootingTraining();
         checkSpreadAndDefenseTraining();
         checkChorusFruitDrops();
+        checkPotLoot();
         checkHoneyDrops();
         checkAdvancedLoadTraining();
         checkLoadTrainingCostMigration();
@@ -224,8 +226,7 @@ public final class QuestProgressionCheck {
         }
     }
 
-    private static void checkChorusFruitDrops() throws IOException {
-        var config = readResource("craftov/district_rules.json").getAsJsonObject("npc_value_loot");
+    private static NpcValueLoot vanillaValueLoot(JsonObject config) {
         // Substitute vanilla items for rewards whose mods are unavailable in this check.
         for (var tier : config.getAsJsonObject("pools").asMap().values()) {
             for (var value : tier.getAsJsonArray()) {
@@ -235,7 +236,11 @@ public final class QuestProgressionCheck {
                 entry.addProperty("id", "minecraft:paper");
             }
         }
-        var loot = NpcValueLoot.load(config);
+        return NpcValueLoot.load(config);
+    }
+
+    private static void checkChorusFruitDrops() throws IOException {
+        var loot = vanillaValueLoot(readResource("craftov/district_rules.json").getAsJsonObject("npc_value_loot"));
         for (var destination : RaidDestination.values()) {
             boolean hasFruit = destination != RaidDestination.YARD;
             var rare = loot.pools().get(NpcValueLoot.Tier.RARE).get(destination).unwrap();
@@ -257,6 +262,24 @@ public final class QuestProgressionCheck {
             }
             require((fruitDrops > 0) == hasFruit, "Unexpected NPC chorus fruit availability for " + destination);
         }
+    }
+
+    private static void checkPotLoot() throws IOException {
+        var config = readResource("craftov/npc_value_loot.json");
+        require(config.equals(readResource("craftov/district_rules.json").getAsJsonObject("npc_value_loot")),
+                "Default pot and NPC pools differ");
+        var loot = vanillaValueLoot(config);
+        var random = RandomSource.create(720851);
+        var items = new HashSet<>();
+        int empty = 0;
+        for (int i = 0; i < 10_000; i++) {
+            if (RaidPots.roll(loot, RaidDestination.YARD, 0, false, random).isEmpty()) empty++;
+            var decorated = RaidPots.roll(loot, RaidDestination.YARD, 0, true, random);
+            require(!decorated.isEmpty(), "An ornate pot was empty");
+            items.add(BuiltInRegistries.ITEM.getKey(decorated.getItem()));
+        }
+        require(empty >= 3800 && empty <= 4200, "Incorrect empty-pot rate: " + empty);
+        require(items.size() >= 40, "Too little variety in ornate pots: " + items.size());
     }
 
     private static void checkAdvancedLoadTraining() {

@@ -1174,10 +1174,12 @@ def build(destination, world_preset=None):
                 variants["searchable_crates:food_crate"] = {"table": food_table}
     world["data/craftov/craftov/cinder_layout.json"] = {"modules": cinder_modules, "loot": cinder_loot}
 
+    npc_value_loot = json.loads(Path(__file__).with_name("npc_value_loot.json").read_text(encoding="utf-8"))
+    gameplay["data/craftov/craftov/npc_value_loot.json"] = npc_value_loot
     gameplay["data/craftov/craftov/district_rules.json"] = {
         "starter": [gun("glock_17"), ammo("9mm", 24), ordinary("bread", 4)],
         "repeat_starter": [ammo("9mm", 12), item("POTION", HEALING_POTION), ordinary("bread")],
-        "npc_value_loot": json.loads(Path(__file__).with_name("npc_value_loot.json").read_text(encoding="utf-8")),
+        "npc_value_loot": npc_value_loot,
         "cargo": "minecraft:echo_shard",
         "currency_scale": 100,
         "funds": 14000,

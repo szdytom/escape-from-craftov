@@ -114,6 +114,8 @@ public final class Craftov {
         bus.addListener(game::heal);
         bus.addListener(game::pickupItem);
         bus.addListener(game::breakBlock);
+        bus.addListener(RaidPots::dropContentsOnly);
+        bus.addListener(RaidPots::bulletHit);
         bus.addListener(Craftov::harvestTrap);
         bus.addListener(game::placeBlock);
         bus.addListener(game::damage);
@@ -165,6 +167,10 @@ public final class Craftov {
         if (block == Blocks.TNT || block == Blocks.HEAVY_WEIGHTED_PRESSURE_PLATE) {
             return level.isClientSide()
                     || player instanceof ServerPlayer serverPlayer && GAME.canMineTrap(serverPlayer, pos, block);
+        }
+        if (block == Blocks.DECORATED_POT) {
+            return level.isClientSide()
+                    || player instanceof ServerPlayer serverPlayer && GAME.canMinePot(serverPlayer, pos);
         }
         if (!(block instanceof CropBlock crop) || !state.is(ALLOTMENT_CROPS) || !crop.isMaxAge(state)
                 || !level.getBlockState(pos.below()).is(Blocks.FARMLAND)) return false;

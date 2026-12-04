@@ -13,6 +13,7 @@ public final class SnowLayoutCheck {
         var stationPositions = List.of(new HashSet<RaidLayout.Point>(), new HashSet<RaidLayout.Point>(),
                 new HashSet<RaidLayout.Point>());
         var compositions = new HashSet<List<Module>>();
+        var potCounts = new HashSet<Integer>();
         for (long i = 0; i < 128; i++) {
             long seed = (i % 2 == 0 ? i : -i) * 0x9E3779B97F4A7C15L;
             var layout = SnowLayout.generate(seed);
@@ -60,6 +61,7 @@ public final class SnowLayoutCheck {
             require(snow.peak(snow.peaks.getFirst().center().x(), snow.peaks.getFirst().center().z()), seed, "Missing peak");
             require(snow.lake(232, 342), seed, "Missing lake");
             checkWildlife(layout, seed);
+            potCounts.add(RaidLayoutCheck.checkPots(RaidDestination.SNOW, layout, seed));
             for (int index = 0; index < snow.stations.size(); index++) {
                 var station = snow.stations.get(index);
                 stationPositions.get(index).add(station.track());
@@ -79,7 +81,8 @@ public final class SnowLayoutCheck {
         }
         require(stationPositions.stream().allMatch(positions -> positions.size() >= 4), 0, "Station location never varied");
         require(compositions.size() == 128, 0, "Laboratory composition did not vary");
-        System.out.println("Validated 128 Frostfield layouts, laboratory corridors, station sites, hazards, crate budgets and wildlife habitats.");
+        require(potCounts.size() > 10, 0, "Pot counts did not vary enough");
+        System.out.println("Validated 128 Frostfield layouts, laboratory corridors, station sites, hazards, crate budgets, wildlife habitats and pot groups.");
     }
 
     private static void checkWildlife(RaidLayout.Layout layout, long seed) {

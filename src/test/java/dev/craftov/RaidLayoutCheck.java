@@ -27,6 +27,8 @@ public final class RaidLayoutCheck {
         var traderLocations = new HashSet<RaidLayout.Point>();
         var cinderStarts = new HashSet<Boolean>();
         var yardSpecies = new HashSet<WildlifeLayout.Species>();
+        var yardPotCounts = new HashSet<Integer>();
+        var cinderPotCounts = new HashSet<Integer>();
         for (long index = 0; index < SEEDS; index++) {
             long seed = (index % 2 == 0 ? index : -index) * 0x9E3779B97F4A7C15L;
             var layout = RaidLayout.generate(seed, pool);
@@ -36,6 +38,7 @@ public final class RaidLayoutCheck {
             checkManufacturingSites(layout, seed);
             checkYardWildlife(layout, seed, yardSpecies);
             checkRoadPatrols(layout, seed, (int) (index % 4) + 1);
+            yardPotCounts.add(checkPots(RaidDestination.YARD, layout, seed));
             if (index % 4 != 3) checkRoadPatrols(layout, seed, 4);
             starts.add(layout.start().door().z() < RaidLayout.EDGE / 2);
             passages.add(List.of(layout.bridgeZ(), layout.passZ()));
@@ -45,6 +48,7 @@ public final class RaidLayoutCheck {
             checkCinder(cinder, seed);
             checkCinderWildlife(cinder, seed);
             checkRoadPatrols(cinder, seed, (int) (index % 4) + 1);
+            cinderPotCounts.add(checkPots(RaidDestination.CINDER, cinder, seed));
             if (index % 4 != 3) checkRoadPatrols(cinder, seed, 4);
             cinderStarts.add(cinder.start().door().z() < RaidLayout.EDGE / 2);
             if (index % 16 == 0) {
@@ -61,9 +65,41 @@ public final class RaidLayoutCheck {
         require(traderLocations.size() > SEEDS / 2, 0, "Trader locations should vary across raids");
         require(cinderStarts.size() == 2, 0, "Cinder layout never mirrors deployment");
         require(yardSpecies.size() == 10, 0, "Not all ten Cargo Yard animals appeared");
+        require(yardPotCounts.size() > 10 && cinderPotCounts.size() > 10, 0, "Pot counts did not vary enough");
         System.out.printf("Validated %d seeds each for Cargo Yard and Cinder Reach, including road grades, "
                 + "independent crossings, the service bridge gap, bridge-free trader access, safe extraction, "
-                + "road patrol capacity, mercenary squads, recipe sites and wildlife habitats.%n", SEEDS);
+                + "road patrol capacity, mercenary squads, recipe sites, wildlife habitats and pot groups.%n", SEEDS);
+    }
+
+    static int checkPots(RaidDestination destination, RaidLayout.Layout layout, long seed) {
+        // Simulate occupied blocks after terrain and structures are assembled.
+        Predicate<BlockPos> clear = pos -> (pos.getX() / 16 + pos.getZ() / 16) % 7 != 0;
+        var groups = RaidPots.plan(destination, layout, seed, clear);
+        if ((seed & 15) == 0) {
+            require(groups.equals(RaidPots.plan(destination, layout, seed, clear)), seed, "Pot plan is not deterministic");
+        }
+        var positions = new HashSet<BlockPos>();
+        var counts = new int[3];
+        boolean snow = destination == RaidDestination.SNOW;
+        for (var group : groups) {
+            int count = group.positions().size();
+            require(count >= 4 && count <= 10, seed, "Invalid pot group size in " + destination);
+            counts[group.zone()] += count;
+            for (var pos : group.positions()) {
+                require(clear.test(pos) && positions.add(pos), seed, "Occupied pot position at " + pos);
+                int x = pos.getX();
+                int z = pos.getZ();
+                require(pos.getY() == layout.walkingFloor(x, z) + 1, seed, "Pot at the wrong height " + pos);
+                require(snow ? !layout.snow().road(x, z) && !layout.snow().lake(x, z)
+                        : !layout.terrain().road(x, z) && !layout.terrain().lava(x, z)
+                                && layout.terrain().ground(x, z) > RaidTerrain.WATER, seed, "Pot on road or in fluid at " + pos);
+            }
+        }
+        for (int count : counts) {
+            require(snow ? count >= 61 && count <= 72 : count >= 45 && count <= 55,
+                    seed, "Wrong pot count in " + destination + ": " + count);
+        }
+        return positions.size();
     }
 
     private static void checkYardWildlife(RaidLayout.Layout layout, long seed, HashSet<WildlifeLayout.Species> allSpecies) {

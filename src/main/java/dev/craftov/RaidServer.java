@@ -649,6 +649,10 @@ final class RaidServer {
         return raid.site.traps().contains(trapBlock == Blocks.TNT ? pos : pos.below());
     }
 
+    boolean canMinePot(ServerPlayer player, BlockPos pos) {
+        return isActive(player) && ArenaWorld.inside(raid.destination, Vec3.atCenterOf(pos));
+    }
+
     boolean canHarvestAllotment(ServerPlayer player, BlockPos pos) {
         if (!isActive(player) || raid.site == null) return false;
         return raid.site.layout().parcels().stream().anyMatch(parcel -> parcel.kind() == RaidDevelopments.Kind.ALLOTMENTS
@@ -1199,7 +1203,9 @@ final class RaidServer {
             if (protectedFromExplosive(Vec3.atCenterOf(pos)) || raid.operations.isTarget(pos)) continue;
             var state = arena.getBlockState(pos);
             if (state.is(UNBREACHABLE) || SearchableCrates.isCrate(state)) continue;
-            if (arena.destroyBlock(pos, false) && fromSquad) raid.operations.breach(pos, state);
+            boolean destroyed = state.is(Blocks.DECORATED_POT) ? RaidPots.shatter(arena, pos, state, explosive)
+                    : arena.destroyBlock(pos, false);
+            if (destroyed && fromSquad) raid.operations.breach(pos, state);
         }
     }
 
@@ -1579,6 +1585,7 @@ final class RaidServer {
             var district = config.district(next.destination);
             next.operations = new FieldOperations(arena, site, district, pendingObjectives, next.destination,
                     next.seed, next.serviceBridge);
+            RaidPots.place(arena, next.destination, site, next.seed, rules().npcValueLoot(), next.operations);
             next.map = RaidMap.create(layout, site.exits(), next.destination, district)
                     .withObjectives(next.operations.markers()).withObjectives(supplies.markers());
             next.wildlife = new RaidWildlife(next.destination, layout, next.seed);

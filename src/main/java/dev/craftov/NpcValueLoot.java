@@ -81,7 +81,10 @@ record NpcValueLoot(Map<Tier, Map<RaidDestination, WeightedRandomList<WeightedEn
     ItemStack roll(Profile profile, RaidDestination destination, RandomSource random) {
         var tiers = profiles.get(profile);
         if (tiers == null) return ItemStack.EMPTY;
-        var tier = tiers.getRandom(random).orElseThrow().data();
+        return roll(tiers.getRandom(random).orElseThrow().data(), destination, random);
+    }
+
+    ItemStack roll(Tier tier, RaidDestination destination, RandomSource random) {
         return pools.get(tier).get(destination).getRandom(random).orElseThrow().data().roll(random);
     }
 

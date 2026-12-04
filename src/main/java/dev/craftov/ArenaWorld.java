@@ -220,7 +220,7 @@ final class ArenaWorld {
     }
 
     static BlockPos deckPosition(RaidLayout.Layout layout, int x, int z) {
-        return new BlockPos(x, layout.terrain().walkingFloor(x, z) + 1, z);
+        return new BlockPos(x, layout.walkingFloor(x, z) + 1, z);
     }
 
     private static void verifyWalkway(ServerLevel level, BlockPos feet) {

@@ -323,11 +323,17 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
             entry.getValue().getAsJsonArray().forEach(point -> points.add(pos(point)));
             archives.put(ResourceLocation.parse(entry.getKey()), List.copyOf(points));
         });
+        var npcLoot = NpcValueLoot.load(rules.getAsJsonObject("npc_value_loot"));
+        // Older gameplay packs may omit NPC value loot. Pots still use the bundled pools.
+        if (npcLoot.pools().isEmpty()) {
+            var defaults = NpcValueLoot.load(read(server, "npc_value_loot"));
+            npcLoot = new NpcValueLoot(defaults.pools(), Map.of());
+        }
         return new RaidConfig(base, new District(loadModules(server, world, 24, 16, 28),
                 loadLoot(server, rules.getAsJsonObject("loot"), FOOD_CRATE_TABLE)),
                 new District(loadModules(server, cinder, 27, 24, 29),
                         loadLoot(server, cinder.getAsJsonObject("loot"), LATE_FOOD_CRATE_TABLE)),
-                loadRules(rules), Map.copyOf(profiles), Map.copyOf(archives));
+                loadRules(rules, npcLoot), Map.copyOf(profiles), Map.copyOf(archives));
     }
 
     static Gun snowGun(Stack stack, WeaponStyle style, FireMode mode, int spare) {
@@ -393,7 +399,7 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
         return List.copyOf(points);
     }
 
-    private static Rules loadRules(JsonObject json) {
+    private static Rules loadRules(JsonObject json, NpcValueLoot npcLoot) {
         int currencyScale = json.has("currency_scale") ? number(json, "currency_scale") : 1;
         long funds = json.get("funds").getAsLong();
         require(currencyScale > 0 && funds >= 0, "Invalid currency denomination or starting funds");
@@ -514,8 +520,7 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
         return new Rules(starter, repeatStarter, cargo, funds, bulletResistance,
                 raidExhaustionPerMinute, vendors, sell, Map.copyOf(attachmentSell), Map.copyOf(gunSell),
                 loadGunDurability(json),
-                ammoSell, potionSell, stackLimits, Map.copyOf(enemies), Map.copyOf(loadouts),
-                NpcValueLoot.load(json.getAsJsonObject("npc_value_loot")));
+                ammoSell, potionSell, stackLimits, Map.copyOf(enemies), Map.copyOf(loadouts), npcLoot);
     }
 
     private static Map<ResourceLocation, Integer> loadGunDurability(JsonObject rules) {
