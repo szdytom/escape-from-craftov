@@ -80,7 +80,7 @@
   "tooltip.craftov.gun_worn": "Increased spread · Hip fire %s%% · Aimed %s%%",
   "message.craftov.gun_needs_repair": "Gun durability too low. Repair the gun to fire.",
   "tooltip.craftov.buy": "Buy %s · %s total",
-  "tooltip.craftov.crossbow_tnt": "In raids, load off-hand TNT into a main-hand crossbow",
+  "tooltip.craftov.crossbow_tnt": "Load off-hand TNT into a main-hand crossbow at base or in raids. Fire TNT only in raids.",
   "container.craftov.cinder_cache": "Cinder Citadel Cache",
   "item.craftov.cinder_key": "Cinder Gate Key",
   "map.craftov.yard": "Cargo Yard",

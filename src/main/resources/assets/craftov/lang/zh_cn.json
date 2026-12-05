@@ -80,7 +80,7 @@
   "tooltip.craftov.gun_worn": "散布增加 · 腰射 %s%% · 开镜 %s%%",
   "message.craftov.gun_needs_repair": "枪械耐久过低，请维修。",
   "tooltip.craftov.buy": "购买价 · %s 件共 %s",
-  "tooltip.craftov.crossbow_tnt": "行动中可用主手弩装填副手的 TNT",
+  "tooltip.craftov.crossbow_tnt": "基地和行动中均可用主手弩装填副手的 TNT，仅能在行动中发射",
   "container.craftov.cinder_cache": "烬火堡垒宝库",
   "item.craftov.cinder_key": "烬火通行钥匙",
   "map.craftov.yard": "货运园区",

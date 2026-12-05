@@ -129,7 +129,6 @@ public final class Craftov {
         bus.addListener(game::blazeExperience);
         bus.addListener(game::pickupExperience);
         bus.addListener(game::eat);
-        bus.addListener(game::crossbowAmmo);
         bus.addListener(game::crossbowShot);
         bus.addListener(game::startExplosion);
         bus.addListener(game::detonate);
@@ -185,6 +184,13 @@ public final class Craftov {
 
     public static boolean isDowned(ServerPlayer player) {
         return GAME.isDowned(player);
+    }
+
+    public static boolean canLoadCrossbowTnt(Player player) {
+        if (player.isSpectator()) return false;
+        if (player instanceof ServerPlayer serverPlayer) return GAME.atBase(serverPlayer) || GAME.isActive(serverPlayer);
+        var dimension = player.level().dimension();
+        return Level.OVERWORLD.equals(dimension) || RaidDestination.isArena(dimension);
     }
 
     public static boolean isAtBase(ServerPlayer player) {

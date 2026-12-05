@@ -90,7 +90,6 @@ import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
 import net.neoforged.neoforge.event.entity.living.LivingExperienceDropEvent;
-import net.neoforged.neoforge.event.entity.living.LivingGetProjectileEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingHealEvent;
 import net.neoforged.neoforge.event.entity.living.LivingSwapItemsEvent;
@@ -694,16 +693,6 @@ final class RaidServer {
             event.getItemStack().shrink(1);
             noteCombat(player);
             arena.playSound(null, adjacent, SoundEvents.TNT_PRIMED, SoundSource.BLOCKS, 1, 1);
-        }
-    }
-
-    void crossbowAmmo(LivingGetProjectileEvent event) {
-        if (!(event.getEntity() instanceof Player player) || player.isSpectator()
-                || event.getProjectileWeaponItemStack() != player.getMainHandItem()
-                || !player.getMainHandItem().is(Items.CROSSBOW) || !player.getOffhandItem().is(Items.TNT)) return;
-        if (player instanceof ServerPlayer serverPlayer ? isActive(serverPlayer)
-                : RaidDestination.isArena(player.level().dimension())) {
-            event.setProjectileItemStack(player.getOffhandItem());
         }
     }
 
@@ -1434,7 +1423,7 @@ final class RaidServer {
         raid.extractTicks = 0;
     }
 
-    private boolean isActive(ServerPlayer player) {
+    boolean isActive(ServerPlayer player) {
         if (raid == null || player.serverLevel() != arena) return false;
         Member member = raid.members.get(player.getUUID());
         return member != null && member.status == Status.ALIVE;
