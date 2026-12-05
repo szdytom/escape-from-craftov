@@ -74,9 +74,9 @@ public final class RaidLayoutCheck {
     static int checkPots(RaidDestination destination, RaidLayout.Layout layout, long seed) {
         // Simulate occupied blocks after terrain and structures are assembled.
         Predicate<BlockPos> clear = pos -> (pos.getX() / 16 + pos.getZ() / 16) % 7 != 0;
-        var groups = RaidPots.plan(destination, layout, seed, clear);
+        var groups = RaidPots.plan(destination, layout, seed, List.of(), clear);
         if ((seed & 15) == 0) {
-            require(groups.equals(RaidPots.plan(destination, layout, seed, clear)), seed, "Pot plan is not deterministic");
+            require(groups.equals(RaidPots.plan(destination, layout, seed, List.of(), clear)), seed, "Pot plan is not deterministic");
         }
         var positions = new HashSet<BlockPos>();
         var counts = new int[3];

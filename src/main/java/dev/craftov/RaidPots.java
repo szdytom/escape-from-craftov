@@ -55,7 +55,9 @@ final class RaidPots {
     static void place(ServerLevel level, RaidDestination destination, ArenaWorld.Site site, long seed,
                       NpcValueLoot pools, FieldOperations operations) {
         var waypoints = site.encounters().stream().flatMap(encounter -> encounter.route().stream()).distinct().toList();
-        var groups = plan(destination, site.layout(), seed, pos -> !operations.isTarget(pos.below())
+        var priority = site.priorityPots().stream().filter(pos -> !waypoints.contains(pos)
+                && !operations.isTarget(pos.below()) && canPlace(level, pos, destination)).toList();
+        var groups = plan(destination, site.layout(), seed, priority, pos -> !operations.isTarget(pos.below())
                 && waypoints.stream().noneMatch(waypoint -> waypoint.distSqr(pos) <= 4)
                 && canPlace(level, pos, destination));
         var sherds = BuiltInRegistries.ITEM.getTag(ItemTags.DECORATED_POT_SHERDS).orElseThrow().stream()
@@ -110,7 +112,8 @@ final class RaidPots {
         return WeightedRandomList.create(entries);
     }
 
-    static List<Group> plan(RaidDestination destination, Layout layout, long seed, Predicate<BlockPos> clear) {
+    static List<Group> plan(RaidDestination destination, Layout layout, long seed, List<BlockPos> priority,
+                            Predicate<BlockPos> clear) {
         var random = new Random(seed ^ 0x7d67dc14a06f86a3L);
         var roadAnchors = List.of(new ArrayList<Point>(), new ArrayList<Point>(), new ArrayList<Point>());
         for (int z = 12; z < destination.edge - 12; z += 3) {
@@ -119,10 +122,16 @@ final class RaidPots {
             }
         }
         var reserved = reserved(layout);
+        var preferred = new ArrayList<Group>();
         var groups = new ArrayList<Group>();
         for (int zone = 0; zone < roadAnchors.size(); zone++) {
             var anchors = roadAnchors.get(zone);
             int remaining = destination == RaidDestination.SNOW ? random.nextInt(61, 73) : random.nextInt(45, 56);
+            int district = zone;
+            var indoor = priority.stream().filter(pos -> zone(destination, layout, pos.getX(), pos.getZ()) == district)
+                    .limit(remaining).toList();
+            if (!indoor.isEmpty()) preferred.add(new Group(zone, indoor));
+            remaining -= indoor.size();
             for (int attempts = 0; remaining > 0 && !anchors.isEmpty() && attempts < 1200; attempts++) {
                 var anchor = anchors.get(random.nextInt(anchors.size()));
                 var origin = anchor.step(FACINGS[random.nextInt(FACINGS.length)], random.nextInt(6, 21));
@@ -130,7 +139,7 @@ final class RaidPots {
                     var first = group.positions().getFirst();
                     return origin.distanceSquared(new Point(first.getX(), first.getZ())) < MIN_SPACING * MIN_SPACING;
                 })) continue;
-                int count = random.nextInt(4, Math.min(10, remaining) + 1);
+                int count = random.nextInt(Math.min(4, remaining), Math.min(10, remaining) + 1);
                 if (remaining > count && remaining - count < 4) count = remaining <= 10 ? remaining : remaining - 4;
                 var front = FACINGS[random.nextInt(FACINGS.length)];
                 int width = random.nextBoolean() ? count : (count + 1) / 2;
@@ -142,7 +151,8 @@ final class RaidPots {
             if (remaining > 0) Craftov.LOG.warn("Could not place {} pots in {} zone {} for seed {}",
                     remaining, destination, zone, seed);
         }
-        return List.copyOf(groups);
+        preferred.addAll(groups);
+        return List.copyOf(preferred);
     }
 
     private static List<BlockPos> group(RaidDestination destination, Layout layout, Point origin, Facing front,

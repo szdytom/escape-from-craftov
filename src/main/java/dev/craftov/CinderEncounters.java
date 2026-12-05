@@ -35,22 +35,22 @@ final class CinderEncounters {
         int supportBridge = bridges.isEmpty() ? -1 : random.nextInt(bridges.size());
         for (int i = 0; i < bridges.size(); i++) {
             var bridge = bridges.get(i);
-            var post = bridge.posts().get(1);
-            int z = post.z();
+            int z = bridge.crossing().west().z();
             int side = random.nextBoolean() ? 1 : -1;
-            var gallery = new ArrayList<BlockPos>();
-            for (int dx : new int[] {0, -4, 4, -7, 7}) {
-                var point = ArenaWorld.deckPosition(layout, post.x() + dx, z + 4 * side);
-                if (available(level, point, start, exits, encounters)) gallery.add(point);
+            var rooms = bridge.rooms();
+            var room = rooms.get(random.nextInt(rooms.size()));
+            int center = (room.west() + room.east()) / 2;
+            var route = new ArrayList<BlockPos>();
+            for (int dx : new int[] {0, -2, 2}) {
+                var point = ArenaWorld.deckPosition(layout, center + dx, z + 4 * side);
+                if (available(level, point, start, exits, encounters)) route.add(point);
             }
-            if (!gallery.isEmpty()) {
-                var bounds = bridge.bounds();
-                var aisle = side > 0 ? new RaidLayout.Rect(bounds.minX() + 8, z + 3, bounds.maxX() - 8, z + 7)
-                        : new RaidLayout.Rect(bounds.minX() + 8, z - 6, bounds.maxX() - 8, z - 2);
+            if (!route.isEmpty()) {
+                var interior = new RaidLayout.Rect(room.west() + 1, z - 6, room.east(), z + 7);
                 var guard = config.cinderEnemies().get(RaidConfig.CinderEnemy.BRIDGE_GUARD);
                 if (i == supportBridge) guard = config.rules().loadout(RaidConfig.Loadout.CINDER_SUPPORT, guard);
                 encounters.add(onPost(guard, Duty.BRIDGE_GUARD,
-                        gallery.getFirst(), List.copyOf(gallery), start, null, aisle, encounters.size()));
+                        route.getFirst(), List.copyOf(route), start, null, interior, encounters.size()));
             }
             if (i == 0 || i == bridges.size() - 1) {
                 var head = bridge.posts().getFirst();

@@ -8,16 +8,19 @@ import com.tacz.guns.api.item.builder.AmmoItemBuilder;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
@@ -26,6 +29,34 @@ final class RaidSentries {
     private static final String BLAST_BREACH = "craftov_sentry_blast_breach";
     private static final ResourceKey<LootTable> SALVAGE = lootTable("sentry/salvage");
     private static final ResourceKey<LootTable> BLAST_SALVAGE = lootTable("sentry/blast_salvage");
+
+    static void placeBridge(ServerLevel level, RaidLayout.Layout layout, CinderBridge bridge) {
+        var crossing = bridge.crossing();
+        int center = (crossing.west().x() + crossing.east().x()) / 2;
+        var loadout = Craftov.id(center == layout.terrain().river(crossing.west().z()) ? "bridge_uzi" : "bridge_vector");
+        for (var mount : bridge.mounts(layout)) {
+            BlockPos pos = mount.pos();
+            var support = pos.relative(mount.support());
+            if (!level.isEmptyBlock(pos)
+                    || !level.getBlockState(support).isFaceSturdy(level, support, mount.support().getOpposite())) {
+                throw new IllegalStateException("Invalid fortress sentry mount at " + pos);
+            }
+            var turret = EntityTypeRegistry.SENTRY.get().create(level);
+            if (turret == null) throw new IllegalStateException("Could not create fortress sentry at " + pos);
+            var origin = Vec3.atBottomCenterOf(pos);
+            turret.moveTo(origin.x, origin.y, origin.z, mount.yaw(), 0);
+            turret.setYHeadRot(mount.yaw());
+            turret.setYBodyRot(mount.yaw());
+            turret.setAttachFace(mount.support());
+            turret.setLoadout(loadout);
+            turret.finalizeSpawn(level, level.getCurrentDifficultyAt(pos), MobSpawnType.STRUCTURE, null);
+            turret.setInfiniteAmmo(true);
+            turret.setPersistenceRequired();
+            if (turret.getGunStack().isEmpty() || !level.addFreshEntity(turret)) {
+                throw new IllegalStateException("Could not deploy fortress sentry with " + loadout + " at " + pos);
+            }
+        }
+    }
 
     static void registerCapabilities(RegisterCapabilitiesEvent event) {
         // TACZ Turrets 4.6.0 registers its ammo inventory capability only for the player turret.

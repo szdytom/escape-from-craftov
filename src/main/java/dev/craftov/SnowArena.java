@@ -152,7 +152,8 @@ final class SnowArena {
             throw new IllegalStateException("Incorrect Snowfield crate count: " + placedCrates.size());
         }
         var encounters = encounters(level, spawns.getFirst(), squad);
-        return new ArenaWorld.Site(List.copyOf(spawns), List.copyOf(exits), raidLayout, encounters, null, java.util.Set.of());
+        return new ArenaWorld.Site(List.copyOf(spawns), List.copyOf(exits), raidLayout, encounters, null,
+                java.util.Set.of(), List.of());
     }
 
     private void place(ServerLevel level, Module module, RandomSource random) {

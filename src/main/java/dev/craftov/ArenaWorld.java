@@ -40,7 +40,8 @@ final class ArenaWorld {
     static final int EDGE = RaidLayout.EDGE;
     record Exit(BlockPos lever, BlockPos lamp, AABB zone) {}
     record Site(List<BlockPos> spawns, List<Exit> exits, RaidLayout.Layout layout,
-                List<RaidEncounters.Encounter> encounters, BlockPos wardenCache, Set<BlockPos> traps) {
+                List<RaidEncounters.Encounter> encounters, BlockPos wardenCache, Set<BlockPos> traps,
+                List<BlockPos> priorityPots) {
         BlockPos spawn() { return spawns.getFirst(); }
     }
 
@@ -166,23 +167,22 @@ final class ArenaWorld {
             }
             parcelPosts.put(parcel, structures.posts());
         }
+        var priorityPots = new ArrayList<BlockPos>();
+        var furnishingsRandom = new Random(seed ^ 0x444cbd2ed09ab21eL);
         for (var fortress : CinderBridge.in(layout)) {
-            var bridge = fortress.crossing();
-            for (int x = bridge.west().x(); x <= bridge.east().x(); x++) {
-                int z = bridge.west().z();
-                verifyWalkway(level, deckPosition(layout, x, z));
-                if (x > bridge.west().x() + 8 && x < bridge.east().x() - 8) {
-                    verifyWalkway(level, deckPosition(layout, x, z - 4));
-                    verifyWalkway(level, deckPosition(layout, x, z + 4));
-                }
-            }
+            fortress.verifyWalkways(level, layout);
+            var furnishings = fortress.furnish(level, layout, furnishingsRandom);
+            priorityPots.addAll(furnishings.pots());
             var point = fortress.cache();
-            var cache = deckPosition(layout, point.x(), point.z());
-            if (!level.isEmptyBlock(cache)) throw new IllegalStateException("Blocked bridge cache at " + cache);
-            level.setBlock(cache, SearchableCrates.LOOT_CRATE.get().defaultBlockState(), Block.UPDATE_CLIENTS);
-            var role = RaidLayout.district(point.x());
-            fill(level, config.rules(), district.loot().get(role), false, destination, false, List.of(), cache,
-                    random, manufacturing, null, role);
+            var crates = new ArrayList<>(furnishings.crates());
+            crates.addFirst(deckPosition(layout, point.x(), point.z()));
+            for (var cache : crates) {
+                if (!level.isEmptyBlock(cache)) throw new IllegalStateException("Blocked bridge cache at " + cache);
+                level.setBlock(cache, SearchableCrates.LOOT_CRATE.get().defaultBlockState(), Block.UPDATE_CLIENTS);
+                var role = RaidLayout.district(cache.getX());
+                fill(level, config.rules(), district.loot().get(role), false, destination, false, List.of(), cache,
+                        furnishingsRandom, manufacturing, null, role);
+            }
         }
         var start = layout.start();
         int center = start.size().width() / 2;
@@ -206,7 +206,7 @@ final class ArenaWorld {
         var encounters = RaidEncounters.plan(level, config, destination, layout, posts, parcelPosts,
                 spawns.getFirst(), exits, squadSize, random);
         var traps = RaidTraps.place(level, layout, seed, encounters);
-        return new Site(spawns, List.copyOf(exits), layout, encounters, wardenCache, traps);
+        return new Site(spawns, List.copyOf(exits), layout, encounters, wardenCache, traps, List.copyOf(priorityPots));
     }
 
     private static void verifyDoor(ServerLevel level, RaidLayout.Building building, int depth) {
@@ -221,12 +221,6 @@ final class ArenaWorld {
 
     static BlockPos deckPosition(RaidLayout.Layout layout, int x, int z) {
         return new BlockPos(x, layout.walkingFloor(x, z) + 1, z);
-    }
-
-    private static void verifyWalkway(ServerLevel level, BlockPos feet) {
-        if (!level.isEmptyBlock(feet) || !level.isEmptyBlock(feet.above()) || level.isEmptyBlock(feet.below())) {
-            throw new IllegalStateException("Blocked fortress walkway at " + feet);
-        }
     }
 
     private static BlockPos at(RaidLayout.Building building, BlockPos local) {

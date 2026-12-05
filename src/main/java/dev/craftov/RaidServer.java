@@ -1640,6 +1640,10 @@ final class RaidServer {
                     next.pendingEncounters.add(encounter);
                 }
             }
+            next.site = site;
+            if (next.destination == RaidDestination.CINDER) {
+                for (var bridge : CinderBridge.in(layout)) RaidSentries.placeBridge(arena, layout, bridge);
+            }
         } catch (RuntimeException failure) {
             Craftov.LOG.error("Could not assemble {} for seed {}", next.destination, next.seed, failure);
             cancelPreparation();
@@ -1652,7 +1656,6 @@ final class RaidServer {
 
         next.preparation.close();
         next.preparation = null;
-        next.site = site;
         ready.clear();
         for (int index = 0; index < squad.size(); index++) {
             var player = squad.get(index);
