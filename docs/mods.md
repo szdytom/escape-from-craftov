@@ -19,6 +19,7 @@
 | Craftov Rarity Overrider（自研） | 1.1.0 | 客户端、服务端 | [craftov-rarity-overrider-1.1.0.jar](../dist/craftov-rarity-overrider-1.1.0.jar) |
 | Lootbeams: Craftov Fork（自研） | 1.0.0 | 客户端 | [lootbeams-craftov-fork-1.0.0.jar](../dist/lootbeams-craftov-fork-1.0.0.jar) |
 | Trade UI（自研） | 1.0.0 | 客户端、服务端 | [trade-ui-1.0.0.jar](../dist/trade-ui-1.0.0.jar) |
+| TaCZ Craftov Suppression（自研） | 1.0.0 | 客户端、服务端 | [tacz-craftov-suppression-1.0.0.jar](../dist/tacz-craftov-suppression-1.0.0.jar) |
 | FerriteCore | 7.0.3，NeoForge 版 | 客户端、服务端 | [FerriteCore 发布页](https://modrinth.com/mod/ferrite-core/version/x7kQWVju) |
 | Lithium | 0.15.4，NeoForge 1.21.1 版 | 客户端、服务端 | [Lithium 发布页](https://modrinth.com/mod/lithium/version/DDUrRVCA) |
 | ModernFix | 5.28.0，NeoForge 1.21.1 版 | 客户端、服务端 | [ModernFix 发布页](https://modrinth.com/mod/modernfix/version/bxqTIGhS) |
@@ -35,5 +36,6 @@ Craftov Core 实现行动、基地菜单、共享进度和四类敌人。敌人�
 - [Craftov Rarity Overrider](../craftov-rarity-overrider/README.md) 提供原版物品稀有度的数据包覆盖规则和背包彩边。
 - [Lootbeams Craftov Fork](../lootbeams-craftov-fork/README.md) 为地面掉落物显示稀有度光柱和标签。
 - [Trade UI](../trade-ui/README.md)：商店界面和服务端交易 API。
+- [TaCZ Craftov Suppression](../tacz-craftov-suppression/README.md) 为掠过玩家的 TaCZ 子弹添加短暂的画面暗角、模糊和色散。
 
 玩家通常不需要配置这些独立模组。想调整规则时，从[配置参考](configuration.md)进入对应主题。

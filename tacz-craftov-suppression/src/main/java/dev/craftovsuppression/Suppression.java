@@ -1,0 +1,122 @@
+package dev.craftovsuppression;
+
+import com.mojang.logging.LogUtils;
+import com.tacz.guns.entity.EntityKineticBullet;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import javax.annotation.Nullable;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.ModContainer;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.config.ModConfig;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import org.slf4j.Logger;
+
+@Mod(Suppression.ID)
+public final class Suppression {
+    public static final String ID = "tacz_craftov_suppression";
+    static final int DEFAULT_INTENSITY = 127;
+    static final int MAX_INTENSITY = 255;
+    static final Logger LOGGER = LogUtils.getLogger();
+    private static final Map<ServerPlayer, Float> PENDING = new HashMap<>();
+    private static final GameRules.Key<GameRules.IntegerValue> INTENSITY = GameRules.register(
+            "craftovSuppressionIntensity", GameRules.Category.PLAYER,
+            GameRules.IntegerValue.create(DEFAULT_INTENSITY, 0, MAX_INTENSITY, Suppression::intensityChanged));
+
+    public Suppression(IEventBus modBus, ModContainer container) {
+        container.registerConfig(ModConfig.Type.SERVER, SuppressionConfig.SERVER);
+        container.registerConfig(ModConfig.Type.CLIENT, SuppressionConfig.CLIENT);
+        modBus.addListener(Suppression::registerPayload);
+        NeoForge.EVENT_BUS.addListener(Suppression::flush);
+        NeoForge.EVENT_BUS.addListener((ServerStoppedEvent event) -> PENDING.clear());
+    }
+
+    private static void registerPayload(RegisterPayloadHandlersEvent event) {
+        event.registrar("2").optional().playToClient(Impulse.TYPE, Impulse.CODEC,
+                (impulse, context) -> SuppressionClient.receive(impulse.strength(), impulse.intensity()));
+    }
+
+    @Nullable
+    public static Set<UUID> sample(EntityKineticBullet bullet, Vec3 start, Vec3 end,
+                                   @Nullable Entity hit, @Nullable Set<UUID> signaled) {
+        if (!(bullet.level() instanceof ServerLevel level)
+                || !SuppressionConfig.SERVER.isLoaded() || !SuppressionConfig.ENABLED.get()
+                || level.getGameRules().getInt(INTENSITY) <= 0
+                || start.equals(end)) return signaled;
+
+        double radius = SuppressionConfig.RADIUS.get();
+        var bounds = new AABB(start, end).inflate(radius);
+        for (var player : level.getEntitiesOfClass(ServerPlayer.class, bounds, Suppression::canReceive)) {
+            if (player == hit || signaled != null && signaled.contains(player.getUUID())) continue;
+            Vec3 eye = player.getEyePosition();
+            Vec3 nearest = NearMiss.passingPoint(start, end, eye, player.getBoundingBox(), radius);
+            if (nearest == null || level.clip(new ClipContext(eye, nearest,
+                    ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player)).getType() != HitResult.Type.MISS) continue;
+
+            float strength = (float) (1.0 - eye.distanceTo(nearest) / radius);
+            PENDING.merge(player, strength, Math::max);
+            if (signaled == null) signaled = new HashSet<>();
+            signaled.add(player.getUUID());
+        }
+        return signaled;
+    }
+
+    private static boolean canReceive(ServerPlayer player) {
+        return player.isAlive() && !player.isSpectator() && player.connection.hasChannel(Impulse.TYPE);
+    }
+
+    private static void flush(ServerTickEvent.Post event) {
+        if (PENDING.isEmpty()) return;
+        // Multiple rounds in a tick share a packet. Keep the closest near miss.
+        int intensity = Mth.clamp(event.getServer().getGameRules().getInt(INTENSITY), 0, MAX_INTENSITY);
+        PENDING.forEach((player, strength) -> {
+            if (intensity > 0 && canReceive(player)) {
+                PacketDistributor.sendToPlayer(player, new Impulse(strength, intensity));
+            }
+        });
+        PENDING.clear();
+    }
+
+    private static void intensityChanged(MinecraftServer server, GameRules.IntegerValue rule) {
+        int intensity = Mth.clamp(rule.get(), 0, MAX_INTENSITY);
+        if (intensity == 0) PENDING.clear();
+        var update = new Impulse(0.0f, intensity);
+        for (var player : server.getPlayerList().getPlayers()) {
+            if (player.connection.hasChannel(Impulse.TYPE)) PacketDistributor.sendToPlayer(player, update);
+        }
+    }
+
+    record Impulse(float strength, int intensity) implements CustomPacketPayload {
+        static final Type<Impulse> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(ID, "impulse"));
+        static final StreamCodec<RegistryFriendlyByteBuf, Impulse> CODEC =
+                StreamCodec.composite(ByteBufCodecs.FLOAT, Impulse::strength,
+                        ByteBufCodecs.VAR_INT, Impulse::intensity, Impulse::new);
+
+        @Override
+        public Type<Impulse> type() {
+            return TYPE;
+        }
+    }
+}

@@ -1,0 +1,4 @@
+{
+  "gamerule.craftovSuppressionIntensity": "TaCZ suppression intensity",
+  "gamerule.craftovSuppressionIntensity.description": "Adjusts the overall strength of near-miss effects from 0 to 255. Set to 0 to disable. Defaults to 127."
+}

@@ -16,6 +16,7 @@ WEIGHT = "craftov-weight-1.0.4"
 RARITY = "craftov-rarity-overrider-1.1.0"
 LOOT_BEAMS = "lootbeams-craftov-fork-1.0.0"
 TRADE_UI = "trade-ui-1.0.0"
+SUPPRESSION = "tacz-craftov-suppression-1.0.0"
 WEIGHT_RULES = "src/main/resources/data/craftov_weight/weight_rules.json"
 
 DEPENDENCY_LABELS = {
@@ -74,6 +75,7 @@ GUIDE_SOURCES = {
     "craftov-rarity-overrider/README.md": "Craftov Rarity Overrider.md",
     "lootbeams-craftov-fork/README.md": "Lootbeams Craftov Fork.md",
     "trade-ui/README.md": "Trade UI.md",
+    "tacz-craftov-suppression/README.md": "TaCZ Craftov Suppression.md",
 }
 
 RESOURCE_TARGETS = {
@@ -84,6 +86,7 @@ RESOURCE_TARGETS = {
     "craftov-weight/LICENSE-MIT": "extras/craftov-weight/LICENSE-MIT",
     "lootbeams-craftov-fork/LICENSE": "extras/lootbeams-craftov-fork/LICENSE",
     "trade-ui/LICENSE": "extras/trade-ui/LICENSE",
+    "tacz-craftov-suppression/LICENSE-MIT": "extras/tacz-craftov-suppression/LICENSE-MIT",
     f"craftov-weight/{WEIGHT_RULES}": "extras/craftov-weight/weight_rules.json",
     "tools/manufacturing.json": "tools/manufacturing.json",
     "tools/npc_value_loot.json": "tools/npc_value_loot.json",
@@ -158,6 +161,7 @@ def install_guides(installer, dependencies):
     guides["Craftov Rarity Overrider.md"] += f"\n[源码 JAR](extras/{RARITY}-sources.jar)\n"
     guides["Lootbeams Craftov Fork.md"] += f"\n[源码 JAR](extras/{LOOT_BEAMS}-sources.jar)\n"
     guides["Trade UI.md"] += f"\n[Source JAR](extras/{TRADE_UI}-sources.jar)\n"
+    guides["TaCZ Craftov Suppression.md"] += f"\n[源码 JAR](extras/{SUPPRESSION}-sources.jar)\n"
     return guides
 
 
@@ -207,11 +211,13 @@ def package(version, installer, dependencies, output):
         f"mods/{RARITY}.jar": dist / f"{RARITY}.jar",
         f"mods/{LOOT_BEAMS}.jar": dist / f"{LOOT_BEAMS}.jar",
         f"mods/{TRADE_UI}.jar": dist / f"{TRADE_UI}.jar",
+        f"mods/{SUPPRESSION}.jar": dist / f"{SUPPRESSION}.jar",
         f"extras/{CRATES}-sources.jar": dist / f"{CRATES}-sources.jar",
         f"extras/{WEIGHT}-sources.jar": dist / f"{WEIGHT}-sources.jar",
         f"extras/{RARITY}-sources.jar": dist / f"{RARITY}-sources.jar",
         f"extras/{LOOT_BEAMS}-sources.jar": dist / f"{LOOT_BEAMS}-sources.jar",
         f"extras/{TRADE_UI}-sources.jar": dist / f"{TRADE_UI}-sources.jar",
+        f"extras/{SUPPRESSION}-sources.jar": dist / f"{SUPPRESSION}-sources.jar",
         "world/datapacks/craftov_world.zip": dist / "craftov_world.zip",
         "world/datapacks/craftov_gameplay.zip": dist / "craftov_gameplay.zip",
     }

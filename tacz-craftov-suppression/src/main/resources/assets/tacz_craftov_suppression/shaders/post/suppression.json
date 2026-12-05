@@ -1,0 +1,16 @@
+{
+  "targets": ["swap"],
+  "passes": [
+    {
+      "name": "tacz_craftov_suppression:suppression",
+      "intarget": "minecraft:main",
+      "outtarget": "swap",
+      "use_linear_filter": true
+    },
+    {
+      "name": "tacz_craftov_suppression:copy",
+      "intarget": "swap",
+      "outtarget": "minecraft:main"
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+{
+  "gamerule.craftovSuppressionIntensity": "TaCZ 压制视效强度",
+  "gamerule.craftovSuppressionIntensity.description": "调整擦弹视效的整体强度，范围为 0 至 255。设为 0 即关闭，默认为 127。"
+}

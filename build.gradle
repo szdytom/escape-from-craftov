@@ -8,6 +8,7 @@ evaluationDependsOn(':craftov-weight')
 evaluationDependsOn(':trade-ui')
 evaluationDependsOn(':craftov-rarity-overrider')
 evaluationDependsOn(':lootbeams-craftov-fork')
+evaluationDependsOn(':tacz-craftov-suppression')
 
 group = 'dev.craftov'
 version = '0.8.1'
@@ -59,6 +60,7 @@ neoForge {
         trade_ui { sourceSet project(':trade-ui').sourceSets.main }
         craftov_rarity_overrider { sourceSet project(':craftov-rarity-overrider').sourceSets.main }
         lootbeams_craftov { sourceSet project(':lootbeams-craftov-fork').sourceSets.main }
+        tacz_craftov_suppression { sourceSet project(':tacz-craftov-suppression').sourceSets.main }
     }
 }
 
@@ -165,13 +167,14 @@ def checkDocs = tasks.register('checkDocs', Exec) {
     inputs.files 'README.md', 'THIRD_PARTY_NOTICES.md', 'tools/check_docs.py', 'tools/package_release.py'
     inputs.files fileTree('docs') { include '*.md' }
     inputs.files 'searchable-crates/README.md', 'craftov-weight/README.md', 'trade-ui/README.md',
-            'craftov-rarity-overrider/README.md', 'lootbeams-craftov-fork/README.md'
+            'craftov-rarity-overrider/README.md', 'lootbeams-craftov-fork/README.md', 'tacz-craftov-suppression/README.md'
     commandLine 'python3', 'tools/check_docs.py'
 }
 
 tasks.named('check') {
     dependsOn checkDocs, checkRaidLayouts, checkSnowLayouts, checkRaidCover, checkGunnerReaction, checkQuestProgression,
             checkOrnaments, checkRaidRevive, checkGunDurability, checkInventorySort, checkWarehouse
+    dependsOn project(':tacz-craftov-suppression').tasks.named('check')
 }
 
 tasks.withType(AbstractArchiveTask).configureEach {
@@ -226,5 +229,7 @@ tasks.register('release', Copy) {
     from(project(':craftov-rarity-overrider').tasks.named('sourcesJar'))
     from(project(':lootbeams-craftov-fork').tasks.named('jar'))
     from(project(':lootbeams-craftov-fork').tasks.named('sourcesJar'))
+    from(project(':tacz-craftov-suppression').tasks.named('jar'))
+    from(project(':tacz-craftov-suppression').tasks.named('sourcesJar'))
     into('dist')
 }

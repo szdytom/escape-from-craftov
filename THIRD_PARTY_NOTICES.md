@@ -29,6 +29,8 @@ Iris 的官方 JAR 标为 `1.8.12-snapshot+mc1.21.1-local`。表中提交与发�
 
 ## 内嵌组件
 
+TaCZ Craftov Suppression 的着色器使用了 TaCZ Fixes 的 MIT 授权代码。原项目署名与许可随附属模组 JAR 和源码 JAR 提供。 [上游着色器](https://github.com/3SCR1P7/TaczFixes/blob/6545a07050633659bdf560f30c54b7b668f91415/src/main/resources/assets/taczfixes/shaders/core/suppress_blur.fsh) · [MIT 署名和许可](tacz-craftov-suppression/LICENSE-MIT)
+
 | 所在 JAR | 组件和许可 |
 |---|---|
 | NeoForge 安装器 | NeoForged InstallerTools 的 `cli-utils`（[LGPL-2.1](third-party/licenses/LGPL-2.1.txt)，[对应源码](https://maven.neoforged.net/releases/net/neoforged/installertools/cli-utils/2.1.0/cli-utils-2.1.0-sources.jar)）、Google Gson 2.11.0 与 Error Prone Annotations 2.27.0（[Apache-2.0](third-party/licenses/Apache-2.0.txt)）、JOpt Simple 5.0.4（MIT）。 |

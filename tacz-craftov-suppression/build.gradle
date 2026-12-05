@@ -1,0 +1,47 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.148'
+}
+
+group = 'dev.craftovsuppression'
+version = '1.0.0'
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(21)
+    withSourcesJar()
+}
+
+repositories {
+    mavenCentral()
+    maven {
+        url = 'https://www.cursemaven.com'
+        content { includeGroup 'curse.maven' }
+    }
+}
+
+neoForge {
+    version = '21.1.268'
+    addModdingDependenciesTo(sourceSets.test)
+    mods { tacz_craftov_suppression { sourceSet sourceSets.main } }
+}
+
+dependencies {
+    compileOnly 'curse.maven:timeless-and-classics-zero-1028108:9623169'
+}
+
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+
+def checkNearMiss = tasks.register('checkNearMiss', JavaExec) {
+    group = 'verification'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.craftovsuppression.NearMissCheck'
+}
+
+tasks.named('check') { dependsOn checkNearMiss }
+
+tasks.withType(Jar).configureEach {
+    from(rootProject.file(rootProject == project ? '../LICENSE' : 'LICENSE'))
+    from('LICENSE-MIT')
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}
