@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'dev.craftovsuppression'
-version = '1.0.0'
+version = '1.0.1'
 
 java {
     toolchain.languageVersion = JavaLanguageVersion.of(21)
@@ -37,7 +37,13 @@ def checkNearMiss = tasks.register('checkNearMiss', JavaExec) {
     mainClass = 'dev.craftovsuppression.NearMissCheck'
 }
 
-tasks.named('check') { dependsOn checkNearMiss }
+def checkSuppressionIntensity = tasks.register('checkSuppressionIntensity', JavaExec) {
+    group = 'verification'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.craftovsuppression.SuppressionIntensityCheck'
+}
+
+tasks.named('check') { dependsOn checkNearMiss, checkSuppressionIntensity }
 
 tasks.withType(Jar).configureEach {
     from(rootProject.file(rootProject == project ? '../LICENSE' : 'LICENSE'))

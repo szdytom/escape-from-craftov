@@ -19,7 +19,7 @@
 | Craftov Rarity Overrider（自研） | 1.1.0 | 客户端、服务端 | [craftov-rarity-overrider-1.1.0.jar](../dist/craftov-rarity-overrider-1.1.0.jar) |
 | Lootbeams: Craftov Fork（自研） | 1.0.0 | 客户端 | [lootbeams-craftov-fork-1.0.0.jar](../dist/lootbeams-craftov-fork-1.0.0.jar) |
 | Trade UI（自研） | 1.0.0 | 客户端、服务端 | [trade-ui-1.0.0.jar](../dist/trade-ui-1.0.0.jar) |
-| TaCZ Craftov Suppression（自研） | 1.0.0 | 客户端、服务端 | [tacz-craftov-suppression-1.0.0.jar](../dist/tacz-craftov-suppression-1.0.0.jar) |
+| TaCZ Craftov Suppression（自研） | 1.0.1 | 客户端、服务端 | [tacz-craftov-suppression-1.0.1.jar](../dist/tacz-craftov-suppression-1.0.1.jar) |
 | FerriteCore | 7.0.3，NeoForge 版 | 客户端、服务端 | [FerriteCore 发布页](https://modrinth.com/mod/ferrite-core/version/x7kQWVju) |
 | Lithium | 0.15.4，NeoForge 1.21.1 版 | 客户端、服务端 | [Lithium 发布页](https://modrinth.com/mod/lithium/version/DDUrRVCA) |
 | ModernFix | 5.28.0，NeoForge 1.21.1 版 | 客户端、服务端 | [ModernFix 发布页](https://modrinth.com/mod/modernfix/version/bxqTIGhS) |

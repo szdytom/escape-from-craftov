@@ -26,20 +26,36 @@ public final class SuppressionClient {
     private static LocalPlayer player;
     private static long lastUpdate;
     private static float pressure;
-    private static float intensityMultiplier = 1.0f;
+    private static Intensity intensity = Intensity.DEFAULT;
     private static PostChain effect;
     private static boolean loadFailed;
     private static int width;
     private static int height;
 
-    static void receive(float strength, int intensity) {
-        intensityMultiplier = Mth.clamp(intensity, 0, Suppression.MAX_INTENSITY) / (float) Suppression.DEFAULT_INTENSITY;
-        if (intensityMultiplier == 0.0f) {
+    static void receive(float strength, int ruleValue) {
+        if (ruleValue <= 0) {
             pressure = 0.0f;
             return;
         }
-        if (!Float.isFinite(strength) || strength <= 0.0f || !updatePressure()) return;
+        // Apply elapsed time at the previous recovery rate before changing it.
+        boolean active = updatePressure();
+        intensity = Intensity.fromGameRule(ruleValue);
+        if (!active || !Float.isFinite(strength) || strength <= 0.0f) return;
         pressure += (1.0f - pressure) * 0.55f * Math.min(strength, 1.0f);
+    }
+
+    record Intensity(float visualMultiplier, float recoveryMultiplier) {
+        private static final Intensity DEFAULT = new Intensity(1.0f, 1.0f);
+
+        static Intensity fromGameRule(int value) {
+            int clamped = Mth.clamp(value, 0, Suppression.MAX_INTENSITY);
+            if (clamped <= Suppression.DEFAULT_INTENSITY) {
+                return new Intensity(clamped / (float) Suppression.DEFAULT_INTENSITY, 1.0f);
+            }
+            float aboveDefault = (clamped - Suppression.DEFAULT_INTENSITY)
+                    / (float) (Suppression.MAX_INTENSITY - Suppression.DEFAULT_INTENSITY);
+            return new Intensity(Mth.lerp(aboveDefault, 1.0f, 4.0f), Mth.lerp(aboveDefault, 1.0f, 1.7f));
+        }
     }
 
     private static boolean updatePressure() {
@@ -56,14 +72,15 @@ public final class SuppressionClient {
             pressure = 0.0f;
             return false;
         }
-        pressure = Math.max(0.0f, pressure - (now - lastUpdate) / (float) SuppressionConfig.RECOVERY_MILLIS.get());
+        float recoveryMillis = SuppressionConfig.RECOVERY_MILLIS.get() * intensity.recoveryMultiplier();
+        pressure = Math.max(0.0f, pressure - (now - lastUpdate) / recoveryMillis);
         lastUpdate = now;
         return true;
     }
 
     public static void render() {
         if (!updatePressure() || pressure <= 0.0f || loadFailed) return;
-        float scaledPressure = pressure * intensityMultiplier;
+        float scaledPressure = pressure * intensity.visualMultiplier();
         float vignette = Math.min(1.0f, scaledPressure * SuppressionConfig.VIGNETTE.get().floatValue());
         float blur = scaledPressure * SuppressionConfig.BLUR.get().floatValue();
         float colorShift = scaledPressure * SuppressionConfig.CHROMATIC_ABERRATION.get().floatValue();
@@ -130,7 +147,7 @@ public final class SuppressionClient {
     @SubscribeEvent
     static void disconnect(ClientPlayerNetworkEvent.LoggingOut event) {
         pressure = 0.0f;
-        intensityMultiplier = 1.0f;
+        intensity = Intensity.DEFAULT;
         player = null;
         level = null;
     }

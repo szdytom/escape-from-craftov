@@ -4,7 +4,7 @@ license="GPL-3.0-only"
 
 [[mods]]
 modId="tacz_craftov_suppression"
-version="1.0.0"
+version="1.0.1"
 displayName="TaCZ Craftov Suppression"
 description="Configurable screen effects for TaCZ bullet near misses."
 

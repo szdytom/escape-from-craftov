@@ -16,7 +16,7 @@ WEIGHT = "craftov-weight-1.0.4"
 RARITY = "craftov-rarity-overrider-1.1.0"
 LOOT_BEAMS = "lootbeams-craftov-fork-1.0.0"
 TRADE_UI = "trade-ui-1.0.0"
-SUPPRESSION = "tacz-craftov-suppression-1.0.0"
+SUPPRESSION = "tacz-craftov-suppression-1.0.1"
 WEIGHT_RULES = "src/main/resources/data/craftov_weight/weight_rules.json"
 
 DEPENDENCY_LABELS = {
