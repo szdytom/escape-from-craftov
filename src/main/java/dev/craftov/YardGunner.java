@@ -67,6 +67,8 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
     private static final EntityDataAccessor<Integer> FACTION =
             SynchedEntityData.defineId(YardGunner.class, EntityDataSerializers.INT);
     private static final Faction[] FACTIONS = Faction.values();
+    private static final List<EquipmentSlot> ARMOR_SLOTS = List.of(
+            EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET);
     private static final List<Holder<Potion>> HEALING_POTIONS = List.of(Potions.HEALING, Potions.STRONG_HEALING,
             Potions.REGENERATION, Potions.LONG_REGENERATION, Potions.STRONG_REGENERATION);
     private static final String INVENTORY_TAG = "CraftovInventory";
@@ -261,6 +263,8 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
         nextRivalScan = tickCount + 44 + getRandom().nextInt(84);
         minX = encounter.minX();
         maxX = encounter.maxX();
+        // Raid drops collect worn armor along with the gunner's carried loot.
+        for (EquipmentSlot slot : ARMOR_SLOTS) setDropChance(slot, 0);
         if (!fresh) {
             if (weapon instanceof RaidConfig.Gun gun) {
                 gun.applyFireMode(getMainHandItem());
@@ -288,21 +292,30 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
             inventory.addItem(stack);
         }
         setDropChance(EquipmentSlot.OFFHAND, 0);
-        if (profile.armor() > 0) {
-            var armor = profile.armor() == 2 ? Items.IRON_CHESTPLATE : Items.LEATHER_CHESTPLATE;
-            setItemSlot(EquipmentSlot.CHEST, new ItemStack(armor));
-            setDropChance(EquipmentSlot.CHEST, 0);
-        }
-        if (duty == RaidEncounters.Duty.BRIDGE_GUARD || duty == RaidEncounters.Duty.FURNACE_WARDEN
-                || duty == RaidEncounters.Duty.WARDEN_ESCORT) {
-            setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.CHAINMAIL_HELMET));
-            setDropChance(EquipmentSlot.HEAD, 0);
-        }
-        if (isBomber()) {
-            setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.GOLDEN_HELMET));
-            setDropChance(EquipmentSlot.HEAD, 0);
-        }
+        equipArmor(profile.armor());
         if (weapon instanceof RaidConfig.Gun) IGunOperator.fromLivingEntity(this).draw(this::getMainHandItem);
+    }
+
+    private void equipArmor(int armor) {
+        boolean iron = armor == 2;
+        switch (duty) {
+            case BRIDGE_GUARD, FURNACE_WARDEN, WARDEN_ESCORT ->
+                    setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.CHAINMAIL_HELMET));
+            case BOMBER -> setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.GOLDEN_HELMET));
+            default -> {
+                if (armor > 0 && getRandom().nextInt(100) < 50) {
+                    setItemSlot(EquipmentSlot.HEAD, new ItemStack(iron ? Items.IRON_HELMET : Items.LEATHER_HELMET));
+                }
+            }
+        }
+        if (armor == 0) return;
+        setItemSlot(EquipmentSlot.CHEST, new ItemStack(iron ? Items.IRON_CHESTPLATE : Items.LEATHER_CHESTPLATE));
+        if (getRandom().nextInt(100) < 30) {
+            setItemSlot(EquipmentSlot.LEGS, new ItemStack(iron ? Items.IRON_LEGGINGS : Items.LEATHER_LEGGINGS));
+        }
+        if (getRandom().nextInt(100) < 30) {
+            setItemSlot(EquipmentSlot.FEET, new ItemStack(iron ? Items.IRON_BOOTS : Items.LEATHER_BOOTS));
+        }
     }
 
     private int healingPotionChance(RaidConfig.Threat threat) {
@@ -1035,6 +1048,13 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
         inventory.clearContent();
         setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
         setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+        for (EquipmentSlot slot : ARMOR_SLOTS) {
+            ItemStack stack = getItemBySlot(slot);
+            if (stack.isEmpty()) continue;
+            if (stack.isDamageableItem()) stack.setDamageValue(getRandom().nextInt(stack.getMaxDamage()));
+            loot.add(stack);
+            setItemSlot(slot, ItemStack.EMPTY);
+        }
     }
 
     private void restoreBomberWeapons(RaidConfig.Enemy profile) {
