@@ -5,6 +5,7 @@ import com.tacz.guns.api.TimelessAPI;
 import com.tacz.guns.api.entity.IGunOperator;
 import com.tacz.guns.api.entity.ShootResult;
 import com.tacz.guns.api.item.IGun;
+import com.tacz.guns.util.AttachmentDataUtils;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
@@ -36,8 +37,7 @@ public final class SentryFire {
         if (gun == null) return ShootResult.NOT_GUN;
         var gunId = gun.getGunId(stack);
         var index = TimelessAPI.getCommonGunIndex(gunId).orElse(null);
-        var uzi = TimelessAPI.getCommonGunIndex(UZI).orElse(null);
-        if (index == null || uzi == null) return ShootResult.ID_NOT_EXIST;
+        if (index == null) return ShootResult.ID_NOT_EXIST;
         if (turret.usesMagazine() && !turret.gunHasAmmo()) return ShootResult.NO_AMMO;
         if (turret.tickCount < nextDecisionTick) return ShootResult.COOL_DOWN;
 
@@ -52,8 +52,31 @@ public final class SentryFire {
 
         var torso = target.getBoundingBox().getCenter();
         double distance = muzzle.distanceTo(torso);
-        double uziDamage = SentryDamageBudget.damageAt(uzi.getBulletData(), distance);
-        double credit = directCredit + SentryDamageBudget.directShare(distance, uziDamage);
+        var data = index.getGunData();
+        long interval = data.getShootInterval(turret, gun.getFireMode(stack), stack);
+        var tier = CinderSentries.tier(turret);
+        // Building turrets budget a tick for the AI to see TaCZ's synced cooldown expire.
+        int shotTicks = 1 + (int) (tier == null ? interval / 50 : Math.ceilDiv(interval, 50));
+        double reloadTicksPerRound = 0;
+        double directShare;
+        if (tier == null) {
+            var uzi = TimelessAPI.getCommonGunIndex(UZI).orElse(null);
+            if (uzi == null) return ShootResult.ID_NOT_EXIST;
+            double uziDamage = SentryDamageBudget.damageAt(uzi.getBulletData(), distance);
+            directShare = SentryDamageBudget.directShare(distance, uziDamage);
+            if (turret.usesMagazine()) reloadTicksPerRound = UZI.equals(gunId) ? 3 : 2;
+        } else {
+            if (turret.usesMagazine()) {
+                int magazine = Math.max(1, AttachmentDataUtils.getAmmoCountWithAttachment(stack, data));
+                int reloadTicks = 2 + (int) Math.ceil(20 * data.getReloadData().getCooldown().getEmptyTime()
+                        / turret.reloadSpeed());
+                reloadTicksPerRound = Math.max(0, reloadTicks - shotTicks) / (double) magazine;
+            }
+            double damage = SentryDamageBudget.damageAt(index.getBulletData(), distance);
+            directShare = SentryDamageBudget.buildingDirectShare(tier, distance, damage, shotTicks + reloadTicksPerRound);
+        }
+
+        double credit = directCredit + directShare;
         boolean direct = credit >= 1;
         var path = new ShotPath(turret, target, aim, muzzle, inherited, movement);
         Vec3 direction = direct ? path.direction(torso, 0, 0) : null;
@@ -61,10 +84,8 @@ public final class SentryFire {
         double remainingCredit = direct ? credit - 1 : credit;
         if (direction == null) {
             // Spend the blocked slot so a narrow opening cannot stall later direct shots.
-            long interval = index.getGunData().getShootInterval(turret, gun.getFireMode(stack), stack);
             // No round was spent, so budget the skipped round's share of reload time here.
-            int reloadTicksPerRound = turret.usesMagazine() ? (UZI.equals(gunId) ? 3 : 2) : 0;
-            nextDecisionTick = turret.tickCount + (int) (interval / 50) + 1 + reloadTicksPerRound;
+            nextDecisionTick = turret.tickCount + shotTicks + (int) Math.ceil(reloadTicksPerRound);
             directCredit = remainingCredit;
             return ShootResult.UNKNOWN_FAIL;
         }

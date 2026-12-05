@@ -8,7 +8,9 @@ import com.tacz.guns.api.item.builder.AmmoItemBuilder;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
@@ -16,6 +18,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
@@ -33,26 +36,33 @@ final class RaidSentries {
     static void placeBridge(ServerLevel level, RaidLayout.Layout layout, CinderBridge bridge) {
         var loadout = Craftov.id(bridge.deep(layout) ? "bridge_vector" : "bridge_uzi");
         for (var mount : bridge.mounts(layout)) {
-            BlockPos pos = mount.pos();
-            var support = pos.relative(mount.support());
-            if (!level.isEmptyBlock(pos)
-                    || !level.getBlockState(support).isFaceSturdy(level, support, mount.support().getOpposite())) {
-                throw new IllegalStateException("Invalid fortress sentry mount at " + pos);
-            }
-            var turret = EntityTypeRegistry.SENTRY.get().create(level);
-            if (turret == null) throw new IllegalStateException("Could not create fortress sentry at " + pos);
-            var origin = Vec3.atBottomCenterOf(pos);
-            turret.moveTo(origin.x, origin.y, origin.z, mount.yaw(), 0);
-            turret.setYHeadRot(mount.yaw());
-            turret.setYBodyRot(mount.yaw());
-            turret.setAttachFace(mount.support());
-            turret.setLoadout(loadout);
-            turret.finalizeSpawn(level, level.getCurrentDifficultyAt(pos), MobSpawnType.STRUCTURE, null);
-            turret.setInfiniteAmmo(true);
-            turret.setPersistenceRequired();
-            if (turret.getGunStack().isEmpty() || !level.addFreshEntity(turret)) {
-                throw new IllegalStateException("Could not deploy fortress sentry with " + loadout + " at " + pos);
-            }
+            place(level, mount.pos(), mount.support(), mount.yaw(), loadout, turret -> {});
+        }
+    }
+
+    static boolean canMount(ServerLevel level, BlockPos pos, Direction face) {
+        var support = pos.relative(face);
+        return level.isEmptyBlock(pos) && Block.isFaceFull(level.getBlockState(support).getCollisionShape(level, support),
+                face.getOpposite());
+    }
+
+    static void place(ServerLevel level, BlockPos pos, Direction face, float yaw, ResourceLocation loadout,
+                      Consumer<TurretEntity> configure) {
+        if (!canMount(level, pos, face)) throw new IllegalStateException("Invalid sentry mount at " + pos);
+        var turret = EntityTypeRegistry.SENTRY.get().create(level);
+        if (turret == null) throw new IllegalStateException("Could not create sentry at " + pos);
+        var origin = Vec3.atBottomCenterOf(pos);
+        turret.moveTo(origin.x, origin.y, origin.z, yaw, 0);
+        turret.setYHeadRot(yaw);
+        turret.setYBodyRot(yaw);
+        turret.setAttachFace(face);
+        turret.setLoadout(loadout);
+        turret.finalizeSpawn(level, level.getCurrentDifficultyAt(pos), MobSpawnType.STRUCTURE, null);
+        turret.setInfiniteAmmo(true);
+        turret.setPersistenceRequired();
+        configure.accept(turret);
+        if (turret.getGunStack().isEmpty() || !level.addFreshEntity(turret)) {
+            throw new IllegalStateException("Could not deploy sentry with " + loadout + " at " + pos);
         }
     }
 
@@ -85,6 +95,7 @@ final class RaidSentries {
                 .create(LootContextParamSets.ENTITY);
         var loot = new ArrayList<ItemStack>(level.getServer().reloadableRegistries().getLootTable(table)
                 .getRandomItems(context));
+        if (CinderSentries.isBuildingSentry(turret)) return loot;
 
         var weapon = turret.getGunStack().copy();
         if (weapon.isEmpty()) {

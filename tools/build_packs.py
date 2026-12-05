@@ -635,6 +635,7 @@ def cinder_module(role, name, w, d, design):
         "citadel": (c - 3, 2, 1),
     }[design]
     cinder_sign(s, name, *sign)
+    cinder_structures.add_sentry_anchors(s, design)
     return finish_cinder_module(s, name, role, c, w, d, loot, design)
 
 
@@ -733,6 +734,23 @@ def sentry_loot(gameplay):
             "type": "minecraft:entity",
             "pools": [loot_table([(material, 1, count)], 1, ())["pools"][0]
                       for material, count in materials],
+        }
+
+
+def sentry_loadouts(gameplay):
+    presets = {
+        "bridge_uzi": ("uzi", 70),
+        "bridge_vector": ("vector45", 70),
+        "building_uzi": ("uzi", 24),
+        "building_mp5": ("hk_mp5a5", 24),
+        "building_vector": ("vector45", 30),
+        "building_g36k": ("g36k", 30),
+        "building_m4": ("m4a1", 30),
+    }
+    for name, (gun_id, distance) in presets.items():
+        gameplay[f"data/craftov/sentry_loadouts/{name}.json"] = {
+            "types": ["tactical"], "hostile": True, "guns": [{"gun": f"tacz:{gun_id}"}],
+            "range": distance, "gun_drop_chance": 0,
         }
 
 
@@ -983,11 +1001,7 @@ def build(destination, world_preset=None):
         "types": ["tactical"], "hostile": True, "guns": [{"gun": "tacz:m4a1"}],
         "range": 24, "ammo": {"min": 48, "max": 48}, "gun_drop_chance": 0,
     }
-    for name, gun_id in (("bridge_uzi", "tacz:uzi"), ("bridge_vector", "tacz:vector45")):
-        gameplay[f"data/craftov/sentry_loadouts/{name}.json"] = {
-            "types": ["tactical"], "hostile": True, "guns": [{"gun": gun_id}],
-            "range": 70, "gun_drop_chance": 0,
-        }
+    sentry_loadouts(gameplay)
     cover_templates = Path(__file__).with_name("cover_templates")
     for template in cover_templates.glob("*/*/*.nbt"):
         path = template.relative_to(cover_templates).as_posix()
@@ -1087,6 +1101,8 @@ def build(destination, world_preset=None):
             world[f"data/craftov/structure/cinder/{key}.nbt"] = template.encode()
             entry = {"id": f"craftov:cinder/{key}", "role": role, "size": template.size,
                      "loot": loot, "posts": posts}
+            if role in ("FREIGHT", "BONDED", "HIGH"):
+                entry["sentry_mounts"] = cinder_structures.sentry_mounts(template, design)
             if role == "START":
                 entry["deployment_floor"] = 1
             if role == "EXIT":

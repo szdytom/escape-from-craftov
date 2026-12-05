@@ -1661,6 +1661,7 @@ final class RaidServer {
             next.site = site;
             if (next.destination == RaidDestination.CINDER) {
                 for (var bridge : CinderBridge.in(layout)) RaidSentries.placeBridge(arena, layout, bridge);
+                CinderSentries.place(arena, district, layout, next.seed);
                 next.blazes = new CinderBlazes(arena, layout, next.seed);
             }
         } catch (RuntimeException failure) {

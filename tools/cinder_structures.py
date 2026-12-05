@@ -1425,3 +1425,66 @@ def cinder_citadel(s, width, depth):
         s.block(x, 9, 4, TRIM)
         soul_lantern(s, x, 10, 4)
     return [(6, 1, 11), (right - 6, 1, 10), (c + 5, 1, rear - 5)]
+
+
+# Local coordinates and firing direction beneath the chosen canopies, roofs and beams.
+SENTRY_MOUNTS = {
+    "forge": [(10, 4, 2, "east"), (12, 4, 2, "west"), (4, 6, 5, "south"), (18, 6, 9, "west"),
+              (5, 6, 14, "east"), (17, 6, 19, "north"), (21, 3, 19, "north")],
+    "exchange": [(5, 8, 12, "east"), (15, 8, 12, "west"), (3, 8, 7, "south"), (17, 8, 11, "west"),
+                 (3, 8, 17, "east"), (17, 8, 20, "north"), (5, 4, 1, "east"), (15, 4, 1, "west")],
+    "quartz": [(10, 4, 2, "east"), (12, 4, 2, "west"), (4, 6, 5, "south"), (18, 6, 8, "west"),
+               (6, 6, 12, "east"), (17, 6, 17, "north"), (21, 3, 17, "north")],
+    "slag": [(5, 6, 3, "east"), (13, 6, 3, "west"), (4, 5, 8, "east"), (14, 5, 11, "west"),
+             (7, 5, 15, "south"), (11, 5, 19, "north"), (6, 6, 3, "south")],
+    "reservoir": [(6, 5, 3, "east"), (16, 5, 3, "west"), (6, 5, 12, "east"), (16, 5, 12, "west"),
+                  (9, 5, 12, "south"), (13, 5, 12, "north"), (2, 5, 9, "south"), (20, 5, 16, "north")],
+    "pilgrim": [(4, 7, 3, "south"), (12, 7, 3, "south"), (4, 7, 8, "east"), (12, 7, 13, "west"),
+                (4, 7, 18, "east"), (12, 7, 25, "north"), (4, 7, 25, "north")],
+    "docks": [(6, 8, 3, "south"), (14, 8, 3, "south"), (5, 8, 9, "east"), (15, 8, 9, "west"),
+              (5, 8, 15, "east"), (15, 8, 15, "west"), (6, 4, 7, "south"), (14, 4, 14, "north")],
+    "battery": [(6, 5, 2, "east"), (16, 5, 2, "west"), (7, 5, 8, "east"), (15, 5, 10, "west"),
+                (6, 5, 15, "east"), (16, 5, 16, "west"), (7, 5, 18, "east"), (15, 5, 18, "west")],
+    "bastion": [(9, 4, 2, "east"), (13, 4, 2, "west"), (5, 7, 7, "east"), (17, 7, 7, "west"),
+                (8, 7, 12, "east"), (15, 7, 17, "north"), (8, 7, 19, "east"), (16, 7, 19, "north")],
+    "reliquary": [(7, 5, 2, "east"), (11, 5, 2, "west"), (5, 5, 7, "east"), (13, 5, 8, "west"),
+                  (5, 5, 13, "east"), (13, 5, 15, "west"), (8, 5, 18, "north")],
+    "belfry": [(4, 5, 4, "east"), (16, 5, 4, "west"), (5, 5, 8, "east"), (15, 5, 8, "west"),
+               (4, 5, 11, "east"), (16, 5, 11, "west"), (9, 5, 19, "north"), (11, 5, 19, "north")],
+    "redoubt": [(9, 4, 2, "east"), (13, 4, 2, "west"), (6, 6, 6, "east"), (16, 6, 6, "west"),
+                (6, 6, 12, "east"), (16, 6, 14, "west"), (8, 6, 19, "north"), (14, 6, 19, "north")],
+    "tribunal": [(7, 8, 4, "east"), (13, 8, 4, "west"), (5, 8, 8, "east"), (15, 8, 8, "west"),
+                 (5, 8, 14, "east"), (15, 8, 14, "west"), (8, 8, 20, "north"), (12, 8, 20, "north")],
+    "citadel": [(11, 5, 2, "east"), (15, 5, 2, "west"), (9, 9, 9, "east"), (17, 9, 9, "west")],
+}
+
+
+def add_sentry_anchors(s, design):
+    # Replace small sections of slab roofs with solid mounting surfaces.
+    if design in ("forge", "quartz"):
+        for x, y, z, _ in SENTRY_MOUNTS[design][2:6]:
+            s.block(x, y + 1, z, BRICK if design == "forge" else "quartz_bricks")
+    if design == "exchange":
+        for x, y, z, _ in SENTRY_MOUNTS[design][2:]:
+            s.block(x, y + 1, z, "warped_planks")
+    if design == "slag":
+        # Brackets reach from the side walls over the troughs to the dry aisle.
+        for x, y, z, _ in SENTRY_MOUNTS[design][2:6]:
+            wall = 3 if x < s.size[0] // 2 else s.size[0] - 4
+            s.box(min(x, wall), y + 1, z, max(x, wall), y + 1, z, BRICK)
+
+
+def sentry_mounts(s, design):
+    mounts = SENTRY_MOUNTS[design]
+    positions = [(x, y, z) for x, y, z, _ in mounts]
+    expected = (4,) if design == "citadel" else (7, 8)
+    if len(mounts) not in expected or len(set(positions)) != len(mounts):
+        raise ValueError((design, "invalid sentry mount count"))
+    anchors = {BRICK, RED, BASALT, "nether_bricks", "quartz_bricks", "smooth_quartz",
+               "warped_planks", "obsidian", "gold_block"}
+    for x, y, z in positions:
+        local = s.blocks.get((x, y, z), ("air",))[0]
+        support = s.blocks.get((x, y + 1, z), ("air",))[0]
+        if local != "air" or support not in anchors:
+            raise ValueError((design, (x, y, z), "blocked or unsupported sentry mount", local, support))
+    return [{"pos": [x, y, z], "facing": facing} for x, y, z, facing in mounts]

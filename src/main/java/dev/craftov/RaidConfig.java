@@ -22,6 +22,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.Vec3i;
 import net.minecraft.core.component.DataComponents;
@@ -91,7 +92,8 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
     record Base(ResourceLocation structure, BlockPos origin, BlockPos spawn, BlockPos trader,
                 Map<Station, BlockPos> stations) {}
     record Module(ResourceLocation structure, RaidLayout.Footprint footprint,
-                  List<BlockPos> loot, List<BlockPos> posts, int deploymentFloor, int controlX, int controlFloor, int controlDepth) {}
+                  List<BlockPos> loot, List<BlockPos> posts, List<CinderSentries.Mount> sentryMounts,
+                  int deploymentFloor, int controlX, int controlFloor, int controlDepth) {}
     record District(Map<RaidLayout.Role, List<Module>> modules, Map<RaidLayout.Role, DistrictLoot> loot) {}
     static final ResourceLocation CHEST = ResourceLocation.withDefaultNamespace("chest");
 
@@ -394,6 +396,7 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
                     && size.getY() > 3 && size.getY() <= maxHeight, "Incorrect dimensions for " + structure);
             var loot = modulePoints(module, "loot", size, structure);
             var posts = modulePoints(module, "posts", size, structure);
+            var sentryMounts = sentryMounts(module, size, structure);
             require(role == RaidLayout.Role.EXIT || !loot.isEmpty(), "Missing loot positions: " + structure);
             int requiredPosts = switch (role) {
                 case START, EXIT -> 0;
@@ -410,13 +413,32 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
             require(controlDepth > 0 && controlDepth < size.getZ() - 1, "Invalid control depth: " + structure);
             require(controlFloor >= 0 && controlFloor + 2 < size.getY(), "Invalid control floor: " + structure);
             modules.computeIfAbsent(role, ignored -> new ArrayList<>()).add(new Module(structure,
-                    new RaidLayout.Footprint(size.getX(), size.getZ()), loot, posts, deploymentFloor, controlX, controlFloor, controlDepth));
+                    new RaidLayout.Footprint(size.getX(), size.getZ()), loot, posts, sentryMounts,
+                    deploymentFloor, controlX, controlFloor, controlDepth));
         }
         for (RaidLayout.Role role : RaidLayout.Role.values()) {
             require(modules.containsKey(role), "Missing module role " + role);
         }
         modules.replaceAll((role, choices) -> List.copyOf(choices));
         return Map.copyOf(modules);
+    }
+
+    private static List<CinderSentries.Mount> sentryMounts(JsonObject module, Vec3i size, ResourceLocation structure) {
+        if (!module.has("sentry_mounts")) return List.of();
+        var mounts = new ArrayList<CinderSentries.Mount>();
+        for (var value : module.getAsJsonArray("sentry_mounts")) {
+            var mount = value.getAsJsonObject();
+            var offset = pos(mount.get("pos"));
+            var facing = Direction.byName(str(mount, "facing"));
+            require(facing != null && facing.getAxis().isHorizontal() && offset.getX() >= 0
+                            && offset.getX() < size.getX() && offset.getZ() >= 0 && offset.getZ() < size.getZ()
+                            && offset.getY() >= 3 && offset.getY() < size.getY() - 1,
+                    "Invalid sentry mount in " + structure + ": " + mount);
+            require(mounts.stream().noneMatch(existing -> existing.offset().equals(offset)),
+                    "Duplicate sentry mount in " + structure + ": " + offset);
+            mounts.add(new CinderSentries.Mount(offset, facing));
+        }
+        return List.copyOf(mounts);
     }
 
     private static List<BlockPos> modulePoints(JsonObject module, String key, Vec3i size, ResourceLocation structure) {

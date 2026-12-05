@@ -16,6 +16,13 @@ final class SentryDamageBudget {
         return uziDamage > 0 ? Math.min(1, targetDps(distance) / (UZI_ROUNDS_PER_SECOND * uziDamage)) : 0;
     }
 
+    static double buildingDirectShare(CinderSentries.Tier tier, double distance, double damage,
+                                      double ticksPerRound) {
+        if (damage <= 0) return 0;
+        double targetDps = Mth.clampedLerp(tier.nearDps, tier.farDps, (distance - 8) / (tier.range - 8));
+        return Math.min(1, targetDps * ticksPerRound / (20 * damage));
+    }
+
     static double damageAt(BulletData bullet, double distance) {
         var extra = bullet.getExtraDamage();
         if (extra == null || extra.getDamageAdjust() == null || extra.getDamageAdjust().isEmpty()) {

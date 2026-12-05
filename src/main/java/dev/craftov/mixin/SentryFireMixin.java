@@ -3,6 +3,7 @@ package dev.craftov.mixin;
 import com.entropy.tacz_turrets.turret.TurretEntity;
 import com.tacz.guns.api.entity.IGunOperator;
 import com.tacz.guns.api.entity.ShootResult;
+import dev.craftov.CinderSentries;
 import dev.craftov.Craftov;
 import dev.craftov.NpcSuppressionShot;
 import dev.craftov.SentryFire;
@@ -28,8 +29,20 @@ abstract class SentryFireMixin implements NpcSuppressionShot {
     @Unique private boolean craftov$ballisticShot;
 
     @Inject(method = "isValidTarget", at = @At("HEAD"), cancellable = true)
-    private void craftov$excludeDownedPlayers(LivingEntity target, CallbackInfoReturnable<Boolean> callback) {
-        if (craftov$isDownedTarget(target)) callback.setReturnValue(false);
+    private void craftov$restrictTarget(LivingEntity target, CallbackInfoReturnable<Boolean> callback) {
+        var turret = (TurretEntity) (Object) this;
+        if (craftov$isDownedTarget(target) || !CinderSentries.permitsTarget(turret, target)) {
+            callback.setReturnValue(false);
+        }
+    }
+
+    @Inject(method = "canDamage", at = @At("HEAD"), cancellable = true)
+    private void craftov$keepBuildingFireInSector(LivingEntity target, CallbackInfoReturnable<Boolean> callback) {
+        var turret = (TurretEntity) (Object) this;
+        if (CinderSentries.isBuildingSentry(turret)
+                && (craftov$isDownedTarget(target) || !CinderSentries.permitsTarget(turret, target))) {
+            callback.setReturnValue(false);
+        }
     }
 
     @Inject(method = "reloadSpeed", at = @At("RETURN"), cancellable = true)
@@ -39,6 +52,8 @@ abstract class SentryFireMixin implements NpcSuppressionShot {
             // TaCZ Turrets multiplies reload elapsed time by this value. The faster
             // reload keeps Vector ahead of the UZI through its 5-damage range band.
             callback.setReturnValue(callback.getReturnValueD() * 1.8);
+        } else if (CinderSentries.isBuildingSentry(turret)) {
+            callback.setReturnValue(callback.getReturnValueD() * CinderSentries.reloadSpeed(turret));
         }
     }
 
@@ -50,8 +65,13 @@ abstract class SentryFireMixin implements NpcSuppressionShot {
             callback.setReturnValue(ShootResult.UNKNOWN_FAIL);
             return;
         }
-        if (!turret.isSentry() || !SentryFire.isBridgeLoadout(loadout)
-                || !(target instanceof Player player)) return;
+        boolean building = CinderSentries.isBuildingSentry(turret);
+        if (building && !CinderSentries.permitsTarget(turret, target)) {
+            callback.setReturnValue(ShootResult.UNKNOWN_FAIL);
+            return;
+        }
+        if (!(target instanceof Player player) || !turret.isSentry()
+                || (!building && !SentryFire.isBridgeLoadout(loadout))) return;
         if (craftov$sentryFire == null) craftov$sentryFire = new SentryFire(turret.getRandom().nextDouble());
         craftov$ballisticShot = true;
         try {
