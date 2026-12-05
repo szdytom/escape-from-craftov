@@ -60,7 +60,7 @@ final class CinderEncounters {
                     Craftov.LOG.warn("No usable bridge sentry post at {} end of {}", west ? "west" : "east", crossing);
                     continue;
                 }
-                encounters.add(onPost(profile, Duty.BRIDGE_SENTRY, station.cover(), List.of(station.cover(), station.firing()),
+                encounters.add(onPost(profile, Duty.BRIDGE_SENTRY, station.cover(), station.route(),
                         start, station.entrance(), station.area(), encounters.size()));
             }
         }

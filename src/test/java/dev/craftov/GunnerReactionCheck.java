@@ -5,6 +5,7 @@ import java.util.Map;
 import net.minecraft.SharedConstants;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.fml.loading.LoadingModList;
 
@@ -29,7 +30,9 @@ public final class GunnerReactionCheck {
         checkReaim();
         checkNewSightline();
         checkAmmoBudgets();
-        System.out.println("Validated gunner hearing, reaction and ammunition loot budgets.");
+        checkBridgeDirectShotChance();
+        checkBridgeSuppression();
+        System.out.println("Validated gunner hearing, reaction, ammunition loot budgets and bridge suppression aim.");
     }
 
     private static void checkShotHearing() {
@@ -37,6 +40,46 @@ public final class GunnerReactionCheck {
         require(YardGunner.shotHearingRange(49, 22) == 27, "SOCOM suppression should cut patrol hearing by 22 blocks");
         require(YardGunner.shotHearingRange(66, 22) == 44, "A marksman should hear the same shot from farther away");
         require(YardGunner.shotHearingRange(36, 40) == 0, "Suppression beyond a gunner's hearing range should mute the shot");
+    }
+
+    private static void checkBridgeDirectShotChance() {
+        for (double[] sample : new double[][] {{8, 0.60}, {15, 0.60}, {25, 0.50},
+                {35, 0.40}, {45.5, 0.295}, {55, 0.20}, {70, 0.20}}) {
+            double chance = BridgeSuppressionAim.directShotChance(sample[0]);
+            require(Math.abs(chance - sample[1]) < 1.0e-9,
+                    "Unexpected bridge sentry direct-shot chance at " + sample[0] + " blocks");
+        }
+    }
+
+    private static void checkBridgeSuppression() {
+        var muzzle = new Vec3(0, 4, 0);
+        // Cover the slowest and fastest bridge-sentry rounds, and both strafe directions.
+        for (var aim : List.of(new BridgeSuppressionAim(9.0, 0.15, 0.98),
+                new BridgeSuppressionAim(17.5, 0.15, 0.985))) {
+            for (int distance : new int[] {8, 35, 69}) {
+                for (int side : new int[] {-1, 1}) {
+                    var eye = new Vec3(distance, side < 0 ? 1.27 : 1.62, 0);
+                    var hitbox = new AABB(distance - 0.3, 0, -0.3, distance + 0.3, eye.y + 0.18, 0.3);
+                    var motion = new Vec3(0, 0, side * 0.24);
+                    var pass = BridgeSuppressionAim.passingPoint(muzzle, eye, -side * 0.85);
+                    var velocity = aim.direction(muzzle, pass, motion).normalize().scale(aim.speed()).add(motion);
+                    var position = muzzle;
+                    boolean nearMiss = false;
+                    for (int tick = 0; tick < 20 && position.x < eye.x; tick++) {
+                        var end = position.add(velocity);
+                        require(hitbox.clip(position, end).isEmpty(), "A suppression round should miss the target hitbox");
+                        if (end.x >= eye.x) {
+                            var crossing = position.lerp(end, (eye.x - position.x) / velocity.x);
+                            nearMiss = crossing.distanceToSqr(pass) < 0.05 * 0.05
+                                    && crossing.distanceToSqr(eye) < 1.5 * 1.5;
+                        }
+                        position = end;
+                        velocity = velocity.scale(aim.drag()).add(0, -aim.gravity(), 0);
+                    }
+                    require(nearMiss, "A strafe shot must pass within suppression range at " + distance + " blocks");
+                }
+            }
+        }
     }
 
     private static void checkAmmoBudgets() {
