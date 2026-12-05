@@ -1,10 +1,45 @@
 package dev.craftov;
 
+import com.tacz.guns.api.GunProperties;
+import com.tacz.guns.api.entity.IGunOperator;
+import com.tacz.guns.config.common.AmmoConfig;
+import com.tacz.guns.resource.index.CommonGunIndex;
+import dev.craftovsuppression.Suppression;
+import java.util.function.DoubleSupplier;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.fml.ModList;
 
 record SuppressionAim(double speed, double gravity, double drag) {
     record Trajectory(Vec3 direction, double travelTicks) {}
+
+    static SuppressionAim forGun(IGunOperator operator, CommonGunIndex index) {
+        var bullet = index.getBulletData();
+        var cache = operator.getCacheProperty();
+        Float ammoSpeed = cache == null ? null : cache.getCache(GunProperties.AMMO_SPEED);
+        double speed = (ammoSpeed == null ? bullet.getSpeed() : ammoSpeed)
+                * AmmoConfig.GLOBAL_BULLET_SPEED_MODIFIER.get() / 20;
+        return new SuppressionAim(speed, bullet.getGravity(), 1 - bullet.getFriction());
+    }
+
+    static double nearMissRadius() {
+        return RadiusSetting.VALUE.getAsDouble();
+    }
+
+    private static final class RadiusSetting {
+        private static final DoubleSupplier VALUE = supplier();
+
+        private static DoubleSupplier supplier() {
+            if (ModList.get().isLoaded("tacz_craftov_suppression")) {
+                try {
+                    return Suppression::nearMissRadius;
+                } catch (NoSuchMethodError olderSuppressionMod) {
+                    // Older standalone builds still use the default radius.
+                }
+            }
+            return () -> Suppression.DEFAULT_RADIUS;
+        }
+    }
 
     static Vec3 passingPoint(Vec3 muzzle, Vec3 eye, double offset, int side) {
         Vec3 toward = eye.subtract(muzzle);

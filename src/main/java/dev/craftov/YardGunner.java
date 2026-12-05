@@ -10,7 +10,6 @@ import com.tacz.guns.resource.index.CommonGunIndex;
 import com.tacz.guns.resource.pojo.data.gun.GunFireModeAdjustData;
 import com.tacz.guns.resource.pojo.data.gun.InaccuracyType;
 import com.tacz.guns.util.time.GunTime;
-import dev.craftovsuppression.Suppression;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashSet;
@@ -20,7 +19,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.DoubleSupplier;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -64,7 +62,6 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.fml.ModList;
 
 final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSuppressionShot {
     private static final EntityDataAccessor<Integer> FACTION =
@@ -1079,21 +1076,6 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
         };
     }
 
-    private static final class SuppressionSettings {
-        private static final DoubleSupplier RADIUS = radiusSupplier();
-
-        private static DoubleSupplier radiusSupplier() {
-            if (ModList.get().isLoaded("tacz_craftov_suppression")) {
-                try {
-                    return Suppression::nearMissRadius;
-                } catch (NoSuchMethodError olderSuppressionMod) {
-                    // Older standalone builds still use the default radius.
-                }
-            }
-            return () -> Suppression.DEFAULT_RADIUS;
-        }
-    }
-
     @Override
     public float adjustNpcShotSpread(float spread) {
         if (firingSuppressionShot) return 0;
@@ -1185,13 +1167,8 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
     }
 
     private Vec3 suppressionDirection(IGunOperator operator, CommonGunIndex index, LivingEntity target) {
-        var bullet = index.getBulletData();
-        var cache = operator.getCacheProperty();
-        Float ammoSpeed = cache == null ? null : cache.getCache(GunProperties.AMMO_SPEED);
-        double speed = (ammoSpeed == null ? bullet.getSpeed() : ammoSpeed)
-                * AmmoConfig.GLOBAL_BULLET_SPEED_MODIFIER.get() / 20;
-        if (speed <= 0) return null;
-        var aim = new SuppressionAim(speed, bullet.getGravity(), 1 - bullet.getFriction());
+        var aim = SuppressionAim.forGun(operator, index);
+        if (aim.speed() <= 0) return null;
         var eye = target.getEyePosition();
         // TaCZ spawns bullets halfway between the shooter's previous and current positions.
         var muzzle = getEyePosition().lerp(new Vec3(xOld, yOld + getEyeHeight(), zOld), 0.5);
@@ -1199,12 +1176,12 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
         if (onGround()) inherited = inherited.multiply(1, 0, 1);
         var movement = target.getKnownMovement();
         if (movement.lengthSqr() > 0.55 * 0.55) movement = movement.normalize().scale(0.55);
-        double radius = Math.max(0.95, SuppressionSettings.RADIUS.getAsDouble());
+        double radius = Math.max(0.95, SuppressionAim.nearMissRadius());
         double offset = radius * (0.55 + 0.20 * getRandom().nextDouble());
         int firstSide = getRandom().nextInt(3);
         for (int n = 0; n < 3; n++) {
             int side = (firstSide + n) % 3 - 1;
-            double travel = muzzle.distanceTo(eye) / speed;
+            double travel = muzzle.distanceTo(eye) / aim.speed();
             var anticipatedEye = eye.add(movement.scale(travel));
             var pass = SuppressionAim.passingPoint(muzzle, anticipatedEye, offset, side);
             var trajectory = aim.trajectory(muzzle, pass, inherited);

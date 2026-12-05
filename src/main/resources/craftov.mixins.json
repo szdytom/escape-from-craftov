@@ -19,6 +19,7 @@
     "AnvilMenuMixin",
     "GunAmmoUnloadMixin",
     "NpcShotSpreadMixin",
+    "SentryFireMixin",
     "GunSmithTableMixin",
     "QuestStatusesMixin",
     "ExperienceOrbMixin"

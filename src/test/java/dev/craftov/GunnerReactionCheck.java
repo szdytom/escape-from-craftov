@@ -31,10 +31,11 @@ public final class GunnerReactionCheck {
         checkNewSightline();
         checkAmmoBudgets();
         checkBridgeDirectShotChance();
+        checkSentryDamageBudget();
         checkBridgeSuppression();
         checkAutomaticSuppression();
         checkAutomaticFire();
-        System.out.println("Validated gunner hearing, reaction, ammunition loot budgets, suppression aim and automatic fire.");
+        System.out.println("Validated gunner hearing, reaction, ammunition loot budgets, suppression aim, automatic fire and sentry DPS.");
     }
 
     private static void checkShotHearing() {
@@ -50,6 +51,23 @@ public final class GunnerReactionCheck {
             double chance = BridgeSuppressionAim.directShotChance(sample[0]);
             require(Math.abs(chance - sample[1]) < 1.0e-9,
                     "Unexpected bridge sentry direct-shot chance at " + sample[0] + " blocks");
+        }
+    }
+
+    private static void checkSentryDamageBudget() {
+        require(SentryDamageBudget.targetDps(0) == 18 && SentryDamageBudget.targetDps(12) == 18
+                        && SentryDamageBudget.targetDps(41) == 11.5 && SentryDamageBudget.targetDps(70) == 5
+                        && SentryDamageBudget.targetDps(80) == 5,
+                "Sentry damage should taper linearly between its near and far budgets");
+        double roundsPerSecond = 20 / 5.85;
+        for (double[] sample : new double[][] {{12, 8.5}, {23.9, 8.5}, {24.1, 7.5}, {49.9, 7.5},
+                {50.1, 4}, {70, 4}}) {
+            double distance = sample[0];
+            double damage = sample[1];
+            double share = SentryDamageBudget.directShare(distance, damage);
+            require(share > 0 && share < 1, "Sentries should use both direct shots and suppression across their range");
+            require(Math.abs(share * damage * roundsPerSecond - SentryDamageBudget.targetDps(distance)) < 1.0e-6,
+                    "UZI damage falloff should be accounted for at " + distance + " blocks");
         }
     }
 
