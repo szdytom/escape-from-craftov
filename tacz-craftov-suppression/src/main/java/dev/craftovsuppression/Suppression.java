@@ -48,14 +48,18 @@ public final class Suppression {
     public Suppression(IEventBus modBus, ModContainer container) {
         container.registerConfig(ModConfig.Type.SERVER, SuppressionConfig.SERVER);
         container.registerConfig(ModConfig.Type.CLIENT, SuppressionConfig.CLIENT);
+        IncomingFire.register(modBus);
         modBus.addListener(Suppression::registerPayload);
         NeoForge.EVENT_BUS.addListener(Suppression::flush);
         NeoForge.EVENT_BUS.addListener((ServerStoppedEvent event) -> PENDING.clear());
     }
 
     private static void registerPayload(RegisterPayloadHandlersEvent event) {
-        event.registrar("2").optional().playToClient(Impulse.TYPE, Impulse.CODEC,
+        var registrar = event.registrar("2").optional();
+        registrar.playToClient(Impulse.TYPE, Impulse.CODEC,
                 (impulse, context) -> SuppressionClient.receive(impulse.strength(), impulse.intensity()));
+        registrar.playToClient(IncomingFire.Cue.TYPE, IncomingFire.Cue.CODEC,
+                (cue, context) -> IncomingFireHud.receive(cue));
     }
 
     @Nullable
@@ -63,20 +67,26 @@ public final class Suppression {
                                    @Nullable Entity hit, @Nullable Set<UUID> signaled) {
         if (!(bullet.level() instanceof ServerLevel level)
                 || !SuppressionConfig.SERVER.isLoaded() || !SuppressionConfig.ENABLED.get()
-                || level.getGameRules().getInt(INTENSITY) <= 0
                 || start.equals(end)) return signaled;
 
+        boolean suppress = level.getGameRules().getInt(INTENSITY) > 0;
+        float incomingYaw = IncomingFire.incomingYaw(end.subtract(start));
         double radius = SuppressionConfig.RADIUS.get();
         var bounds = new AABB(start, end).inflate(radius);
-        for (var player : level.getEntitiesOfClass(ServerPlayer.class, bounds, Suppression::canReceive)) {
+        for (var player : level.getEntitiesOfClass(ServerPlayer.class, bounds)) {
             if (player == hit || signaled != null && signaled.contains(player.getUUID())) continue;
+            boolean showSuppression = suppress && canReceive(player);
+            boolean showDirection = Float.isFinite(incomingYaw) && player != bullet.getOwner()
+                    && IncomingFire.canReceive(player);
+            if (!showSuppression && !showDirection) continue;
             Vec3 eye = player.getEyePosition();
             Vec3 nearest = NearMiss.passingPoint(start, end, eye, player.getBoundingBox(), radius);
             if (nearest == null || level.clip(new ClipContext(eye, nearest,
                     ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player)).getType() != HitResult.Type.MISS) continue;
 
             float strength = (float) (1.0 - eye.distanceTo(nearest) / radius);
-            PENDING.merge(player, strength, Math::max);
+            if (showSuppression) PENDING.merge(player, strength, Math::max);
+            if (showDirection) IncomingFire.nearMiss(player, bullet, incomingYaw, strength);
             if (signaled == null) signaled = new HashSet<>();
             signaled.add(player.getUUID());
         }
