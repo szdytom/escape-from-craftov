@@ -31,8 +31,6 @@ import static dev.craftov.RaidLayout.*;
 
 final class RaidPots {
     private static final int MIN_SPACING = 20;
-    private static final Rect SNOW_FACILITY = SnowLayout.OUTER.expand(12);
-    private static final Rect SNOW_APPROACH = SnowLayout.OUTER.expand(160);
     private static final Facing[] FACINGS = Facing.values();
 
     // Weights follow the shared NPC tiers from miscellaneous through jackpot.
@@ -181,9 +179,9 @@ final class RaidPots {
         var areas = new ArrayList<Rect>();
         var snow = layout.snow();
         if (snow != null) {
-            areas.add(SnowLayout.INNER.expand(3));
-            areas.add(SnowLayout.entry(SnowLayout.START).bounds().expand(20));
-            for (var exit : SnowLayout.EXITS) areas.add(SnowLayout.entry(exit).bounds().expand(16));
+            areas.add(snow.labBounds.expand(3));
+            areas.add(snow.deployment.bounds().expand(20));
+            for (var exit : snow.extractions) areas.add(exit.bounds().expand(16));
             for (var module : snow.outposts) areas.add(module.bounds().expand(3));
             for (var module : snow.service) areas.add(module.bounds().expand(3));
             for (var station : snow.stations) areas.add(station.headhouse().bounds().expand(4));
@@ -202,10 +200,7 @@ final class RaidPots {
     private static boolean dryGround(Layout layout, int x, int z) {
         var snow = layout.snow();
         if (snow != null) {
-            // Leave space alongside the perimeter wall and its gates.
-            var wall = SnowLayout.OUTER;
-            if (wall.expand(2).contains(x, z) && !wall.expand(-2).contains(x, z)) return false;
-            return !snow.lake(x, z) && !snow.peak(x, z);
+            return snow.wall(x, z) == 0 && !snow.lake(x, z) && !snow.peak(x, z);
         }
         var terrain = layout.terrain();
         return terrain.ground(x, z) > RaidTerrain.WATER && !terrain.lava(x, z) && !terrain.yard(x, z);
@@ -219,7 +214,7 @@ final class RaidPots {
         return switch (destination) {
             case YARD -> x < FREIGHT_START ? 0 : x < BONDED_START ? 1 : 2;
             case CINDER -> x < layout.terrain().river(z) ? 0 : x < layout.terrain().ridge(z) ? 1 : 2;
-            case SNOW -> SNOW_FACILITY.contains(x, z) ? 2 : SNOW_APPROACH.contains(x, z) ? 1 : 0;
+            case SNOW -> layout.snow().region(x, z);
         };
     }
 

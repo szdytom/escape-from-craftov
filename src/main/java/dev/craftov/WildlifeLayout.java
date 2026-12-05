@@ -137,15 +137,15 @@ final class WildlifeLayout {
         var woods = new ArrayList<BlockPos>();
         var slopes = new ArrayList<BlockPos>();
         var excluded = new ArrayList<RaidLayout.Rect>();
-        excluded.add(SnowLayout.OUTER.expand(18));
+        excluded.add(layout.labBounds.expand(18));
         layout.outposts.forEach(module -> excluded.add(module.bounds().expand(12)));
         layout.service.forEach(module -> excluded.add(module.bounds().expand(12)));
         layout.stations.forEach(station -> excluded.add(station.headhouse().bounds().expand(28)));
-        SnowLayout.EXITS.forEach(exit -> excluded.add(SnowLayout.entry(exit).bounds().expand(24)));
-        excluded.add(SnowLayout.entry(SnowLayout.START).bounds().expand(30));
+        layout.extractions.forEach(exit -> excluded.add(exit.bounds().expand(24)));
+        excluded.add(layout.deployment.bounds().expand(30));
         for (int z = 28; z < SnowLayout.EDGE - 28; z += 9) {
             for (int x = 28; x < SnowLayout.EDGE - 28; x += 9) {
-                if (layout.road(x, z) || layout.pad(x, z) || layout.lake(x, z) || layout.peak(x, z)
+                if (layout.road(x, z) || layout.wall(x, z) != 0 || layout.pad(x, z) || layout.lake(x, z) || layout.peak(x, z)
                         || contains(excluded, x, z)) continue;
                 var pos = new BlockPos(x, layout.ground(x, z) + 1, z);
                 var point = new RaidLayout.Point(x, z);

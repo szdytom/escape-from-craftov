@@ -189,7 +189,7 @@ final class RaidMapClient {
     }
 
     private static int[] palette() {
-        var colors = new int[RaidMap.SNOW_ROAD + 1];
+        var colors = new int[RaidMap.SNOW_WALL + 1];
         for (int region = 0; region < REGION_COLORS.length; region++) {
             int base = REGION_COLORS[region];
             for (int shade = 0; shade < RaidMap.LAND_SHADES; shade++) {
@@ -211,6 +211,7 @@ final class RaidMapClient {
         colors[RaidMap.SNOW] = FastColor.ABGR32.fromArgb32(0xFFBACBD3);
         colors[RaidMap.SNOW_HIGH] = FastColor.ABGR32.fromArgb32(0xFF738A9A);
         colors[RaidMap.ICE] = FastColor.ABGR32.fromArgb32(0xFF599AB9);
+        colors[RaidMap.SNOW_WALL] = FastColor.ABGR32.fromArgb32(0xFF303D49);
         colors[RaidMap.SNOW_ROAD] = FastColor.ABGR32.fromArgb32(0xFF66747C);
         return colors;
     }

@@ -14,8 +14,6 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProc
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 
 import static dev.craftov.SnowLayout.FLOOR;
-import static dev.craftov.SnowLayout.INNER;
-import static dev.craftov.SnowLayout.OUTER;
 
 final class SnowArchitecture {
     private static final StructureProcessor HALL_DETAILS = new StructureProcessor() {
@@ -54,27 +52,29 @@ final class SnowArchitecture {
         protected StructureProcessorType<?> getType() { return StructureProcessorType.NOP; }
     };
 
-    static void walls(ServerLevel level) {
-        place(level, "outer_wall", new BlockPos(OUTER.minX() - 2, FLOOR, OUTER.minZ() - 2),
-                new StructurePlaceSettings());
-        place(level, "inner_wall", new BlockPos(INNER.minX() - 2, FLOOR, INNER.minZ() - 2),
-                new StructurePlaceSettings());
-    }
-
     static void mainHalls(ServerLevel level, SnowLayout layout) {
-        hall(level, "main_hall", 420, 495, 579, 505, FLOOR, true);
-        hall(level, "main_hall", 429, 495, 570, 505, FLOOR + 8, true);
+        hall(level, "main_hall", layout.labPoint(420, 495), layout.labPoint(579, 505), FLOOR);
+        hall(level, "main_hall", layout.labPoint(429, 495), layout.labPoint(570, 505), FLOOR + 8);
         for (var link : layout.links) {
             int x = link.first().x();
             int minZ = Math.min(link.first().z(), link.second().z());
             int maxZ = Math.max(link.first().z(), link.second().z());
             hall(level, "room_connector", x - 3, minZ, x + 3, maxZ, link.floor(), false);
-            int spine = link.first().z() < 500 ? 495 : 505;
+            int spine = layout.lab.z() + (link.first().z() < layout.lab.z() ? -5 : 5);
             place(level, "hall_doorway", new BlockPos(x - 2, link.floor() + 1, spine), new StructurePlaceSettings());
         }
-        place(level, "lab_stairs", new BlockPos(426, FLOOR - 1, 502), new StructurePlaceSettings());
-        place(level, "lab_stairs", new BlockPos(573, FLOOR - 1, 502),
+        place(level, "lab_stairs", labPosition(layout, 426, FLOOR - 1, 502), new StructurePlaceSettings());
+        place(level, "lab_stairs", labPosition(layout, 573, FLOOR - 1, 502),
                 new StructurePlaceSettings().setMirror(Mirror.FRONT_BACK));
+    }
+
+    private static BlockPos labPosition(SnowLayout layout, int x, int y, int z) {
+        var point = layout.labPoint(x, z);
+        return new BlockPos(point.x(), y, point.z());
+    }
+
+    private static void hall(ServerLevel level, String name, RaidLayout.Point low, RaidLayout.Point high, int floor) {
+        hall(level, name, low.x(), low.z(), high.x(), high.z(), floor, true);
     }
 
     static void completeRooms(ServerLevel level, SnowLayout layout) {

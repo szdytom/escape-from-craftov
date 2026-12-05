@@ -14,21 +14,24 @@ public final class SnowLayoutCheck {
                 new HashSet<RaidLayout.Point>());
         var compositions = new HashSet<List<Module>>();
         var potCounts = new HashSet<Integer>();
-        for (long i = 0; i < 128; i++) {
-            long seed = (i % 2 == 0 ? i : -i) * 0x9E3779B97F4A7C15L;
+        for (long i = -3; i < 128; i++) {
+            long seed = i < 0 ? new long[]{42, 20261205, -314159265}[(int) i + 3]
+                    : (i % 2 == 0 ? i : -i) * 0x9E3779B97F4A7C15L;
             var layout = SnowLayout.generate(seed);
             var snow = layout.snow();
             var sites = new ArrayList<>(snow.outposts);
             snow.stations.forEach(station -> sites.add(station.headhouse()));
-            sites.add(SnowLayout.entry(START));
-            EXITS.forEach(exit -> sites.add(SnowLayout.entry(exit)));
-            var connected = connectedRoads(snow);
+            sites.addAll(snow.service);
+            sites.add(snow.deployment);
+            sites.addAll(snow.extractions);
+            var connected = connectedRoads(snow, null);
+            checkRings(snow, sites, seed, i < 0);
             for (int index = 0; index < sites.size(); index++) {
                 var site = sites.get(index);
                 var bounds = site.bounds();
                 require(inBounds(bounds.minX(), bounds.minZ()) && inBounds(bounds.maxX() - 1, bounds.maxZ() - 1),
                         seed, "Site outside map " + site);
-                require(!bounds.overlaps(OUTER), seed, "Site intersects outer laboratory " + site);
+                require(!bounds.overlaps(snow.labBounds), seed, "Site intersects outer laboratory " + site);
                 require(connected[site.door().z() * EDGE + site.door().x()], seed, "Road misses doorway " + site);
                 for (var other : sites.subList(index + 1, sites.size())) {
                     require(!bounds.overlaps(other.bounds()), seed, "Site collision " + site + " with " + other);
@@ -42,7 +45,7 @@ public final class SnowLayoutCheck {
                 var room = snow.rooms.get(index);
                 var bounds = room.bounds();
                 var link = snow.links.get(index);
-                require(INNER.contains(bounds.minX(), bounds.minZ()) && INNER.contains(bounds.maxX() - 1, bounds.maxZ() - 1),
+                require(snow.labBounds.contains(bounds.minX(), bounds.minZ()) && snow.labBounds.contains(bounds.maxX() - 1, bounds.maxZ() - 1),
                         seed, "Room outside inner walls " + room);
                 require(link.first().equals(room.door().step(room.front(), 1)) && link.floor() == room.floor(),
                         seed, "Corridor misses room " + room);
@@ -72,17 +75,18 @@ public final class SnowLayoutCheck {
             }
             require(snow.railDistance(snow.track.minX() - 2, snow.track.minZ() - 2) == 2,
                     seed, "Tunnel loses walking clearance at corner");
-            compositions.add(snow.rooms);
+            if (i >= 0) compositions.add(snow.rooms);
             if (i % 16 == 0) {
                 var repeat = SnowLayout.generate(seed).snow();
                 require(snow.rooms.equals(repeat.rooms) && snow.stations.equals(repeat.stations)
-                        && snow.traps.equals(repeat.traps) && snow.outposts.equals(repeat.outposts), seed, "Layout is not deterministic");
+                        && snow.traps.equals(repeat.traps) && snow.outposts.equals(repeat.outposts)
+                        && snow.rings.outer.equals(repeat.rings.outer) && snow.rings.inner.equals(repeat.rings.inner), seed, "Layout is not deterministic");
             }
         }
         require(stationPositions.stream().allMatch(positions -> positions.size() >= 4), 0, "Station location never varied");
         require(compositions.size() == 128, 0, "Laboratory composition did not vary");
         require(potCounts.size() > 10, 0, "Pot counts did not vary enough");
-        System.out.println("Validated 128 Frostfield layouts, laboratory corridors, station sites, hazards, crate budgets, wildlife habitats and pot groups.");
+        System.out.println("Validated 131 Frostfield layouts, region areas, ring portals, roads, laboratory corridors, metro, wildlife and loot.");
     }
 
     private static void checkWildlife(RaidLayout.Layout layout, long seed) {
@@ -105,10 +109,61 @@ public final class SnowLayoutCheck {
         }
     }
 
-    private static boolean[] connectedRoads(SnowLayout snow) {
+    private static void checkRings(SnowLayout snow, List<Module> sites, long seed, boolean checkClosures) {
+        double inner = area(snow.rings.inner);
+        double outer = area(snow.rings.outer);
+        require(Math.abs(inner - 200_000) < 10_000 && Math.abs(outer - inner - 300_000) < 10_000
+                && Math.abs(EDGE * EDGE - outer - 500_000) < 10_000, seed, "Region area off target");
+        if (checkClosures) {
+            double[] approved = switch ((int) seed) {
+                case 42 -> new double[]{49.94, 30.55, 19.51};
+                case 20261205 -> new double[]{49.83, 30.28, 19.88};
+                default -> new double[]{49.96, 30.03, 20.01};
+            };
+            double[] actual = {100 - outer / 10_000, (outer - inner) / 10_000, inner / 10_000};
+            for (int index = 0; index < approved.length; index++) {
+                require(Math.abs(actual[index] - approved[index]) <= 0.005, seed, "Approved region boundary changed");
+            }
+        }
+        require(snow.rings.gates.size() == 8, seed, "Missing ring gates");
+        for (var gate : snow.rings.gates) {
+            var center = gate.center();
+            require(snow.wall(center.x(), center.z()) == SnowRings.PORTAL && snow.road(center.x(), center.z()),
+                    seed, "Road misses gate " + gate);
+            var tangent = gate.outward().dx == 0 ? RaidLayout.Facing.EAST : RaidLayout.Facing.SOUTH;
+            for (int across = -gate.width() / 2; across <= gate.width() / 2; across++) {
+                var threshold = center.step(tangent, across);
+                require(snow.wall(threshold.x(), threshold.z()) == SnowRings.PORTAL
+                        && snow.pad(threshold.x(), threshold.z()), seed, "Gate lacks clear paved width " + gate);
+            }
+            if (!checkClosures) continue;
+            var reachable = connectedRoads(snow, gate);
+            for (var site : sites) {
+                require(reachable[site.door().z() * EDGE + site.door().x()], seed,
+                        "Single gate closure strands " + site + " at " + gate);
+            }
+        }
+        for (var station : snow.stations) {
+            var door = station.headhouse().door();
+            require(snow.region(door.x(), door.z()) == snow.stations.indexOf(station), seed, "Wrong station district");
+        }
+    }
+
+    private static double area(List<RaidLayout.Point> polygon) {
+        long sum = 0;
+        for (int i = 0; i < polygon.size(); i++) {
+            var a = polygon.get(i);
+            var b = polygon.get((i + 1) % polygon.size());
+            sum += (long) a.x() * b.z() - (long) b.x() * a.z();
+        }
+        return sum / 2.0;
+    }
+
+    private static boolean[] connectedRoads(SnowLayout snow, SnowRings.Gate closed) {
         var visited = new boolean[EDGE * EDGE];
         var pending = new ArrayDeque<Integer>();
-        int start = START.z() * EDGE + START.x();
+        var door = snow.deployment.door();
+        int start = door.z() * EDGE + door.x();
         visited[start] = true;
         pending.add(start);
         while (!pending.isEmpty()) {
@@ -118,7 +173,8 @@ public final class SnowLayoutCheck {
             for (var direction : RaidLayout.Facing.values()) {
                 int xx = x + direction.dx;
                 int zz = z + direction.dz;
-                if (!inBounds(xx, zz) || !snow.road(xx, zz)) continue;
+                if (!inBounds(xx, zz) || !snow.road(xx, zz)
+                        || closed != null && closed.near(xx, zz, 3) && snow.wall(xx, zz) == SnowRings.PORTAL) continue;
                 int next = zz * EDGE + xx;
                 if (visited[next]) continue;
                 visited[next] = true;

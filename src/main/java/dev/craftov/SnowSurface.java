@@ -100,11 +100,38 @@ final class SnowSurface {
         var chunkKey = chunk.getPos().toLong();
         for (var feature : features.getOrDefault(chunkKey, List.of())) decorate(chunk, feature, x, z);
         for (var trap : traps.getOrDefault(chunkKey, List.of())) trap(chunk, trap, x, z, top);
+        perimeter(chunk, x, z, top);
         tunnel(chunk, x, z);
     }
 
-    private static BlockState padSurface(int x, int z, double grain) {
-        if (!OUTER.contains(x, z)) return FLOORING;
+    private void perimeter(LevelChunk chunk, int x, int z, int ground) {
+        int style = layout.wall(x, z);
+        if (style == 0) return;
+        int ring = layout.rings.wallRing(x, z);
+        boolean opening = style == SnowRings.PORTAL;
+        boolean pier = style == SnowRings.PIER || style == SnowRings.JAMB;
+        int top = opening ? FLOOR : Math.max(FLOOR, ground);
+        // Fill the face against uphill columns where a modular wall follows a mountain shoulder.
+        for (var side : RaidLayout.Facing.values()) {
+            int xx = x + side.dx;
+            int zz = z + side.dz;
+            if (!opening && style != SnowRings.JAMB && layout.wall(xx, zz) != 0) {
+                top = Math.max(top, layout.ground(xx, zz) - 3);
+            }
+        }
+        int height = (ring == 1 ? 7 : 9) + (pier ? 1 : 0);
+        for (int y = opening ? FLOOR + 5 : ground; y <= top + height; y++) {
+            int course = y - top;
+            BlockState block = course <= 2 || course == height || pier ? TUNNEL_RIB
+                    : course == height - 2 ? (ring == 1 ? Blocks.GRAY_CONCRETE : Blocks.BLUE_TERRACOTTA).defaultBlockState()
+                    : WALL;
+            set(chunk, x, y, z, block);
+        }
+        set(chunk, x, top + height + 1, z, SNOW_LAYER);
+    }
+
+    private BlockState padSurface(int x, int z, double grain) {
+        if (!layout.labBounds.contains(x, z)) return FLOORING;
         double drift = Math.sin(x * 0.12) * Math.cos(z * 0.083) + Math.cos((x + z) * 0.057) * 0.34;
         if (drift + grain * 0.22 > 0.06) return SNOW;
         return grain < 0.14 ? Blocks.POLISHED_ANDESITE.defaultBlockState() : FLOORING;

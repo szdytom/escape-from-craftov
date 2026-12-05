@@ -17,7 +17,6 @@ final class RaidCover {
     private static final int ROUTE_BAND = 38;
     private static final int MIN_CLEARANCE = 11;
     private static final int MAX_GAP = 48;
-    private static final Rect SNOW_FACILITY_AREA = SnowLayout.OUTER.expand(106);
     private static final Facing[] FACINGS = Facing.values();
 
     record Model(ResourceLocation id, Footprint size, boolean natural) {}
@@ -83,7 +82,7 @@ final class RaidCover {
                 if (snow != null) {
                     if (snow.road(x, z)) roads.values[i] = 0;
                     if (snow.lake(x, z)) hazard.values[i] = 0;
-                    reserved[i] = snow.pad(x, z) || snow.peak(x, z) || Math.abs(snow.railDistance(x, z)) <= 4;
+                    reserved[i] = snow.pad(x, z) || snow.wall(x, z) != 0 || snow.peak(x, z) || Math.abs(snow.railDistance(x, z)) <= 4;
                 } else {
                     if (terrain.road(x, z)) roads.values[i] = 0;
                     if (terrain.ground(x, z) <= RaidTerrain.WATER || terrain.lava(x, z)) hazard.values[i] = 0;
@@ -103,9 +102,10 @@ final class RaidCover {
             for (var bridge : layout.crossings()) protect(Rect.between(bridge.west(), bridge.east()).expand(16));
             for (var tree : terrain.trees()) protectFeature(new Point(tree.x(), tree.z()), 4);
         } else {
-            protectSite(SnowLayout.OUTER, 8);
-            protectSite(SnowLayout.entry(SnowLayout.START).bounds(), 16);
-            for (var exit : SnowLayout.EXITS) protectSite(SnowLayout.entry(exit).bounds(), 16);
+            protectSite(snow.labBounds, 8);
+            protectSite(snow.deployment.bounds(), 16);
+            for (var exit : snow.extractions) protectSite(exit.bounds(), 16);
+            for (var module : snow.service) protectSite(module.bounds(), 7);
             for (var module : snow.outposts) protectSite(module.bounds(), 7);
             for (var station : snow.stations) protectSite(station.headhouse().bounds(), 16);
             for (var detail : snow.features) protectFeature(detail.center(), 4);
@@ -177,7 +177,7 @@ final class RaidCover {
         return switch (destination) {
             case YARD -> x < FREIGHT_START ? 0 : x < BONDED_START ? 1 : 2;
             case CINDER -> x < layout.terrain().river(z) ? 0 : x < layout.terrain().ridge(z) ? 1 : 2;
-            case SNOW -> hazard.values[index(x, z)] <= 72 ? 0 : SNOW_FACILITY_AREA.contains(x, z) ? 2 : 1;
+            case SNOW -> layout.snow().region(x, z);
         };
     }
 

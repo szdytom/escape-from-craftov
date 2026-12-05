@@ -27,6 +27,7 @@ record RaidMap(byte[] terrain, List<RaidMap.Site> sites, RaidDestination destina
     static final int SNOW_HIGH = SNOW + 1;
     static final int ICE = SNOW_HIGH + 1;
     static final int SNOW_ROAD = ICE + 1;
+    static final int SNOW_WALL = SNOW_ROAD + 1;
 
     enum Kind {
         BUILDING, DEPLOYMENT, ARMORY, WEST_EXIT, EAST_EXIT,
@@ -131,30 +132,32 @@ record RaidMap(byte[] terrain, List<RaidMap.Site> sites, RaidDestination destina
                 int zz = z * BLOCKS_PER_PIXEL;
                 boolean road = snow.road(xx, zz) || snow.road(xx + 1, zz)
                         || snow.road(xx, zz + 1) || snow.road(xx + 1, zz + 1);
-                raster[z * size + x] = (byte) (road ? SNOW_ROAD : snow.peak(xx, zz) ? SNOW_HIGH
+                int wall = snow.wall(xx, zz);
+                raster[z * size + x] = (byte) (wall != 0 && wall != SnowRings.PORTAL ? SNOW_WALL
+                        : road ? SNOW_ROAD : snow.peak(xx, zz) ? SNOW_HIGH
                         : snow.lake(xx, zz) ? ICE : SNOW);
             }
         }
         var sites = new ArrayList<Site>();
-        var start = SnowLayout.entry(SnowLayout.START).bounds();
+        var start = snow.deployment.bounds();
         sites.add(new Site(Kind.DEPLOYMENT, start, center(start), ""));
         for (int index = 0; index < exits.size(); index++) {
-            var area = SnowLayout.entry(SnowLayout.EXITS.get(index)).bounds();
+            var area = snow.extractions.get(index).bounds();
             var lever = exits.get(index).lever();
             sites.add(new Site(index == 0 ? Kind.WEST_EXIT : Kind.EAST_EXIT, area,
                     new RaidLayout.Point(lever.getX(), lever.getZ()), ""));
         }
-        sites.add(new Site(Kind.LAB, SnowLayout.OUTER, center(SnowLayout.INNER), ""));
-        for (var module : snow.outposts) {
+        sites.add(new Site(Kind.LAB, snow.labBounds, snow.lab, ""));
+        for (var module : java.util.stream.Stream.concat(snow.outposts.stream(), snow.service.stream()).toList()) {
             sites.add(new Site(Kind.BUILDING, module.bounds(), center(module.bounds()),
-                    "snow_" + module.model().name().toLowerCase(java.util.Locale.ROOT)));
+                    snow.siteName(module)));
         }
-        String[] stationNames = {"snow_lake_station", "snow_lab_station", "snow_field_station"};
+        String[] stationNames = {"snow_lake_station", "snow_field_station", "snow_lab_station"};
         for (int index = 0; index < snow.stations.size(); index++) {
             var area = snow.stations.get(index).headhouse().bounds();
             sites.add(new Site(Kind.METRO, area, center(area), stationNames[index]));
         }
-        var lake = new RaidLayout.Point(232, 342);
+        var lake = snow.lakeCenter();
         sites.add(new Site(Kind.FROZEN_LAKE, RaidLayout.Rect.between(lake, lake), lake, ""));
         for (var peak : snow.peaks) {
             sites.add(new Site(Kind.SNOW_PEAK, RaidLayout.Rect.between(peak.center(), peak.center()),

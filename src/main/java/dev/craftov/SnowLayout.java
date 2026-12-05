@@ -14,11 +14,6 @@ final class SnowLayout {
     static final int FLOOR = 76;
     static final int RAIL = 37;
     static final int LAKE_HEIGHT = 72;
-    static final Rect OUTER = new Rect(376, 388, 624, 612);
-    static final Rect INNER = new Rect(417, 428, 583, 572);
-    static final Point START = new Point(149, 838);
-    static final List<Point> EXITS = List.of(new Point(111, 106), new Point(878, 862));
-
     enum Model {
         CABIN(17, 13), WEATHER(25, 17), PUMP(25, 17), DEPOT(39, 25), GRID(39, 25),
         STATION(35, 27), ENTRY(17, 13),
@@ -46,13 +41,25 @@ final class SnowLayout {
     record Peak(Point center, int radius, int height) {}
     record Feature(Point center, int height, boolean tree) {}
 
-    private static final int[][] SITES = {
-            {91, 225}, {285, 132}, {588, 175}, {734, 344}, {119, 655},
-            {193, 459}, {330, 227}, {800, 534}, {508, 711}, {703, 861}, {914, 613},
-            {164, 571}, {321, 624}, {718, 583}, {534, 296}
-    };
+    private record Site(String code, int region, Model model, int crates) {}
+
+    private static final List<Site> OUTPOSTS = List.of(
+            new Site("P01", 0, Model.CABIN, 8), new Site("P02", 0, Model.CABIN, 8),
+            new Site("P03", 0, Model.WEATHER, 16), new Site("P04", 0, Model.CABIN, 8),
+            new Site("P05", 0, Model.WEATHER, 16),
+            new Site("S01", 1, Model.GRID, 34), new Site("S02", 1, Model.DEPOT, 34),
+            new Site("S03", 1, Model.PUMP, 14), new Site("S04", 1, Model.DEPOT, 34),
+            new Site("S05", 1, Model.WEATHER, 14), new Site("S06", 1, Model.DEPOT, 34));
+    private static final List<Site> RESEARCH = List.of(
+            new Site("L02", 2, Model.DEPOT, 34), new Site("L03", 2, Model.GRID, 34),
+            new Site("L04", 2, Model.GRID, 34), new Site("L05", 2, Model.DEPOT, 34));
 
     final long seed;
+    final SnowRings rings;
+    final Point lab;
+    final Rect labBounds;
+    final Module deployment;
+    final List<Module> extractions;
     final List<Module> outposts;
     final List<Module> service;
     final List<Module> rooms;
@@ -70,48 +77,58 @@ final class SnowLayout {
     private final int lakeZ;
 
     static Layout generate(long seed) {
-        var snow = new SnowLayout(seed);
-        return new Layout(List.of(), null, null, List.of(), List.of(), null, List.of(), 0, List.of(), null, snow);
+        UnusableLayout problem = null;
+        for (var candidate : SnowRings.candidates(seed)) {
+            try {
+                var snow = new SnowLayout(seed, candidate.get());
+                return new Layout(List.of(), null, null, List.of(), List.of(), null, List.of(), 0, List.of(), null, snow);
+            } catch (UnusableLayout failure) {
+                problem = failure;
+            }
+        }
+        throw new UnusableLayout("No Frostfield layout for seed " + seed + ": " + problem);
     }
 
-    private SnowLayout(long seed) {
+    private SnowLayout(long seed, SnowRings rings) {
         this.seed = seed;
+        this.rings = rings;
         var random = new Random(seed);
         lakeX = 232 + random.nextInt(-7, 8);
         lakeZ = 342 + random.nextInt(-7, 8);
         peaks = List.of(peak(random, 448, 133, 54), peak(random, 830, 211, 62),
                 peak(random, 810, 670, 54), peak(random, 346, 853, 58));
-        var lakeTrack = new Point(213 + random.nextInt(4) * 9, 507 + random.nextInt(4) * 6);
-        var labTrack = new Point(642 + random.nextInt(4) * 8, 440 + random.nextInt(4) * 21);
-        var southTrack = new Point(615 - random.nextInt(4) * 15, 737 + random.nextInt(4) * 10);
-        track = new Rect(lakeTrack.x(), 338, labTrack.x() + 1, southTrack.z() + 1);
-        // Keep the southern station on the straight even when the eastern edge moves.
-        southTrack = new Point(Math.min(labTrack.x() - 36, southTrack.x()), southTrack.z());
-        stations = List.of(station(lakeTrack, Facing.NORTH, Facing.WEST),
-                station(labTrack, Facing.SOUTH, Facing.EAST), station(southTrack, Facing.WEST, Facing.SOUTH));
+        lakeOpenings = List.of(new Point(lakeX - 103, lakeZ - 20), new Point(lakeX + 5, lakeZ - 86),
+                new Point(lakeX + 45, lakeZ + 70));
+        var drives = new ArrayList<SnowRoads.Drive>();
 
-        var posts = new ArrayList<Module>();
-        for (int index = 0; index < SITES.length; index++) {
-            int[] site = SITES[index];
-            var model = index < 5 ? Model.CABIN : index < 11
-                    ? (index == 5 || index % 2 == 0 ? Model.PUMP : Model.WEATHER)
-                    : (index % 2 == 0 ? Model.GRID : Model.DEPOT);
-            int crates = index < 5 ? 8 : index < 11 ? 15 : random.nextInt(40, 46);
-            posts.add(new Module(model, new Point(site[0] + random.nextInt(-4, 5),
-                    site[1] + random.nextInt(-4, 5)), index == 5 ? Facing.EAST : Facing.SOUTH, FLOOR, crates));
-        }
-        outposts = List.copyOf(posts);
+        lab = rings.site("L01");
+        labBounds = new Rect(lab.x() - 80, lab.z() - 54, lab.x() + 80, lab.z() + 54);
+        if (!available(labBounds.expand(4), 2)) throw new UnusableLayout("Laboratory parcel crosses terrain or a wall");
+        reserve(labBounds);
+        drives.add(new SnowRoads.Drive(labPoint(420, 500), Facing.WEST, 2));
+        drives.add(new SnowRoads.Drive(labPoint(579, 500), Facing.EAST, 2));
+        deployment = site(new Site("D", 0, Model.ENTRY, 0), drives);
+        extractions = List.of(site(new Site("E1", 0, Model.ENTRY, 0), drives),
+                site(new Site("E2", 2, Model.ENTRY, 0), drives));
 
-        var support = new ArrayList<Module>();
-        var servicePositions = List.of(new Point(405, 441), new Point(405, 566),
-                new Point(595, 441), new Point(595, 566), new Point(493, 423), new Point(506, 594));
-        int outsideCount = random.nextInt(54, 65);
-        for (int index = 0; index < servicePositions.size(); index++) {
-            Facing facing = index < 2 ? Facing.EAST : index < 4 ? Facing.WEST : index == 4 ? Facing.SOUTH : Facing.NORTH;
-            support.add(new Module(index % 2 == 0 ? Model.WEATHER : Model.PUMP, servicePositions.get(index),
-                    facing, FLOOR, outsideCount / 6 + (index < outsideCount % 6 ? 1 : 0)));
+        var lake = site(new Site("T1", 0, Model.STATION, 12), drives, Facing.WEST);
+        var supply = site(new Site("T2", 1, Model.STATION, 12), drives, Facing.SOUTH);
+        var research = site(new Site("T3", 2, Model.STATION, 12), drives, Facing.WEST);
+        var lakeTrack = station(lake, Facing.NORTH);
+        var supplyTrack = station(supply, Facing.EAST);
+        var researchTrack = station(research, Facing.SOUTH);
+        track = new Rect(lakeTrack.track.x(), supplyTrack.track.z(), researchTrack.track.x() + 1,
+                researchTrack.track.z() + 55);
+        stations = List.of(lakeTrack, supplyTrack, researchTrack);
+        for (var station : stations) {
+            for (int distance : new int[]{-29, 29}) {
+                var end = station.track.step(station.travel, distance);
+                if (railDistance(end.x(), end.z()) != 0) throw new UnusableLayout("Platform too close to railway bend");
+            }
         }
-        service = List.copyOf(support);
+
+        outposts = OUTPOSTS.stream().map(site -> site(site, drives)).toList();
+        service = RESEARCH.stream().map(site -> site(site, drives)).toList();
 
         var roomPlans = new ArrayList<Module>();
         var connectors = new ArrayList<Link>();
@@ -132,11 +149,11 @@ final class SnowLayout {
                 int y = FLOOR + floor * 8;
                 int index = roomPlans.size();
                 Model model = index == 0 ? Model.CONTAINMENT : models.get((index - 1) % models.size());
-                var module = new Module(model, new Point(x, z), north ? Facing.SOUTH : Facing.NORTH, y,
+                var module = new Module(model, labPoint(x, z), north ? Facing.SOUTH : Facing.NORTH, y,
                         insideCount / (lower + upper) + (index < insideCount % (lower + upper) ? 1 : 0));
                 roomPlans.add(module);
-                connectors.add(new Link(new Point(x, north ? z + 1 : z - 1),
-                        new Point(x, north ? 496 : 504), y));
+                connectors.add(new Link(labPoint(x, north ? z + 1 : z - 1),
+                        labPoint(x, north ? 496 : 504), y));
             }
         }
         rooms = List.copyOf(roomPlans);
@@ -157,38 +174,16 @@ final class SnowLayout {
             }
         }
         sideLinks = List.copyOf(sidePassages);
-        reserve(OUTER);
-        for (var module : outposts) reserve(module.bounds().expand(2));
-        for (var station : stations) reserve(station.headhouse.bounds().expand(2));
-        reserve(entry(START).bounds().expand(2));
-        for (var exit : EXITS) reserve(entry(exit).bounds().expand(2));
-
-        var networks = List.of(
-                List.of(START, new Point(62, 838), new Point(62, 122), new Point(111, 122), EXITS.getFirst()),
-                List.of(START, new Point(149, 756), new Point(449, 756), new Point(449, 659),
-                        new Point(653, 659), new Point(653, 811), new Point(878, 811), EXITS.getLast()),
-                List.of(new Point(62, 481), new Point(366, 481), new Point(366, 500), new Point(630, 500),
-                        new Point(630, 399), new Point(744, 399), new Point(744, 483), new Point(938, 483),
-                        new Point(938, 811), new Point(878, 811)),
-                List.of(new Point(111, 122), new Point(239, 122), new Point(239, 62), new Point(640, 62),
-                        new Point(640, 218), new Point(684, 218), new Point(684, 344), new Point(744, 399)),
-                List.of(new Point(366, 502), new Point(366, 241), new Point(542, 241),
-                        new Point(542, 331), new Point(633, 331), new Point(633, 399)));
-        var anchors = new ArrayList<Point>();
-        for (var network : networks) {
-            for (int i = 1; i < network.size(); i++) {
-                for (var point : RaidRoutes.raster(List.of(network.get(i - 1), network.get(i)))) {
-                    stripe(point, 3, (byte) 2);
-                    anchors.add(point);
-                }
+        for (var path : new SnowRoads(this).connect(drives)) {
+            for (var point : RaidRoutes.raster(path.points())) {
+                stripe(point, path.width() / 2, (byte) (path.width() == 7 ? 2 : 1));
             }
         }
-        for (var module : outposts) connect(module, anchors);
-        for (var station : stations) connect(station.headhouse, anchors);
-        // Yard service lanes flank the inner wall and join both gate aprons.
-        for (var lane : List.of(List.of(new Point(398, 503), new Point(398, 410), new Point(601, 410), new Point(601, 500)),
-                List.of(new Point(398, 503), new Point(398, 586), new Point(601, 586), new Point(601, 500)))) {
-            for (var point : RaidRoutes.raster(lane)) stripe(point, 2, (byte) 2);
+
+        for (var gate : rings.gates) {
+            var tangent = gate.outward().dx == 0 ? Facing.EAST : Facing.SOUTH;
+            reserve(Rect.between(gate.center().step(gate.outward(), -4).step(tangent, -gate.width() / 2),
+                    gate.center().step(gate.outward(), 4).step(tangent, gate.width() / 2)));
         }
 
         var patches = new ArrayList<Point>();
@@ -207,8 +202,59 @@ final class SnowLayout {
         }
         traps = List.copyOf(patches);
         features = List.copyOf(details);
-        lakeOpenings = List.of(new Point(lakeX - 103, lakeZ - 20), new Point(lakeX + 5, lakeZ - 86),
-                new Point(lakeX + 45, lakeZ + 70));
+    }
+
+    String siteName(Module module) {
+        int outpost = outposts.indexOf(module);
+        var site = outpost >= 0 ? OUTPOSTS.get(outpost) : RESEARCH.get(service.indexOf(module));
+        return "snow_" + site.code.toLowerCase(java.util.Locale.ROOT);
+    }
+
+    Point labPoint(int x, int z) {
+        return new Point(lab.x() + x - 500, lab.z() + z - 500);
+    }
+
+    int region(int x, int z) { return rings.region(x, z); }
+    int wall(int x, int z) { return rings.wall(x, z); }
+    Point lakeCenter() { return new Point(lakeX, lakeZ); }
+
+    private Module site(Site site, List<SnowRoads.Drive> drives) {
+        return site(site, drives, rings.frontage(site.code));
+    }
+
+    private Module site(Site site, List<SnowRoads.Drive> drives, Facing preferred) {
+        var location = rings.site(site.code);
+        for (int radius = 0; radius <= 30; radius += 5) {
+            for (int z = -radius; z <= radius; z += 5) {
+                for (int x = -radius; x <= radius; x += 5) {
+                    if (Math.max(Math.abs(x), Math.abs(z)) != radius) continue;
+                    var center = new Point(location.x() + x, location.z() + z);
+                    var door = center.step(preferred, (site.model.size.depth() - 1) / 2);
+                    var module = new Module(site.model, door, preferred, FLOOR, site.crates);
+                    if (!available(module.bounds().expand(5), site.region)
+                            || !available(Rect.between(door, door.step(preferred, 10)), site.region)) continue;
+                    reserve(module.bounds().expand(1));
+                    drives.add(new SnowRoads.Drive(door, preferred, site.region));
+                    return module;
+                }
+            }
+        }
+        throw new UnusableLayout("No parcel for " + site.code);
+    }
+
+    private boolean available(Rect bounds, int region) {
+        if (!inBounds(bounds.minX(), bounds.minZ()) || !inBounds(bounds.maxX() - 1, bounds.maxZ() - 1)) return false;
+        for (int z = bounds.minZ(); z < bounds.maxZ(); z++) {
+            for (int x = bounds.minX(); x < bounds.maxX(); x++) {
+                if (region(x, z) != region || wall(x, z) != 0 || pad(x, z)
+                        || terrainLake(x, z) || terrainPeak(x, z)) return false;
+            }
+        }
+        for (var gate : rings.gates) {
+            var apron = Rect.between(gate.approach(true), gate.approach(false)).expand(11);
+            if (bounds.overlaps(apron)) return false;
+        }
+        return true;
     }
 
     private Peak peak(Random random, int x, int z, int radius) {
@@ -216,14 +262,9 @@ final class SnowLayout {
                 radius, random.nextInt(58, 91));
     }
 
-    static Module entry(Point point) {
-        return new Module(Model.ENTRY, point, Facing.SOUTH, FLOOR, 0);
-    }
-
-    private static Station station(Point rail, Facing travel, Facing platform) {
-        var center = rail.step(platform, 22);
-        var door = center.step(platform, 13);
-        return new Station(new Module(Model.STATION, door, platform, FLOOR, 12), rail, travel, platform);
+    private static Station station(Module headhouse, Facing travel) {
+        var platform = headhouse.front;
+        return new Station(headhouse, headhouse.door.step(platform.opposite(), 35), travel, platform);
     }
 
     private void reserve(Rect lot) {
@@ -232,16 +273,11 @@ final class SnowLayout {
         }
     }
 
-    private void connect(Module module, List<Point> anchors) {
-        Point apron = module.door.step(module.front, 6);
-        Point target = anchors.stream().filter(p -> !module.bounds().contains(p.x(), p.z()))
-                .min(java.util.Comparator.comparingInt(apron::distanceSquared)).orElseThrow();
-        for (var point : RaidRoutes.raster(List.of(module.door, apron, target))) stripe(point, 1, (byte) 1);
-    }
-
     private void stripe(Point point, int radius, byte kind) {
         for (int z = point.z() - radius; z <= point.z() + radius; z++) {
             for (int x = point.x() - radius; x <= point.x() + radius; x++) {
+                if (!inBounds(x, z) || wall(x, z) != 0 && wall(x, z) != SnowRings.PORTAL
+                        || terrainLake(x, z) || terrainPeak(x, z)) continue;
                 int i = index(x, z);
                 road[i] = (byte) Math.max(road[i], kind);
             }
@@ -251,7 +287,7 @@ final class SnowLayout {
     private boolean clear(Point p, int margin) {
         for (int z = p.z() - margin; z <= p.z() + margin; z++) {
             for (int x = p.x() - margin; x <= p.x() + margin; x++) {
-                if (road(x, z) || pad(x, z) || lake(x, z) || peak(x, z)) return false;
+                if (road(x, z) || pad(x, z) || wall(x, z) != 0 || lake(x, z) || peak(x, z)) return false;
             }
         }
         return true;
@@ -267,7 +303,9 @@ final class SnowLayout {
         return dx * dx + dz * dz + Math.sin(z * 0.071) * 0.07 + Math.sin(x * 0.042) * 0.06;
     }
 
-    boolean lake(int x, int z) { return !road(x, z) && !pad(x, z) && lakeRadius(x, z) < 1.0; }
+    boolean lake(int x, int z) { return !road(x, z) && !pad(x, z) && terrainLake(x, z); }
+
+    boolean terrainLake(int x, int z) { return lakeRadius(x, z) < 1.0; }
 
     boolean lakeOpening(int x, int z) {
         for (var center : lakeOpenings) {
@@ -286,14 +324,21 @@ final class SnowLayout {
     }
 
     boolean peak(int x, int z) {
-        if (road(x, z) || pad(x, z)) return false;
+        return !road(x, z) && !pad(x, z) && terrainPeak(x, z);
+    }
+
+    boolean terrainPeak(int x, int z) {
         for (var peak : peaks) if (peakRadius(peak, x, z) < 1) return true;
         return false;
     }
 
     int ground(int x, int z) {
         if (!inBounds(x, z)) return FLOOR;
-        if (road(x, z) || pad(x, z)) return FLOOR;
+        if (road(x, z) || pad(x, z) || wall(x, z) == SnowRings.PORTAL) return FLOOR;
+        return terrainHeight(x, z);
+    }
+
+    int terrainHeight(int x, int z) {
         double lake = lakeRadius(x, z);
         if (lake < 1) return LAKE_HEIGHT;
         int slope = (int) ((Math.sin(x * 0.028) * Math.sin(z * 0.017)

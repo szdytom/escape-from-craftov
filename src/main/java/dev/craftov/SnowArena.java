@@ -99,7 +99,7 @@ final class SnowArena {
     private final Catalog catalog;
     private final RaidConfig.Rules rules;
     private final List<SnowMetro> metros;
-    private final List<SnowGate> gates = List.of(new SnowGate(INNER.minX(), 500), new SnowGate(INNER.maxX() - 1, 500));
+    private final List<SnowGate> gates;
     private final HashSet<BlockPos> placedCrates = new HashSet<>();
     private BlockPos bossCache;
     private List<BlockPos> alarmLights = List.of();
@@ -110,6 +110,12 @@ final class SnowArena {
         this.catalog = catalog;
         this.rules = rules;
         metros = layout.stations.stream().map(SnowMetro::new).toList();
+        gates = List.of(checkpointGate(layout, 420), checkpointGate(layout, 579));
+    }
+
+    private static SnowGate checkpointGate(SnowLayout layout, int x) {
+        var point = layout.labPoint(x, 500);
+        return new SnowGate(point.x(), point.z());
     }
 
     ArenaWorld.Site assemble(ServerLevel level, RaidLayout.Layout raidLayout, int squad) {
@@ -117,22 +123,22 @@ final class SnowArena {
         var placement = RandomSource.create(layout.seed);
         var spawns = new ArrayList<BlockPos>();
         var exits = new ArrayList<ArenaWorld.Exit>();
-        SnowArchitecture.walls(level);
-        for (var gate : gates) gate.build(level);
         SnowArchitecture.mainHalls(level, layout);
-        place(level, SnowLayout.entry(START), placement);
+        for (var gate : gates) gate.build(level);
+        // The sliding panels guard the central lab, independently of the eight ring portals.
+        place(level, layout.deployment, placement);
         for (int dx = 0; dx <= 1; dx++) {
-            for (int dz = 6; dz <= 7; dz++) spawns.add(world(SnowLayout.entry(START), 8 + dx, 1, dz));
+            for (int dz = 6; dz <= 7; dz++) spawns.add(world(layout.deployment, 8 + dx, 1, dz));
         }
-        for (var point : EXITS) exits.add(extraction(level, point, placement));
+        for (var module : layout.extractions) exits.add(extraction(level, module, placement));
 
         for (var module : layout.outposts) {
             place(level, module, placement);
-            stock(level, module, random, 0, false);
+            stock(level, module, random, layout.region(module.door().x(), module.door().z()), false);
         }
         for (var module : layout.service) {
             place(level, module, placement);
-            stock(level, module, random, 1, false);
+            stock(level, module, random, 2, false);
         }
         var coldRoom = layout.rooms.stream().filter(module -> module.model() == Model.COLD).findFirst().orElseThrow();
         for (var module : layout.rooms) {
@@ -231,8 +237,7 @@ final class SnowArena {
         return new RaidConfig.Stack(kind, ResourceLocation.fromNamespaceAndPath(namespace, path), count);
     }
 
-    private static ArenaWorld.Exit extraction(ServerLevel level, RaidLayout.Point point, RandomSource random) {
-        var module = SnowLayout.entry(point);
+    private static ArenaWorld.Exit extraction(ServerLevel level, Module module, RandomSource random) {
         ArenaWorld.place(level, Craftov.id("snow/entry"), world(module, 0, 0, 0), ArenaWorld.rotation(module.front()), random);
         var let = world(module, 5, 2, 6);
         level.setBlock(let.below(), Blocks.POLISHED_DEEPSLATE.defaultBlockState(), Block.UPDATE_CLIENTS);
@@ -253,15 +258,16 @@ final class SnowArena {
         for (var alarm : alarmLights) level.setBlock(alarm, Blocks.SEA_LANTERN.defaultBlockState(), Block.UPDATE_CLIENTS);
         add(level, encounters, Guard.COMMANDER.profile(squad), Duty.SNOW_COMMANDER,
                 List.of(initial), retreat, hall.bounds(), spawn);
-        var checkpoint = new BlockPos(INNER.maxX() - 8, FLOOR + 1, 502);
+        var post = layout.labPoint(572, 501);
+        var checkpoint = new BlockPos(post.x(), FLOOR + 1, post.z());
         add(level, encounters, Guard.BREACHER.profile(squad), Duty.SNOW_BREACHER,
-                List.of(checkpoint, checkpoint.west(3)), null, INNER, spawn);
-        var lookout = layout.outposts.get(5);
+                List.of(checkpoint, checkpoint.west(3)), null, layout.labBounds, spawn);
+        var lookout = layout.outposts.get(7);
         add(level, encounters, Guard.OBSERVER.profile(squad), Duty.SNOW_OBSERVER, posts(lookout), null,
                 lookout.bounds().expand(6), spawn);
 
         for (int index = 0; index < layout.outposts.size(); index++) {
-            if (index == 5) continue;
+            if (index == 7) continue;
             var module = layout.outposts.get(index);
             var type = index % 3 == 0 ? Guard.FACILITY : Guard.PATROL;
             var duty = type == Guard.FACILITY ? Duty.SNOW_FACILITY : Duty.SNOW_PATROL;
@@ -269,6 +275,10 @@ final class SnowArena {
                     : module.model() == Model.CABIN ? RaidConfig.Loadout.SMG_ROAD_PATROL : RaidConfig.Loadout.OUTDOOR_PATROL;
             var profile = type.profile(squad);
             add(level, encounters, profile.withWeapons(rules.loadout(loadout, profile)), duty,
+                    posts(module), null, module.bounds().expand(6), spawn);
+        }
+        for (var module : layout.service) {
+            add(level, encounters, Guard.INNER.profile(squad), Duty.SNOW_INNER,
                     posts(module), null, module.bounds().expand(6), spawn);
         }
         for (int index = 1; index < layout.rooms.size(); index++) {
