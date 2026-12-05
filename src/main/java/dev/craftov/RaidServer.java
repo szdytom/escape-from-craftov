@@ -1955,10 +1955,10 @@ final class RaidServer {
                 extracted.forEach(player -> player.sendSystemMessage(Component.translatable("quest.craftov.snow_supply_unlocked")));
             }
             if (completed.experience > 0) {
-                team.creditMagicPoints(completed.experience);
+                team.creditRaidExperience(completed.experience);
                 for (var player : extracted) {
                     player.sendSystemMessage(Component.translatable("ornament.craftov.settlement",
-                            completed.experience, team.magicPoints));
+                            completed.experience, team.raidExperience));
                 }
             }
             ServerPlayer recipient = extracted.getFirst();

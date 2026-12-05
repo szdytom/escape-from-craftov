@@ -17,12 +17,13 @@ import net.minecraft.world.level.saveddata.SavedData;
 
 final class TeamData extends SavedData {
     private static final int SAVE_FORMAT = 1;
+    private static final String RAID_EXPERIENCE_KEY = "magicPoints"; // Keep the existing save key.
     private static final Factory<TeamData> FACTORY = new Factory<>(TeamData::new, TeamData::load, null);
 
     final Set<UUID> inFlight = new LinkedHashSet<>();
     final Set<UUID> clearOnLogin = new LinkedHashSet<>();
     long funds = -1;
-    long magicPoints;
+    long raidExperience;
     int boughtStorageDisks;
     private int legacyVendorTier;
     private final CompoundTag objectives = new CompoundTag();
@@ -70,8 +71,8 @@ final class TeamData extends SavedData {
         setDirty();
     }
 
-    void creditMagicPoints(long amount) {
-        magicPoints += Math.min(amount, Long.MAX_VALUE - magicPoints);
+    void creditRaidExperience(long amount) {
+        raidExperience += Math.min(amount, Long.MAX_VALUE - raidExperience);
         setDirty();
     }
 
@@ -102,7 +103,7 @@ final class TeamData extends SavedData {
         state.currentFormat = root.getInt("format") == SAVE_FORMAT;
         if (!state.currentFormat) return state;
         state.funds = root.contains("funds", Tag.TAG_LONG) ? root.getLong("funds") : -1;
-        state.magicPoints = Math.max(0, root.getLong("magicPoints"));
+        state.raidExperience = Math.max(0, root.getLong(RAID_EXPERIENCE_KEY));
         state.boughtStorageDisks = Math.max(0, root.getInt("boughtStorageDisks"));
         var savedObjectives = root.getCompound("objectives");
         savedObjectives.getAllKeys().forEach(id -> state.objectives.putInt(id, savedObjectives.getInt(id)));
@@ -192,7 +193,7 @@ final class TeamData extends SavedData {
     public CompoundTag save(CompoundTag root, HolderLookup.Provider registries) {
         root.putInt("format", SAVE_FORMAT);
         root.putLong("funds", funds);
-        root.putLong("magicPoints", magicPoints);
+        root.putLong(RAID_EXPERIENCE_KEY, raidExperience);
         root.putInt("boughtStorageDisks", boughtStorageDisks);
         root.putInt("legacyVendorTier", legacyVendorTier);
         root.put("objectives", objectives.copy());

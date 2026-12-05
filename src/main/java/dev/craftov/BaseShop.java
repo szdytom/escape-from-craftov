@@ -15,7 +15,7 @@ import net.minecraft.world.item.Items;
 
 final class BaseShop implements TradeShop {
     private static final ResourceLocation FUNDS = Craftov.id("funds");
-    private static final ResourceLocation MAGIC = Craftov.id("magic");
+    private static final ResourceLocation RAID_EXPERIENCE = Craftov.id("raid_experience");
     private static final ResourceLocation DRAW = Craftov.id("ornament_draw");
     private static final int MAX_BUNDLES = 64;
 
@@ -63,7 +63,7 @@ final class BaseShop implements TradeShop {
         }
         visible.add(new Offer(DRAW, text("category.exchange"), new ItemStack(Items.AMETHYST_SHARD),
                 Component.translatable("ornament.craftov.draw"), Component.translatable("ornament.craftov.odds"),
-                MAGIC, Ornaments.DRAW_COST, 1, 1));
+                RAID_EXPERIENCE, Ornaments.DRAW_COST, 1, 1));
         var sales = new ArrayList<Sale>();
         var inventory = player.getInventory().items;
         for (int slot = 0; slot < inventory.size(); slot++) {
@@ -71,7 +71,7 @@ final class BaseShop implements TradeShop {
             if (!stack.isEmpty()) sales.add(new Sale(slot, stack, canSell(stack) ? prices.salePrice(stack) : -1));
         }
         return new View(List.of(new Account(FUNDS, text("funds"), team.funds),
-                new Account(MAGIC, text("magic"), team.magicPoints)), visible, FUNDS, sales);
+                new Account(RAID_EXPERIENCE, text("raid_experience"), team.raidExperience)), visible, FUNDS, sales);
     }
 
     @Override
@@ -115,14 +115,14 @@ final class BaseShop implements TradeShop {
 
     private Result draw(ServerPlayer player) {
         var team = game.team();
-        if (team.magicPoints < Ornaments.DRAW_COST) {
+        if (team.raidExperience < Ornaments.DRAW_COST) {
             return Result.rejected(Component.translatable("ornament.craftov.insufficient"));
         }
         var inventory = player.getInventory();
         if (inventory.getFreeSlot() < 0) return rejected("inventory_full");
         ItemStack reward = Ornaments.draw(player.getRandom());
         if (!TradeInventory.tryGive(inventory, reward, 1)) return rejected("inventory_full");
-        team.magicPoints -= Ornaments.DRAW_COST;
+        team.raidExperience -= Ornaments.DRAW_COST;
         team.setDirty();
         game.ornamentDrawn(player);
         var name = reward.getHoverName().copy().withStyle(reward.getRarity().getStyleModifier());
