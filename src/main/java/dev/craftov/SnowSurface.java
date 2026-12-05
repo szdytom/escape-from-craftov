@@ -4,8 +4,10 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.QuartPos;
 import net.minecraft.core.Registry;
+import net.minecraft.server.level.ThreadedLevelLightEngine;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biomes;
@@ -32,6 +34,8 @@ final class SnowSurface {
     private static final BlockState WALL = Blocks.STONE_BRICKS.defaultBlockState();
     private static final BlockState FLOORING = Blocks.SMOOTH_STONE.defaultBlockState();
     private static final BlockState WOOD = Blocks.STRIPPED_SPRUCE_LOG.defaultBlockState();
+    private static final BlockState TUNNEL_RIB = Blocks.POLISHED_DEEPSLATE.defaultBlockState();
+    private static final BlockState TUNNEL_LIGHT = Blocks.SEA_LANTERN.defaultBlockState();
     private static final BlockState LEAVES = Blocks.SPRUCE_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true);
     private final SnowLayout layout;
     private final Map<Long, List<SnowLayout.Feature>> features = new HashMap<>();
@@ -155,6 +159,25 @@ final class SnowSurface {
         }
     }
 
+    void checkTunnelLightAtEdges(ThreadedLevelLightEngine lights, ChunkPos chunk) {
+        // A neighboring strip may have been processed before this tunnel section was open.
+        for (int x = chunk.getMinBlockX(); x <= chunk.getMaxBlockX(); x++) {
+            checkTunnelLight(lights, x, chunk.getMinBlockZ());
+            checkTunnelLight(lights, x, chunk.getMaxBlockZ());
+        }
+        for (int z = chunk.getMinBlockZ() + 1; z < chunk.getMaxBlockZ(); z++) {
+            checkTunnelLight(lights, chunk.getMinBlockX(), z);
+            checkTunnelLight(lights, chunk.getMaxBlockX(), z);
+        }
+    }
+
+    private void checkTunnelLight(ThreadedLevelLightEngine lights, int x, int z) {
+        if (layout.railDistance(x, z) > 2) return;
+        for (int y = RAIL; y <= RAIL + 3; y++) {
+            lights.checkBlock(new BlockPos(x, y, z));
+        }
+    }
+
     private void tunnel(LevelChunk chunk, int x, int z) {
         int distance = layout.railDistance(x, z);
         if (distance > 3) return;
@@ -164,18 +187,17 @@ final class SnowSurface {
         int maxZ = layout.track.maxZ() - 1;
         // Fill the diagonal corners at rail grade as well, so both side paths remain continuous.
         boolean wall = distance == 3;
-        boolean frame = (x % 9 == 0 && (z < minZ + 3 || z > maxZ - 3))
-                || (z % 9 == 0 && (x < minX + 3 || x > maxX - 3));
+        int fromVertical = Math.min(Math.abs(x - minX), Math.abs(x - maxX));
+        int fromHorizontal = Math.min(Math.abs(z - minZ), Math.abs(z - maxZ));
+        int along = fromVertical < fromHorizontal ? z : x;
+        boolean frame = along % 8 == 0;
+        // Extend the ceiling strip over the outside walking lane at each bend.
+        boolean lightStrip = distance == 0 || distance <= 2 && fromHorizontal == 0;
         set(chunk, x, RAIL - 1, z, FLOORING);
         for (int y = RAIL; y <= RAIL + 3; y++) set(chunk, x, y, z, wall ? (frame ? WOOD : WALL) : AIR);
-        set(chunk, x, RAIL + 4, z, frame ? WOOD : WALL);
-        if (distance == 2 && frame && (x % 9 == 0 || z % 9 == 0)) {
-            set(chunk, x, RAIL + 3, z, Blocks.SEA_LANTERN.defaultBlockState());
-        }
+        if (wall) set(chunk, x, RAIL, z, TUNNEL_RIB);
+        set(chunk, x, RAIL + 4, z, lightStrip ? TUNNEL_LIGHT : frame ? TUNNEL_RIB : WALL);
         if (distance != 0) return;
-        if (x == minX || x == maxX ? z % 4 == 0 : x % 4 == 0) {
-            set(chunk, x, RAIL + 4, z, Blocks.SEA_LANTERN.defaultBlockState());
-        }
         RailShape shape;
         if (x == minX && z == minZ) shape = RailShape.SOUTH_EAST;
         else if (x == maxX && z == minZ) shape = RailShape.SOUTH_WEST;

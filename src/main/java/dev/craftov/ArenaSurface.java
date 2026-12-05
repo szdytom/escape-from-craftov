@@ -129,6 +129,7 @@ final class ArenaSurface {
             oldLights.removeIf(block -> chunk.getBlockState(block).getLightEmission() != 0);
             oldLights.forEach(lights::checkBlock);
             lights.propagateLightSources(position);
+            if (snow != null) snow.checkTunnelLightAtEdges(lights, position);
             return;
         }
         oldLights.forEach(lights::checkBlock);

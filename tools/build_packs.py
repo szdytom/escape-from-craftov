@@ -994,7 +994,7 @@ def build(destination, world_preset=None):
         world[f"data/craftov/structure/cover/{path}"] = template.read_bytes()
     manufacturing = json.loads(Path(__file__).with_name("manufacturing.json").read_text(encoding="utf-8"))
     gameplay["data/craftov/craftov/manufacturing.json"] = manufacturing
-    snow = build_snow(world, Structure, encode_json)
+    snow = build_snow(world, Structure, encode_json, check_access)
     base, stations = lobby()
     old_cookyard, cookyard = lobby_cookyard(base)
     repairs = lobby_repairs(base)

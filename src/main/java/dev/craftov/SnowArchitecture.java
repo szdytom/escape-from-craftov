@@ -29,11 +29,7 @@ final class SnowArchitecture {
             boolean eastWest = placement.getRotation() == Rotation.NONE;
             int along = eastWest ? placed.pos().getX() : placed.pos().getZ();
             boolean wall = local.pos().getZ() == 0 || local.pos().getZ() == template.getSize().getZ() - 1;
-            if (!wall && height == 0 && along % 6 == 0) {
-                return new StructureTemplate.StructureBlockInfo(placed.pos(), Blocks.SEA_LANTERN.defaultBlockState(), null);
-            }
-            if (!wall && height == 6 && along % 8 != 0) return null;
-            if (wall && height >= 1 && height <= 6 && along % 13 == 0) {
+            if (wall && height >= 1 && height <= 6 && along % 12 == 0) {
                 return new StructureTemplate.StructureBlockInfo(placed.pos(),
                         Blocks.POLISHED_DEEPSLATE.defaultBlockState(), null);
             }
