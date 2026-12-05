@@ -141,9 +141,8 @@ record WeightRules(Tier burdened, Tier overloaded, int immobileAtGrams, Weights 
     long carriedGrams(Player player) {
         var inventory = player.getInventory();
         long grams = stackGrams(player.containerMenu.getCarried());
-        for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
-            grams = add(grams, stackGrams(inventory.getItem(slot)));
-        }
+        grams = add(grams, contentsGrams(inventory.items));
+        grams = add(grams, contentsGrams(inventory.offhand));
         for (var source : CraftovWeight.equipmentSources()) {
             grams = add(grams, contentsGrams(source.apply(player)));
         }

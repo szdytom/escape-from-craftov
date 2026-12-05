@@ -29,7 +29,7 @@ side="BOTH"
 [[dependencies.craftov]]
 modId="craftov_weight"
 type="required"
-versionRange="[1.0.4,2)"
+versionRange="[1.1.0,2)"
 ordering="AFTER"
 side="BOTH"
 [[dependencies.craftov]]

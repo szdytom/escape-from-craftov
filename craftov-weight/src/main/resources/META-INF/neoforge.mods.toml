@@ -4,7 +4,7 @@ license="GPL-3.0-only"
 
 [[mods]]
 modId="craftov_weight"
-version="1.0.4"
+version="1.1.0"
 displayName="Craftov Weight"
 description="Configurable item weights and encumbrance for Minecraft."
 
