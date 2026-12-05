@@ -103,7 +103,8 @@ final class ArenaWorld {
 
     static Site placeSites(ServerLevel level, RaidConfig config, RaidDestination destination,
                            RaidLayout.Layout layout, long seed, int squadSize, ArmoryPrize armoryPrize,
-                           List<RaidConfig.Stack> starterKit, ManufacturingLoot manufacturing) {
+                           List<RaidConfig.Stack> starterKit, ManufacturingLoot manufacturing,
+                           Set<String> pendingObjectives) {
         var random = new Random(seed);
         var district = config.district(destination);
         var placementRandom = RandomSource.create(seed);
@@ -130,15 +131,17 @@ final class ArenaWorld {
                 var source = i == 0 ? ManufacturingLoot.building(destination, role, module) : null;
                 var pos = at(building, module.loot().get(i));
                 boolean wardenSupplies = destination == RaidDestination.CINDER && role == RaidLayout.Role.HIGH && i == 1;
-                List<RaidConfig.Stack> guaranteed = role == RaidLayout.Role.START && i == 0
-                        ? starterKit : List.of();
+                var guaranteed = new ArrayList<ItemStack>();
+                if (role == RaidLayout.Role.START && i == 0) {
+                    starterKit.stream().map(RaidConfig.Stack::create).forEach(guaranteed::add);
+                }
                 if (source == Manufacturing.Source.ASH_KILNS || wardenSupplies) {
-                    guaranteed = List.of(
-                            new RaidConfig.Stack(RaidConfig.Kind.ITEM, Craftov.HEAT_LOAD_PLATE.getId(), 1),
-                            new RaidConfig.Stack(RaidConfig.Kind.ITEM,
-                                    ResourceLocation.withDefaultNamespace("cooked_porkchop"), wardenSupplies ? 1 : 2),
-                            new RaidConfig.Stack(RaidConfig.Kind.ITEM,
-                                    ResourceLocation.withDefaultNamespace("chorus_fruit"), wardenSupplies ? 1 : 2));
+                    guaranteed.add(new ItemStack(Craftov.HEAT_LOAD_PLATE.get()));
+                    guaranteed.add(new ItemStack(Items.COOKED_PORKCHOP, wardenSupplies ? 1 : 2));
+                    guaranteed.add(new ItemStack(Items.CHORUS_FRUIT, wardenSupplies ? 1 : 2));
+                }
+                if (wardenSupplies && pendingObjectives.contains(Operations.CINDER_SUPPLY_ORDER)) {
+                    guaranteed.add(FieldOperations.document(Operations.CINDER_SUPPLY_ORDER, seed));
                 }
                 fill(level, config.rules(), district.loot().get(lootRole), prize, destination, armoryPrize, guaranteed,
                         pos, random, manufacturing, source, lootRole);
@@ -243,7 +246,7 @@ final class ArenaWorld {
 
     private static void fill(ServerLevel level, RaidConfig.Rules rules, RaidConfig.DistrictLoot districtLoot,
                              boolean prize, RaidDestination destination, ArmoryPrize armoryPrize,
-                             List<RaidConfig.Stack> guaranteed, BlockPos pos, Random random,
+                             List<ItemStack> guaranteed, BlockPos pos, Random random,
                              ManufacturingLoot manufacturing, Manufacturing.Source source, RaidLayout.Role role) {
         if (!(level.getBlockEntity(pos) instanceof LootCrate crate)) {
             throw new IllegalStateException("No loot container at " + pos);
@@ -251,9 +254,7 @@ final class ArenaWorld {
         var block = BuiltInRegistries.BLOCK.getKey(crate.getBlockState().getBlock());
         var specification = districtLoot.forBlock(block);
         var contents = new ArrayList<ItemStack>();
-        for (var supply : guaranteed) {
-            rules.addLoot(contents, supply.create());
-        }
+        for (var supply : guaranteed) rules.addLoot(contents, supply);
         var supplies = manufacturing.forCrate(source, role, crate.getBlockState(), pos);
         if (prize && destination == RaidDestination.YARD) {
             switch (armoryPrize) {

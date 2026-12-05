@@ -124,6 +124,7 @@ final class BaseShop implements TradeShop {
         if (!TradeInventory.tryGive(inventory, reward, 1)) return rejected("inventory_full");
         team.magicPoints -= Ornaments.DRAW_COST;
         team.setDirty();
+        game.ornamentDrawn(player);
         var name = reward.getHoverName().copy().withStyle(reward.getRarity().getStyleModifier());
         return Result.accepted(Component.translatable("ornament.craftov.reward", name));
     }

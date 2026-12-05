@@ -29,8 +29,11 @@ public final class QuestProgressionCheck {
         LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
         Bootstrap.bootStrap();
         int states = checkReachableStates();
+        checkCinderSideQuests();
         checkAmmoReplicationBranch();
         checkOldSave();
+        checkOrnamentTutorial();
+        checkShopUnlocksAndMigration();
         checkMobilityTraining();
         checkShootingTraining();
         checkSpreadAndDefenseTraining();
@@ -40,8 +43,8 @@ public final class QuestProgressionCheck {
         checkAdvancedLoadTraining();
         checkLoadTrainingCostMigration();
         checkSafeTraining();
-        System.out.printf("Validated the two-side-job backbone across %d reachable states, the optional replication branch, "
-                        + "legacy progress, and personal training.%n",
+        System.out.printf("Validated two side jobs per map across %d reachable states, optional branches, "
+                        + "shop unlocks, legacy progress, and personal training.%n",
                 states);
     }
 
@@ -57,19 +60,43 @@ public final class QuestProgressionCheck {
             for (int i = 0; i < orders.size(); i++) {
                 if ((state & (1L << i)) != 0) finish(team, orders.get(i));
             }
-            int activeSides = 0;
+            int activeYardSides = 0;
+            int activeCinderSides = 0;
             for (int i = 0; i < orders.size(); i++) {
                 var order = orders.get(i);
                 long bit = 1L << i;
                 if ((state & bit) != 0 || !Operations.ready(team, order, null)) continue;
-                if (order.side()) activeSides++;
+                if (order.group().equals(Operations.SIDE_YARD)) activeYardSides++;
+                if (order.group().equals(Operations.SIDE_CINDER)) activeCinderSides++;
                 long next = state | bit;
                 if (visited.add(next)) queue.add(next);
             }
-            require(activeSides <= 2, "More than two active side jobs for state " + state);
+            require(activeYardSides <= 2 && activeCinderSides <= 2, "More than two active side jobs per map for state " + state);
         }
         require(visited.contains((1L << orders.size()) - 1), "Some shared quests cannot be completed");
         return visited.size();
+    }
+
+    private static void checkCinderSideQuests() {
+        var team = new TeamData();
+        require(activeSideIds(team, Operations.SIDE_CINDER, true).isEmpty(), "Cinder jobs opened before deployment");
+        team.cinderUnlocked = true;
+        require(activeSideIds(team, Operations.SIDE_CINDER, true).equals(Set.of("hot_return", "kiln_supplies")),
+                "Both Cinder roots must open on deployment access alone");
+        var upper = List.of("hot_return", "dock_manifest", "display_samples", "citadel_supplier");
+        var lower = List.of("kiln_supplies", "river_watch", "slow_clock", "catalyst_manual");
+        for (var route : List.of(upper, lower)) {
+            var singleRoute = new TeamData();
+            singleRoute.cinderUnlocked = true;
+            for (String id : route) {
+                var order = Operations.order(id);
+                require(Operations.ready(singleRoute, order, null), "Cinder routes cannot depend on each other: " + id);
+                finish(singleRoute, order);
+            }
+        }
+        require(Operations.orderFor("dock_log").id().equals("dock_manifest")
+                        && Operations.orderFor("belfry_clock").id().equals("slow_clock"),
+                "The dock and belfry must retain separate objective progress");
     }
 
     private static void checkAmmoReplicationBranch() throws IOException {
@@ -86,13 +113,14 @@ public final class QuestProgressionCheck {
         require(ammoTask.submits() && ammoTask.target() == 60 && !weaponTask.submits() && weaponTask.target() == 2,
                 "Replication must require 60 rounds and two extracted weapons");
 
-        var ammoOffer = replicationOffer("quartermaster", "tacz:50ae", RaidConfig.Kind.AMMO);
-        var weaponOffer = replicationOffer("armorer", "tacz:deagle", RaidConfig.Kind.GUN);
+        var ammoOffer = offer("quartermaster", "tacz:50ae");
+        var weaponOffer = offer("armorer", "tacz:deagle");
         require(!Operations.ready(team, ammo, null) && !TradePrices.Availability.from(team).unlocked(ammoOffer)
                         && !TradePrices.Availability.from(team).unlocked(weaponOffer),
                 "Replication and its offers must start locked");
+        team.cinderUnlocked = true;
         finishWithPrerequisites(team, Operations.order("hot_return"));
-        require(activeSideIds(team).equals(Set.of("slow_clock", "catalyst_manual", ammo.id())),
+        require(activeSideIds(team, Operations.SIDE_CINDER, true).equals(Set.of("dock_manifest", "kiln_supplies", ammo.id())),
                 "The optional branch must open alongside both backbone jobs");
         team.objective(null, ammoTask.id(), 59);
         require(!Operations.ready(team, firearm, null) && !TradePrices.Availability.from(team).unlocked(ammoOffer),
@@ -109,26 +137,30 @@ public final class QuestProgressionCheck {
         var reloaded = TeamData.load(team.save(new CompoundTag(), RegistryAccess.EMPTY), RegistryAccess.EMPTY);
         require(TradePrices.Availability.from(reloaded).unlocked(ammoOffer)
                         && TradePrices.Availability.from(reloaded).unlocked(weaponOffer)
-                        && activeSideIds(reloaded).equals(Set.of("slow_clock", "catalyst_manual")),
+                        && activeSideIds(reloaded, Operations.SIDE_CINDER, true).equals(Set.of("dock_manifest", "kiln_supplies")),
                 "Both unlocks must persist and the two backbone jobs must still be playable");
     }
 
-    private static RaidConfig.Trade replicationOffer(String station, String id, RaidConfig.Kind kind) throws IOException {
+    private static RaidConfig.Trade offer(String station, String id) throws IOException {
         var vendors = readResource("craftov/district_rules.json").getAsJsonObject("vendors");
         var offers = vendors.getAsJsonArray(station).asList().stream().map(entry -> entry.getAsJsonObject())
                 .filter(entry -> entry.getAsJsonObject("stack").get("id").getAsString().equals(id)).toList();
         require(offers.size() == 1, "Expected exactly one shop offer for " + id);
-        var offer = offers.getFirst();
-        var stack = new RaidConfig.Stack(kind, net.minecraft.resources.ResourceLocation.parse(id),
-                offer.getAsJsonObject("stack").get("count").getAsInt());
+        return trade(offers.getFirst());
+    }
+
+    private static RaidConfig.Trade trade(JsonObject offer) {
+        var item = offer.getAsJsonObject("stack");
+        var stack = new RaidConfig.Stack(RaidConfig.Kind.valueOf(item.get("kind").getAsString()),
+                net.minecraft.resources.ResourceLocation.parse(item.get("id").getAsString()), item.get("count").getAsInt());
         return new RaidConfig.Trade(stack, offer.get("buy").getAsInt(), offer.get("sell").getAsInt(),
-                offer.get("unlock").getAsInt(), RaidConfig.TradeGate.valueOf(offer.get("gate").getAsString()));
+                offer.get("unlock").getAsInt(), offer.has("gate") ? RaidConfig.TradeGate.valueOf(offer.get("gate").getAsString())
+                        : RaidConfig.TradeGate.NONE);
     }
 
     private static void finishWithPrerequisites(TeamData team, Operations.Order order) {
-        if (Operations.complete(team, order, null)) return;
         for (String id : order.dependencies()) finishWithPrerequisites(team, Operations.order(id));
-        finish(team, order);
+        if (!Operations.complete(team, order, null)) finish(team, order);
     }
 
     private static void checkOldSave() {
@@ -139,7 +171,9 @@ public final class QuestProgressionCheck {
                 "knocking_east", "catalyst_manual")) {
             finish(team, Operations.order(id));
         }
-        require(activeSideIds(team).equals(Set.of("wobbly_stool", "bridge_plates")), "Old completion skipped a prerequisite");
+        require(activeSideIds(team, Operations.SIDE_YARD, false).equals(Set.of(Operations.DRAW_ORNAMENT)),
+                "Old completion skipped a prerequisite");
+        finish(team, Operations.order(Operations.DRAW_ORNAMENT));
         var pending = Operations.pendingSharedObjectives(team);
         require(pending.containsAll(Set.of("bridge_road", "bridge_service", "bridge_foot"))
                         && !pending.contains("rail_delivery") && !pending.contains("east_breach")
@@ -152,15 +186,107 @@ public final class QuestProgressionCheck {
         for (String id : Set.of("wobbly_stool", "warehouse_labels", "bridge_plates", "overdue_parcel")) {
             finish(team, Operations.order(id));
         }
-        require(activeSideIds(team).equals(Set.of("brew_manual", "old_guns")), "First join did not reopen both branches");
+        require(activeSideIds(team, Operations.SIDE_YARD, false).equals(Set.of("brew_manual", "old_guns")),
+                "First join did not reopen both branches");
         require(!pending.contains("learn_healing") && Operations.pendingSharedObjectives(team).contains("learn_healing"),
                 "A deployment must keep the objectives selected when it was prepared");
     }
 
-    private static Set<String> activeSideIds(TeamData team) {
-        return Operations.orders().stream().filter(Operations.Order::side)
+    private static Set<String> activeSideIds(TeamData team, String group, boolean includeBranches) {
+        return Operations.orders().stream().filter(order -> order.group().equals(group) && (includeBranches || !order.sideBranch()))
                 .filter(order -> Operations.ready(team, order, null) && !Operations.complete(team, order, null))
                 .map(Operations.Order::id).collect(Collectors.toSet());
+    }
+
+    private static void checkOrnamentTutorial() throws IOException {
+        var tutorial = Operations.order(Operations.DRAW_ORNAMENT);
+        var stool = Operations.order("wobbly_stool");
+        var bridges = Operations.order("bridge_plates");
+        var loadBoost = offer("quartermaster", "craftov_weight:load_boost");
+        var team = new TeamData();
+        require(!Operations.ready(team, tutorial, null), "The tutorial must wait for the first extraction");
+        finish(team, Operations.order(Operations.OPEN));
+        require(activeSideIds(team, Operations.SIDE_YARD, false).equals(Set.of(tutorial.id()))
+                        && !TradePrices.Availability.from(team).unlocked(loadBoost),
+                "An ornament draw must be the first side job and gate ordinary Load Boost");
+        finish(team, tutorial);
+        require(Operations.ready(team, stool, null) && !Operations.ready(team, bridges, null)
+                        && TradePrices.Availability.from(team).unlocked(loadBoost),
+                "The tutorial must unlock the potion and leave the bridge repair prerequisite in place");
+        finishWithPrerequisites(team, Operations.order(Operations.WEST));
+        require(Operations.ready(team, bridges, null), "Bridge registration must open once both prerequisites are complete");
+
+        for (var downstream : List.of(stool, bridges)) {
+            var old = new TeamData();
+            finishWithPrerequisites(old, Operations.order(Operations.WEST));
+            var first = downstream.objectives().getFirst();
+            old.objective(null, first.id(), first.target());
+            var partial = TeamData.load(old.save(new CompoundTag(), RegistryAccess.EMPTY), RegistryAccess.EMPTY);
+            require(!Operations.complete(partial, tutorial, null) && !TradePrices.Availability.from(partial).unlocked(loadBoost),
+                    "Partial legacy progress must leave the tutorial and potion locked");
+            finish(old, downstream);
+            var migrated = TeamData.load(old.save(new CompoundTag(), RegistryAccess.EMPTY), RegistryAccess.EMPTY);
+            var reloaded = TeamData.load(migrated.save(new CompoundTag(), RegistryAccess.EMPTY), RegistryAccess.EMPTY);
+            require(migrated.isDirty() && Operations.complete(reloaded, tutorial, null)
+                            && TradePrices.Availability.from(reloaded).unlocked(loadBoost),
+                    "Either completed legacy follow-up must permanently award the tutorial and its potion");
+        }
+    }
+
+    private static void checkShopUnlocksAndMigration() throws IOException {
+        var vendors = readResource("craftov/district_rules.json").getAsJsonObject("vendors");
+        var gated = vendors.entrySet().stream().flatMap(entry -> entry.getValue().getAsJsonArray().asList().stream())
+                .map(entry -> trade(entry.getAsJsonObject())).filter(offer -> offer.gate().quest != null).toList();
+        require(gated.size() == 22 && gated.stream().map(offer -> offer.gate().quest).distinct().count() == gated.size(),
+                "Every quest-gated offer must have a distinct quest");
+        var longLoad = offer("quartermaster", "craftov_weight:long_load_boost");
+        var repair = Operations.order(Operations.REPAIR_GUN);
+        require(repair.sideBranch() && repair.dependencies().equals(List.of("old_guns"))
+                        && repair.objectives().size() == 1 && !repair.objectives().getFirst().submits()
+                        && longLoad.gate().quest.equals(repair.id()), "The anvil repair must be an optional gun salvage tutorial");
+        var fresh = new TeamData();
+        for (String id : Operations.VENDOR_MILESTONES) finish(fresh, Operations.order(id));
+        var freshReloaded = TeamData.load(fresh.save(new CompoundTag(), RegistryAccess.EMPTY), RegistryAccess.EMPTY);
+        require(gated.stream().noneMatch(TradePrices.Availability.from(freshReloaded)::unlocked),
+                "Mainline completions in a new save must never grant moved offers");
+        finishWithPrerequisites(freshReloaded, Operations.order("old_guns"));
+        require(Operations.ready(freshReloaded, repair, null) && !TradePrices.Availability.from(freshReloaded).unlocked(longLoad),
+                "Handing in weapons must open the repair tutorial without unlocking its potion");
+        finish(freshReloaded, repair);
+        require(TradePrices.Availability.from(freshReloaded).unlocked(longLoad), "Repair must unlock the potion");
+        for (var offer : gated) {
+            var team = new TeamData();
+            finish(team, Operations.order(offer.gate().quest));
+            require(gated.stream().filter(TradePrices.Availability.from(team)::unlocked).toList().equals(List.of(offer)),
+                    "Completing a supply quest must unlock only " + offer.stack().id());
+        }
+
+        var old = new TeamData();
+        finish(old, Operations.order(Operations.WEST));
+        finish(old, Operations.order(Operations.BONDED));
+        old.cinderUnlocked = true;
+        old.objective(null, "belfry_clock", 1);
+        old.objective(null, "display_amethyst", 2);
+        old.objective(null, "display_quartz", 4);
+        old.objective(null, "display_iron", 6);
+        var legacyNbt = old.save(new CompoundTag(), RegistryAccess.EMPTY);
+        legacyNbt.remove("legacyVendorTier");
+        var migrated = TeamData.load(legacyNbt, RegistryAccess.EMPTY);
+        require(migrated.isDirty() && migrated.legacyVendorTier() == 2 && migrated.cinderUnlocked
+                        && Operations.complete(migrated, Operations.CINDER) && Operations.complete(migrated, "slow_clock")
+                        && !Operations.complete(migrated, "dock_manifest") && Operations.complete(migrated, "display_samples")
+                        && !Operations.complete(migrated, repair.id()),
+                "Legacy progress must carry over independently without completing the repair tutorial");
+        for (var offer : gated) {
+            require(TradePrices.Availability.from(migrated).unlocked(offer)
+                            == (offer.gate().legacyTier > 0 && offer.gate().legacyTier <= 2),
+                    "Migration must keep precisely the old shelf access for " + offer.stack().id());
+        }
+        finish(migrated, Operations.order(Operations.ARMORY));
+        var reloaded = TeamData.load(migrated.save(new CompoundTag(), RegistryAccess.EMPTY), RegistryAccess.EMPTY);
+        require(reloaded.legacyVendorTier() == 2 && TradePrices.Availability.from(reloaded).unlocked(longLoad)
+                        && !TradePrices.Availability.from(reloaded).unlocked(offer("quartermaster", "tacz:556x45")),
+                "Legacy shelf access must be a snapshot taken once");
     }
 
     private static void checkMobilityTraining() {
@@ -494,6 +620,7 @@ public final class QuestProgressionCheck {
 
     private static void finish(TeamData team, Operations.Order order, UUID player) {
         for (var objective : order.objectives()) team.objective(player, objective.id(), objective.target());
+        if (order.id().equals(Operations.CINDER)) team.cinderUnlocked = true;
     }
 
     private static void require(boolean condition, String message) {

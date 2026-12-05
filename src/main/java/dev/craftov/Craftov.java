@@ -136,6 +136,7 @@ public final class Craftov {
         bus.addListener(game::entityJoin);
         bus.addListener(game::tickWildlife);
         bus.addListener(game::repairGun);
+        bus.addListener(game::repairedGun);
         bus.addListener((GunShootEvent event) -> game.gunShot(event));
         bus.addListener((GunFireEvent event) -> game.gunFire(event));
         bus.addListener((GunFirePostEvent event) -> game.gunFired(event));

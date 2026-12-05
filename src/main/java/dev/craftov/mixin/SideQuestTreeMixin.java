@@ -29,8 +29,11 @@ abstract class SideQuestTreeMixin {
             target = "Learth/terrarium/heracles/client/components/quests/OffsetBounds;center(IIII)V"))
     private void craftov$focusActiveSides(OffsetBounds bounds, int minX, int minY, int maxX, int maxY,
                                           List<Pair<ClientQuests.QuestEntry, QuestStatus>> quests) {
-        var active = quests.stream()
+        var activeSides = quests.stream()
                 .filter(quest -> quest.getSecond() == QuestStatus.IN_PROGRESS && QuestBook.isSideQuest(quest.getFirst().key()))
+                .toList();
+        var backbone = activeSides.stream().filter(quest -> !QuestBook.isSideBranch(quest.getFirst().key())).toList();
+        var active = (backbone.isEmpty() ? activeSides : backbone).stream()
                 .map(quest -> quest.getFirst().value().display().position(group)).toList();
         if (active.isEmpty()) {
             bounds.center(minX, minY, maxX, maxY);

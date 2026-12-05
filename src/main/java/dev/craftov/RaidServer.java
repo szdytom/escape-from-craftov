@@ -83,6 +83,7 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.fml.LogicalSide;
 import net.neoforged.neoforge.common.util.TriState;
 import net.neoforged.neoforge.event.AnvilUpdateEvent;
+import net.neoforged.neoforge.event.entity.player.AnvilRepairEvent;
 import net.neoforged.neoforge.event.OnDatapackSyncEvent;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
@@ -1166,9 +1167,8 @@ final class RaidServer {
             RaidExperience.drop(arena, gunner.position(), RaidExperience.amount(encounter.duty(), encounter.profile().type()));
             var profile = NpcValueLoot.profile(encounter.duty(), encounter.profile().type(), loadout);
             rules().addLoot(loot, rules().npcValueLoot().roll(profile, raid.destination, gunner.getRandom()));
-            if (event.getSource().getDirectEntity() instanceof EntityKineticBullet bullet) {
-                raid.operations.kill(encounter, gunner.blockPosition(), bullet.getGunId());
-            }
+            var direct = event.getSource().getDirectEntity();
+            raid.operations.kill(encounter, gunner.blockPosition(), direct instanceof EntityKineticBullet bullet ? bullet.getGunId() : null);
         }
         if (loadout != null) {
             rules().addLoot(loot, loadout.lootAmmo(gunner.getRandom()));
@@ -1494,6 +1494,12 @@ final class RaidServer {
         }
     }
 
+    void repairedGun(AnvilRepairEvent event) {
+        if (team == null || !(event.getEntity() instanceof ServerPlayer player) || player.getServer() != server
+                || !GunRepair.isResult(event.getLeft(), event.getRight(), event.getOutput())) return;
+        if (advance(player, Operations.REPAIR_GUN, 1)) syncQuests(player);
+    }
+
     private void openDeployment(ServerPlayer player, BlockPos pos) {
         if (!validMenu(player, pos)) return;
         player.openMenu(new SimpleMenuProvider((id, inventory, ignored) ->
@@ -1516,6 +1522,10 @@ final class RaidServer {
         if (team.boughtStorageDisks == Integer.MAX_VALUE) return;
         team.boughtStorageDisks++;
         refreshPrices();
+    }
+
+    void ornamentDrawn(ServerPlayer player) {
+        if (advance(player, Operations.DRAW_ORNAMENT, 1)) syncQuests(player);
     }
 
     private void refreshPrices() {
@@ -1641,7 +1651,7 @@ final class RaidServer {
                     starterKit = Operations.complete(team, Operations.OPEN) ? rules().repeatStarter() : rules().starter();
                 }
                 site = ArenaWorld.placeSites(arena, config, next.destination, layout, next.seed, squad.size(),
-                        ArenaWorld.ArmoryPrize.forTeam(team), starterKit, supplies);
+                        ArenaWorld.ArmoryPrize.forTeam(team), starterKit, supplies, pendingObjectives);
             }
             var district = config.district(next.destination);
             next.operations = new FieldOperations(arena, site, district, pendingObjectives, next.destination,

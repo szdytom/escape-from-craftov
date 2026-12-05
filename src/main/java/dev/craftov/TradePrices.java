@@ -4,9 +4,11 @@ import com.tacz.guns.api.item.IAmmo;
 import com.tacz.guns.api.item.IAttachment;
 import com.tacz.guns.api.item.IGun;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.FriendlyByteBuf;
@@ -34,12 +36,17 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
     private static final int FALLBACK_SALE_PRICE = 1;
     private static final String MENU_ICON = "craftovMenuIcon";
 
-    record Availability(int tier, boolean cinderUnlocked, boolean snowExtracted,
-                        boolean ammoReplicated, boolean desertEagleReplicated) {
+    record Availability(int tier, boolean cinderUnlocked, boolean snowExtracted, Set<RaidConfig.TradeGate> questOffers) {
         static Availability from(TeamData team) {
+            var questOffers = EnumSet.noneOf(RaidConfig.TradeGate.class);
+            for (var gate : RaidConfig.TradeGate.values()) {
+                if (gate.quest != null && (Operations.complete(team, gate.quest)
+                        || gate.legacyTier > 0 && team.legacyVendorTier() >= gate.legacyTier)) {
+                    questOffers.add(gate);
+                }
+            }
             return new Availability(Operations.vendorTier(team), team.cinderUnlocked, team.snowExtracted,
-                    Operations.complete(team, Operations.AMMO_REPLICATION),
-                    Operations.complete(team, Operations.DESERT_EAGLE_REPLICATION));
+                    Set.copyOf(questOffers));
         }
 
         boolean unlocked(RaidConfig.Trade offer) {
@@ -48,8 +55,7 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
                 case NONE -> true;
                 case CINDER_UNLOCKED -> cinderUnlocked;
                 case SNOW_EXTRACTED -> snowExtracted;
-                case AMMO_REPLICATION -> ammoReplicated;
-                case DESERT_EAGLE_REPLICATION -> desertEagleReplicated;
+                default -> questOffers.contains(offer.gate());
             };
         }
     }
@@ -63,7 +69,7 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
     }
 
     static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar("9").optional().playToClient(TYPE, CODEC, (prices, context) -> CraftovClient.prices(prices));
+        event.registrar("11").optional().playToClient(TYPE, CODEC, (prices, context) -> CraftovClient.prices(prices));
     }
 
     @Override
@@ -177,8 +183,7 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
         buffer.writeVarInt(availability.tier());
         buffer.writeBoolean(availability.cinderUnlocked());
         buffer.writeBoolean(availability.snowExtracted());
-        buffer.writeBoolean(availability.ammoReplicated());
-        buffer.writeBoolean(availability.desertEagleReplicated());
+        buffer.writeCollection(availability.questOffers(), FriendlyByteBuf::writeEnum);
     }
 
     private static TradePrices read(FriendlyByteBuf buffer) {
@@ -207,10 +212,14 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
         Map<ResourceLocation, Integer> potionPrices = buffer.readMap(
                 FriendlyByteBuf.limitValue(HashMap::new, BuiltInRegistries.POTION.size()),
                 FriendlyByteBuf::readResourceLocation, FriendlyByteBuf::readVarInt);
+        int boughtStorageDisks = buffer.readVarInt();
+        int tier = buffer.readVarInt();
+        boolean cinderUnlocked = buffer.readBoolean();
+        boolean snowExtracted = buffer.readBoolean();
+        List<RaidConfig.TradeGate> questOffers = buffer.readCollection(FriendlyByteBuf.limitValue(ArrayList::new,
+                RaidConfig.TradeGate.values().length), buf -> buf.readEnum(RaidConfig.TradeGate.class));
         return new TradePrices(List.copyOf(offers), Map.copyOf(materials), Map.copyOf(attachmentPrices), Map.copyOf(gunPrices),
                 Map.copyOf(gunDurability), Map.copyOf(ammoPrices), Map.copyOf(potionPrices),
-                buffer.readVarInt(),
-                new Availability(buffer.readVarInt(), buffer.readBoolean(), buffer.readBoolean(),
-                        buffer.readBoolean(), buffer.readBoolean()));
+                boughtStorageDisks, new Availability(tier, cinderUnlocked, snowExtracted, Set.copyOf(questOffers)));
     }
 }

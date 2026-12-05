@@ -56,7 +56,28 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
 
     enum Station { ARMORER, QUARTERMASTER, TASKS, DEPARTURE }
     enum Kind { ITEM, GUN, AMMO, POTION, ATTACHMENT }
-    enum TradeGate { NONE, CINDER_UNLOCKED, SNOW_EXTRACTED, AMMO_REPLICATION, DESERT_EAGLE_REPLICATION }
+    enum TradeGate {
+        NONE, CINDER_UNLOCKED, SNOW_EXTRACTED,
+        AMMO_REPLICATION(Operations.AMMO_REPLICATION, 0),
+        DESERT_EAGLE_REPLICATION(Operations.DESERT_EAGLE_REPLICATION, 0),
+        UZI("old_guns", 1), MP5A5("bridge_plates", 1), M1897("yard_m1897", 1), M870("yard_m870", 1),
+        AMMO_45("overdue_parcel", 1), LONG_LOAD(Operations.REPAIR_GUN, 1),
+        SKS("yard_sks", 2), IRON_HELMET("yard_iron_helmet", 2), IRON_CHESTPLATE("yard_iron_chestplate", 2),
+        IRON_LEGGINGS("yard_iron_leggings", 2), IRON_BOOTS("yard_iron_boots", 2), STRONG_LOAD("display_samples", 2),
+        AK47("yard_ak47", 3), TYPE81("yard_type81", 3), M700("yard_m700", 3), AMMO_30_06("yard_30_06", 3),
+        AMMO_556("dock_manifest", 3), G36K("river_watch", 3), M4A1("citadel_supplier", 4),
+        LOAD_BOOST(Operations.DRAW_ORNAMENT, 0);
+
+        final String quest;
+        final int legacyTier;
+
+        TradeGate() { this(null, 0); }
+
+        TradeGate(String quest, int legacyTier) {
+            this.quest = quest;
+            this.legacyTier = legacyTier;
+        }
+    }
     enum Threat { LOOKOUT, PATROL, WARDEN, MARKSMAN }
     enum WeaponStyle { STANDARD, SMG, SEMI_RIFLE, BURST_RIFLE, SUPPORT, SHOTGUN, BOLT_ACTION, CROSSBOW, ROCKET }
     enum CinderEnemy {

@@ -31,17 +31,23 @@ final class Operations {
     static final String AMMO_REPLICATION = "ammo_replication_1";
     static final String DESERT_EAGLE_REPLICATION = "desert_eagle_replication";
     static final String RECOVER_DESERT_EAGLE = "recover_desert_eagle";
+    static final String DRAW_ORNAMENT = "draw_ornament";
+    static final String REPAIR_GUN = "repair_gun";
+    static final String CINDER_SUPPLY_ORDER = "side_room_order";
+    static final String CINDER_BRIDGE_SENTRIES = "west_river_sentries";
+    static final String BONDED_GUARDS = "bonded_guards";
     static final RaidConfig.Stack DESERT_EAGLE = new RaidConfig.Stack(RaidConfig.Kind.GUN,
             ResourceLocation.fromNamespaceAndPath("tacz", "deagle"), 1);
     static final String FIRST_PERSONAL = "field_qualified";
     static final String CARRY_TRAINING = "carry";
     static final String SAFE_TRAINING = "safe";
     static final String MAIN = "主线";
-    static final String SIDE = "支线";
+    static final String SIDE_YARD = "支线 · 货运园区";
+    static final String SIDE_CINDER = "支线 · 烬火裂谷";
     static final String RECIPES = "配方";
     static final String TRAINING = "个人训练";
     static final String QUEST_PREFIX = "craftov_";
-    static final List<String> GROUPS = List.of(MAIN, SIDE, RECIPES, TRAINING);
+    static final List<String> GROUPS = List.of(MAIN, SIDE_YARD, SIDE_CINDER, RECIPES, TRAINING);
     static final List<String> VENDOR_MILESTONES = List.of(WEST, BONDED, ARMORY, FINAL);
 
     private static final List<Order> ORDERS = new ArrayList<>();
@@ -58,7 +64,7 @@ final class Operations {
     record Order(String id, String group, int x, int y, Item icon, List<String> dependencies,
                  List<Objective> objectives, int funds, List<RaidConfig.Stack> supplies, boolean sideBranch) {
         boolean personal() { return group.equals(TRAINING); }
-        boolean side() { return group.equals(SIDE); }
+        boolean side() { return group.equals(SIDE_YARD) || group.equals(SIDE_CINDER); }
         String questId() { return questId(id); }
         static String questId(String id) { return QUEST_PREFIX + id; }
     }
@@ -80,12 +86,14 @@ final class Operations {
         add(FINAL, MAIN, 144, 224, Items.OBSIDIAN, List.of(ARMORY, "cinder_survey"), 8000, List.of(),
                 field("cinder_freight", Items.OBSIDIAN));
 
-        side("wobbly_stool", 0, 0, Items.SCAFFOLDING, List.of(OPEN), 2500, List.of(),
+        side(DRAW_ORNAMENT, -56, 40, Items.AMETHYST_SHARD, List.of(OPEN), 0, List.of(),
+                field(DRAW_ORNAMENT, Items.AMETHYST_SHARD));
+        side("wobbly_stool", 0, 0, Items.SCAFFOLDING, List.of(DRAW_ORNAMENT), 2500, List.of(),
                 cost("stool_copper", 4, Items.COPPER_INGOT), cost("stool_leather", 2, Items.LEATHER));
         side("warehouse_labels", 48, 0, Items.COMPARATOR, List.of("wobbly_stool"), 0,
                 supplies(ammo("9mm", 24)), field("base_chest", Items.COMPARATOR),
                 cost("warehouse_paper", 3, Items.PAPER));
-        side("bridge_plates", 0, 80, Items.OAK_SIGN, List.of(WEST), 3600, List.of(),
+        side("bridge_plates", 0, 80, Items.OAK_SIGN, List.of(DRAW_ORNAMENT, WEST), 3600, List.of(),
                 field("bridge_road", Items.OAK_SIGN), field("bridge_service", Items.OAK_SIGN),
                 field("bridge_foot", Items.OAK_SIGN));
         side("overdue_parcel", 48, 80, Items.BARREL, List.of("bridge_plates", "rail_survey"), 4200, List.of(),
@@ -124,19 +132,49 @@ final class Operations {
 
         side("empty_truck", 432, 0, Items.MINECART, List.of("knocking_east"), 4200, List.of(),
                 field("empty_truck", Items.MINECART));
-        side("hot_return", 480, 0, Items.BLAZE_POWDER, List.of("empty_truck", CINDER), 1800,
+
+        sideBranch("repair_gun", SIDE_YARD, 144, 136, Items.ANVIL, "old_guns", field(REPAIR_GUN, Items.ANVIL));
+        sideBranch("yard_m1897", SIDE_YARD, 48, 136, Items.TRIPWIRE_HOOK, WEST,
+                field("motor_pool_order", Items.PAPER));
+        sideBranch("yard_m870", SIDE_YARD, 96, 136, Items.PAPER, "mismatched_seal",
+                field("loading_bay_order", Items.PAPER));
+        sideBranch("yard_sks", SIDE_YARD, 48, 200, Items.PAPER, BONDED,
+                field("inspection_supply_order", Items.PAPER));
+        sideBranch("yard_iron_helmet", SIDE_YARD, 96, 200, Items.IRON_HELMET, BONDED,
+                cost("supply_iron_helmet", 1, Items.IRON_HELMET));
+        sideBranch("yard_iron_chestplate", SIDE_YARD, 144, 200, Items.IRON_CHESTPLATE, BONDED,
+                cost("supply_iron_chestplate", 1, Items.IRON_CHESTPLATE));
+        sideBranch("yard_iron_leggings", SIDE_YARD, 192, 200, Items.IRON_LEGGINGS, BONDED,
+                cost("supply_iron_leggings", 1, Items.IRON_LEGGINGS));
+        sideBranch("yard_iron_boots", SIDE_YARD, 240, 200, Items.IRON_BOOTS, BONDED,
+                cost("supply_iron_boots", 1, Items.IRON_BOOTS));
+        sideBranch("yard_ak47", SIDE_YARD, 48, 256, Items.PAPER, ARMORY, field("armory_dispatch", Items.PAPER));
+        sideBranch("yard_type81", SIDE_YARD, 96, 256, Items.IRON_SWORD, ARMORY,
+                field(BONDED_GUARDS, 2, Items.IRON_SWORD));
+        sideBranch("yard_m700", SIDE_YARD, 144, 256, Items.BOOK, ARMORY, field("bolt_action_register", Items.BOOK));
+        sideBranch("yard_30_06", SIDE_YARD, 192, 256, Items.GUNPOWDER, ARMORY,
+                cost("submit_30_06", 8, Items.GUNPOWDER, ammo("30_06", 1)::matches));
+
+        cinderSide("hot_return", 0, 0, Items.BLAZE_POWDER, List.of(), 1800,
                 supplies(new RaidConfig.Stack(RaidConfig.Kind.POTION,
                         ResourceLocation.withDefaultNamespace("fire_resistance"), 2)), field("hot_return", Items.PAPER));
-        side("slow_clock", 528, 0, Items.CLOCK, List.of("hot_return"), 4000, supplies(vanilla("clock", 1)),
-                field("belfry_clock", Items.CLOCK), field("dock_log", Items.BOOK));
-        side("catalyst_manual", 432, 80, Items.KNOWLEDGE_BOOK, List.of("knocking_east", CINDER), 0, List.of(),
+        cinderSide("dock_manifest", 56, 0, Items.PAPER, List.of("hot_return"), 0, List.of(), field("dock_log", Items.BOOK));
+        cinderSide("display_samples", 112, 0, Items.MAGMA_CREAM, List.of("dock_manifest"), 0, List.of(),
+                cost("sample_catalyst", 2, Items.BLAZE_POWDER, stack -> stack.is(Craftov.HEAT_CATALYST.get())),
+                cost("sample_magma", 1, Items.MAGMA_CREAM));
+        cinderSide("citadel_supplier", 168, 0, Items.IRON_DOOR, List.of("display_samples"), 0, List.of(),
+                field(CINDER_SUPPLY_ORDER, Items.PAPER));
+        cinderSide("kiln_supplies", 0, 76, Items.QUARTZ, List.of(), 3000, List.of(),
+                cost("kiln_quartz", 3, Items.QUARTZ), cost("kiln_glowstone", 2, Items.GLOWSTONE_DUST));
+        cinderSide("river_watch", 56, 76, Items.CROSSBOW, List.of("kiln_supplies"), 0, List.of(),
+                field(CINDER_BRIDGE_SENTRIES, 2, Items.CROSSBOW));
+        cinderSide("slow_clock", 112, 76, Items.CLOCK, List.of("river_watch"), 3000, supplies(vanilla("clock", 1)),
+                field("belfry_clock", Items.CLOCK));
+        cinderSide("catalyst_manual", 168, 76, Items.KNOWLEDGE_BOOK, List.of("slow_clock"), 0, List.of(),
                 field("learn_strong_load", Items.KNOWLEDGE_BOOK));
-        side("display_samples", 480, 80, Items.AMETHYST_SHARD, List.of("catalyst_manual"), 4000,
-                supplies(vanilla("item_frame", 3)), cost("display_amethyst", 2, Items.AMETHYST_SHARD),
-                cost("display_quartz", 4, Items.QUARTZ), cost("display_iron", 6, Items.IRON_NUGGET));
-        sideBranch(AMMO_REPLICATION, 528, 40, Items.GUNPOWDER, "hot_return",
+        sideBranch(AMMO_REPLICATION, SIDE_CINDER, 56, -56, Items.GUNPOWDER, "hot_return",
                 cost("submit_50ae", 60, Items.GUNPOWDER, ammo("50ae", 1)::matches));
-        sideBranch(DESERT_EAGLE_REPLICATION, 576, 40, Items.CROSSBOW, AMMO_REPLICATION,
+        sideBranch(DESERT_EAGLE_REPLICATION, SIDE_CINDER, 112, -56, Items.CROSSBOW, AMMO_REPLICATION,
                 field(RECOVER_DESERT_EAGLE, 2, Items.CROSSBOW));
 
         add(FIRST_PERSONAL, TRAINING, 0, 120, Items.COMPASS, List.of(OPEN), 0, List.of(),
@@ -190,6 +228,7 @@ final class Operations {
     static Order orderFor(String objective) { return OBJECTIVE_ORDERS.get(objective); }
 
     static boolean ready(TeamData team, Order order, UUID player) {
+        if (order.group().equals(SIDE_CINDER) && !team.cinderUnlocked) return false;
         // An old save may have finished a later job before its new prerequisites.
         return PREREQUISITES.get(order.id()).stream().allMatch(dep -> complete(team, dep, player));
     }
@@ -260,14 +299,16 @@ final class Operations {
 
     private static void side(String id, int x, int y, Item icon, List<String> before, int funds,
                              List<RaidConfig.Stack> supplies, Objective... objectives) {
-        add(id, SIDE, x, y, icon, before, funds, supplies, objectives);
+        add(id, SIDE_YARD, x, y, icon, before, funds, supplies, objectives);
     }
 
-    private static void sideBranch(String id, int x, int y, Item icon, String before, Objective... objectives) {
-        if (order(before) == null || !order(before).side()) {
-            throw new IllegalStateException("Side branch needs a side quest prerequisite: " + id);
-        }
-        add(id, SIDE, x, y, icon, List.of(before), 0, List.of(), true, objectives);
+    private static void cinderSide(String id, int x, int y, Item icon, List<String> before, int funds,
+                                   List<RaidConfig.Stack> supplies, Objective... objectives) {
+        add(id, SIDE_CINDER, x, y, icon, before, funds, supplies, objectives);
+    }
+
+    private static void sideBranch(String id, String group, int x, int y, Item icon, String before, Objective... objectives) {
+        add(id, group, x, y, icon, List.of(before), 0, List.of(), true, objectives);
     }
 
     private static void training(String id, int x, int y, Item icon, String before, int iron, int amount, Item material,

@@ -41,8 +41,10 @@ final class FieldOperations {
     private final Set<String> pending;
     private final ServiceBridge serviceBridge;
     private final Map<BlockPos, Target> targets = new LinkedHashMap<>();
+    private final List<RaidMap.Site> objectiveSites = new ArrayList<>();
     private final Set<BlockPos> used = new HashSet<>();
     private final Set<String> completed = new HashSet<>();
+    private final Map<String, Integer> countedKills = new LinkedHashMap<>();
     private boolean eastBreach;
 
     FieldOperations(ServerLevel level, ArenaWorld.Site site, RaidConfig.District district, Set<String> pending,
@@ -55,7 +57,7 @@ final class FieldOperations {
         this.seed = seed;
         this.serviceBridge = serviceBridge;
         if (destination == RaidDestination.YARD) yard();
-        else if (destination == RaidDestination.CINDER) cinder();
+        else if (destination == RaidDestination.CINDER) cinder(site.wardenCache());
     }
 
     private void yard() {
@@ -63,6 +65,7 @@ final class FieldOperations {
                 .min(java.util.Comparator.comparingInt(parcel -> parcel.gate().z()))
                 .map(RaidDevelopments.Parcel::gate).orElseGet(() -> building("motor_workshop"));
         take("line_plan", repair);
+        take("motor_pool_order", repair);
         if (pending("bridge_repair")) {
             take("bridge_fuse", "bridge_repair", near(layout.start()), "bridge_fuse");
             var station = serviceBridge.station();
@@ -72,6 +75,9 @@ final class FieldOperations {
         record("rail_survey", parcel(RAIL_TERMINAL).gate());
         take("inspection_record", parcel(SECURITY_YARD).gate());
         take("armory_ledger", inside(layout.high()));
+        take("armory_dispatch", near(layout.high()));
+        take("bolt_action_register", layout.high().rear());
+        take("inspection_supply_order", parcel(SECURITY_YARD).local(25, 8));
         take("discarded_log", parcel(SECURITY_YARD).local(25, 8));
         record("bridge_road", bridge(RoadKind.HIGHWAY_BRIDGE));
         record("bridge_service", bridge(RoadKind.SERVICE_BRIDGE));
@@ -84,6 +90,7 @@ final class FieldOperations {
 
         int wrong = Math.floorMod(seed, 3);
         var depot = parcel(DISTRIBUTION);
+        take("loading_bay_order", depot.gate());
         String[] seals = {"seal_a", "seal_b", "seal_c"};
         for (int i = 0; i < seals.length; i++) {
             Point point = depot.local(30 + i * 8, 4);
@@ -95,13 +102,23 @@ final class FieldOperations {
         }
     }
 
-    private void cinder() {
-        take("survey_notes", building("basalt_survey"));
+    private void cinder(BlockPos wardenCache) {
+        take("survey_notes", near(cinderBuilding("basalt_survey", Role.SERVICE)));
         take("cinder_freight", inside(layout.high()));
         take("cold_package", "hot_return", near(layout.start()), "cold_package");
-        deliver("hot_return", building("ash_kilns"), "cold_package");
-        record("belfry_clock", building("cracked_belfry"));
-        take("dock_log", building("obsidian_docks"));
+        deliver("hot_return", near(cinderBuilding("ash_kilns", Role.SERVICE)), "cold_package");
+        var belfry = cinderBuilding("cracked_belfry", Role.BONDED);
+        take("belfry_clock", belfry.at(belfry.size().width() / 2, 8));
+        var dock = cinderBuilding("obsidian_docks", Role.FREIGHT);
+        take("dock_log", dock.at(dock.size().width() / 2, 9));
+        if (pending(Operations.CINDER_SUPPLY_ORDER) && wardenCache != null) {
+            objectiveSites.add(marker(wardenCache.getX(), wardenCache.getZ(), Operations.CINDER_SUPPLY_ORDER));
+        }
+        if (pending(Operations.CINDER_BRIDGE_SENTRIES)) {
+            layout.crossings().stream().filter(this::westRiverSentryBridge).forEach(crossing ->
+                    objectiveSites.add(marker((crossing.west().x() + crossing.east().x()) / 2,
+                            crossing.west().z(), Operations.CINDER_BRIDGE_SENTRIES)));
+        }
     }
 
     boolean pending(String objective) {
@@ -135,6 +152,13 @@ final class FieldOperations {
                 .findFirst().map(FieldOperations::near)
                 .orElseGet(() -> layout.buildings().stream().filter(building -> building.role() == Role.SERVICE)
                         .findFirst().map(FieldOperations::near).orElseThrow());
+    }
+
+    private Building cinderBuilding(String key, Role bank) {
+        var sites = layout.buildings().stream().filter(building -> building.role() == bank).toList();
+        return sites.stream().filter(building -> district.modules().get(bank).get(building.variant()).structure().getPath()
+                        .endsWith("/" + key))
+                .findFirst().orElseGet(sites::getFirst);
     }
 
     private Point bridge(RoadKind kind) {
@@ -198,12 +222,14 @@ final class FieldOperations {
     }
 
     List<RaidMap.Site> markers() {
-        List<RaidMap.Site> sites = new ArrayList<>();
-        targets.forEach((pos, target) -> {
-            var point = new Point(pos.getX(), pos.getZ());
-            sites.add(new RaidMap.Site(RaidMap.Kind.OBJECTIVE, Rect.between(point, point), point, target.label));
-        });
+        var sites = new ArrayList<>(objectiveSites);
+        targets.forEach((pos, target) -> sites.add(marker(pos.getX(), pos.getZ(), target.label)));
         return sites;
+    }
+
+    private static RaidMap.Site marker(int x, int z, String label) {
+        var point = new Point(x, z);
+        return new RaidMap.Site(RaidMap.Kind.OBJECTIVE, Rect.between(point, point), point, label);
     }
 
     boolean isTarget(BlockPos pos) {
@@ -218,7 +244,7 @@ final class FieldOperations {
         switch (target.action) {
             case RECORD -> completed.add(target.objective);
             case TAKE -> {
-                if (!player.getInventory().add(document(target.document))) {
+                if (!player.getInventory().add(document(target.document, seed))) {
                     player.sendSystemMessage(Component.translatable("quest.craftov.inventory_full"));
                     return true;
                 }
@@ -254,7 +280,7 @@ final class FieldOperations {
         return false;
     }
 
-    private ItemStack document(String id) {
+    static ItemStack document(String id, long seed) {
         var item = new ItemStack(id.equals("chief_hat") ? Items.LEATHER_HELMET : Craftov.FIELD_DOCUMENT.get());
         item.set(DataComponents.CUSTOM_NAME, Component.translatable("document.craftov." + id));
         CustomData.update(DataComponents.CUSTOM_DATA, item, tag -> {
@@ -277,13 +303,32 @@ final class FieldOperations {
     }
 
     void kill(RaidEncounters.Encounter encounter, BlockPos pos, net.minecraft.resources.ResourceLocation gunId) {
+        if (destination == RaidDestination.CINDER && pending(Operations.CINDER_BRIDGE_SENTRIES)
+                && encounter.duty() == RaidEncounters.Duty.BRIDGE_SENTRY && encounter.objective() != null
+                && layout.crossings().stream().filter(this::westRiverSentryBridge).anyMatch(crossing ->
+                        atBridgeEnd(encounter.objective(), crossing.west()) || atBridgeEnd(encounter.objective(), crossing.east()))) {
+            countedKills.merge(Operations.CINDER_BRIDGE_SENTRIES, 1, Integer::sum);
+        }
         if (destination != RaidDestination.YARD) return;
+        if (pending(Operations.BONDED_GUARDS) && encounter.profile().type() == RaidConfig.Threat.WARDEN
+                && district(encounter.pos().getX()) == Role.BONDED) {
+            countedKills.merge(Operations.BONDED_GUARDS, 1, Integer::sum);
+        }
         if (pending("pistol_test") && encounter.profile().type() == RaidConfig.Threat.PATROL && district(pos.getX()) == Role.FREIGHT
                 && Operations.pistol(gunId)) completed.add("pistol_test");
         if (pending("shotgun_test") && parcel(DISTRIBUTION).bounds().expand(24).contains(pos.getX(), pos.getZ())
                 && Operations.shotgun(gunId)) {
             completed.add("shotgun_test");
         }
+    }
+
+    private boolean westRiverSentryBridge(RaidLayout.Crossing crossing) {
+        return (crossing.kind() == RoadKind.HIGHWAY_BRIDGE || crossing.kind() == RoadKind.SERVICE_BRIDGE)
+                && (crossing.west().x() + crossing.east().x()) / 2 == layout.terrain().river(crossing.west().z());
+    }
+
+    private static boolean atBridgeEnd(BlockPos objective, Point end) {
+        return objective.getX() == end.x() && objective.getZ() == end.z();
     }
 
     void markDesertEagleRecovery(ItemStack weapon) {
@@ -306,7 +351,7 @@ final class FieldOperations {
     }
 
     Map<String, Integer> extract(boolean east, List<ItemStack> recovered) {
-        var earned = new LinkedHashMap<String, Integer>();
+        var earned = new LinkedHashMap<>(countedKills);
         completed.forEach(id -> earned.put(id, 1));
         if (destination == RaidDestination.YARD && pending("yard_extract")) earned.put("yard_extract", 1);
         if (east && eastBreach) earned.put("east_breach", 1);

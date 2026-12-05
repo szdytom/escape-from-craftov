@@ -174,6 +174,11 @@ public final class QuestBook {
         return order != null && order.side();
     }
 
+    public static boolean isSideBranch(String questId) {
+        var order = Operations.byQuestId(questId);
+        return order != null && order.sideBranch();
+    }
+
     public static List<String> overview(String questId, QuestDisplay display) {
         if (isRecipeQuest(questId)) {
             return display.description().stream().map(line -> {

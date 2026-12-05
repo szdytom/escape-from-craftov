@@ -24,6 +24,7 @@ final class TeamData extends SavedData {
     long funds = -1;
     long magicPoints;
     int boughtStorageDisks;
+    private int legacyVendorTier;
     private final CompoundTag objectives = new CompoundTag();
     private final Map<UUID, CompoundTag> training = new HashMap<>();
     boolean basePlaced;
@@ -51,6 +52,10 @@ final class TeamData extends SavedData {
 
     boolean currentFormat() {
         return currentFormat;
+    }
+
+    int legacyVendorTier() {
+        return legacyVendorTier;
     }
 
     void initializeFunds(long startingFunds) {
@@ -122,6 +127,15 @@ final class TeamData extends SavedData {
         state.arenaDirty = root.getBoolean("arenaDirty");
         state.cinderUnlocked = root.getBoolean("cinderUnlocked");
         state.snowExtracted = root.getBoolean("snowExtracted");
+        if (root.contains("legacyVendorTier", Tag.TAG_INT)) {
+            state.legacyVendorTier = Math.clamp(root.getInt("legacyVendorTier"), 0, Operations.VENDOR_MILESTONES.size());
+        } else {
+            state.migrateSideQuests();
+        }
+        if (!Operations.complete(state, Operations.DRAW_ORNAMENT)
+                && (Operations.complete(state, "wobbly_stool") || Operations.complete(state, "bridge_plates"))) {
+            state.objective(null, Operations.DRAW_ORNAMENT, 1);
+        }
         for (Tag entry : root.getList("learnedRecipes", Tag.TAG_STRING)) state.learnedRecipes.add(entry.getAsString());
         state.brewingInstalled = root.getBoolean("brewingInstalled");
         state.gunsmithInstalled = root.getBoolean("gunsmithInstalled");
@@ -132,6 +146,20 @@ final class TeamData extends SavedData {
         for (Tag entry : root.getList("clearOnLogin", Tag.TAG_INT_ARRAY)) state.clearOnLogin.add(NbtUtils.loadUUID(entry));
 
         return state;
+    }
+
+    private void migrateSideQuests() {
+        legacyVendorTier = Operations.vendorTier(this);
+        if (cinderUnlocked || objective(null, "cinder_key") > 0) {
+            cinderUnlocked = true;
+            objective(null, "cinder_key", 1);
+        }
+        if (objective(null, "display_amethyst") >= 2 && objective(null, "display_quartz") >= 4
+                && objective(null, "display_iron") >= 6) {
+            objective(null, "sample_catalyst", 2);
+            objective(null, "sample_magma", 1);
+        }
+        setDirty();
     }
 
     private static void migrateTrainingIron(CompoundTag progress, boolean oldLoadTrainingCosts) {
@@ -166,6 +194,7 @@ final class TeamData extends SavedData {
         root.putLong("funds", funds);
         root.putLong("magicPoints", magicPoints);
         root.putInt("boughtStorageDisks", boughtStorageDisks);
+        root.putInt("legacyVendorTier", legacyVendorTier);
         root.put("objectives", objectives.copy());
         var savedTraining = new ListTag();
         training.forEach((id, objectives) -> {
