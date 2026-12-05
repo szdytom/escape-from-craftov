@@ -12,7 +12,7 @@ Escape from Craftov 需要 **Minecraft Java 版 1.21.1、NeoForge 21.1.268 和 J
 
 按[整合包配置](#整合包配置)应用随包的 Refined Storage 和 Lithium 设置。
 
-从旧版升级时，如果 Curios 饰品栏仍绑定在 `G`，可在「选项 → 控制 → 按键绑定」重置该项，将它改为 `J`，给 TaCZ 切换射击模式留出 `G`。
+按 `E` 打开背包和饰品槽。Curios 的单独快捷键默认未绑定。从旧版升级时，客户端会清除 Curios 原来的 `J` 绑定，以及与 TaCZ 切换射击模式冲突的 `G` 绑定。
 
 [NeoForge 21.1.268 安装程序](https://maven.neoforged.net/releases/net/neoforged/neoforge/21.1.268/neoforge-21.1.268-installer.jar)
 

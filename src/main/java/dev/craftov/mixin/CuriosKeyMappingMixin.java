@@ -11,6 +11,6 @@ abstract class CuriosKeyMappingMixin {
     @ModifyArg(method = "<clinit>", at = @At(value = "INVOKE", target =
             "Lnet/minecraft/client/KeyMapping;<init>(Ljava/lang/String;ILjava/lang/String;)V"), index = 1)
     private static int craftov$openCuriosDefault(int key) {
-        return InputConstants.KEY_J;
+        return InputConstants.UNKNOWN.getValue();
     }
 }
