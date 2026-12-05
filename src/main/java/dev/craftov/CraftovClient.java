@@ -12,20 +12,25 @@ import java.util.List;
 import net.minecraft.ChatFormatting;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.model.AnimationUtils;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.model.geom.ModelLayers;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.HumanoidMobRenderer;
 import net.minecraft.client.renderer.entity.WanderingTraderRenderer;
 import net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
-import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.item.Items;
@@ -37,6 +42,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+import net.neoforged.neoforge.client.event.RegisterItemDecorationsEvent;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.event.AnvilUpdateEvent;
@@ -47,6 +53,7 @@ import top.theillusivec4.curios.common.network.client.CPacketOpenCurios;
 
 @EventBusSubscriber(modid = Craftov.ID, value = Dist.CLIENT)
 final class CraftovClient {
+    private static final int GUN_BAR_WIDTH = 13;
     private static TradePrices tradePrices;
     private static OrnamentGuns.Bonuses gunBonuses;
     private static boolean wornGun;
@@ -58,6 +65,27 @@ final class CraftovClient {
 
     static boolean hasTradePrices() {
         return tradePrices != null;
+    }
+
+    @SubscribeEvent
+    public static void registerGunDurabilityBars(RegisterItemDecorationsEvent event) {
+        for (var item : BuiltInRegistries.ITEM) {
+            if (item instanceof IGun) event.register(item, CraftovClient::renderGunDurabilityBar);
+        }
+    }
+
+    private static boolean renderGunDurabilityBar(GuiGraphics graphics, Font font, ItemStack stack, int x, int y) {
+        var condition = GunDurability.recorded(stack);
+        if (condition == null || condition.remaining() == condition.maximum()) return false;
+
+        float remaining = (float) condition.remaining() / condition.maximum();
+        int width = Math.max(1, Math.round(remaining * GUN_BAR_WIDTH));
+        int color = condition.blocked() ? 0xFF0000 : Mth.hsvToRgb(remaining / 3.0F, 1.0F, 1.0F);
+        int left = x + 2;
+        int top = y + 13;
+        graphics.fill(RenderType.guiOverlay(), left, top, left + GUN_BAR_WIDTH, top + 2, 0xFF000000);
+        graphics.fill(RenderType.guiOverlay(), left, top, left + width, top + 1, color | 0xFF000000);
+        return true;
     }
 
     @SubscribeEvent
