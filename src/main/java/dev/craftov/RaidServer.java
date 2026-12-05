@@ -88,6 +88,7 @@ import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
+import net.neoforged.neoforge.event.entity.living.LivingExperienceDropEvent;
 import net.neoforged.neoforge.event.entity.living.LivingGetProjectileEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingHealEvent;
@@ -169,6 +170,7 @@ final class RaidServer {
         boolean traderSpawned;
         SnowArena snow;
         RaidWildlife wildlife;
+        CinderBlazes blazes;
         boolean snowSecondPhase;
 
         Raid(long seed, RaidDestination destination, List<UUID> squad) {
@@ -391,7 +393,9 @@ final class RaidServer {
                 activateTrader();
                 activateEncounters();
                 if (server.getTickCount() % 5 == 0) {
-                    raid.wildlife.activate(arena, raid.destination, arena.players().stream().filter(this::isActive).toList());
+                    var active = arena.players().stream().filter(this::isActive).toList();
+                    raid.wildlife.activate(arena, raid.destination, active);
+                    if (raid.blazes != null) raid.blazes.activate(arena, active);
                 }
                 if (raid.snow != null) tickSnow();
                 tickExtraction();
@@ -1196,6 +1200,17 @@ final class RaidServer {
         }
     }
 
+    void blazeExperience(LivingExperienceDropEvent event) {
+        var blaze = event.getEntity();
+        if (!CinderBlazes.isRaidBlaze(blaze)) return;
+        event.setCanceled(true);
+        if (raid != null && raid.destination == RaidDestination.CINDER && blaze.level() == arena
+                && blaze.getPersistentData().getLong(RAID_SEED) == raid.seed
+                && event.getAttackingPlayer() instanceof ServerPlayer player && isActive(player)) {
+            RaidExperience.drop(arena, blaze.position(), 1);
+        }
+    }
+
     void pickupExperience(PlayerXpEvent.PickupXp event) {
         ExperienceOrb orb = event.getOrb();
         if (!RaidExperience.isRaidOrb(orb)) return;
@@ -1646,6 +1661,7 @@ final class RaidServer {
             next.site = site;
             if (next.destination == RaidDestination.CINDER) {
                 for (var bridge : CinderBridge.in(layout)) RaidSentries.placeBridge(arena, layout, bridge);
+                next.blazes = new CinderBlazes(arena, layout, next.seed);
             }
         } catch (RuntimeException failure) {
             Craftov.LOG.error("Could not assemble {} for seed {}", next.destination, next.seed, failure);

@@ -10,6 +10,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.AABB;
@@ -29,6 +30,8 @@ public final class RaidLayoutCheck {
         var yardSpecies = new HashSet<WildlifeLayout.Species>();
         var yardPotCounts = new HashSet<Integer>();
         var cinderPotCounts = new HashSet<Integer>();
+        var blazeGroupCounts = new HashSet<Integer>();
+        var blazeGroupSizes = new HashSet<Integer>();
         for (long index = 0; index < SEEDS; index++) {
             long seed = (index % 2 == 0 ? index : -index) * 0x9E3779B97F4A7C15L;
             var layout = RaidLayout.generate(seed, pool);
@@ -47,6 +50,9 @@ public final class RaidLayoutCheck {
             checkExtent(cinder, seed);
             checkCinder(cinder, seed);
             checkCinderWildlife(cinder, seed);
+            var blazes = checkCinderBlazes(cinder, seed);
+            blazeGroupCounts.add(blazes.size());
+            blazes.forEach(group -> blazeGroupSizes.add(group.size()));
             checkRoadPatrols(cinder, seed, (int) (index % 4) + 1);
             cinderPotCounts.add(checkPots(RaidDestination.CINDER, cinder, seed));
             if (index % 4 != 3) checkRoadPatrols(cinder, seed, 4);
@@ -65,10 +71,36 @@ public final class RaidLayoutCheck {
         require(traderLocations.size() > SEEDS / 2, 0, "Trader locations should vary across raids");
         require(cinderStarts.size() == 2, 0, "Cinder layout never mirrors deployment");
         require(yardSpecies.size() == 10, 0, "Not all ten Cargo Yard animals appeared");
+        require(blazeGroupCounts.equals(Set.of(6, 7, 8)) && blazeGroupSizes.equals(Set.of(2, 3, 4)),
+                0, "Missing Cinder blaze group count or size");
         require(yardPotCounts.size() > 10 && cinderPotCounts.size() > 10, 0, "Pot counts did not vary enough");
         System.out.printf("Validated %d seeds each for Cargo Yard and Cinder Reach, including road grades, "
                 + "independent crossings, the service bridge gap, bridge-free trader access, safe extraction, "
-                + "road patrol capacity, mercenary squads, recipe sites, wildlife habitats and pot groups.%n", SEEDS);
+                + "road patrol capacity, mercenary squads, recipe sites, wildlife habitats, blaze groups and pot groups.%n", SEEDS);
+    }
+
+    private static List<CinderBlazes.Group> checkCinderBlazes(RaidLayout.Layout layout, long seed) {
+        Predicate<BlockPos> clear = pos -> (pos.getX() / 8 + pos.getZ() / 8) % 5 != 0;
+        var groups = CinderBlazes.plan(layout, seed, clear);
+        require(groups.size() >= 6 && groups.size() <= 8, seed, "Incorrect number of blaze groups");
+        require(groups.size() == CinderBlazes.plan(layout, seed, pos -> true).size(), seed,
+                "Obstructed ground reduced the number of blaze groups");
+        require(groups.equals(CinderBlazes.plan(layout, seed, clear)), seed, "Unstable blaze plan");
+        var banks = new HashSet<RaidLayout.Role>();
+        for (var group : groups) {
+            var anchor = group.anchor();
+            int x = anchor.getX();
+            int z = anchor.getZ();
+            banks.add(RaidLayout.district(x));
+            require(group.size() >= 2 && group.size() <= 4, seed, "Incorrect blaze group size");
+            require(!layout.terrain().lava(x, z) && !layout.terrain().road(x, z)
+                    && !layout.terrain().yard(x, z), seed, "Blaze group on unsuitable ground");
+            require(layout.crossings().stream().noneMatch(crossing ->
+                    RaidLayout.Rect.between(crossing.west(), crossing.east()).expand(42).contains(x, z)),
+                    seed, "Blaze group too close to a bridge");
+        }
+        require(banks.size() == 3, seed, "Missing blaze groups on one or more banks");
+        return groups;
     }
 
     static int checkPots(RaidDestination destination, RaidLayout.Layout layout, long seed) {

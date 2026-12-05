@@ -126,6 +126,7 @@ public final class Craftov {
         bus.addListener(game::combatDamage);
         bus.addListener(game::death);
         bus.addListener(game::entityDrops);
+        bus.addListener(game::blazeExperience);
         bus.addListener(game::pickupExperience);
         bus.addListener(game::eat);
         bus.addListener(game::crossbowAmmo);
