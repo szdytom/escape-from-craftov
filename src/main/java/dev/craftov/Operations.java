@@ -135,42 +135,42 @@ final class Operations {
         sideBranch(DESERT_EAGLE_REPLICATION, 576, 40, Items.CROSSBOW, AMMO_REPLICATION,
                 field(RECOVER_DESERT_EAGLE, 2, Items.CROSSBOW));
 
-        add(FIRST_PERSONAL, TRAINING, 0, 64, Items.COMPASS, List.of(OPEN), 0, List.of(),
+        add(FIRST_PERSONAL, TRAINING, 0, 120, Items.COMPASS, List.of(OPEN), 0, List.of(),
                 field("personal_extract", Items.COMPASS));
-        training("mobility_1", 72, 0, Items.LEATHER_BOOTS, FIRST_PERSONAL, 30, 4, Items.LEATHER, Items.APPLE);
-        training("mobility_2", 144, 0, Items.LEATHER_BOOTS, "mobility_1", 11, 8, Items.LEATHER, Items.PUMPKIN_PIE);
-        training("mobility_3", 216, 0, Items.LEATHER_BOOTS, List.of("mobility_2", CINDER),
+        training("mobility_1", 48, 0, Items.LEATHER_BOOTS, FIRST_PERSONAL, 30, 4, Items.LEATHER, Items.APPLE);
+        training("mobility_2", 96, 0, Items.LEATHER_BOOTS, "mobility_1", 11, 8, Items.LEATHER, Items.PUMPKIN_PIE);
+        training("mobility_3", 144, 0, Items.LEATHER_BOOTS, List.of("mobility_2", CINDER),
                 cost("mobility_3_iron", 24, Items.IRON_INGOT), cost("mobility_3_material", 12, Items.LEATHER),
                 3, Items.CHORUS_FRUIT);
-        training("shooting_1", 72, 64, Items.TARGET, FIRST_PERSONAL, 40, 4, Items.COPPER_INGOT, Items.BAKED_POTATO);
-        training("shooting_2", 144, 64, Items.TARGET, "shooting_1", 14, 4, Items.AMETHYST_SHARD, Items.COOKED_COD);
-        training("fitness_1", 72, 128, Items.GLISTERING_MELON_SLICE, FIRST_PERSONAL,
+        training("shooting_1", 48, 40, Items.TARGET, FIRST_PERSONAL, 40, 4, Items.COPPER_INGOT, Items.BAKED_POTATO);
+        training("shooting_2", 96, 40, Items.TARGET, "shooting_1", 14, 4, Items.AMETHYST_SHARD, Items.COOKED_COD);
+        training("fitness_1", 48, 80, Items.GLISTERING_MELON_SLICE, FIRST_PERSONAL,
                 40, 4, Items.QUARTZ, Items.COOKED_CHICKEN);
-        training("fitness_2", 144, 128, Items.GLISTERING_MELON_SLICE, "fitness_1",
+        training("fitness_2", 96, 80, Items.GLISTERING_MELON_SLICE, "fitness_1",
                 11, 2, Items.GOLD_INGOT, Items.GOLDEN_CARROT);
-        training(CARRY_TRAINING + "_1", 72, 192, Items.ANVIL, FIRST_PERSONAL, 40, 4, Items.LEATHER, Items.SWEET_BERRIES);
-        add(CARRY_TRAINING + "_2", TRAINING, 144, 192, Items.ANVIL, List.of(CARRY_TRAINING + "_1", BONDED), 0, List.of(),
+        training(CARRY_TRAINING + "_1", 48, 120, Items.ANVIL, FIRST_PERSONAL, 40, 4, Items.LEATHER, Items.SWEET_BERRIES);
+        add(CARRY_TRAINING + "_2", TRAINING, 96, 120, Items.ANVIL, List.of(CARRY_TRAINING + "_1", BONDED), 0, List.of(),
                 cost("carry_2_iron", 14, Items.IRON_INGOT), cost("carry_2_food", 3, Items.COOKED_BEEF));
-        training(CARRY_TRAINING + "_3", 216, 192, Items.ANVIL, List.of(CARRY_TRAINING + "_2", CINDER),
+        training(CARRY_TRAINING + "_3", 144, 120, Items.ANVIL, List.of(CARRY_TRAINING + "_2", CINDER),
                 cost("carry_3_iron", 27, Items.IRON_INGOT),
                 cost("carry_3_material", 2, Items.BRICK, stack -> stack.is(Craftov.HEAT_LOAD_PLATE.get())),
                 3, Items.COOKED_PORKCHOP);
-        training(CARRY_TRAINING + "_4", 288, 192, Items.ANVIL, List.of(CARRY_TRAINING + "_3", FINAL),
+        training(CARRY_TRAINING + "_4", 192, 120, Items.ANVIL, List.of(CARRY_TRAINING + "_3", FINAL),
                 cost("carry_4_iron", 40, Items.IRON_INGOT),
                 cost("carry_4_material", 2, Items.PRISMARINE_CRYSTALS, stack -> stack.is(Craftov.COLD_LOAD_CORE.get())),
                 3, Items.RABBIT_STEW);
-        training("spread_1", 72, 256, Items.SPYGLASS, FIRST_PERSONAL, 40, 4, Items.STRING, Items.BREAD);
-        training("spread_2", 144, 256, Items.SPYGLASS, "spread_1", 14, 4, Items.QUARTZ, Items.PUMPKIN_PIE);
-        training("defense_1", 72, 320, Items.SHIELD, FIRST_PERSONAL, 50, 6, Items.LEATHER, Items.COOKED_CHICKEN);
-        add("defense_2", TRAINING, 144, 320, Items.SHIELD, List.of("defense_1", BONDED), 0, List.of(),
+        training("spread_1", 48, 160, Items.SPYGLASS, FIRST_PERSONAL, 40, 4, Items.STRING, Items.BREAD);
+        training("spread_2", 96, 160, Items.SPYGLASS, "spread_1", 14, 4, Items.QUARTZ, Items.PUMPKIN_PIE);
+        training("defense_1", 48, 200, Items.SHIELD, FIRST_PERSONAL, 50, 6, Items.LEATHER, Items.COOKED_CHICKEN);
+        add("defense_2", TRAINING, 96, 200, Items.SHIELD, List.of("defense_1", BONDED), 0, List.of(),
                 cost("defense_2_iron", 24, Items.IRON_INGOT), cost("defense_2_food", 2, Items.HONEY_BOTTLE));
-        training(SAFE_TRAINING + "_1", 72, 384, Items.ENDER_CHEST, List.of(FIRST_PERSONAL),
+        training(SAFE_TRAINING + "_1", 48, 240, Items.ENDER_CHEST, List.of(FIRST_PERSONAL),
                 cost("safe_1_iron", 15, Items.IRON_NUGGET), diskCost("safe_1_material", StorageDisk.SMALL),
                 2, Items.APPLE);
-        training(SAFE_TRAINING + "_2", 144, 384, Items.ENDER_CHEST, List.of(SAFE_TRAINING + "_1", BONDED),
+        training(SAFE_TRAINING + "_2", 96, 240, Items.ENDER_CHEST, List.of(SAFE_TRAINING + "_1", BONDED),
                 cost("safe_2_iron", 9, Items.IRON_INGOT), diskCost("safe_2_material", StorageDisk.SMALL),
                 3, Items.PUMPKIN_PIE);
-        training(SAFE_TRAINING + "_3", 216, 384, Items.ENDER_CHEST, List.of(SAFE_TRAINING + "_2", CINDER),
+        training(SAFE_TRAINING + "_3", 144, 240, Items.ENDER_CHEST, List.of(SAFE_TRAINING + "_2", CINDER),
                 cost("safe_3_iron", 23, Items.IRON_INGOT), diskCost("safe_3_material", StorageDisk.LARGE),
                 3, Items.CHORUS_FRUIT);
     }
