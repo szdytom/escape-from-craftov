@@ -14,32 +14,7 @@ record BridgeSuppressionAim(double speed, double gravity, double drag) {
     }
 
     Vec3 direction(Vec3 muzzle, Vec3 passingPoint, Vec3 inheritedMotion) {
-        Vec3 offset = passingPoint.subtract(muzzle);
-        double travel = 0;
-        double velocity = 1;
-        double fallSpeed = 0;
-        Vec3 corrected = offset;
-        // TaCZ moves the bullet first, then applies drag and gravity. Find the first tick
-        // when the bullet can reach the passing point and refine the aim within that tick.
-        for (int tick = 0; tick < 20; tick++) {
-            double nextTravel = travel + velocity;
-            Vec3 next = corrected.add(0, fallSpeed, 0).subtract(inheritedMotion.scale(velocity));
-            if (next.lengthSqr() <= speed * speed * nextTravel * nextTravel) {
-                double low = 0;
-                double high = 1;
-                for (int step = 0; step < 8; step++) {
-                    double fraction = (low + high) / 2;
-                    double reach = speed * (travel + velocity * fraction);
-                    if (corrected.lerp(next, fraction).lengthSqr() > reach * reach) low = fraction;
-                    else high = fraction;
-                }
-                return corrected.lerp(next, high);
-            }
-            corrected = next;
-            travel = nextTravel;
-            velocity *= drag;
-            fallSpeed = fallSpeed * drag + gravity;
-        }
-        return offset;
+        var trajectory = new SuppressionAim(speed, gravity, drag).trajectory(muzzle, passingPoint, inheritedMotion);
+        return trajectory == null ? passingPoint.subtract(muzzle) : trajectory.direction();
     }
 }

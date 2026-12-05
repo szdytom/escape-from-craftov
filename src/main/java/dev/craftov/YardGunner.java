@@ -4,8 +4,13 @@ import com.tacz.guns.api.GunProperties;
 import com.tacz.guns.api.TimelessAPI;
 import com.tacz.guns.api.entity.IGunOperator;
 import com.tacz.guns.api.entity.ShootResult;
+import com.tacz.guns.api.item.IGun;
 import com.tacz.guns.config.common.AmmoConfig;
+import com.tacz.guns.resource.index.CommonGunIndex;
+import com.tacz.guns.resource.pojo.data.gun.GunFireModeAdjustData;
+import com.tacz.guns.resource.pojo.data.gun.InaccuracyType;
 import com.tacz.guns.util.time.GunTime;
+import dev.craftovsuppression.Suppression;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashSet;
@@ -15,6 +20,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.DoubleSupplier;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -58,14 +64,16 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.fml.ModList;
 
-final class YardGunner extends PathfinderMob implements InventoryCarrier {
+final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSuppressionShot {
     private static final EntityDataAccessor<Integer> FACTION =
             SynchedEntityData.defineId(YardGunner.class, EntityDataSerializers.INT);
     private static final Faction[] FACTIONS = Faction.values();
     private static final List<Holder<Potion>> HEALING_POTIONS = List.of(Potions.HEALING, Potions.STRONG_HEALING,
             Potions.REGENERATION, Potions.LONG_REGENERATION, Potions.STRONG_REGENERATION);
     private static final String INVENTORY_TAG = "CraftovInventory";
+    private static final String FIRING_STYLE_TAG = "CraftovFiringStyle";
     private static final String LEGACY_EMPTY_POTION_BOTTLES = "craftov_empty_potion_bottles";
     private static final int BOMBER_WEAPON_SLOT = 0;
     static final int MAX_HEARING = 66;
@@ -148,6 +156,10 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
 
     private final GunnerReaction<LivingEntity> reaction = new GunnerReaction<>();
     private final SimpleContainer inventory = new SimpleContainer(8);
+    private GunnerFire automaticFire;
+    private GunnerFire.Style firingStyle;
+    private boolean firingSuppressionShot;
+    private float firingSpreadOffset;
     private Tactics tactics;
     private RaidConfig.Weapon weapon;
     private BlockPos post;
@@ -194,11 +206,15 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         tag.put(INVENTORY_TAG, ContainerHelper.saveAllItems(new CompoundTag(), inventory.getItems(), registryAccess()));
+        if (firingStyle != null) tag.putBoolean(FIRING_STYLE_TAG, firingStyle == GunnerFire.Style.SWEEP);
     }
 
     @Override
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
+        if (tag.contains(FIRING_STYLE_TAG, Tag.TAG_BYTE)) {
+            firingStyle = tag.getBoolean(FIRING_STYLE_TAG) ? GunnerFire.Style.SWEEP : GunnerFire.Style.BURSTS;
+        }
         inventory.clearContent();
         if (tag.contains(INVENTORY_TAG, Tag.TAG_COMPOUND)) {
             ContainerHelper.loadAllItems(tag.getCompound(INVENTORY_TAG), inventory.getItems(), registryAccess());
@@ -227,6 +243,13 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
         if (!fresh && isBomber()) restoreBomberWeapons(profile);
         weapon = fresh ? profile.chooseWeapon(getRandom()) : profile.weaponFor(getMainHandItem());
         tactics = Tactics.from(profile.type(), weapon == null ? RaidConfig.WeaponStyle.STANDARD : weapon.style());
+        if (!isBridgeSentry() && weapon instanceof RaidConfig.Gun gun && gun.automatic()) {
+            if (automaticFire == null) automaticFire = new GunnerFire(getRandom().nextDouble());
+            if (firingStyle == null) firingStyle = GunnerFire.Style.choose(getRandom().nextInt(100));
+        } else {
+            automaticFire = null;
+            if (isBridgeSentry()) firingStyle = null;
+        }
         post = isMercenary() ? encounter.route().getFirst() : encounter.pos();
         deployment = encounter.deployment();
         waypoints = encounter.route();
@@ -242,7 +265,10 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
         minX = encounter.minX();
         maxX = encounter.maxX();
         if (!fresh) {
-            if (weapon instanceof RaidConfig.Gun) IGunOperator.fromLivingEntity(this).draw(this::getMainHandItem);
+            if (weapon instanceof RaidConfig.Gun gun) {
+                gun.applyFireMode(getMainHandItem());
+                IGunOperator.fromLivingEntity(this).draw(this::getMainHandItem);
+            }
             return;
         }
         var name = duty == RaidEncounters.Duty.REGULAR ? Component.literal(profile.name())
@@ -1040,6 +1066,182 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
         inventory.setItem(BOMBER_WEAPON_SLOT, previousMain);
     }
 
+    private GunnerFire.Burst automaticBurst(RaidConfig.Gun gun, CommonGunIndex index) {
+        if (!gun.automatic() || firingStyle != GunnerFire.Style.BURSTS) return GunnerFire.Burst.NONE;
+        return switch (gun.style()) {
+            case SMG -> GunnerFire.Burst.COMPACT;
+            case SUPPORT -> GunnerFire.Burst.SUPPORT;
+            default -> switch (index.getType()) {
+                case "pistol", "smg" -> GunnerFire.Burst.COMPACT;
+                case "mg" -> GunnerFire.Burst.SUPPORT;
+                default -> GunnerFire.Burst.RIFLE;
+            };
+        };
+    }
+
+    private static final class SuppressionSettings {
+        private static final DoubleSupplier RADIUS = radiusSupplier();
+
+        private static DoubleSupplier radiusSupplier() {
+            if (ModList.get().isLoaded("tacz_craftov_suppression")) {
+                try {
+                    return Suppression::nearMissRadius;
+                } catch (NoSuchMethodError olderSuppressionMod) {
+                    // Older standalone builds still use the default radius.
+                }
+            }
+            return () -> Suppression.DEFAULT_RADIUS;
+        }
+    }
+
+    @Override
+    public float adjustNpcShotSpread(float spread) {
+        if (firingSuppressionShot) return 0;
+        return firingSpreadOffset == 0 ? spread : Math.max(0, spread + firingSpreadOffset);
+    }
+
+    private ShootResult fireAutomatic(IGunOperator operator, CommonGunIndex index, LivingEntity target,
+                                      Vec3 directAim, long now, long interval,
+                                      GunnerFire.Burst burst, double directShare, int directLimit) {
+        var held = getMainHandItem();
+        var gunItem = IGun.getIGunOrNull(held);
+        if (gunItem != null && gunItem.getCurrentAmmoCount(held) == 0 && !gunItem.hasBulletInBarrel(held)) {
+            return ShootResult.NO_AMMO;
+        }
+        long time = automaticFire.shotTime(now);
+        boolean direct = automaticFire.direct(directShare, time, directLimit);
+        Vec3 eye = getEyePosition();
+        Vec3 direction;
+        if (direct) {
+            if (!clearOfAllies(eye, directAim)) return null;
+            direction = directAim.subtract(eye);
+        } else {
+            direction = suppressionDirection(operator, index, target);
+            if (direction == null) return null;
+        }
+
+        float pitch = (float) (-Math.atan2(direction.y, direction.horizontalDistance()) * Mth.RAD_TO_DEG);
+        float yaw = (float) (Math.atan2(direction.z, direction.x) * Mth.RAD_TO_DEG) - 90;
+        if (direct) {
+            pitch += (getRandom().nextFloat() - 0.5F) * tactics.spread;
+            yaw += (getRandom().nextFloat() - 0.5F) * tactics.spread;
+        }
+        float shotPitch = pitch;
+        float shotYaw = yaw;
+        ShootResult result;
+        firingSuppressionShot = !direct;
+        if (direct && weapon instanceof RaidConfig.Gun gun && gun.fireMode() != gun.legacyFireMode()) {
+            var data = index.getGunData();
+            var type = InaccuracyType.getInaccuracyType(this);
+            float before = modeInaccuracy(data.getFireModeAdjustData(gun.legacyFireMode()), type);
+            float after = modeInaccuracy(data.getFireModeAdjustData(gun.fireMode()), type);
+            firingSpreadOffset = data.getInaccuracy(type, before) - data.getInaccuracy(type, after);
+        }
+        try {
+            result = operator.shoot(() -> shotPitch, () -> shotYaw, time - operator.getDataHolder().baseTimestamp);
+        } finally {
+            firingSuppressionShot = false;
+            firingSpreadOffset = 0;
+        }
+        if (result == ShootResult.SUCCESS) {
+            automaticFire.fired(time, interval, burst, directShare, direct);
+            reaction.fired(tickCount);
+            swing(InteractionHand.MAIN_HAND);
+        } else if (result == ShootResult.NEED_BOLT) {
+            operator.bolt();
+            automaticFire.retry(now);
+        } else if (result == ShootResult.COOL_DOWN || result == ShootResult.IS_DRAWING
+                || result == ShootResult.IS_BOLTING) {
+            automaticFire.retry(now);
+        }
+        return result;
+    }
+
+    private static double legacyDamageRatio(CommonGunIndex index, RaidConfig.Gun gun, double distance) {
+        if (gun.fireMode() == gun.legacyFireMode()) return 1;
+        var data = index.getGunData();
+        double base = index.getBulletData().getDamageAmount();
+        var extra = index.getBulletData().getExtraDamage();
+        if (extra != null && extra.getDamageAdjust() != null) {
+            for (var pair : extra.getDamageAdjust()) {
+                if (distance < pair.getDistance()) {
+                    base = pair.getDamage();
+                    break;
+                }
+            }
+        }
+        double before = base + modeDamage(data.getFireModeAdjustData(gun.legacyFireMode()));
+        double after = base + modeDamage(data.getFireModeAdjustData(gun.fireMode()));
+        return before > 0 && after > 0 ? before / after : 1;
+    }
+
+    private static float modeDamage(GunFireModeAdjustData adjustment) {
+        return adjustment == null ? 0 : adjustment.getDamageAmount();
+    }
+
+    private static float modeInaccuracy(GunFireModeAdjustData adjustment, InaccuracyType type) {
+        if (adjustment == null) return 0;
+        return type == InaccuracyType.AIM ? adjustment.getAimInaccuracy() : adjustment.getOtherInaccuracy();
+    }
+
+    private Vec3 suppressionDirection(IGunOperator operator, CommonGunIndex index, LivingEntity target) {
+        var bullet = index.getBulletData();
+        var cache = operator.getCacheProperty();
+        Float ammoSpeed = cache == null ? null : cache.getCache(GunProperties.AMMO_SPEED);
+        double speed = (ammoSpeed == null ? bullet.getSpeed() : ammoSpeed)
+                * AmmoConfig.GLOBAL_BULLET_SPEED_MODIFIER.get() / 20;
+        if (speed <= 0) return null;
+        var aim = new SuppressionAim(speed, bullet.getGravity(), 1 - bullet.getFriction());
+        var eye = target.getEyePosition();
+        // TaCZ spawns bullets halfway between the shooter's previous and current positions.
+        var muzzle = getEyePosition().lerp(new Vec3(xOld, yOld + getEyeHeight(), zOld), 0.5);
+        var inherited = getDeltaMovement();
+        if (onGround()) inherited = inherited.multiply(1, 0, 1);
+        var movement = target.getKnownMovement();
+        if (movement.lengthSqr() > 0.55 * 0.55) movement = movement.normalize().scale(0.55);
+        double radius = Math.max(0.95, SuppressionSettings.RADIUS.getAsDouble());
+        double offset = radius * (0.55 + 0.20 * getRandom().nextDouble());
+        int firstSide = getRandom().nextInt(3);
+        for (int n = 0; n < 3; n++) {
+            int side = (firstSide + n) % 3 - 1;
+            double travel = muzzle.distanceTo(eye) / speed;
+            var anticipatedEye = eye.add(movement.scale(travel));
+            var pass = SuppressionAim.passingPoint(muzzle, anticipatedEye, offset, side);
+            var trajectory = aim.trajectory(muzzle, pass, inherited);
+            if (trajectory == null) continue;
+            anticipatedEye = eye.add(movement.scale(trajectory.travelTicks()));
+            pass = SuppressionAim.passingPoint(muzzle, anticipatedEye, offset, side);
+            trajectory = aim.trajectory(muzzle, pass, inherited);
+            if (trajectory == null || !clearSight(anticipatedEye, pass)) continue;
+            if (clearSuppressionPath(aim, trajectory, muzzle, inherited, target, movement)) {
+                return trajectory.direction();
+            }
+        }
+        return null;
+    }
+
+    private boolean clearSuppressionPath(SuppressionAim aim, SuppressionAim.Trajectory trajectory,
+                                         Vec3 muzzle, Vec3 inherited, LivingEntity target, Vec3 movement) {
+        var start = muzzle;
+        var velocity = aim.initialVelocity(trajectory, inherited);
+        var bounds = target.getBoundingBox().inflate(0.14);
+        double travel = trajectory.travelTicks() + 0.08;
+        for (int step = 0; step < travel; step++) {
+            double fraction = Math.min(1, travel - step);
+            var end = start.add(velocity.scale(fraction));
+            if (SuppressionAim.crosses(bounds, start.subtract(movement.scale(step)),
+                    end.subtract(movement.scale(step + fraction)))
+                    || !clearSight(start, end) || !clearOfAllies(start, end)) return false;
+            for (var player : level().getEntitiesOfClass(Player.class, new AABB(start, end).inflate(0.2),
+                    player -> player != target && player.isAlive() && !player.isSpectator())) {
+                if (SuppressionAim.crosses(player.getBoundingBox().inflate(0.14), start, end)) return false;
+            }
+            start = end;
+            velocity = aim.nextVelocity(velocity);
+        }
+        return true;
+    }
+
     private final class BridgeWatchGoal extends Goal {
         private enum Phase { RETURN, COVER, PEEK, WATCH, FIRING, PAUSE }
 
@@ -1316,6 +1518,7 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
             if (isChargingCrossbow()) stopUsingItem();
             lobTarget = null;
             reaction.resetAim();
+            if (automaticFire != null) automaticFire.interruptBurst();
             readyPrimaryWeapon();
             getNavigation().stop();
         }
@@ -1361,6 +1564,7 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
             if (burstTarget != target) {
                 burstTarget = target;
                 shotsInBurst = 0;
+                if (automaticFire != null) automaticFire.interruptBurst();
             }
             boolean aimed = reaction.aim(target, tickCount, tactics.warmup, tactics.reactionSpeed);
             if (reloadUntil != 0) return;
@@ -1405,6 +1609,10 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
                 return;
             }
             if (operator == null) return;
+            if (automaticFire != null && weapon instanceof RaidConfig.Gun gun) {
+                fireAutomaticMagazine(operator, gun, target, aim);
+                return;
+            }
 
             Vec3 offset = aim.subtract(eye);
             float pitch = (float) (-Math.atan2(offset.y, offset.horizontalDistance()) * Mth.RAD_TO_DEG);
@@ -1426,14 +1634,40 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
                     nextShot = tickCount + tactics.shotInterval;
                 }
             } else if (result == ShootResult.NO_AMMO) {
-                reloadUntil = tickCount + tactics.reload;
-                nextShot = reloadUntil + 3;
-                shotsInBurst = 0;
-                moveAround(target, true);
+                startReload(target, tactics.reload);
             } else if (result == ShootResult.NEED_BOLT) {
                 operator.bolt();
                 nextShot = tickCount + 4;
             }
+        }
+
+        private void fireAutomaticMagazine(IGunOperator operator, RaidConfig.Gun gun, LivingEntity target, Vec3 aim) {
+            long now = GunTime.nowMillis();
+            if (!automaticFire.ready(now)) return;
+            var index = TimelessAPI.getCommonGunIndex(gun.item().id()).orElseThrow();
+            var data = index.getGunData();
+            long interval = data.getShootInterval(YardGunner.this, gun.fireMode(), getMainHandItem());
+            int legacyRpm = data.getRoundsPerMinute(gun.legacyFireMode());
+            long legacyInterval = interval * data.getRoundsPerMinute(gun.fireMode()) / legacyRpm;
+            var burst = automaticBurst(gun, index);
+            var plan = GunnerFire.magazinePlan(gun.magazine(), interval, burst, legacyInterval, tactics.shotInterval,
+                    tactics.burst, tactics.reload, legacyDamageRatio(index, gun, distanceTo(target)));
+            var result = fireAutomatic(operator, index, target, aim, now, interval, burst, plan.directShare(),
+                    plan.directLimit());
+            if (result == ShootResult.NO_AMMO) {
+                startReload(target, plan.reloadTicks());
+            } else if (result == null && tickCount >= nextMove) {
+                nextMove = tickCount + 15;
+                moveAround(target, false);
+            }
+        }
+
+        private void startReload(LivingEntity target, int ticks) {
+            reloadUntil = tickCount + ticks;
+            nextShot = reloadUntil + 3;
+            shotsInBurst = 0;
+            if (automaticFire != null) automaticFire.interruptBurst();
+            moveAround(target, true);
         }
 
         private boolean lobTnt(boolean visible) {

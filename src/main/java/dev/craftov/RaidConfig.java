@@ -160,6 +160,7 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
     }
 
     record Gun(Stack item, ResourceLocation ammo, int magazine, boolean chambered, FireMode fireMode,
+               FireMode legacyFireMode, boolean automatic,
                int weight, WeaponStyle style, int attachmentChance, List<Stack> attachments,
                int maxSpareAmmo) implements Weapon {
         @Override
@@ -180,6 +181,11 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
             gunItem.setCurrentAmmoCount(stack, chambered ? magazine - 1 : magazine);
             gunItem.setBulletInBarrel(stack, chambered);
             return true;
+        }
+
+        void applyFireMode(ItemStack stack) {
+            var gunItem = IGun.getIGunOrNull(stack);
+            if (gunItem != null && gunItem.getFireMode(stack) != fireMode) gunItem.setFireMode(stack, fireMode);
         }
 
         @Override
@@ -343,7 +349,7 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
         var profiles = new EnumMap<CinderEnemy, Enemy>(CinderEnemy.class);
         for (var role : CinderEnemy.values()) {
             var source = role.bridgeSentry() ? bridgeSentries : cinderEnemies;
-            profiles.put(role, enemy(source.getAsJsonObject(role.name())));
+            profiles.put(role, enemy(source.getAsJsonObject(role.name()), !role.bridgeSentry()));
         }
         var archives = new LinkedHashMap<ResourceLocation, List<BlockPos>>();
         read(server, "yard_archives").entrySet().forEach(entry -> {
@@ -370,7 +376,7 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
         gun.addProperty("style", style.name());
         gun.addProperty("fire_mode", mode.name());
         gun.addProperty("max_spare_ammo", spare);
-        return (Gun) weapon(gun);
+        return (Gun) weapon(gun, true);
     }
 
     private static Map<RaidLayout.Role, List<Module>> loadModules(MinecraftServer server, JsonObject world,
@@ -646,6 +652,10 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
     }
 
     private static Enemy enemy(JsonObject entry) {
+        return enemy(entry, true);
+    }
+
+    private static Enemy enemy(JsonObject entry, boolean automaticCombat) {
         var type = Threat.valueOf(str(entry, "type"));
         int health = number(entry, "health");
         int armor = number(entry, "armor");
@@ -655,7 +665,7 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
         int totalWeight = 0;
         if (entry.has("weapons")) {
             for (var value : entry.getAsJsonArray("weapons")) {
-                var weapon = weapon(value.getAsJsonObject());
+                var weapon = weapon(value.getAsJsonObject(), automaticCombat);
                 require(weapons.stream().noneMatch(existing -> existing.item().equals(weapon.item())),
                         "Duplicate weapon " + weapon.item().id + " for " + type);
                 weapons.add(weapon);
@@ -664,14 +674,14 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
             require(!weapons.isEmpty(), "Empty weapon pool for " + type);
         } else {
             // Older standalone gameplay datapacks describe one weapon directly on each enemy.
-            var weapon = weapon(entry);
+            var weapon = weapon(entry, automaticCombat);
             weapons.add(weapon);
             totalWeight = weapon.weight();
         }
         return new Enemy(type, str(entry, "name"), health, armor, List.copyOf(weapons), totalWeight);
     }
 
-    private static Weapon weapon(JsonObject entry) {
+    private static Weapon weapon(JsonObject entry, boolean automaticCombat) {
         int weight = entry.has("weight") ? number(entry, "weight") : 1;
         require(weight > 0, "Invalid enemy weapon weight");
         if (entry.has("item")) {
@@ -688,8 +698,12 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
         int magazine = entry.has("magazine") ? number(entry, "magazine") : data.getAmmoAmount();
         new Stack(Kind.AMMO, ammoId, 1).validate();
         require(magazine > 0 && !data.getFireModeSet().isEmpty(), "Invalid enemy weapon " + gunId);
-        var fireMode = entry.has("fire_mode") ? FireMode.valueOf(str(entry, "fire_mode"))
+        var legacyMode = entry.has("fire_mode") ? FireMode.valueOf(str(entry, "fire_mode"))
                 : preferredFireMode(data.getFireModeSet());
+        boolean supportsAutomatic = automaticCombat && data.getBolt() != Bolt.MANUAL_ACTION
+                && data.getFireModeSet().contains(FireMode.AUTO);
+        var fireMode = entry.has("fire_mode") || !supportsAutomatic
+                ? legacyMode : FireMode.AUTO;
         require(data.getFireModeSet().contains(fireMode), "Unsupported enemy fire mode " + fireMode + " for " + gunId);
         int maxSpareAmmo = entry.has("max_spare_ammo") ? number(entry, "max_spare_ammo") : Integer.MAX_VALUE;
         require(maxSpareAmmo > 0, "Invalid enemy spare ammo cap for " + gunId);
@@ -708,7 +722,8 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
             }
         }
         return new Gun(new Stack(Kind.GUN, gunId, 1), ammoId, magazine, data.getBolt() != Bolt.OPEN_BOLT,
-                fireMode, weight, style, chance, attachments, maxSpareAmmo);
+                fireMode, legacyMode, supportsAutomatic && fireMode == FireMode.AUTO, weight, style, chance, attachments,
+                maxSpareAmmo);
     }
 
     static JsonObject read(MinecraftServer server, String file) throws IOException {

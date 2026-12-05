@@ -18,6 +18,7 @@
     "PotionItemMixin",
     "AnvilMenuMixin",
     "GunAmmoUnloadMixin",
+    "NpcShotSpreadMixin",
     "GunSmithTableMixin",
     "QuestStatusesMixin",
     "ExperienceOrbMixin"

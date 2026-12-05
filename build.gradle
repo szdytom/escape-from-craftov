@@ -85,6 +85,7 @@ dependencies {
     implementation project(':craftov-weight')
     implementation project(':trade-ui')
     implementation project(':craftov-rarity-overrider')
+    compileOnly project(':tacz-craftov-suppression')
     implementation 'curse.maven:timeless-and-classics-zero-1028108:9623169'
     implementation 'maven.modrinth:tacz-turrets:iITI0HqJ'
     compileOnly 'maven.modrinth:geckolib:nxAPSFAR'

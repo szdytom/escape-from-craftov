@@ -32,7 +32,9 @@ public final class GunnerReactionCheck {
         checkAmmoBudgets();
         checkBridgeDirectShotChance();
         checkBridgeSuppression();
-        System.out.println("Validated gunner hearing, reaction, ammunition loot budgets and bridge suppression aim.");
+        checkAutomaticSuppression();
+        checkAutomaticFire();
+        System.out.println("Validated gunner hearing, reaction, ammunition loot budgets, suppression aim and automatic fire.");
     }
 
     private static void checkShotHearing() {
@@ -80,6 +82,89 @@ public final class GunnerReactionCheck {
                 }
             }
         }
+    }
+
+    private static void checkAutomaticSuppression() {
+        var muzzle = new Vec3(0, 4, 0);
+        // Cover the slowest and fastest bridge-sentry rounds, and both strafe directions.
+        for (var aim : List.of(new SuppressionAim(9.0, 0.15, 0.98),
+                new SuppressionAim(17.5, 0.15, 0.985))) {
+            for (int distance : new int[] {8, 35, 69}) {
+                for (int side : new int[] {-1, 0, 1}) {
+                    var eye = new Vec3(distance, side < 0 ? 1.27 : 1.62, 0);
+                    var hitbox = new AABB(distance - 0.3, 0, -0.3, distance + 0.3, eye.y + 0.18, 0.3);
+                    var motion = new Vec3(0, 0, side * 0.24);
+                    var pass = SuppressionAim.passingPoint(muzzle, eye, 0.85, side);
+                    var trajectory = aim.trajectory(muzzle, pass, motion);
+                    require(trajectory != null, "The round should reach the passing point");
+                    var velocity = aim.initialVelocity(trajectory, motion);
+                    var position = muzzle;
+                    boolean nearMiss = false;
+                    for (int tick = 0; tick < Math.ceil(trajectory.travelTicks() + 0.08); tick++) {
+                        var end = position.add(velocity);
+                        require(!SuppressionAim.crosses(hitbox, position, end),
+                                "A suppression round should miss the target hitbox");
+                        double fraction = eye.subtract(position).dot(velocity) / velocity.lengthSqr();
+                        if (fraction > 0 && fraction <= 1) {
+                            var crossing = position.lerp(end, fraction);
+                            nearMiss |= crossing.distanceToSqr(eye) < 1.5 * 1.5;
+                        }
+                        position = end;
+                        velocity = aim.nextVelocity(velocity);
+                    }
+                    require(nearMiss, "A strafe shot must pass within suppression range at " + distance + " blocks");
+                }
+            }
+        }
+    }
+
+    private static void checkAutomaticFire() {
+        require(GunnerFire.Style.choose(34) == GunnerFire.Style.SWEEP
+                        && GunnerFire.Style.choose(35) == GunnerFire.Style.BURSTS,
+                "The 35th percentile should separate continuous fire and bursts");
+        long time = 100;
+        var fire = new GunnerFire(0.37);
+        for (int round = 0; round < 6; round++) {
+            fire.fired(time, 73, GunnerFire.Burst.COMPACT, 0.33, fire.direct(0.33, time, 0));
+            long gap = round == 5 ? 350 : 73;
+            require(!fire.ready(time + gap - 1) && fire.ready(time + gap), "Unexpected MP5A5 shot interval");
+            time += gap;
+        }
+        require(fire.shotTime(time + 500) == time + 451, "A stall should not make up a backlog of shots");
+        require(GunnerFire.Burst.RIFLE.duration(5, 80) == 720
+                        && GunnerFire.Burst.SUPPORT.duration(9, 100) == 1250,
+                "Rifle and support bursts should use their own pause after the final shot");
+        boolean previousDirect = false;
+        int directs = 0;
+        for (int round = 0; round < 100; round++) {
+            boolean direct = fire.direct(0.33, time, 0);
+            require(!direct || !previousDirect, "Suppression fire should space out direct shots");
+            if (direct) directs++;
+            fire.fired(time, 73, GunnerFire.Burst.NONE, 0.33, direct);
+            previousDirect = direct;
+            time += 73;
+        }
+        require(directs == 33, "Direct-shot budgeting should converge on the requested share");
+        var limited = new GunnerFire(0.99);
+        int directInSecond = 0;
+        for (long shot = 0; shot < 1000; shot += 50) {
+            boolean direct = limited.direct(0.40, shot, 3);
+            if (direct) directInSecond++;
+            limited.fired(shot, 50, GunnerFire.Burst.NONE, 0.40, direct);
+        }
+        require(directInSecond == 3 && limited.direct(0.40, 1000, 3),
+                "The direct-shot limit should free a slot as soon as the oldest shot leaves the window");
+
+        var smg = GunnerFire.magazinePlan(30, 73, GunnerFire.Burst.COMPACT, 73, 5, 3, 34, 1);
+        require(smg.reloadTicks() == 34 && smg.directShare() < 0.40, "An MP5A5 should keep its regular reload");
+        var support = GunnerFire.magazinePlan(40, 100, GunnerFire.Burst.SUPPORT, 100, 4, 5, 64, 1);
+        require(support.reloadTicks() < 64 && support.directShare() <= 0.40,
+                "A slower support burst should shorten its reload to stay within the direct-shot limit");
+        var lowerDamage = GunnerFire.magazinePlan(30, 73, GunnerFire.Burst.COMPACT, 73, 5, 3, 34, 1.20);
+        require(lowerDamage.directShare() > smg.directShare(), "Lower full-auto damage should allow more direct shots");
+        var fastPistol = GunnerFire.magazinePlan(20, 50, GunnerFire.Burst.NONE, 50, 5, 3, 34, 1);
+        require(fastPistol.directLimit() > 3, "A fixed three-shot limit would cut the fast pistol's calculated DPS");
+
     }
 
     private static void checkAmmoBudgets() {

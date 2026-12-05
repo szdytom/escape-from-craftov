@@ -40,6 +40,7 @@ public final class Suppression {
     static final int DEFAULT_INTENSITY = 127;
     static final int MAX_INTENSITY = 255;
     static final Logger LOGGER = LogUtils.getLogger();
+    public static final double DEFAULT_RADIUS = 1.5;
     private static final Map<ServerPlayer, Float> PENDING = new HashMap<>();
     private static final GameRules.Key<GameRules.IntegerValue> INTENSITY = GameRules.register(
             "craftovSuppressionIntensity", GameRules.Category.PLAYER,
@@ -52,6 +53,10 @@ public final class Suppression {
         modBus.addListener(Suppression::registerPayload);
         NeoForge.EVENT_BUS.addListener(Suppression::flush);
         NeoForge.EVENT_BUS.addListener((ServerStoppedEvent event) -> PENDING.clear());
+    }
+
+    public static double nearMissRadius() {
+        return SuppressionConfig.SERVER.isLoaded() ? SuppressionConfig.RADIUS.get() : DEFAULT_RADIUS;
     }
 
     private static void registerPayload(RegisterPayloadHandlersEvent event) {
@@ -71,7 +76,7 @@ public final class Suppression {
 
         boolean suppress = level.getGameRules().getInt(INTENSITY) > 0;
         float incomingYaw = IncomingFire.incomingYaw(end.subtract(start));
-        double radius = SuppressionConfig.RADIUS.get();
+        double radius = nearMissRadius();
         var bounds = new AABB(start, end).inflate(radius);
         for (var player : level.getEntitiesOfClass(ServerPlayer.class, bounds)) {
             if (player == hit || signaled != null && signaled.contains(player.getUUID())) continue;
