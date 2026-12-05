@@ -1244,14 +1244,18 @@ final class RaidServer {
         }
     }
 
-    void blazeExperience(LivingExperienceDropEvent event) {
-        var blaze = event.getEntity();
-        if (!CinderBlazes.isRaidBlaze(blaze)) return;
+    void mobExperience(LivingExperienceDropEvent event) {
+        var mob = event.getEntity();
+        if (RaidWildlife.isWildlife(mob)) {
+            event.setCanceled(true);
+            return;
+        }
+        if (!CinderBlazes.isRaidBlaze(mob)) return;
         event.setCanceled(true);
-        if (raid != null && raid.destination == RaidDestination.CINDER && blaze.level() == arena
-                && blaze.getPersistentData().getLong(RAID_SEED) == raid.seed
+        if (raid != null && raid.destination == RaidDestination.CINDER && mob.level() == arena
+                && mob.getPersistentData().getLong(RAID_SEED) == raid.seed
                 && event.getAttackingPlayer() instanceof ServerPlayer player && isActive(player)) {
-            RaidExperience.drop(arena, blaze.position(), 1);
+            RaidExperience.drop(arena, mob.position(), 1);
         }
     }
 
