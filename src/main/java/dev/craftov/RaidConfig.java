@@ -36,6 +36,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.PotionContents;
+import net.minecraft.world.item.component.ChargedProjectiles;
 import net.minecraft.world.level.storage.loot.LootTable;
 
 record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<CinderEnemy, Enemy> cinderEnemies,
@@ -54,6 +55,7 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
     static final int MAX_ATTACHMENT_PRICES = 4096;
     static final int MAX_GUN_PRICES = 4096;
     static final int MAX_AMMO_PRICES = 4096;
+    private static final int MIN_LOOT_MAGAZINE = 20;
     private static final Map<RaidDestination, Double> DEFAULT_BULLET_RESISTANCE = Map.of(
             RaidDestination.YARD, 0.60, RaidDestination.CINDER, 0.50, RaidDestination.SNOW, 0.40);
 
@@ -160,7 +162,7 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
         int weight();
         WeaponStyle style();
         ItemStack createWeapon(HolderLookup.Provider registries, RandomSource random);
-        ItemStack lootAmmo(RandomSource random);
+        ItemStack lootAmmo(ItemStack weapon, RandomSource random);
     }
 
     record Gun(Stack item, ResourceLocation ammo, int magazine, boolean chambered, FireMode fireMode,
@@ -193,21 +195,37 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
         }
 
         @Override
-        public ItemStack lootAmmo(RandomSource random) {
-            int count = ammoBudget(magazine, style == WeaponStyle.ROCKET ? 1 : maxSpareAmmo, random);
-            return new Stack(Kind.AMMO, ammo, count).create();
+        public ItemStack lootAmmo(ItemStack weapon, RandomSource random) {
+            int budget = ammoBudget(style, magazine, maxSpareAmmo, random);
+            return looseGunAmmo(weapon, ammo, budget);
         }
     }
 
-    static int ammoBudget(int magazine, int cap, RandomSource random) {
-        int maximum = Math.min(magazine, cap);
-        int minimum = Math.min(Math.ceilDiv(magazine, 2), maximum);
+    static int ammoBudget(WeaponStyle style, int magazine, int cap, RandomSource random) {
+        if (style == WeaponStyle.ROCKET) return random.nextIntBetweenInclusive(2, 4);
+        int lootMagazine = Math.max(MIN_LOOT_MAGAZINE, magazine);
+        int maximum = Math.min(lootMagazine, cap);
+        int minimum = Math.min(Math.ceilDiv(lootMagazine, 2), maximum);
         return random.nextIntBetweenInclusive(minimum, maximum);
+    }
+
+    static int sentryAmmoBudget(int magazine, RandomSource random) {
+        int lootMagazine = Math.max(MIN_LOOT_MAGAZINE, magazine);
+        return random.nextIntBetweenInclusive(lootMagazine, lootMagazine + lootMagazine / 2);
+    }
+
+    static ItemStack looseGunAmmo(ItemStack weapon, ResourceLocation ammo, int budget) {
+        var gun = (IGun) weapon.getItem();
+        int count = looseRoundCount(budget, gun.getCurrentAmmoCount(weapon), gun.hasBulletInBarrel(weapon));
+        return count == 0 ? ItemStack.EMPTY : new Stack(Kind.AMMO, ammo, count).create();
+    }
+
+    static int looseRoundCount(int budget, int magazineRounds, boolean chambered) {
+        return Math.max(0, budget - Math.max(0, magazineRounds) - (chambered ? 1 : 0));
     }
 
     record Crossbow(int weight) implements Weapon {
         private static final Stack ITEM = new Stack(Kind.ITEM, ResourceLocation.withDefaultNamespace("crossbow"), 1);
-        private static final ResourceLocation ARROW = ResourceLocation.withDefaultNamespace("arrow");
 
         @Override
         public Stack item() {
@@ -225,8 +243,11 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
         }
 
         @Override
-        public ItemStack lootAmmo(RandomSource random) {
-            return new Stack(Kind.ITEM, ARROW, random.nextIntBetweenInclusive(4, 8)).create();
+        public ItemStack lootAmmo(ItemStack weapon, RandomSource random) {
+            int loadedArrows = weapon.getOrDefault(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.EMPTY)
+                    .getItems().stream().filter(stack -> stack.is(Items.ARROW)).mapToInt(ItemStack::getCount).sum();
+            int count = random.nextIntBetweenInclusive(8, 12) - loadedArrows;
+            return count > 0 ? new ItemStack(Items.ARROW, count) : ItemStack.EMPTY;
         }
     }
     record Rules(List<Stack> starter, List<Stack> repeatStarter, ResourceLocation cargo, long funds,

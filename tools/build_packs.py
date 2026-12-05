@@ -733,7 +733,7 @@ def sentry_loot(gameplay):
         gameplay[f"data/craftov/loot_table/sentry/{name}.json"] = {
             "type": "minecraft:entity",
             "pools": [loot_table([(material, 1, count)], 1, ())["pools"][0]
-                      for material, count in materials],
+                      for material, count in (*materials, ("clock", 1))],
         }
 
 
@@ -1266,6 +1266,7 @@ def build(destination, world_preset=None):
             "minecraft:potato": 80, "minecraft:beetroot": 90,
             "craftov:refined_alloy": 500, "craftov:heat_catalyst": 650,
             "minecraft:emerald": 4700, "minecraft:echo_shard": 1800, "minecraft:diamond": 8100,
+            "minecraft:clock": 1800,
             "minecraft:netherite_scrap": 14000, "minecraft:heart_of_the_sea": 24300,
             "minecraft:paper": 280, "minecraft:coal": 180, "minecraft:charcoal": 180,
             "minecraft:glass_bottle": 80, "minecraft:glass": 120, "minecraft:feather": 110,

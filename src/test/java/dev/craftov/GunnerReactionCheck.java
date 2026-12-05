@@ -3,8 +3,12 @@ package dev.craftov;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.SharedConstants;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.ChargedProjectiles;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.fml.loading.LoadingModList;
@@ -30,6 +34,7 @@ public final class GunnerReactionCheck {
         checkReaim();
         checkNewSightline();
         checkAmmoBudgets();
+        checkLoadedAmmoLoot();
         checkBridgeDirectShotChance();
         checkSentryDamageBudget();
         checkBridgeSuppression();
@@ -187,18 +192,53 @@ public final class GunnerReactionCheck {
 
     private static void checkAmmoBudgets() {
         var random = RandomSource.create(68217L);
-        for (int[] example : new int[][] {{30, 64, 15, 30}, {5, 64, 3, 5}, {75, 60, 38, 60},
-                {100, 24, 24, 24}, {1, 1, 1, 1}}) {
+        for (int[] example : new int[][] {{30, 64, 15, 30}, {5, 64, 10, 20}, {19, 64, 10, 20},
+                {20, 64, 10, 20}, {21, 64, 11, 21}, {19, 8, 8, 8}, {75, 60, 38, 60}, {100, 24, 24, 24}}) {
             int actualMin = Integer.MAX_VALUE;
             int actualMax = 0;
             for (int draw = 0; draw < 512; draw++) {
-                int count = RaidConfig.ammoBudget(example[0], example[1], random);
+                int count = RaidConfig.ammoBudget(RaidConfig.WeaponStyle.STANDARD, example[0], example[1], random);
                 actualMin = Math.min(count, actualMin);
                 actualMax = Math.max(count, actualMax);
             }
             require(actualMin == example[2] && actualMax == example[3],
                     "Unexpected ammunition loot range for magazine " + example[0] + " with cap " + example[1]);
         }
+
+        var expected = RandomSource.create(485L);
+        var rolls = RandomSource.create(485L);
+        var crossbow = new ItemStack(Items.CROSSBOW);
+        var loadout = new RaidConfig.Crossbow(1);
+        int[][] sentryRanges = {{19, 20, 30}, {20, 20, 30}, {21, 21, 31}, {30, 30, 45}};
+        for (int draw = 0; draw < 128; draw++) {
+            for (int[] range : sentryRanges) {
+                int budget = RaidConfig.sentryAmmoBudget(range[0], rolls);
+                require(budget == expected.nextIntBetweenInclusive(range[1], range[2]),
+                        "Unexpected sentry ammunition loot for magazine " + range[0]);
+            }
+            require(RaidConfig.ammoBudget(RaidConfig.WeaponStyle.ROCKET, 1, 1, rolls)
+                            == expected.nextIntBetweenInclusive(2, 4), "Rocket budget should be uniform from 2 to 4");
+            require(loadout.lootAmmo(crossbow, rolls).getCount() == expected.nextIntBetweenInclusive(8, 12),
+                    "Arrow budget should be uniform from 8 to 12");
+        }
+    }
+
+    private static void checkLoadedAmmoLoot() {
+        require(RaidConfig.looseRoundCount(20, 0, false) == 20, "Empty gun should drop the entire roll loose");
+        require(RaidConfig.looseRoundCount(20, 6, true) == 13, "Count both magazine and chamber");
+        require(RaidConfig.looseRoundCount(20, 6, false) == 14, "Only count an occupied chamber");
+        require(RaidConfig.looseRoundCount(2, 0, true) == 1, "A loaded launcher accounts for its rocket");
+        require(RaidConfig.looseRoundCount(20, 24, true) == 0, "Excess loaded rounds leave no loose drop");
+
+        var crossbow = new ItemStack(Items.CROSSBOW);
+        var loadout = new RaidConfig.Crossbow(1);
+        int budget = loadout.lootAmmo(crossbow, RandomSource.create(42)).getCount();
+        var charged = ChargedProjectiles.of(new ItemStack(Items.ARROW));
+        crossbow.set(DataComponents.CHARGED_PROJECTILES, charged);
+        var arrows = loadout.lootAmmo(crossbow, RandomSource.create(42));
+        require(arrows.is(Items.ARROW) && arrows.getCount() == budget - 1
+                        && crossbow.get(DataComponents.CHARGED_PROJECTILES) == charged,
+                "A charged arrow stays in the crossbow and counts toward the arrow roll");
     }
 
     private static void checkAlert() {

@@ -9,7 +9,6 @@ import com.tacz.guns.api.event.common.GunFireEvent;
 import com.tacz.guns.api.event.common.GunFirePostEvent;
 import com.tacz.guns.api.event.common.GunMeleeEvent;
 import com.tacz.guns.api.event.common.GunShootEvent;
-import com.tacz.guns.api.item.IGun;
 import com.tacz.guns.config.common.GunConfig;
 import com.tacz.guns.entity.EntityKineticBullet;
 import com.tacz.guns.init.ModAttributes;
@@ -1165,7 +1164,7 @@ final class RaidServer {
         if (raid != null && raid.site != null && event.getEntity().level() == arena
                 && event.getEntity() instanceof TurretEntity turret && turret.isSentry()) {
             if (arena.getGameRules().getBoolean(GameRules.RULE_DOMOBLOOT)) {
-                var loot = RaidSentries.loot(arena, turret, event, rules().gunDurability());
+                var loot = RaidSentries.loot(arena, turret, event, rules());
                 event.getDrops().clear();
                 collectDropBag(event, Component.translatable("menu.craftov.sentry_loot"), loot);
             }
@@ -1202,21 +1201,14 @@ final class RaidServer {
             raid.operations.kill(encounter, gunner.blockPosition(), direct instanceof EntityKineticBullet bullet ? bullet.getGunId() : null);
         }
         if (loadout != null) {
-            rules().addLoot(loot, loadout.lootAmmo(gunner.getRandom()));
+            rules().addLoot(loot, loadout.lootAmmo(weapon, gunner.getRandom()));
         }
         if (!weapon.isEmpty()) CustomData.update(DataComponents.CUSTOM_DATA, weapon,
                 tag -> tag.putBoolean("craftov_salvaged_weapon", true));
         int carriedStart = loot.size();
         gunner.collectCarriedLoot(loot);
         for (int i = carriedStart; i < loot.size(); i++) {
-            ItemStack stack = loot.get(i);
-            if (stack.getItem() instanceof IGun gun) {
-                gun.setCurrentAmmoCount(stack, 0);
-                gun.setBulletInBarrel(stack, false);
-            } else if (stack.is(Items.CROSSBOW)) {
-                stack.set(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.EMPTY);
-            }
-            GunDurability.salvage(stack, rules().gunDurability(), gunner.getRandom());
+            GunDurability.salvage(loot.get(i), rules().gunDurability(), gunner.getRandom());
         }
         if (encounter.duty() == RaidEncounters.Duty.BOMBER) {
             loot.add(new ItemStack(Items.TNT, 2));

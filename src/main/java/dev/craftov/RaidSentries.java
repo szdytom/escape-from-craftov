@@ -4,10 +4,8 @@ import com.entropy.tacz_turrets.registry.EntityTypeRegistry;
 import com.entropy.tacz_turrets.turret.TurretEntity;
 import com.tacz.guns.api.TimelessAPI;
 import com.tacz.guns.api.item.IGun;
-import com.tacz.guns.api.item.builder.AmmoItemBuilder;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -83,7 +81,7 @@ final class RaidSentries {
     }
 
     static List<ItemStack> loot(ServerLevel level, TurretEntity turret, LivingDropsEvent event,
-                                Map<ResourceLocation, Integer> durability) {
+                                RaidConfig.Rules rules) {
         var table = turret.getPersistentData().getBoolean(BLAST_BREACH) ? BLAST_SALVAGE : SALVAGE;
         var source = event.getSource();
         var context = new LootParams.Builder(level)
@@ -95,7 +93,6 @@ final class RaidSentries {
                 .create(LootContextParamSets.ENTITY);
         var loot = new ArrayList<ItemStack>(level.getServer().reloadableRegistries().getLootTable(table)
                 .getRandomItems(context));
-        if (CinderSentries.isBuildingSentry(turret)) return loot;
 
         var weapon = turret.getGunStack().copy();
         if (weapon.isEmpty()) {
@@ -107,18 +104,20 @@ final class RaidSentries {
         var gun = IGun.getIGunOrNull(weapon);
         if (gun == null) return loot;
 
-        gun.setCurrentAmmoCount(weapon, 0);
-        gun.setBulletInBarrel(weapon, false);
         var random = turret.getRandom();
-        var condition = GunDurability.condition(weapon, durability);
+        var condition = GunDurability.condition(weapon, rules.gunDurability());
         if (condition != null) {
             int maximum = condition.maximum();
             int remaining = random.nextIntBetweenInclusive(Math.ceilDiv(maximum, 2), maximum * 3 / 4);
             GunDurability.set(weapon, new GunDurability.Condition(maximum, remaining));
         }
         loot.add(weapon);
-        TimelessAPI.getCommonGunIndex(gun.getGunId(weapon)).ifPresent(index -> loot.add(AmmoItemBuilder.create()
-                .setId(index.getGunData().getAmmoId()).setCount(random.nextIntBetweenInclusive(18, 24)).build()));
+        var index = TimelessAPI.getCommonGunIndex(gun.getGunId(weapon));
+        if (index.isPresent()) {
+            var data = index.get().getGunData();
+            int budget = RaidConfig.sentryAmmoBudget(data.getAmmoAmount(), random);
+            rules.addLoot(loot, RaidConfig.looseGunAmmo(weapon, data.getAmmoId(), budget));
+        }
         return loot;
     }
 
