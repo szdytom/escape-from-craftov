@@ -3,18 +3,22 @@ package dev.craftov;
 import com.entropy.tacz_turrets.turret.TurretEntity;
 import com.refinedmods.refinedstorage.common.grid.GridBlockEntity;
 import com.refinedmods.refinedstorage.common.grid.GridContainerMenu;
+import com.tacz.guns.api.entity.IGunOperator;
 import com.tacz.guns.api.event.common.GunFireEvent;
 import com.tacz.guns.api.event.common.GunFirePostEvent;
 import com.tacz.guns.api.event.common.GunMeleeEvent;
 import com.tacz.guns.api.event.common.GunShootEvent;
 import com.tacz.guns.api.item.IGun;
+import com.tacz.guns.config.common.GunConfig;
 import com.tacz.guns.entity.EntityKineticBullet;
 import com.tacz.guns.init.ModAttributes;
+import com.tacz.guns.resource.modifier.custom.SilenceModifier;
 import dev.craftovweight.WeightContent;
 import dev.searchablecrates.LootCrate;
 import dev.searchablecrates.SearchableCrates;
 import dev.tradeui.TradeUi;
 import earth.terrarium.heracles.common.utils.ModUtils;
+import it.unimi.dsi.fastutil.Pair;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -793,6 +797,8 @@ final class RaidServer {
         }
         if (!(shooter instanceof ServerPlayer player)) return;
         var gun = event.getGunItemStack();
+        var attachments = IGunOperator.fromLivingEntity(player).getCacheProperty();
+        Pair<Integer, Boolean> silence = attachments == null ? null : attachments.getCache(SilenceModifier.ID);
         var condition = GunDurability.condition(gun, rules().gunDurability());
         if (condition != null && !condition.blocked()) {
             var worn = new GunDurability.Condition(condition.maximum(), condition.remaining() - 1);
@@ -803,9 +809,13 @@ final class RaidServer {
         }
         if (!isActive(player)) return;
         noteCombat(player);
+        int soundReduction = silence == null ? 0 : Math.clamp(
+                (long) GunConfig.DEFAULT_GUN_FIRE_SOUND_DISTANCE.get() - silence.left(), 0, YardGunner.MAX_HEARING);
+        int maxHearing = YardGunner.shotHearingRange(YardGunner.MAX_HEARING, soundReduction);
+        if (maxHearing == 0) return;
         Vec3 shot = player.position();
-        var listeners = arena.getEntitiesOfClass(YardGunner.class, player.getBoundingBox().inflate(YardGunner.MAX_HEARING),
-                enemy -> enemy.isAlive() && enemy.canHearShot(shot));
+        var listeners = arena.getEntitiesOfClass(YardGunner.class, player.getBoundingBox().inflate(maxHearing),
+                enemy -> enemy.isAlive() && enemy.canHearShot(shot, soundReduction));
         listeners.sort(Comparator.comparingDouble(enemy -> enemy.distanceToSqr(shot)));
         var groups = new HashSet<Integer>();
         for (YardGunner enemy : listeners) {

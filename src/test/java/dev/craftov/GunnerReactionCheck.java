@@ -1,7 +1,12 @@
 package dev.craftov;
 
+import java.util.List;
+import java.util.Map;
+import net.minecraft.SharedConstants;
+import net.minecraft.server.Bootstrap;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.fml.loading.LoadingModList;
 
 public final class GunnerReactionCheck {
     private static final Object PLAYER = new Object();
@@ -11,6 +16,10 @@ public final class GunnerReactionCheck {
     private static final int WARMUP = 12;
 
     public static void main(String[] args) {
+        SharedConstants.tryDetectVersion();
+        LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
+        Bootstrap.bootStrap();
+        checkShotHearing();
         checkAlert();
         require(firstShot(1.0, 0) == 20, "A calm patrol should need 8 ticks to confirm and 12 to aim");
         require(firstShot(1.0, 100) == 15, "Alert should shorten confirmation and aiming");
@@ -20,7 +29,14 @@ public final class GunnerReactionCheck {
         checkReaim();
         checkNewSightline();
         checkAmmoBudgets();
-        System.out.println("Validated gunner reaction and ammunition loot budgets.");
+        System.out.println("Validated gunner hearing, reaction and ammunition loot budgets.");
+    }
+
+    private static void checkShotHearing() {
+        require(YardGunner.shotHearingRange(49, 0) == 49, "An unsuppressed shot should keep the patrol's hearing range");
+        require(YardGunner.shotHearingRange(49, 22) == 27, "SOCOM suppression should cut patrol hearing by 22 blocks");
+        require(YardGunner.shotHearingRange(66, 22) == 44, "A marksman should hear the same shot from farther away");
+        require(YardGunner.shotHearingRange(36, 40) == 0, "Suppression beyond a gunner's hearing range should mute the shot");
     }
 
     private static void checkAmmoBudgets() {

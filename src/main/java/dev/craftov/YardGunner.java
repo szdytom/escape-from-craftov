@@ -320,8 +320,14 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
         return group;
     }
 
-    boolean canHearShot(Vec3 point) {
-        return tactics != null && !isNoAi() && distanceToSqr(point) <= tactics.hearing * tactics.hearing;
+    static int shotHearingRange(int hearing, int soundReduction) {
+        return Math.max(0, hearing - soundReduction);
+    }
+
+    boolean canHearShot(Vec3 point, int soundReduction) {
+        if (tactics == null || isNoAi()) return false;
+        int hearing = shotHearingRange(tactics.hearing, soundReduction);
+        return hearing > 0 && distanceToSqr(point) <= hearing * hearing;
     }
 
     void hearShot(Vec3 point) {
