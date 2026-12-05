@@ -1,4 +1,5 @@
 {
+  "entity.searchable_crates.loot_bag": "Loot Bag",
   "block.searchable_crates.loot_crate": "Mixed Supply Crate",
   "block.searchable_crates.tactical_crate": "Tactical Crate",
   "block.searchable_crates.material_crate": "Material Crate",

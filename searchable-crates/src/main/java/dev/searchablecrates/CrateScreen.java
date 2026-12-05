@@ -20,7 +20,7 @@ final class CrateScreen extends AbstractContainerScreen<CrateMenu> {
 
     CrateScreen(CrateMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
-        imageHeight = 168;
+        imageHeight = 114 + menu.rows() * 18;
         inventoryLabelY = imageHeight - 94;
     }
 
@@ -52,8 +52,9 @@ final class CrateScreen extends AbstractContainerScreen<CrateMenu> {
 
     @Override
     protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
-        graphics.blit(BACKGROUND, leftPos, topPos, 0, 0, imageWidth, 71);
-        graphics.blit(BACKGROUND, leftPos, topPos + 71, 0, 126, imageWidth, 96);
+        int searchHeight = 17 + menu.rows() * 18;
+        graphics.blit(BACKGROUND, leftPos, topPos, 0, 0, imageWidth, searchHeight);
+        graphics.blit(BACKGROUND, leftPos, topPos + searchHeight, 0, 126, imageWidth, 96);
         for (int index = menu.revealed(); index < menu.searchable(); index++) {
             int x = leftPos + 8 + index % 9 * 18;
             int y = topPos + 18 + index / 9 * 18;

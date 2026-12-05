@@ -109,6 +109,7 @@ public final class Craftov {
         bus.addListener(game::interact);
         bus.addListener(game::rescueAt);
         bus.addListener(game::rescueInteract);
+        bus.addListener(game::interactLoot);
         bus.addListener(game::interactTrader);
         bus.addListener(game::attack);
         bus.addListener(game::leftClick);
@@ -116,7 +117,7 @@ public final class Craftov {
         bus.addListener(game::useItemStart);
         bus.addListener(game::swapHands);
         bus.addListener(game::heal);
-        bus.addListener(game::pickupItem);
+        bus.addListener(EventPriority.LOWEST, game::pickupItem);
         bus.addListener(game::breakBlock);
         bus.addListener(RaidPots::dropContentsOnly);
         bus.addListener(RaidPots::bulletHit);
@@ -126,7 +127,7 @@ public final class Craftov {
         bus.addListener(game::enemyHit);
         bus.addListener(game::combatDamage);
         bus.addListener(game::death);
-        bus.addListener(game::entityDrops);
+        bus.addListener(EventPriority.LOWEST, game::entityDrops);
         bus.addListener(game::blazeExperience);
         bus.addListener(game::pickupExperience);
         bus.addListener(game::eat);

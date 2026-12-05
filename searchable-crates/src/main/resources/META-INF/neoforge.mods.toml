@@ -3,9 +3,9 @@ loaderVersion="[4,)"
 license="MIT"
 [[mods]]
 modId="searchable_crates"
-version="1.4.0"
+version="1.5.0"
 displayName="Searchable Crates"
-description="Map-maker loot crates that reveal their contents one slot at a time."
+description="Searchable loot crates, barrels, and entity loot bags."
 [[dependencies.searchable_crates]]
 modId="neoforge"
 type="required"

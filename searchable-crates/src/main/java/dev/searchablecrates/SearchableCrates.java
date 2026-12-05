@@ -1,20 +1,26 @@
 package dev.searchablecrates;
 
+import java.util.List;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.RangedAttribute;
-import net.minecraft.world.flag.FeatureFlags;
 import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.PushReaction;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
 import net.neoforged.neoforge.event.entity.EntityAttributeModificationEvent;
 import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredHolder;
@@ -24,7 +30,8 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 public final class SearchableCrates {
     public static final String ID = "searchable_crates";
     private static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(ID);
-    private static final DeferredRegister<BlockEntityType<?>> ENTITIES = DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, ID);
+    private static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES = DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, ID);
+    private static final DeferredRegister<EntityType<?>> ENTITIES = DeferredRegister.create(Registries.ENTITY_TYPE, ID);
     private static final DeferredRegister<MenuType<?>> MENUS = DeferredRegister.create(Registries.MENU, ID);
     private static final DeferredRegister<Attribute> ATTRIBUTES = DeferredRegister.create(Registries.ATTRIBUTE, ID);
 
@@ -40,15 +47,20 @@ public final class SearchableCrates {
     public static final DeferredBlock<LootCrateBlock> LOOT_BARREL =
             BLOCKS.registerBlock("loot_barrel", LootBarrelBlock::new, crateProperties());
     static final DeferredHolder<BlockEntityType<?>, BlockEntityType<LootCrate>> CRATE_ENTITY =
-            ENTITIES.register("loot_crate", () -> BlockEntityType.Builder.of(LootCrate::new,
+            BLOCK_ENTITIES.register("loot_crate", () -> BlockEntityType.Builder.of(LootCrate::new,
                     LOOT_CRATE.get(), TACTICAL_CRATE.get(), MATERIAL_CRATE.get(), AMMO_CRATE.get(), FOOD_CRATE.get(),
                     LOOT_BARREL.get(), ARCHIVE_CRATE.get())
                     .build(null));
-    static final DeferredHolder<MenuType<?>, MenuType<CrateMenu>> CRATE_MENU =
-            MENUS.register("loot_crate", () -> new MenuType<>(CrateMenu::new, FeatureFlags.DEFAULT_FLAGS));
+    static final DeferredHolder<EntityType<?>, EntityType<LootBag>> LOOT_BAG = ENTITIES.register("loot_bag",
+            () -> EntityType.Builder.<LootBag>of(LootBag::new, MobCategory.MISC)
+                    .sized(0.7F, 0.32F).fireImmune().clientTrackingRange(6).updateInterval(1)
+                    .build(id("loot_bag").toString()));
+    static final DeferredHolder<MenuType<?>, MenuType<CrateMenu>> CRATE_MENU = MENUS.register("loot_crate",
+            () -> IMenuTypeExtension.create((id, inventory, buffer) -> new CrateMenu(id, inventory, buffer.readBoolean())));
 
     public SearchableCrates(IEventBus bus) {
         BLOCKS.register(bus);
+        BLOCK_ENTITIES.register(bus);
         ENTITIES.register(bus);
         MENUS.register(bus);
         ATTRIBUTES.register(bus);
@@ -63,6 +75,11 @@ public final class SearchableCrates {
 
     public static boolean isCrate(BlockState state) {
         return state.getBlock() instanceof LootCrateBlock;
+    }
+
+    /** Spawns one searchable entity with up to 54 nonempty stacks. Call on the server thread. */
+    public static boolean spawnLootBag(ServerLevel level, Vec3 position, Component title, List<ItemStack> stacks) {
+        return LootBag.spawn(level, position, title, stacks);
     }
 
     private static DeferredBlock<LootCrateBlock> crate(String id, LootCrateBlock.Design design) {

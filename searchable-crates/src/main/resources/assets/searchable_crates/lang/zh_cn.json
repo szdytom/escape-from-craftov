@@ -1,4 +1,5 @@
 {
+  "entity.searchable_crates.loot_bag": "战利品包",
   "block.searchable_crates.loot_crate": "综合箱",
   "block.searchable_crates.tactical_crate": "战术箱",
   "block.searchable_crates.material_crate": "材料箱",

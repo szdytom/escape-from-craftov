@@ -1,4 +1,9 @@
 {
+  "menu.craftov.gunner_loot": "%s Loot Bag",
+  "menu.craftov.sentry_loot": "Sentry Loot Bag",
+  "menu.craftov.recovery_loot": "%s Recovery Bag",
+  "hud.craftov.open_loot_bag": "[%s] Search loot bag",
+  "hud.craftov.pick_up_loot": "[%s] Pick up %s ×%s",
   "container.craftov.armory_cache": "Bonded Armory Cache",
   "container.craftov.safe": "Safe",
   "entity.craftov.raider": "Cargo Yard Gunner",

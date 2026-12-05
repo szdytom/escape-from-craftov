@@ -17,6 +17,7 @@ import com.tacz.guns.init.ModBlocks;
 import com.tacz.guns.resource.modifier.custom.SilenceModifier;
 import dev.craftovweight.WeightContent;
 import dev.searchablecrates.LootCrate;
+import dev.searchablecrates.LootBag;
 import dev.searchablecrates.SearchableCrates;
 import dev.tradeui.TradeUi;
 import earth.terrarium.heracles.common.utils.ModUtils;
@@ -146,6 +147,10 @@ final class RaidServer {
     }
 
     private record Carried(int slot, ItemStack stack, boolean ornament) {}
+
+    private record ManualPickup(ServerPlayer player, ItemEntity item) {}
+
+    private ManualPickup manualPickup;
 
     private static final class Raid {
         final long seed;
@@ -1128,7 +1133,32 @@ final class RaidServer {
     }
 
     void pickupItem(ItemEntityPickupEvent.Pre event) {
-        if (event.getPlayer() instanceof ServerPlayer player && isDowned(player)) event.setCanPickup(TriState.FALSE);
+        if (!(event.getPlayer() instanceof ServerPlayer player)) return;
+        if (isDowned(player) || RaidDestination.isArena(player.level().dimension())
+                && (manualPickup == null || manualPickup.player != player || manualPickup.item != event.getItemEntity())) {
+            event.setCanPickup(TriState.FALSE);
+        }
+    }
+
+    void interactLoot(PlayerInteractEvent.EntityInteract event) {
+        if (!(event.getEntity() instanceof ServerPlayer player) || !RaidDestination.isArena(player.level().dimension())) return;
+        if (!(event.getTarget() instanceof ItemEntity item)) {
+            if (event.getTarget() instanceof LootBag && !isActive(player)) event.setCanceled(true);
+            return;
+        }
+        event.setCancellationResult(InteractionResult.CONSUME);
+        event.setCanceled(true);
+        if (event.getHand() != InteractionHand.MAIN_HAND || !isActive(player) || !player.isAlive() || player.isSpectator() || !item.isAlive()
+                || player.containerMenu != player.inventoryMenu || !player.canInteractWithEntity(item.getBoundingBox(), 0)
+                || !player.hasLineOfSight(item)) return;
+
+        ManualPickup previous = manualPickup;
+        manualPickup = new ManualPickup(player, item);
+        try {
+            item.playerTouch(player);
+        } finally {
+            manualPickup = previous;
+        }
     }
 
     void entityDrops(LivingDropsEvent event) {
@@ -1137,9 +1167,7 @@ final class RaidServer {
             if (arena.getGameRules().getBoolean(GameRules.RULE_DOMOBLOOT)) {
                 var loot = RaidSentries.loot(arena, turret, event, rules().gunDurability());
                 event.getDrops().clear();
-                for (var stack : loot) {
-                    if (!stack.isEmpty()) event.getDrops().add(raidDrop(turret.position(), stack));
-                }
+                collectDropBag(event, Component.translatable("menu.craftov.sentry_loot"), loot);
             }
             return;
         }
@@ -1198,8 +1226,21 @@ final class RaidServer {
             CustomData.update(DataComponents.CUSTOM_DATA, key, data -> data.putLong(WARDEN_KEY, raid.seed));
             loot.add(key);
         }
-        for (ItemStack stack : loot) {
-            if (!stack.isEmpty()) event.getDrops().add(raidDrop(gunner.position(), stack));
+        collectDropBag(event, Component.translatable("menu.craftov.gunner_loot", gunner.getName()), loot);
+    }
+
+    private void collectDropBag(LivingDropsEvent event, Component title, List<ItemStack> extraLoot) {
+        Vec3 position = event.getEntity().position();
+        var drops = event.getDrops();
+        var stacks = new ArrayList<ItemStack>(drops.size() + extraLoot.size());
+        for (ItemEntity drop : drops) stacks.add(drop.getItem());
+        stacks.addAll(extraLoot);
+        if (SearchableCrates.spawnLootBag(arena, position, title, stacks)) {
+            drops.clear();
+            return;
+        }
+        for (ItemStack stack : extraLoot) {
+            if (!stack.isEmpty()) drops.add(raidDrop(position, stack));
         }
     }
 
@@ -1335,7 +1376,7 @@ final class RaidServer {
     }
 
     private void expire(Member member) {
-        member.waiting.forEach(item -> drop(member.logoutPosition, item.stack));
+        dropRecoveryBag(member.logoutPosition, member.name, member.waiting.stream().map(Carried::stack).toList());
         member.waiting = List.of();
         member.status = Status.DEAD;
         cancelCountdown();
@@ -1345,15 +1386,17 @@ final class RaidServer {
     private void eliminate(ServerPlayer player, Member member, Vec3 position) {
         stopRescuing(player, "unavailable");
         boolean wasDowned = member.status == Status.DOWNED;
+        var loot = new ArrayList<ItemStack>();
         if (wasDowned) {
             clearRescue(player, member.revive, "unavailable");
             clearDownedPose(player);
-            drop(position, member.downedCursor);
+            loot.add(member.downedCursor);
             member.downedCursor = ItemStack.EMPTY;
             member.revive = null;
             member.downedPosition = null;
         }
-        takeInventory(player).forEach(item -> drop(position, item.stack));
+        for (var item : takeInventory(player)) loot.add(item.stack);
+        dropRecoveryBag(position, member.name, loot);
         member.status = Status.DEAD;
         member.deathPosition = player.serverLevel() == arena && ArenaWorld.inside(raid.destination, player.position())
                 ? player.position() : position;
@@ -1366,8 +1409,12 @@ final class RaidServer {
         if (wasDowned) updateMapPlayers();
     }
 
-    private void drop(Vec3 point, ItemStack stack) {
-        if (!stack.isEmpty()) arena.addFreshEntity(raidDrop(point, stack));
+    private void dropRecoveryBag(Vec3 point, String playerName, List<ItemStack> loot) {
+        if (SearchableCrates.spawnLootBag(arena, point, Component.translatable("menu.craftov.recovery_loot", playerName),
+                loot)) return;
+        for (ItemStack stack : loot) {
+            if (!stack.isEmpty()) arena.addFreshEntity(raidDrop(point, stack));
+        }
     }
 
     private ItemEntity raidDrop(Vec3 point, ItemStack stack) {

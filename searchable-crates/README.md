@@ -1,10 +1,16 @@
 # Searchable Crates
 
-Searchable Crates adds six map-maker loot crates and a searchable barrel to Minecraft 1.21.1 for NeoForge 21.1.268. Install the JAR on the host and all clients. It also works with a singleplayer or LAN host. NeoForge is the only mod dependency.
+Searchable Crates adds six map-maker loot crates, a searchable barrel, and entity loot bags to Minecraft 1.21.1 for NeoForge 21.1.268. Install the JAR on the host and all clients. It also works with a singleplayer or LAN host. NeoForge is the only mod dependency.
 
 Right-click a crate to start searching. Items appear one slot at a time and can be taken as they appear. The crate saves its search progress and shares it with all players. When several players search the same crate, it advances at the fastest active player's rate. You can place items in revealed slots and in empty slots after the search area. Deposited items stay visible when anyone reopens the crate. Shift-click moves stacks in either direction. The crate can be placed with commands, structure templates, or a mod. It cannot be mined in Survival or emptied by hoppers.
 
 Each stack's effective rarity multiplies the base search time by 0.75 for common, 1 for uncommon, 1.5 for rare, or 2.25 for epic. Other rarities and empty slots inside the search area take the base time. Players viewing the crate hear a single note for rare loot, two rising notes for epic loot, and a click for other loot as the item appears.
+
+## Loot bags
+
+Right-click a bag to search it. When TaCZ is installed, its firearm interaction key (default `O`) also opens the bag while holding a gun. Bags and crates share the same search controls and progress behavior. Bags use the standard crate search time and hold up to 54 stacks. A bag disappears after its last viewer closes it with all items removed.
+
+Java mods can call `SearchableCrates.spawnLootBag(level, position, title, stacks)` on the server thread. It copies the contents into a bag and returns whether the items were handled. An empty input needs no entity. If the contents cannot fit or the entity cannot spawn, the supplied stacks remain available to the caller.
 
 ## Place a crate
 

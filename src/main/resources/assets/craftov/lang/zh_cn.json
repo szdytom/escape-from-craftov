@@ -1,4 +1,9 @@
 {
+  "menu.craftov.gunner_loot": "%s的战利品包",
+  "menu.craftov.sentry_loot": "哨戒炮的战利品包",
+  "menu.craftov.recovery_loot": "%s的装备回收包",
+  "hud.craftov.open_loot_bag": "[%s] 搜刮战利品包",
+  "hud.craftov.pick_up_loot": "[%s] 拾取 %s ×%s",
   "container.craftov.armory_cache": "保税军械库物资箱",
   "container.craftov.safe": "保险箱",
   "entity.craftov.raider": "货场枪手",

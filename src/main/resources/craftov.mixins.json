@@ -33,6 +33,7 @@
     "CuriosKeyMappingMixin",
     "IrisKeyMappingMixin",
     "OptionsKeyMappingMixin",
+    "TaczInteractKeyMixin",
     "PinnedQuestDecodeMixin",
     "QuestTabMixin",
     "QuestDetailHeaderMixin",

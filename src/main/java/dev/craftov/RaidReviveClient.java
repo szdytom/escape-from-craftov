@@ -70,7 +70,7 @@ final class RaidReviveClient {
         }
     }
 
-    private static boolean downed() {
+    static boolean downed() {
         return self != null && self.downed();
     }
 

@@ -3,9 +3,12 @@ package dev.searchablecrates;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
-import java.util.function.ToIntFunction;
+import java.util.function.IntSupplier;
+import java.util.function.Predicate;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -16,29 +19,44 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 final class CrateMenu extends AbstractContainerMenu {
-    private final LootCrate crate;
+    private final SearchContents search;
+    private final int searchTicks;
+    private final Predicate<ServerPlayer> canOpen;
     private final int revision;
+    private final int capacity;
     private final DataSlot revealed;
     private final DataSlot searchable;
     private final DataSlot progress;
 
-    CrateMenu(int id, Inventory inventory) {
-        this(id, inventory, null);
+    static void open(ServerPlayer player, SearchContents search, int searchTicks, Predicate<ServerPlayer> canOpen,
+                     Component title) {
+        int capacity = search.items.getContainerSize();
+        player.openMenu(new SimpleMenuProvider(
+                (id, inventory, viewer) -> new CrateMenu(id, inventory, capacity, search, searchTicks, canOpen), title),
+                buffer -> buffer.writeBoolean(capacity == LootBag.LARGE_CAPACITY));
     }
 
-    CrateMenu(int id, Inventory inventory, LootCrate crate) {
+    CrateMenu(int id, Inventory inventory, boolean large) {
+        this(id, inventory, large ? LootBag.LARGE_CAPACITY : LootCrate.CAPACITY, null, 0, null);
+    }
+
+    private CrateMenu(int id, Inventory inventory, int capacity, SearchContents search, int searchTicks,
+                      Predicate<ServerPlayer> canOpen) {
         super(SearchableCrates.CRATE_MENU.get(), id);
-        this.crate = crate;
-        revision = crate == null ? 0 : crate.revision();
-        revealed = searchData(LootCrate::revealed);
-        searchable = searchData(LootCrate::searchable);
-        progress = searchData(LootCrate::progress);
-        var contents = crate == null ? new SimpleContainer(LootCrate.CAPACITY) : crate.items();
-        for (int index = 0; index < LootCrate.CAPACITY; index++) {
+        this.search = search;
+        this.searchTicks = searchTicks;
+        this.canOpen = canOpen;
+        this.capacity = capacity;
+        revision = search == null ? 0 : search.revision;
+        revealed = searchData(() -> search.revealed);
+        searchable = searchData(() -> search.searchable);
+        progress = searchData(() -> search.progress());
+        var contents = search == null ? new SimpleContainer(capacity) : search.items;
+        for (int index = 0; index < capacity; index++) {
             addSlot(new Slot(contents, index, 8 + index % 9 * 18, 18 + index / 9 * 18) {
                 @Override
                 public ItemStack getItem() {
-                    return crate == null || accessible(getContainerSlot()) ? super.getItem() : ItemStack.EMPTY;
+                    return search == null || accessible(getContainerSlot()) ? super.getItem() : ItemStack.EMPTY;
                 }
 
                 @Override
@@ -52,12 +70,17 @@ final class CrateMenu extends AbstractContainerMenu {
                 }
             });
         }
+        int inventoryY = 30 + rows() * 18;
         for (int index = 0; index < 27; index++) {
-            addSlot(new Slot(inventory, index + 9, 8 + index % 9 * 18, 84 + index / 9 * 18));
+            addSlot(new Slot(inventory, index + 9, 8 + index % 9 * 18, inventoryY + index / 9 * 18));
         }
         for (int column = 0; column < 9; column++) {
-            addSlot(new Slot(inventory, column, 8 + column * 18, 142));
+            addSlot(new Slot(inventory, column, 8 + column * 18, inventoryY + 58));
         }
+    }
+
+    int rows() {
+        return capacity / 9;
     }
 
     int revealed() {
@@ -72,38 +95,43 @@ final class CrateMenu extends AbstractContainerMenu {
         return progress.get();
     }
 
-    private DataSlot searchData(ToIntFunction<LootCrate> getter) {
-        if (crate == null) return addDataSlot(DataSlot.standalone());
+    boolean isViewing(SearchContents contents) {
+        return search == contents;
+    }
+
+    private DataSlot searchData(IntSupplier getter) {
+        if (search == null) return addDataSlot(DataSlot.standalone());
         return addDataSlot(new DataSlot() {
             @Override
             public int get() {
-                return getter.applyAsInt(crate);
+                return getter.getAsInt();
             }
 
             @Override
             public void set(int value) {
-                // The server reads search state directly from the crate.
+                // The server reads search state directly from the container.
             }
         });
     }
 
     private boolean accessible(int index) {
-        return (index < revealed() || index >= searchable()) && (crate == null || crate.revision() == revision);
+        return (index < revealed() || index >= searchable()) && (search == null || search.revision == revision);
     }
 
     static void tick(ServerTickEvent.Post event) {
-        var viewersByCrate = new HashMap<LootCrate, List<ServerPlayer>>();
+        var viewersBySearch = new HashMap<SearchContents, List<ServerPlayer>>();
         for (var player : event.getServer().getPlayerList().getPlayers()) {
             if (player.containerMenu instanceof CrateMenu menu && menu.stillValid(player)
                     && menu.revealed() < menu.searchable()) {
-                viewersByCrate.computeIfAbsent(menu.crate, ignored -> new ArrayList<>()).add(player);
+                viewersBySearch.computeIfAbsent(menu.search, ignored -> new ArrayList<>()).add(player);
             }
         }
-        viewersByCrate.forEach((crate, viewers) -> {
+        viewersBySearch.forEach((search, viewers) -> {
             double fastestTimeMultiplier = viewers.stream()
                     .mapToDouble(player -> player.getAttributeValue(SearchableCrates.SEARCH_TIME))
                     .min().orElseThrow();
-            var rarity = crate.searchTick(fastestTimeMultiplier);
+            int searchTicks = ((CrateMenu) viewers.getFirst().containerMenu).searchTicks;
+            var rarity = search.searchTick(searchTicks, fastestTimeMultiplier);
             if (rarity == null) return;
             for (var player : viewers) {
                 var menu = player.containerMenu;
@@ -115,8 +143,8 @@ final class CrateMenu extends AbstractContainerMenu {
 
     @Override
     public boolean stillValid(Player player) {
-        return crate == null || player instanceof ServerPlayer serverPlayer
-                && crate.revision() == revision && crate.canOpen(serverPlayer);
+        return search == null || player instanceof ServerPlayer serverPlayer
+                && search.revision == revision && canOpen.test(serverPlayer);
     }
 
     @Override
@@ -131,9 +159,9 @@ final class CrateMenu extends AbstractContainerMenu {
         ItemStack stack = slot.getItem();
         if (stack.isEmpty() || !slot.mayPickup(player)) return ItemStack.EMPTY;
         ItemStack original = stack.copy();
-        boolean moved = index < LootCrate.CAPACITY
-                ? moveItemStackTo(stack, LootCrate.CAPACITY, slots.size(), true)
-                : moveItemStackTo(stack, 0, LootCrate.CAPACITY, false);
+        boolean moved = index < capacity
+                ? moveItemStackTo(stack, capacity, slots.size(), true)
+                : moveItemStackTo(stack, 0, capacity, false);
         if (!moved) return ItemStack.EMPTY;
         if (stack.isEmpty()) slot.setByPlayer(ItemStack.EMPTY);
         else slot.setChanged();
