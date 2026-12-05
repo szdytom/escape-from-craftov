@@ -32,32 +32,12 @@ final class CinderEncounters {
             }
         }
         var bridges = CinderBridge.in(layout);
-        int supportBridge = bridges.isEmpty() ? -1 : random.nextInt(bridges.size());
+        var deepBridges = bridges.stream().filter(bridge -> bridge.deep(layout)).toList();
+        var supportBridge = deepBridges.isEmpty() ? null : deepBridges.get(random.nextInt(deepBridges.size()));
         for (int i = 0; i < bridges.size(); i++) {
             var bridge = bridges.get(i);
-            int z = bridge.crossing().west().z();
-            int side = random.nextBoolean() ? 1 : -1;
-            var rooms = bridge.rooms();
-            var room = rooms.get(random.nextInt(rooms.size()));
-            int center = (room.west() + room.east()) / 2;
-            var route = new ArrayList<BlockPos>();
-            for (int dx : new int[] {0, -2, 2}) {
-                var point = ArenaWorld.deckPosition(layout, center + dx, z + 4 * side);
-                if (available(level, point, start, exits, encounters)) route.add(point);
-            }
-            if (!route.isEmpty()) {
-                var interior = new RaidLayout.Rect(room.west() + 1, z - 6, room.east(), z + 7);
-                var guard = config.cinderEnemies().get(RaidConfig.CinderEnemy.BRIDGE_GUARD);
-                if (i == supportBridge) guard = config.rules().loadout(RaidConfig.Loadout.CINDER_SUPPORT, guard);
-                encounters.add(onPost(guard, Duty.BRIDGE_GUARD,
-                        route.getFirst(), List.copyOf(route), start, null, interior, encounters.size()));
-            }
-            if (i == 0 || i == bridges.size() - 1) {
-                var head = bridge.posts().getFirst();
-                var bell = ArenaWorld.deckPosition(layout, head.x() - 6, z + 4);
-                addSentry(level, config, List.of(ArenaWorld.deckPosition(layout, head.x(), z),
-                        ArenaWorld.deckPosition(layout, head.x() + 4, z)), bell, start, exits, encounters);
-            }
+            CinderBridgeGarrison.place(level, config, layout, bridge, start, exits, random, encounters,
+                    bridge == supportBridge, i == 0 || i == bridges.size() - 1);
         }
         addBridgePosts(level, config, layout, start, exits, encounters);
         if (random.nextInt(100) < BOMBER_CHANCE) {

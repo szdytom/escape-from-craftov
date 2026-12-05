@@ -31,9 +31,7 @@ final class RaidSentries {
     private static final ResourceKey<LootTable> BLAST_SALVAGE = lootTable("sentry/blast_salvage");
 
     static void placeBridge(ServerLevel level, RaidLayout.Layout layout, CinderBridge bridge) {
-        var crossing = bridge.crossing();
-        int center = (crossing.west().x() + crossing.east().x()) / 2;
-        var loadout = Craftov.id(center == layout.terrain().river(crossing.west().z()) ? "bridge_uzi" : "bridge_vector");
+        var loadout = Craftov.id(bridge.deep(layout) ? "bridge_vector" : "bridge_uzi");
         for (var mount : bridge.mounts(layout)) {
             BlockPos pos = mount.pos();
             var support = pos.relative(mount.support());

@@ -817,9 +817,13 @@ final class RaidServer {
         Vec3 shot = player.position();
         var listeners = arena.getEntitiesOfClass(YardGunner.class, player.getBoundingBox().inflate(maxHearing),
                 enemy -> enemy.isAlive() && enemy.canHearShot(shot, soundReduction));
+        if (raid.destination == RaidDestination.CINDER) {
+            CinderBridgeGarrison.hearShot(raid.site.layout(), player.blockPosition(), shot, listeners);
+        }
         listeners.sort(Comparator.comparingDouble(enemy -> enemy.distanceToSqr(shot)));
         var groups = new HashSet<Integer>();
         for (YardGunner enemy : listeners) {
+            if (enemy.fortressPost() != null) continue;
             if (enemy.isBridgeSentry()) {
                 enemy.hearShot(shot);
                 continue;

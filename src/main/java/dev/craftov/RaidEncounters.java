@@ -23,7 +23,13 @@ final class RaidEncounters {
 
     record Encounter(RaidConfig.Enemy profile, YardGunner.Faction faction, BlockPos pos, List<BlockPos> route,
                      int minX, int maxX, int group, BlockPos deployment, Duty duty,
-                     BlockPos objective, RaidLayout.Rect movementArea) {
+                     BlockPos objective, RaidLayout.Rect movementArea, CinderBridgeGarrison.Post fortressPost) {
+        Encounter(RaidConfig.Enemy profile, YardGunner.Faction faction, BlockPos pos, List<BlockPos> route,
+                  int minX, int maxX, int group, BlockPos deployment, Duty duty,
+                  BlockPos objective, RaidLayout.Rect movementArea) {
+            this(profile, faction, pos, route, minX, maxX, group, deployment, duty, objective, movementArea, null);
+        }
+
         YardGunner create(ServerLevel level) {
             var enemy = EnemySupport.create(level);
             enemy.moveTo(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5, level.getRandom().nextInt(360), 0);
@@ -81,19 +87,19 @@ final class RaidEncounters {
                     if (parcel.district() == role) addParcelGroup(groups, level, parcel, parcelPosts.get(parcel),
                             layout.terrain(), deployment, exits, random);
                 }
-                bridgeGroups(level, layout, role, groups, deployment, exits);
             }
             Collections.shuffle(groups, random);
             int specialtyCount = 0;
             for (var encounter : special) {
-                if (encounter.duty == Duty.BOMBER || encounter.duty == Duty.BRIDGE_SENTRY) continue;
+                if (encounter.duty == Duty.BOMBER || encounter.duty == Duty.BRIDGE_SENTRY
+                        || encounter.fortressPost != null) continue;
                 var district = encounter.duty == Duty.FURNACE_WARDEN || encounter.duty == Duty.WARDEN_ESCORT
                         ? RaidLayout.Role.HIGH : RaidLayout.district(encounter.pos.getX());
                 if (district == role) specialtyCount++;
             }
             int regularQuota = quota - specialtyCount;
             if (westBuildings > 0) {
-                // Buildings have their own four-person roster. Leave the bridge groups their share of the old quota.
+                // Buildings have their own four-person roster. Keep the other sites' share of the old quota.
                 regularQuota = Math.round((float) regularQuota * groups.size() / (westBuildings + groups.size()));
             }
             allocate(level, config, cinder, role, groups, regularQuota, occupied, deployment, result);
@@ -151,33 +157,6 @@ final class RaidEncounters {
         }
         return !paired && role == RaidLayout.Role.FREIGHT && random.nextInt(3) == 0
                 ? RaidConfig.Threat.LOOKOUT : RaidConfig.Threat.PATROL;
-    }
-
-    private static void bridgeGroups(ServerLevel level, RaidLayout.Layout layout, RaidLayout.Role role,
-                                     List<Group> groups, BlockPos start, List<ArenaWorld.Exit> exits) {
-        for (var fortress : CinderBridge.in(layout)) {
-            for (var post : fortress.posts()) {
-                if (RaidLayout.district(post.x()) != role) continue;
-                var anchor = ArenaWorld.deckPosition(layout, post.x(), post.z());
-                if (!allowed(anchor, start, exits)) continue;
-                var positions = new ArrayList<BlockPos>();
-                var route = new ArrayList<BlockPos>();
-                for (int dx : new int[] {0, -4, 4, -7, 7}) {
-                    int x = post.x() + dx;
-                    if (RaidLayout.district(x) != role) continue;
-                    var center = ArenaWorld.deckPosition(layout, x, post.z());
-                    if (allowed(center, start, exits) && isWalkable(level, center)) {
-                        positions.add(center);
-                        route.add(center);
-                    }
-                    for (int dz : new int[] {-4, 4}) {
-                        var flank = ArenaWorld.deckPosition(layout, x, post.z() + dz);
-                        if (allowed(flank, start, exits) && isWalkable(level, flank)) positions.add(flank);
-                    }
-                }
-                if (!positions.isEmpty()) groups.add(new Group(positions, List.copyOf(route), anchor.getY(), false));
-            }
-        }
     }
 
     private static void buildingGroup(List<Group> groups, ServerLevel level, Post post, RaidLayout.Rect bounds,

@@ -170,9 +170,9 @@ record CinderBridge(RaidLayout.Crossing crossing, List<Partition> partitions) {
         return List.copyOf(mounts);
     }
 
-    List<RaidLayout.Point> posts() {
-        return List.of(crossing.west().step(RaidLayout.Facing.EAST, GATE_INSET + 5),
-                crossing.east().step(RaidLayout.Facing.WEST, GATE_INSET + 5));
+    boolean deep(RaidLayout.Layout layout) {
+        int center = (crossing.west().x() + crossing.east().x()) / 2;
+        return center == layout.terrain().ridge(crossing.west().z());
     }
 
     void paint(LevelChunk chunk, int x, int deck, int z, int ground) {

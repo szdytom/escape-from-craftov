@@ -166,6 +166,7 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
     private RaidEncounters.Duty duty;
     private BlockPos objective;
     private RaidLayout.Rect movementArea;
+    private CinderBridgeGarrison.Post fortressPost;
     private MercenarySquad mercenarySquad;
     private BridgeWatchGoal bridgeWatch;
     private int bridgeFlankAlertUntil;
@@ -220,6 +221,7 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
         entityData.set(BRIDGE_BANDS, isBridgeSentry());
         objective = encounter.objective();
         movementArea = encounter.movementArea();
+        fortressPost = encounter.fortressPost();
         if (!fresh && isBomber()) restoreBomberWeapons(profile);
         weapon = fresh ? profile.chooseWeapon(getRandom()) : profile.weaponFor(getMainHandItem());
         tactics = Tactics.from(profile.type(), weapon == null ? RaidConfig.WeaponStyle.STANDARD : weapon.style());
@@ -339,6 +341,15 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
         nextNoise = tickCount + 8;
         reaction.raiseAlert(40, tickCount);
         if (!hasVisibleContact()) remember(point, false);
+    }
+
+    CinderBridgeGarrison.Post fortressPost() {
+        return fortressPost;
+    }
+
+    void watchFortressDoor(int fromRoom) {
+        var watch = fortressPost.watchToward(fromRoom);
+        if (watch != null) receiveReport(Vec3.atBottomCenterOf(watch), false);
     }
 
     boolean isFriendlyTo(YardGunner other) {
@@ -716,6 +727,16 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
             if (!(level().getBlockState(objective).getBlock() instanceof BellBlock bell)
                     || !bell.attemptToRing(YardGunner.this, level(), objective, null)) return;
             getPersistentData().putBoolean(BELL_RUNG, true);
+            if (fortressPost != null) {
+                int nextRoom = fortressPost.room() + (fortressPost.westWatch() == null ? 1 : -1);
+                level().getEntitiesOfClass(YardGunner.class, getBoundingBox().inflate(32),
+                        ally -> ally.isAlive() && ally.fortressPost != null
+                                && ally.fortressPost.bridge() == fortressPost.bridge()
+                                && ally.fortressPost.room() == nextRoom).stream()
+                        .sorted(Comparator.comparingDouble(YardGunner.this::distanceToSqr)).limit(2)
+                        .forEach(ally -> ally.watchFortressDoor(fortressPost.room()));
+                return;
+            }
             var nearby = level().getEntitiesOfClass(YardGunner.class, getBoundingBox().inflate(RADIO_RANGE),
                     ally -> ally.duty == RaidEncounters.Duty.REGULAR && ally.isAlive() && ally.faction() == faction()
                             && ally.distanceToSqr(YardGunner.this) <= RADIO_RANGE * RADIO_RANGE
