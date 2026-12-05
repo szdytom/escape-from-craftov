@@ -1,7 +1,9 @@
 package dev.craftov;
 
+import com.tacz.guns.api.TimelessAPI;
 import com.tacz.guns.api.entity.IGunOperator;
 import com.tacz.guns.api.entity.ShootResult;
+import com.tacz.guns.util.time.GunTime;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashSet;
@@ -77,6 +79,8 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
     private static final String BELL_RUNG = "craftov_bell_rung";
     private static final EntityDataAccessor<Integer> SNOW_SKIN =
             SynchedEntityData.defineId(YardGunner.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Boolean> BRIDGE_BANDS =
+            SynchedEntityData.defineId(YardGunner.class, EntityDataSerializers.BOOLEAN);
     private static final String WARDEN_RETREAT = "craftov_warden_retreat";
     private static final int[][] COVER_OFFSETS = {
         {3, 0}, {-3, 0}, {0, 3}, {0, -3}, {5, 3}, {-5, 3}, {3, -5}, {-3, -5},
@@ -163,6 +167,8 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
     private BlockPos objective;
     private RaidLayout.Rect movementArea;
     private MercenarySquad mercenarySquad;
+    private BridgeWatchGoal bridgeWatch;
+    private int bridgeFlankAlertUntil;
 
     YardGunner(EntityType<? extends PathfinderMob> type, Level level) {
         super(type, level);
@@ -173,6 +179,7 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
         super.defineSynchedData(builder);
         builder.define(SNOW_SKIN, -1);
         builder.define(FACTION, -1);
+        builder.define(BRIDGE_BANDS, false);
     }
 
     @Override
@@ -210,6 +217,7 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
         var profile = encounter.profile();
         duty = encounter.duty();
         entityData.set(SNOW_SKIN, duty.snow() ? duty.ordinal() - RaidEncounters.Duty.SNOW_PATROL.ordinal() : -1);
+        entityData.set(BRIDGE_BANDS, isBridgeSentry());
         objective = encounter.objective();
         movementArea = encounter.movementArea();
         if (!fresh && isBomber()) restoreBomberWeapons(profile);
@@ -278,7 +286,7 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
             case MERCENARY -> 35;
             case BRIDGE_GUARD, WARDEN_ESCORT -> 30;
             case BOMBER -> 25;
-            case REGULAR, BELL_SENTRY, SNOW_PATROL, SNOW_FACILITY, SNOW_INNER -> switch (threat) {
+            case REGULAR, BELL_SENTRY, BRIDGE_SENTRY, SNOW_PATROL, SNOW_FACILITY, SNOW_INNER -> switch (threat) {
                 case LOOKOUT -> 10;
                 case PATROL -> 15;
                 case WARDEN, MARKSMAN -> 25;
@@ -300,6 +308,8 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
         goalSelector.addGoal(0, new RetreatGoal());
         goalSelector.addGoal(1, new HealGoal());
         goalSelector.addGoal(2, new CombatGoal());
+        bridgeWatch = new BridgeWatchGoal();
+        goalSelector.addGoal(3, bridgeWatch);
         goalSelector.addGoal(5, new MercenaryPatrolGoal());
         goalSelector.addGoal(5, new PatrolGoal());
         goalSelector.addGoal(6, new LookAtPlayerGoal(this, Player.class, 10));
@@ -315,6 +325,10 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
     }
 
     void hearShot(Vec3 point) {
+        if (isBridgeSentry()) {
+            if (bridgeSector(point)) return;
+            bridgeFlankAlertUntil = tickCount + CONTACT_MEMORY;
+        }
         if (tickCount < nextNoise) return;
         nextNoise = tickCount + 8;
         reaction.raiseAlert(40, tickCount);
@@ -336,6 +350,20 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
 
     private boolean isMercenary() {
         return duty == RaidEncounters.Duty.MERCENARY;
+    }
+
+    boolean isBridgeSentry() {
+        return duty == RaidEncounters.Duty.BRIDGE_SENTRY;
+    }
+
+    private boolean bridgeSector(Vec3 point) {
+        int towardBridge = Integer.signum(objective.getX() - post.getX());
+        return (point.x - (objective.getX() + 0.5)) * towardBridge >= -0.5
+                && Math.abs(point.z - (objective.getZ() + 0.5)) <= 4.5;
+    }
+
+    private boolean bridgePlayer(LivingEntity target) {
+        return isBridgeSentry() && target instanceof Player && bridgeSector(target.position());
     }
 
     private boolean isRival(YardGunner other) {
@@ -443,7 +471,7 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
             double distance = distanceToSqr(player);
             double score = player == current ? distance * 0.65 : distance;
             if (score >= bestScore || !canNotice(player)) continue;
-            if (player != current && !trackingContact() && distance > 12 * 12) {
+            if (player != current && !isBridgeSentry() && !trackingContact() && distance > 12 * 12) {
                 Vec3 direction = player.position().subtract(position()).normalize();
                 if (getViewVector(1).dot(direction) < -0.25) continue;
             }
@@ -494,6 +522,16 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
         boolean locked = reaction.hasLock(target, target.position(), tickCount);
         double range = target instanceof YardGunner ? (locked ? RIVAL_ENGAGEMENT_RANGE : RIVAL_SIGHT)
                 : (locked ? tactics.sight : tactics.acquisitionRange);
+        if (isBridgeSentry() && target instanceof Player player) {
+            if (bridgePlayer(player)) {
+                if (!bridgeWatch.exposed()) return false;
+                range = player.isCrouching() ? 50 : 70;
+            } else {
+                if (tickCount >= bridgeFlankAlertUntil) return false;
+                range = 12;
+            }
+            return distanceToSqr(target) <= range * range && getSensing().hasLineOfSight(target);
+        }
         if (!locked && target instanceof Player player) {
             range *= 1 - Ornaments.value(player, Ornaments.Effect.STEALTH) / 100.0;
         }
@@ -566,8 +604,9 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
         int margin = pursuing ? chaseMargin() : 0;
         double dx = point.x - post.getX() - 0.5;
         double dz = point.z - post.getZ() - 0.5;
+        int leash = isBridgeSentry() ? 8 : tactics.leash;
         return point.x >= minX - margin && point.x < maxX + margin
-                && dx * dx + dz * dz <= tactics.leash * tactics.leash && ArenaWorld.inside(point)
+                && dx * dx + dz * dz <= leash * leash && ArenaWorld.inside(point)
                 && outsideShelter(point, 74) && (movementArea == null
                 || movementArea.contains(Mth.floor(point.x), Mth.floor(point.z)));
     }
@@ -619,6 +658,7 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
     }
 
     int snowSkin() { return entityData.get(SNOW_SKIN); }
+    boolean bridgeBands() { return entityData.get(BRIDGE_BANDS); }
 
     private boolean canRetreat() {
         return duty == RaidEncounters.Duty.FURNACE_WARDEN || duty == RaidEncounters.Duty.SNOW_COMMANDER;
@@ -773,7 +813,8 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
 
         @Override
         public boolean canUse() {
-            return tactics != null && !isMercenary() && tickCount >= nextPatrol && getTarget() == null && !trackingContact();
+            return tactics != null && !isMercenary() && !isBridgeSentry() && tickCount >= nextPatrol
+                    && getTarget() == null && !trackingContact();
         }
 
         @Override
@@ -969,6 +1010,192 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
         inventory.setItem(BOMBER_WEAPON_SLOT, previousMain);
     }
 
+    private final class BridgeWatchGoal extends Goal {
+        private enum Phase { RETURN, COVER, PEEK, WATCH, FIRING, PAUSE }
+
+        private Phase phase = Phase.RETURN;
+        private int deadline;
+        private int nextMove;
+        private int coverTicks = 40;
+        private Player volleyTarget;
+        private int rounds;
+        private long interval;
+        private long nextRound;
+        private boolean needsReload;
+
+        BridgeWatchGoal() {
+            setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
+        }
+
+        @Override
+        public boolean canUse() {
+            return isBridgeSentry() && weapon instanceof RaidConfig.Gun
+                    && (getTarget() == null || bridgePlayer(getTarget()));
+        }
+
+        @Override
+        public boolean requiresUpdateEveryTick() { return true; }
+
+        boolean exposed() { return phase == Phase.WATCH || phase == Phase.FIRING; }
+
+        @Override
+        public void start() {
+            phase = Phase.RETURN;
+            nextMove = tickCount;
+        }
+
+        @Override
+        public void stop() {
+            phase = Phase.RETURN;
+            volleyTarget = null;
+            IGunOperator.fromLivingEntity(YardGunner.this).aim(false);
+            getNavigation().stop();
+        }
+
+        @Override
+        public void tick() {
+            var operator = IGunOperator.fromLivingEntity(YardGunner.this);
+            switch (phase) {
+                case RETURN -> {
+                    if (!approach(post, 1.12)) return;
+                    if (needsReload) {
+                        refillMagazine();
+                        needsReload = false;
+                    }
+                    phase = Phase.COVER;
+                    deadline = tickCount + coverTicks;
+                }
+                case COVER -> {
+                    if (tickCount < deadline || reloadUntil != 0) return;
+                    phase = Phase.PEEK;
+                    nextMove = tickCount;
+                    deadline = tickCount + 40;
+                }
+                case PEEK -> {
+                    if (approach(waypoints.getLast(), 0.9)) {
+                        phase = Phase.WATCH;
+                        deadline = tickCount + getRandom().nextIntBetweenInclusive(20, 40);
+                    } else if (tickCount >= deadline) {
+                        returnToCover(operator, false);
+                    }
+                }
+                case WATCH -> {
+                    var target = getTarget();
+                    boolean seesPlayer = bridgePlayer(target) && canNotice(target);
+                    operator.aim(seesPlayer);
+                    if (seesPlayer) getLookControl().setLookAt(target, 32, 35);
+                    else getLookControl().setLookAt(objective.getX() + 0.5, objective.getY() + 1.2,
+                            objective.getZ() + 0.5, 32, 35);
+                    if (tickCount < deadline) return;
+                    if (seesPlayer && reloadUntil == 0) beginVolley((Player) target);
+                    else returnToCover(operator, false);
+                }
+                case FIRING -> fireRound(operator);
+                case PAUSE -> {
+                    if (tickCount >= deadline) returnToCover(operator, true);
+                }
+            }
+        }
+
+        private boolean approach(BlockPos destination, double speed) {
+            var current = blockPosition();
+            if (current.equals(destination)
+                    && distanceToSqr(Vec3.atBottomCenterOf(destination)) < 0.65 * 0.65) {
+                getNavigation().stop();
+                return true;
+            }
+            // Both tiles share a level footing. Step between them without searching around the wall.
+            if ((current.equals(post) || current.equals(waypoints.getLast()))
+                    && level() instanceof ServerLevel server && RaidEncounters.isWalkable(server, destination)) {
+                getNavigation().stop();
+                getMoveControl().setWantedPosition(destination.getX() + 0.5, destination.getY(),
+                        destination.getZ() + 0.5, speed);
+                return false;
+            }
+            if (tickCount >= nextMove && getNavigation().isDone()) {
+                navigate(destination, speed, false, false);
+                nextMove = tickCount + 6;
+            }
+            return false;
+        }
+
+        private void beginVolley(Player target) {
+            var gun = (RaidConfig.Gun) weapon;
+            interval = TimelessAPI.getCommonGunIndex(gun.item().id()).orElseThrow().getGunData()
+                    .getShootInterval(YardGunner.this, gun.fireMode(), getMainHandItem());
+            rounds = Math.min(gun.magazine(), gun.style() == RaidConfig.WeaponStyle.SUPPORT ? 40 : 30);
+            volleyTarget = target;
+            nextRound = GunTime.nowMillis();
+            phase = Phase.FIRING;
+        }
+
+        private void fireRound(IGunOperator operator) {
+            if (!bridgePlayer(volleyTarget) || !canNotice(volleyTarget)) {
+                pause(operator);
+                return;
+            }
+            var eye = getEyePosition();
+            var target = volleyTarget.getBoundingBox().getCenter().add(0, 0.2, 0);
+            if (!clearSight(eye, target)) target = volleyTarget.getEyePosition();
+            if (!clearSight(eye, target)) {
+                pause(operator);
+                return;
+            }
+            getLookControl().setLookAt(volleyTarget, 32, 35);
+            long now = GunTime.nowMillis();
+            if (now < nextRound) return;
+
+            var aim = target;
+            if (getRandom().nextFloat() >= 0.20F) {
+                var toward = target.subtract(eye);
+                var side = new Vec3(-toward.z, 0, toward.x).normalize();
+                double offset = 2.25 + 2.75 * getRandom().nextDouble();
+                aim = aim.add(side.scale(getRandom().nextBoolean() ? offset : -offset)).add(0, -0.65, 0);
+            }
+            if (!clearOfAllies(eye, aim)) {
+                pause(operator);
+                return;
+            }
+            // Carry sub-tick timing forward so automatic fire follows the gun's own interval.
+            long shotTime = Math.max(nextRound, now - 49);
+            var direction = aim.subtract(eye);
+            float pitch = (float) -Math.toDegrees(Math.atan2(direction.y, direction.horizontalDistance()));
+            float yaw = (float) Math.toDegrees(Math.atan2(direction.z, direction.x)) - 90;
+            var result = operator.shoot(() -> pitch, () -> yaw, shotTime - operator.getDataHolder().baseTimestamp);
+            if (result == ShootResult.SUCCESS) {
+                reaction.fired(tickCount);
+                swing(InteractionHand.MAIN_HAND);
+                needsReload = true;
+                nextRound = shotTime + interval;
+                if (--rounds == 0) pause(operator);
+            } else if (result == ShootResult.COOL_DOWN || result == ShootResult.IS_DRAWING
+                    || result == ShootResult.IS_BOLTING) {
+                nextRound = now + 1;
+            } else if (result == ShootResult.NEED_BOLT) {
+                operator.bolt();
+                nextRound = now + 1;
+            } else {
+                if (result == ShootResult.NO_AMMO) needsReload = true;
+                pause(operator);
+            }
+        }
+
+        private void pause(IGunOperator operator) {
+            operator.aim(false);
+            volleyTarget = null;
+            phase = Phase.PAUSE;
+            deadline = tickCount + getRandom().nextIntBetweenInclusive(20, 40);
+        }
+
+        private void returnToCover(IGunOperator operator, boolean afterVolley) {
+            operator.aim(false);
+            phase = Phase.RETURN;
+            nextMove = tickCount;
+            coverTicks = afterVolley ? getRandom().nextIntBetweenInclusive(80, 120)
+                    : getRandom().nextIntBetweenInclusive(40, 60);
+        }
+    }
+
     private final class CombatGoal extends Goal {
         private int nextShot;
         private int shotsInBurst;
@@ -984,6 +1211,7 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
 
         @Override
         public boolean canUse() {
+            if (isBridgeSentry()) return getTarget() != null && !bridgePlayer(getTarget());
             return tactics != null && (getTarget() != null || trackingContact() || reloadUntil != 0);
         }
 
@@ -1016,6 +1244,7 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier {
         @Override
         public void tick() {
             LivingEntity target = getTarget();
+            if (bridgePlayer(target)) return;
             LivingEntity candidate = reaction.subject(tickCount);
             boolean noticed = canNotice(candidate);
             boolean visible = noticed && target == candidate;

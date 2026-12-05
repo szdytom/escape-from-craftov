@@ -809,6 +809,10 @@ final class RaidServer {
         listeners.sort(Comparator.comparingDouble(enemy -> enemy.distanceToSqr(shot)));
         var groups = new HashSet<Integer>();
         for (YardGunner enemy : listeners) {
+            if (enemy.isBridgeSentry()) {
+                enemy.hearShot(shot);
+                continue;
+            }
             // The nearest squads investigate. Other squads still react to hits and their own sightlines.
             if (groups.size() < 3 || groups.contains(enemy.group())) {
                 groups.add(enemy.group());

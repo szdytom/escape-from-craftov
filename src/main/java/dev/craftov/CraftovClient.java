@@ -1,5 +1,6 @@
 package dev.craftov;
 
+import com.mojang.blaze3d.vertex.PoseStack;
 import com.tacz.guns.api.event.common.GunShootEvent;
 import com.tacz.guns.api.item.IAmmo;
 import com.tacz.guns.api.item.IAttachment;
@@ -16,10 +17,12 @@ import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.model.geom.ModelLayers;
 import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.HumanoidMobRenderer;
 import net.minecraft.client.renderer.entity.WanderingTraderRenderer;
 import net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer;
+import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -182,6 +185,7 @@ final class CraftovClient {
 
         GunnerRenderer(EntityRendererProvider.Context context) {
             super(context, new GunnerModel(context.bakeLayer(ModelLayers.PLAYER)), 0.45F);
+            addLayer(new BridgeBandsLayer(this));
             addLayer(new HumanoidArmorLayer<>(this, new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER_INNER_ARMOR)),
                     new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER_OUTER_ARMOR)), context.getModelManager()));
         }
@@ -202,6 +206,25 @@ final class CraftovClient {
         private static List<ResourceLocation> skins(String faction) {
             String prefix = "textures/entity/gunner/" + faction;
             return List.of(Craftov.id(prefix + "_1.png"), Craftov.id(prefix + "_2.png"));
+        }
+    }
+
+    private static final class BridgeBandsLayer extends RenderLayer<YardGunner, PlayerModel<YardGunner>> {
+        private static final ResourceLocation TEXTURE = Craftov.id("textures/entity/gunner/bridge_bands.png");
+
+        BridgeBandsLayer(GunnerRenderer renderer) { super(renderer); }
+
+        @Override
+        public void render(PoseStack poses, MultiBufferSource buffers, int light, YardGunner gunner, float walk,
+                           float speed, float partialTick, float age, float yaw, float pitch) {
+            if (!gunner.bridgeBands() || gunner.isInvisible()) return;
+            int color = switch (gunner.faction()) {
+                case SCAVENGERS -> 0xFF66C6BF;
+                case FREIGHT_CREW -> 0xFFE8A34F;
+                case SECURITY -> 0xFFCE5D59;
+                case null, default -> 0xFFB5AB9B;
+            };
+            renderColoredCutoutModel(getParentModel(), TEXTURE, poses, buffers, light, gunner, color);
         }
     }
 

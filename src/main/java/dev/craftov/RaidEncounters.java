@@ -15,7 +15,7 @@ import net.minecraft.world.phys.Vec3;
 final class RaidEncounters {
     record Post(RaidLayout.Building building, List<BlockPos> markers, List<BlockPos> route) {}
     private record Group(List<BlockPos> positions, List<BlockPos> route, int floor, boolean building) {}
-    enum Duty { REGULAR, BELL_SENTRY, BRIDGE_GUARD, FURNACE_WARDEN, WARDEN_ESCORT, BOMBER, MERCENARY,
+    enum Duty { REGULAR, BELL_SENTRY, BRIDGE_GUARD, BRIDGE_SENTRY, FURNACE_WARDEN, WARDEN_ESCORT, BOMBER, MERCENARY,
         SNOW_PATROL, SNOW_FACILITY, SNOW_INNER, SNOW_BREACHER, SNOW_OBSERVER, SNOW_COMMANDER;
 
         boolean snow() { return ordinal() >= SNOW_PATROL.ordinal(); }
@@ -86,7 +86,7 @@ final class RaidEncounters {
             Collections.shuffle(groups, random);
             int specialtyCount = 0;
             for (var encounter : special) {
-                if (encounter.duty == Duty.BOMBER) continue;
+                if (encounter.duty == Duty.BOMBER || encounter.duty == Duty.BRIDGE_SENTRY) continue;
                 var district = encounter.duty == Duty.FURNACE_WARDEN || encounter.duty == Duty.WARDEN_ESCORT
                         ? RaidLayout.Role.HIGH : RaidLayout.district(encounter.pos.getX());
                 if (district == role) specialtyCount++;
@@ -265,7 +265,11 @@ final class RaidEncounters {
     }
 
     static boolean allowed(BlockPos point, BlockPos start, List<ArenaWorld.Exit> exits) {
-        if (horizontalDistanceSquared(point, start) < RaidLayout.START_BUFFER * RaidLayout.START_BUFFER) return false;
+        return allowed(point, start, exits, RaidLayout.START_BUFFER);
+    }
+
+    static boolean allowed(BlockPos point, BlockPos start, List<ArenaWorld.Exit> exits, int startBuffer) {
+        if (horizontalDistanceSquared(point, start) < startBuffer * startBuffer) return false;
         var position = Vec3.atBottomCenterOf(point);
         return exits.stream().noneMatch(exit -> exit.zone().inflate(12, 4, 12).contains(position));
     }

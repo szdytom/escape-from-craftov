@@ -59,7 +59,11 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
     enum TradeGate { NONE, CINDER_UNLOCKED, SNOW_EXTRACTED, AMMO_REPLICATION, DESERT_EAGLE_REPLICATION }
     enum Threat { LOOKOUT, PATROL, WARDEN, MARKSMAN }
     enum WeaponStyle { STANDARD, SMG, SEMI_RIFLE, BURST_RIFLE, SUPPORT, SHOTGUN, BOLT_ACTION, CROSSBOW, ROCKET }
-    enum CinderEnemy { PATROL, BELL_SENTRY, BRIDGE_GUARD, FURNACE_WARDEN, BOMBER }
+    enum CinderEnemy {
+        PATROL, BELL_SENTRY, BRIDGE_GUARD, FURNACE_WARDEN, BOMBER, BRIDGE_SMG, BRIDGE_MG;
+
+        boolean bridgeSentry() { return this == BRIDGE_SMG || this == BRIDGE_MG; }
+    }
     enum Loadout { INDOOR_SCAVENGER, YARD_INDOOR, CINDER_INDOOR, CINDER_ROAD, CINDER_WARDEN, CINDER_MARKSMAN,
         YARD_SUPPORT, CINDER_SUPPORT, MERCENARY, PISTOL_SENTRY, OUTDOOR_PATROL, SMG_ROAD_PATROL }
 
@@ -314,8 +318,12 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
         var cinder = read(server, "cinder_layout");
         var rules = read(server, "district_rules");
         var cinderEnemies = read(server, "cinder_enemies");
+        var bridgeSentries = read(server, "cinder_bridge_sentries");
         var profiles = new EnumMap<CinderEnemy, Enemy>(CinderEnemy.class);
-        for (var role : CinderEnemy.values()) profiles.put(role, enemy(cinderEnemies.getAsJsonObject(role.name())));
+        for (var role : CinderEnemy.values()) {
+            var source = role.bridgeSentry() ? bridgeSentries : cinderEnemies;
+            profiles.put(role, enemy(source.getAsJsonObject(role.name())));
+        }
         var archives = new LinkedHashMap<ResourceLocation, List<BlockPos>>();
         read(server, "yard_archives").entrySet().forEach(entry -> {
             var points = new ArrayList<BlockPos>();

@@ -1387,6 +1387,16 @@ def build(destination, world_preset=None):
         },
     }
 
+    gameplay["data/craftov/craftov/cinder_bridge_sentries.json"] = {
+        "BRIDGE_SMG": {"type": "PATROL", "name": "Bridge Sentry", "health": 22, "armor": 1,
+                       "weapons": [npc_gun("hk_mp5a5", 70, style="SMG", fire_mode="AUTO"),
+                                   npc_gun("p90", 30, style="SMG", fire_mode="AUTO", max_spare_ammo=30)]},
+        "BRIDGE_MG": {"type": "PATROL", "name": "Bridge Sentry", "health": 22, "armor": 1,
+                      "weapons": [npc_gun("rpk", 50, style="SUPPORT", fire_mode="AUTO", max_spare_ammo=40),
+                                  npc_gun("m249", 30, style="SUPPORT", fire_mode="AUTO", max_spare_ammo=40),
+                                  npc_gun("fn_evolys", 20, style="SUPPORT", fire_mode="AUTO", max_spare_ammo=40)]},
+    }
+
     cinder_red_dot = {"chance": 100, "items": [item("ATTACHMENT", "tacz:sight_t2")]}
     gameplay["data/craftov/craftov/cinder_enemies.json"] = {
         "PATROL": {"type": "PATROL", "name": "Cinder Patrol", "health": 22, "armor": 1,

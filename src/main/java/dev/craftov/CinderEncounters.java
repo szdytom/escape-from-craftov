@@ -59,10 +59,31 @@ final class CinderEncounters {
                         ArenaWorld.deckPosition(layout, head.x() + 4, z)), bell, start, exits, encounters);
             }
         }
+        addBridgePosts(level, config, layout, start, exits, encounters);
         if (random.nextInt(100) < BOMBER_CHANCE) {
             addBomber(level, config, layout, start, exits, encounters, random);
         }
         return List.copyOf(encounters);
+    }
+
+    private static void addBridgePosts(ServerLevel level, RaidConfig config, RaidLayout.Layout layout, BlockPos start,
+                                       List<ArenaWorld.Exit> exits, List<Encounter> encounters) {
+        for (var crossing : layout.crossings()) {
+            if (crossing.kind() != RaidLayout.RoadKind.HIGHWAY_BRIDGE
+                    && crossing.kind() != RaidLayout.RoadKind.SERVICE_BRIDGE) continue;
+            for (boolean west : new boolean[] {true, false}) {
+                var loadout = !west && crossing.kind() == RaidLayout.RoadKind.HIGHWAY_BRIDGE
+                        ? RaidConfig.CinderEnemy.BRIDGE_MG : RaidConfig.CinderEnemy.BRIDGE_SMG;
+                var profile = config.cinderEnemies().get(loadout);
+                var station = CinderBridgePost.place(level, layout, crossing, west, start, exits);
+                if (station == null) {
+                    Craftov.LOG.warn("No usable bridge sentry post at {} end of {}", west ? "west" : "east", crossing);
+                    continue;
+                }
+                encounters.add(onPost(profile, Duty.BRIDGE_SENTRY, station.cover(), List.of(station.cover(), station.firing()),
+                        start, station.entrance(), station.area(), encounters.size()));
+            }
+        }
     }
 
     private static void addWarden(RaidConfig config, RaidLayout.Building fort, BlockPos start,
