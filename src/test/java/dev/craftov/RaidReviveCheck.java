@@ -24,23 +24,42 @@ public final class RaidReviveCheck {
         require(RaidRevive.REVIVED_HEALTH == 4, "Revived player has two hearts");
 
         revive.interrupt();
-        require(!revive.canComplete(300) && revive.start(SECOND_RESCUER, 300), "Interrupt releases the casualty");
+        require(!revive.canComplete(300) && !revive.shouldEliminate(300) && revive.start(SECOND_RESCUER, 300),
+                "Interruption before expiry leaves the casualty available for another rescue");
         require(revive.rescueTicks(300) == 90 && !revive.canComplete(389) && revive.canComplete(390),
                 "A new rescue starts at zero progress");
         revive.interrupt();
-        require(revive.start(RESCUER, 1810), "Rescue can start near the deadline");
-        require(!revive.canComplete(1900) && !revive.canComplete(1901), "Expiry wins even when completion is on the same tick");
-        revive.interrupt();
+        require(!revive.shouldEliminate(1899) && revive.shouldEliminate(1900), "Expiry eliminates an unattended casualty");
         require(!revive.start(SECOND_RESCUER, 1900), "An expired casualty cannot start a rescue");
+
+        var atDeadline = new RaidRevive(100);
+        require(atDeadline.start(RESCUER, 1810), "A rescue can start 90 ticks before the deadline");
+        require(!atDeadline.shouldEliminate(1900) && atDeadline.canComplete(1900),
+                "A rescue can complete on the expiry tick");
+
+        var inGrace = new RaidRevive(100);
+        require(inGrace.start(RESCUER, 1855), "A rescue can start shortly before the deadline");
+        require(!inGrace.shouldEliminate(1900) && inGrace.rescueTicks(1900) == 45,
+                "A rescue keeps its progress when the countdown reaches zero");
+        require(!inGrace.start(SECOND_RESCUER, 1900) && !inGrace.canComplete(1944) && inGrace.canComplete(1945),
+                "Only the original rescue can complete after expiry, on its original schedule");
+
+        var interrupted = new RaidRevive(100);
+        require(interrupted.start(RESCUER, 1899), "A rescue can start on the last tick");
+        require(!interrupted.shouldEliminate(1900), "The casualty remains downed at expiry during a rescue");
+        interrupted.interrupt();
+        require(interrupted.shouldEliminate(1900) && !interrupted.canComplete(1989)
+                        && !interrupted.start(SECOND_RESCUER, 1900),
+                "Interruption at expiry eliminates the casualty and prevents a new rescue");
 
         SharedConstants.tryDetectVersion();
         LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
         Bootstrap.bootStrap();
-        var casualty = new RaidMapPlayers.Marker(new UUID(0, 3), "Casualty", 10.5, 11.5, false, 1700);
-        var dead = new RaidMapPlayers.Marker(new UUID(0, 4), "Eliminated", 12, 13, true, 0);
-        var markers = List.of(casualty, dead);
-        checkPacket(new RaidMapPlayers(markers, new RaidMapPlayers.Rescue(casualty.player(), 70)));
-        checkPacket(new RaidMapPlayers(markers, null));
+        var casualty = new RaidMapPlayers.Marker(new UUID(0, 3), "Casualty", 10.5, 11.5, false, true, 1700);
+        var graceCasualty = new RaidMapPlayers.Marker(casualty.player(), casualty.name(), 10.5, 11.5, false, true, 0);
+        var dead = new RaidMapPlayers.Marker(new UUID(0, 4), "Eliminated", 12, 13, true, false, 0);
+        checkPacket(new RaidMapPlayers(List.of(casualty, dead), null));
+        checkPacket(new RaidMapPlayers(List.of(graceCasualty, dead), new RaidMapPlayers.Rescue(casualty.player(), 45)));
         System.out.println("Validated raid revival timing, interruption, concurrency and HUD packets.");
     }
 

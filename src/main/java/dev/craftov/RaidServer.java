@@ -431,7 +431,7 @@ final class RaidServer {
             }
             if (position != null) {
                 markers.add(new RaidMapPlayers.Marker(entry.getKey(), member.name,
-                        position.x, position.z, member.status == Status.DEAD, downedTicks));
+                        position.x, position.z, member.status == Status.DEAD, member.status == Status.DOWNED, downedTicks));
             }
         }
         for (var player : arena.players()) {
@@ -967,7 +967,7 @@ final class RaidServer {
             if (member.status != Status.DOWNED) continue;
             ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
             if (player == null) continue; // The logout handler eliminates the player before removal.
-            if (noRescuers || member.revive.downedTicks(now) == 0) {
+            if (noRescuers || member.revive.shouldEliminate(now)) {
                 eliminate(player, member, member.downedPosition);
                 if (!noRescuers) reviveNotice(player, "expired");
             } else if (player.serverLevel() != arena || !ArenaWorld.inside(raid.destination, player.position())) {
@@ -1071,13 +1071,21 @@ final class RaidServer {
     }
 
     private void interruptRescue(ServerPlayer target, Member member, String reason) {
-        UUID rescuerId = member.revive.rescuer();
+        clearRescue(target, member.revive, reason);
+        if (target != null && member.revive.shouldEliminate(server.getTickCount())) {
+            eliminate(target, member, member.downedPosition);
+        } else {
+            updateMapPlayers();
+        }
+    }
+
+    private void clearRescue(ServerPlayer target, RaidRevive revive, String reason) {
+        UUID rescuerId = revive.rescuer();
         if (rescuerId == null) return;
-        member.revive.interrupt();
+        revive.interrupt();
         ServerPlayer rescuer = server.getPlayerList().getPlayer(rescuerId);
         if (rescuer != null) reviveNotice(rescuer, reason);
         if (target != null) reviveNotice(target, reason);
-        updateMapPlayers();
     }
 
     private static void reviveNotice(ServerPlayer player, String key, Object... arguments) {
@@ -1333,7 +1341,7 @@ final class RaidServer {
         stopRescuing(player, "unavailable");
         boolean wasDowned = member.status == Status.DOWNED;
         if (wasDowned) {
-            interruptRescue(player, member, "unavailable");
+            clearRescue(player, member.revive, "unavailable");
             clearDownedPose(player);
             drop(position, member.downedCursor);
             member.downedCursor = ItemStack.EMPTY;

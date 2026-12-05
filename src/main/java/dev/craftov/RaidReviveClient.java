@@ -167,7 +167,7 @@ final class RaidReviveClient {
         int y = graphics.guiHeight() / 2 + 19;
         float age = Math.max(0, client.player.tickCount - receivedAt) + delta.getGameTimeDeltaPartialTick(false);
 
-        if (downed()) {
+        if (downed() && (rescue == null || self.downedTicks() > age)) {
             int seconds = Math.max(0, (int) Math.ceil((self.downedTicks() - age) / 20));
             String time = seconds / 60 + ":" + (seconds % 60 < 10 ? "0" : "") + seconds % 60;
             drawPanel(graphics, client, x, y, Component.translatable("revive.craftov.downed", time), AMBER);

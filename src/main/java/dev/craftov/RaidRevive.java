@@ -20,6 +20,10 @@ final class RaidRevive {
         return Math.max(0, expiresAt - now);
     }
 
+    boolean shouldEliminate(int now) {
+        return rescuer == null && downedTicks(now) == 0;
+    }
+
     UUID rescuer() {
         return rescuer;
     }
@@ -40,6 +44,6 @@ final class RaidRevive {
     }
 
     boolean canComplete(int now) {
-        return rescuer != null && rescueTicks(now) == 0 && downedTicks(now) > 0;
+        return rescuer != null && rescueTicks(now) == 0;
     }
 }
