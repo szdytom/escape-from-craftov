@@ -1030,6 +1030,8 @@ final class RaidServer {
             clearDownedPose(player);
             player.setAbsorptionAmount(0);
             player.setHealth(RaidRevive.REVIVED_HEALTH);
+            int halfAirSupply = Math.ceilDiv(player.getMaxAirSupply(), 2);
+            if (player.getAirSupply() < halfAirSupply) player.setAirSupply(halfAirSupply);
             noteCombat(player);
             ItemStack cursor = member.downedCursor;
             member.downedCursor = ItemStack.EMPTY;
