@@ -29,6 +29,7 @@ public final class QuestProgressionCheck {
         LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
         Bootstrap.bootStrap();
         int states = checkReachableStates();
+        checkAmmoReplicationBranch();
         checkOldSave();
         checkMobilityTraining();
         checkShootingTraining();
@@ -39,12 +40,13 @@ public final class QuestProgressionCheck {
         checkAdvancedLoadTraining();
         checkLoadTrainingCostMigration();
         checkSafeTraining();
-        System.out.printf("Validated the two-side-job limit across %d reachable states, legacy progress, and personal training.%n",
+        System.out.printf("Validated the two-side-job backbone across %d reachable states, the optional replication branch, "
+                        + "legacy progress, and personal training.%n",
                 states);
     }
 
     private static int checkReachableStates() {
-        var orders = Operations.orders().stream().filter(order -> !order.personal()).toList();
+        var orders = Operations.orders().stream().filter(order -> !order.personal() && !order.sideBranch()).toList();
         var queue = new ArrayDeque<Long>();
         var visited = new HashSet<Long>();
         queue.add(0L);
@@ -68,6 +70,65 @@ public final class QuestProgressionCheck {
         }
         require(visited.contains((1L << orders.size()) - 1), "Some shared quests cannot be completed");
         return visited.size();
+    }
+
+    private static void checkAmmoReplicationBranch() throws IOException {
+        var team = new TeamData();
+        var ammo = Operations.order(Operations.AMMO_REPLICATION);
+        var firearm = Operations.order(Operations.DESERT_EAGLE_REPLICATION);
+        require(ammo.side() && ammo.sideBranch() && ammo.dependencies().equals(List.of("hot_return")),
+                "Ammunition Replication must branch from the cold-weather supply delivery");
+        require(firearm.side() && firearm.sideBranch() && firearm.dependencies().equals(List.of(ammo.id()))
+                        && Operations.orders().stream().noneMatch(order -> order.dependencies().contains(firearm.id())),
+                "Firearm Replication must be the end of the optional branch");
+        var ammoTask = ammo.objectives().getFirst();
+        var weaponTask = firearm.objectives().getFirst();
+        require(ammoTask.submits() && ammoTask.target() == 60 && !weaponTask.submits() && weaponTask.target() == 2,
+                "Replication must require 60 rounds and two extracted weapons");
+
+        var ammoOffer = replicationOffer("quartermaster", "tacz:50ae", RaidConfig.Kind.AMMO);
+        var weaponOffer = replicationOffer("armorer", "tacz:deagle", RaidConfig.Kind.GUN);
+        require(!Operations.ready(team, ammo, null) && !TradePrices.Availability.from(team).unlocked(ammoOffer)
+                        && !TradePrices.Availability.from(team).unlocked(weaponOffer),
+                "Replication and its offers must start locked");
+        finishWithPrerequisites(team, Operations.order("hot_return"));
+        require(activeSideIds(team).equals(Set.of("slow_clock", "catalyst_manual", ammo.id())),
+                "The optional branch must open alongside both backbone jobs");
+        team.objective(null, ammoTask.id(), 59);
+        require(!Operations.ready(team, firearm, null) && !TradePrices.Availability.from(team).unlocked(ammoOffer),
+                "Ammunition Replication must wait for all 60 rounds");
+        finish(team, ammo);
+        require(Operations.ready(team, firearm, null) && TradePrices.Availability.from(team).unlocked(ammoOffer)
+                        && !TradePrices.Availability.from(team).unlocked(weaponOffer),
+                "Completing Ammunition Replication must only unlock the ammo and the next job");
+        team.objective(null, weaponTask.id(), 1);
+        require(Operations.pendingSharedObjectives(team).contains(weaponTask.id())
+                        && !TradePrices.Availability.from(team).unlocked(weaponOffer),
+                "A single recovery must not unlock the gun");
+        finish(team, firearm);
+        var reloaded = TeamData.load(team.save(new CompoundTag(), RegistryAccess.EMPTY), RegistryAccess.EMPTY);
+        require(TradePrices.Availability.from(reloaded).unlocked(ammoOffer)
+                        && TradePrices.Availability.from(reloaded).unlocked(weaponOffer)
+                        && activeSideIds(reloaded).equals(Set.of("slow_clock", "catalyst_manual")),
+                "Both unlocks must persist and the two backbone jobs must still be playable");
+    }
+
+    private static RaidConfig.Trade replicationOffer(String station, String id, RaidConfig.Kind kind) throws IOException {
+        var vendors = readResource("craftov/district_rules.json").getAsJsonObject("vendors");
+        var offers = vendors.getAsJsonArray(station).asList().stream().map(entry -> entry.getAsJsonObject())
+                .filter(entry -> entry.getAsJsonObject("stack").get("id").getAsString().equals(id)).toList();
+        require(offers.size() == 1, "Expected exactly one shop offer for " + id);
+        var offer = offers.getFirst();
+        var stack = new RaidConfig.Stack(kind, net.minecraft.resources.ResourceLocation.parse(id),
+                offer.getAsJsonObject("stack").get("count").getAsInt());
+        return new RaidConfig.Trade(stack, offer.get("buy").getAsInt(), offer.get("sell").getAsInt(),
+                offer.get("unlock").getAsInt(), RaidConfig.TradeGate.valueOf(offer.get("gate").getAsString()));
+    }
+
+    private static void finishWithPrerequisites(TeamData team, Operations.Order order) {
+        if (Operations.complete(team, order, null)) return;
+        for (String id : order.dependencies()) finishWithPrerequisites(team, Operations.order(id));
+        finish(team, order);
     }
 
     private static void checkOldSave() {

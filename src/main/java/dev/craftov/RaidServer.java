@@ -1127,6 +1127,7 @@ final class RaidServer {
         var weapon = gunner.primaryWeapon();
         var loadout = encounter.profile().weaponFor(weapon);
         if (killer instanceof ServerPlayer player && isActive(player)) {
+            raid.operations.markDesertEagleRecovery(weapon);
             RaidExperience.drop(arena, gunner.position(), RaidExperience.amount(encounter.duty(), encounter.profile().type()));
             var profile = NpcValueLoot.profile(encounter.duty(), encounter.profile().type(), loadout);
             rules().addLoot(loot, rules().npcValueLoot().roll(profile, raid.destination, gunner.getRandom()));
@@ -1572,7 +1573,7 @@ final class RaidServer {
             var supplies = new ManufacturingLoot(manufacturing, team, next.destination, layout, next.seed,
                     pendingObjectives);
             if (next.destination == RaidDestination.SNOW) {
-                next.snow = new SnowArena(layout.snow(), snowCatalog);
+                next.snow = new SnowArena(layout.snow(), snowCatalog, rules());
                 site = next.snow.assemble(arena, layout, squad.size());
             } else {
                 List<RaidConfig.Stack> starterKit = List.of();
@@ -1713,7 +1714,7 @@ final class RaidServer {
         cancelCountdown();
         var carriedOnCursor = new LinkedHashMap<UUID, ItemStack>();
         var extracted = new ArrayList<ServerPlayer>();
-        Set<String> objectives = Set.of();
+        Map<String, Integer> objectives = Map.of();
         if (success) {
             var recovered = new ArrayList<ItemStack>();
             for (var entry : completed.members.entrySet()) {
@@ -1734,6 +1735,11 @@ final class RaidServer {
                     if (!stack.isEmpty()) recovered.add(stack);
                 }
                 recovered.addAll(Ornaments.equipped(player));
+                var safe = new SafeInventory(player);
+                for (int slot = 0; slot < safe.getContainerSize(); slot++) {
+                    var stack = safe.getItem(slot);
+                    if (completed.operations.recoveredDesertEagle(stack)) recovered.add(stack);
+                }
                 inventory.setChanged();
             }
             objectives = completed.operations.extract(east, recovered);
@@ -1742,7 +1748,7 @@ final class RaidServer {
                 for (ItemStack stack : recovered) {
                     if (!stack.is(Craftov.CINDER_KEY.get())) continue;
                     stack.shrink(1);
-                    objectives.add("cinder_key");
+                    objectives.put("cinder_key", 1);
                     break;
                 }
             }
@@ -1781,7 +1787,8 @@ final class RaidServer {
             for (Operations.Order order : Operations.orders()) {
                 if (order.personal()) continue;
                 for (Operations.Objective objective : order.objectives()) {
-                    if (objectives.contains(objective.id())) advance(recipient, objective.id(), 1);
+                    int amount = objectives.getOrDefault(objective.id(), 0);
+                    if (amount > 0) advance(recipient, objective.id(), amount);
                 }
             }
             if (trainingReady) extracted.forEach(player -> advance(player, "personal_extract", 1));

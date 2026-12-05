@@ -34,9 +34,12 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
     private static final int FALLBACK_SALE_PRICE = 1;
     private static final String MENU_ICON = "craftovMenuIcon";
 
-    record Availability(int tier, boolean cinderUnlocked, boolean snowExtracted) {
+    record Availability(int tier, boolean cinderUnlocked, boolean snowExtracted,
+                        boolean ammoReplicated, boolean desertEagleReplicated) {
         static Availability from(TeamData team) {
-            return new Availability(Operations.vendorTier(team), team.cinderUnlocked, team.snowExtracted);
+            return new Availability(Operations.vendorTier(team), team.cinderUnlocked, team.snowExtracted,
+                    Operations.complete(team, Operations.AMMO_REPLICATION),
+                    Operations.complete(team, Operations.DESERT_EAGLE_REPLICATION));
         }
 
         boolean unlocked(RaidConfig.Trade offer) {
@@ -45,6 +48,8 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
                 case NONE -> true;
                 case CINDER_UNLOCKED -> cinderUnlocked;
                 case SNOW_EXTRACTED -> snowExtracted;
+                case AMMO_REPLICATION -> ammoReplicated;
+                case DESERT_EAGLE_REPLICATION -> desertEagleReplicated;
             };
         }
     }
@@ -58,7 +63,7 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
     }
 
     static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar("8").optional().playToClient(TYPE, CODEC, (prices, context) -> CraftovClient.prices(prices));
+        event.registrar("9").optional().playToClient(TYPE, CODEC, (prices, context) -> CraftovClient.prices(prices));
     }
 
     @Override
@@ -172,6 +177,8 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
         buffer.writeVarInt(availability.tier());
         buffer.writeBoolean(availability.cinderUnlocked());
         buffer.writeBoolean(availability.snowExtracted());
+        buffer.writeBoolean(availability.ammoReplicated());
+        buffer.writeBoolean(availability.desertEagleReplicated());
     }
 
     private static TradePrices read(FriendlyByteBuf buffer) {
@@ -203,6 +210,7 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
         return new TradePrices(List.copyOf(offers), Map.copyOf(materials), Map.copyOf(attachmentPrices), Map.copyOf(gunPrices),
                 Map.copyOf(gunDurability), Map.copyOf(ammoPrices), Map.copyOf(potionPrices),
                 buffer.readVarInt(),
-                new Availability(buffer.readVarInt(), buffer.readBoolean(), buffer.readBoolean()));
+                new Availability(buffer.readVarInt(), buffer.readBoolean(), buffer.readBoolean(),
+                        buffer.readBoolean(), buffer.readBoolean()));
     }
 }

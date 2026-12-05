@@ -21,7 +21,7 @@ final class RaidPatrols {
     private static final int[] WAYPOINT_OFFSETS = {-12, -6, 0, 6, 12, 6, 0, -6};
     private static final int FIRST_PATROL_GROUP = RaidLayout.Role.values().length * RaidLayout.EDGE;
 
-    record Patrol(BlockPos pos, List<BlockPos> route, int group, boolean mercenary) {}
+    record Patrol(BlockPos pos, List<BlockPos> route, int group, boolean mercenary, RaidLayout.RoadKind road) {}
 
     private record Candidate(BlockPos pos, List<BlockPos> route, RaidLayout.RoadKind kind) {
         boolean west() { return pos.getX() < RaidLayout.FREIGHT_START; }
@@ -93,7 +93,7 @@ final class RaidPatrols {
             if (best < 0) break;
             var chosen = candidates.get(best);
             if (chosen.west()) west++;
-            var patrol = new Patrol(chosen.pos(), chosen.route(), FIRST_PATROL_GROUP + patrols.size(), false);
+            var patrol = new Patrol(chosen.pos(), chosen.route(), FIRST_PATROL_GROUP + patrols.size(), false, chosen.kind);
             patrols.add(patrol);
             if (!chosen.west() && chosen.kind.radius > 0) {
                 companionPosts.add(patrol);
@@ -114,7 +114,7 @@ final class RaidPatrols {
             if (alternate == null) continue;
             var route = patrol.route.stream().filter(pos -> pos.distSqr(alternate) <= 16 * 16).toList();
             if (route.stream().distinct().count() < 3) continue;
-            patrols.add(new Patrol(alternate, route, patrol.group, false));
+            patrols.add(new Patrol(alternate, route, patrol.group, false, patrol.road));
             occupied.add(alternate);
             companions++;
         }
@@ -166,7 +166,7 @@ final class RaidPatrols {
             var route = new ArrayList<>(best.route);
             Collections.rotate(route, -route.indexOf(best.pos));
             var sharedRoute = List.copyOf(route);
-            for (var pos : bestSpawns) patrols.add(new Patrol(pos, sharedRoute, group, true));
+            for (var pos : bestSpawns) patrols.add(new Patrol(pos, sharedRoute, group, true, best.kind));
         }
     }
 

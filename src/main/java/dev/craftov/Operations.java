@@ -27,6 +27,11 @@ final class Operations {
     static final String ARMORY = "armory_audit";
     static final String CINDER = "cinder_permit";
     static final String FINAL = "cinder_reopened";
+    static final String AMMO_REPLICATION = "ammo_replication_1";
+    static final String DESERT_EAGLE_REPLICATION = "desert_eagle_replication";
+    static final String RECOVER_DESERT_EAGLE = "recover_desert_eagle";
+    static final RaidConfig.Stack DESERT_EAGLE = new RaidConfig.Stack(RaidConfig.Kind.GUN,
+            ResourceLocation.fromNamespaceAndPath("tacz", "deagle"), 1);
     static final String FIRST_PERSONAL = "field_qualified";
     static final String CARRY_TRAINING = "carry";
     static final String SAFE_TRAINING = "safe";
@@ -49,7 +54,7 @@ final class Operations {
     }
 
     record Order(String id, String group, int x, int y, Item icon, List<String> dependencies,
-                 List<Objective> objectives, int funds, List<RaidConfig.Stack> supplies) {
+                 List<Objective> objectives, int funds, List<RaidConfig.Stack> supplies, boolean sideBranch) {
         boolean personal() { return group.equals(TRAINING); }
         boolean side() { return group.equals(SIDE); }
         String questId() { return questId(id); }
@@ -125,6 +130,10 @@ final class Operations {
         side("display_samples", 480, 80, Items.AMETHYST_SHARD, List.of("catalyst_manual"), 4000,
                 supplies(vanilla("item_frame", 3)), cost("display_amethyst", 2, Items.AMETHYST_SHARD),
                 cost("display_quartz", 4, Items.QUARTZ), cost("display_iron", 6, Items.IRON_NUGGET));
+        sideBranch(AMMO_REPLICATION, 528, 40, Items.GUNPOWDER, "hot_return",
+                cost("submit_50ae", 60, Items.GUNPOWDER, ammo("50ae", 1)::matches));
+        sideBranch(DESERT_EAGLE_REPLICATION, 576, 40, Items.CROSSBOW, AMMO_REPLICATION,
+                field(RECOVER_DESERT_EAGLE, 2, Items.CROSSBOW));
 
         add(FIRST_PERSONAL, TRAINING, 0, 64, Items.COMPASS, List.of(OPEN), 0, List.of(),
                 field("personal_extract", Items.COMPASS));
@@ -250,6 +259,13 @@ final class Operations {
         add(id, SIDE, x, y, icon, before, funds, supplies, objectives);
     }
 
+    private static void sideBranch(String id, int x, int y, Item icon, String before, Objective... objectives) {
+        if (order(before) == null || !order(before).side()) {
+            throw new IllegalStateException("Side branch needs a side quest prerequisite: " + id);
+        }
+        add(id, SIDE, x, y, icon, List.of(before), 0, List.of(), true, objectives);
+    }
+
     private static void training(String id, int x, int y, Item icon, String before, int iron, int amount, Item material,
                                  Item food) {
         boolean advanced = id.endsWith("_2");
@@ -266,14 +282,22 @@ final class Operations {
 
     private static void add(String id, String group, int x, int y, Item icon, List<String> before, int funds,
                             List<RaidConfig.Stack> supplies, Objective... objectives) {
+        add(id, group, x, y, icon, before, funds, supplies, false, objectives);
+    }
+
+    private static void add(String id, String group, int x, int y, Item icon, List<String> before, int funds,
+                            List<RaidConfig.Stack> supplies, boolean sideBranch, Objective... objectives) {
         var prerequisites = new LinkedHashSet<Order>();
         for (String dependency : before) {
             var prerequisite = order(dependency);
             if (prerequisite == null) throw new IllegalStateException("Unknown prerequisite " + dependency + " for " + id);
+            if (!sideBranch && prerequisite.sideBranch()) {
+                throw new IllegalStateException("Quest " + id + " depends on optional side branch " + dependency);
+            }
             prerequisites.add(prerequisite);
             prerequisites.addAll(PREREQUISITES.get(dependency));
         }
-        var order = new Order(id, group, x, y, icon, before, List.of(objectives), funds, supplies);
+        var order = new Order(id, group, x, y, icon, before, List.of(objectives), funds, supplies, sideBranch);
         if (BY_ID.putIfAbsent(id, order) != null) throw new IllegalStateException("Duplicate quest " + id);
         PREREQUISITES.put(id, List.copyOf(prerequisites));
         ORDERS.add(order);
@@ -286,7 +310,11 @@ final class Operations {
     }
 
     private static Objective field(String id, Item icon) {
-        return new Objective(id, 1, BuiltInRegistries.ITEM.getKey(icon), null);
+        return field(id, 1, icon);
+    }
+
+    private static Objective field(String id, int target, Item icon) {
+        return new Objective(id, target, BuiltInRegistries.ITEM.getKey(icon), null);
     }
     private static Objective cost(String id, int target, Item item) {
         return cost(id, target, item, stack -> stack.is(item));

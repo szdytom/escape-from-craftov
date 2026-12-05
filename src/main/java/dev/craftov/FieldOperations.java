@@ -27,6 +27,7 @@ import static dev.craftov.RaidLayout.*;
 final class FieldOperations {
     private static final String DOCUMENT = "craftov_objective";
     private static final String SEED = "craftov_raid_seed";
+    private static final String DESERT_EAGLE_RAID = "craftov_desert_eagle_raid";
     private static final TagKey<Block> BREACH_OBJECTIVE_BLOCKS = TagKey.create(Registries.BLOCK, Craftov.id("breachable"));
 
     private enum Action { RECORD, TAKE, DELIVER }
@@ -285,6 +286,18 @@ final class FieldOperations {
         }
     }
 
+    void markDesertEagleRecovery(ItemStack weapon) {
+        if (pending(Operations.RECOVER_DESERT_EAGLE) && Operations.DESERT_EAGLE.matches(weapon)) {
+            CustomData.update(DataComponents.CUSTOM_DATA, weapon, tag -> tag.putLong(DESERT_EAGLE_RAID, seed));
+        }
+    }
+
+    boolean recoveredDesertEagle(ItemStack stack) {
+        if (!pending(Operations.RECOVER_DESERT_EAGLE) || !Operations.DESERT_EAGLE.matches(stack)) return false;
+        var data = stack.get(DataComponents.CUSTOM_DATA);
+        return data != null && data.contains(DESERT_EAGLE_RAID) && data.copyTag().getLong(DESERT_EAGLE_RAID) == seed;
+    }
+
     void breach(BlockPos pos, BlockState state) {
         if (pending("east_breach") && destination == RaidDestination.YARD && district(pos.getX()) == Role.BONDED
                 && state.is(BREACH_OBJECTIVE_BLOCKS) && pos.getY() > layout.walkingFloor(pos.getX(), pos.getZ())) {
@@ -292,16 +305,21 @@ final class FieldOperations {
         }
     }
 
-    Set<String> extract(boolean east, List<ItemStack> recovered) {
-        var earned = new HashSet<>(completed);
-        if (destination == RaidDestination.YARD && pending("yard_extract")) earned.add("yard_extract");
-        if (east && eastBreach) earned.add("east_breach");
+    Map<String, Integer> extract(boolean east, List<ItemStack> recovered) {
+        var earned = new LinkedHashMap<String, Integer>();
+        completed.forEach(id -> earned.put(id, 1));
+        if (destination == RaidDestination.YARD && pending("yard_extract")) earned.put("yard_extract", 1);
+        if (east && eastBreach) earned.put("east_breach", 1);
         if (!east) earned.remove("empty_truck");
         for (ItemStack stack : recovered) {
-            if (!isDocument(stack)) continue;
-            String id = documentId(stack);
-            if (pending(id) && (east || !id.equals("cinder_freight"))) earned.add(id);
-            stack.setCount(0);
+            if (recoveredDesertEagle(stack)) {
+                earned.merge(Operations.RECOVER_DESERT_EAGLE, 1, Integer::sum);
+                CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.remove(DESERT_EAGLE_RAID));
+            } else if (isDocument(stack)) {
+                String id = documentId(stack);
+                if (pending(id) && (east || !id.equals("cinder_freight"))) earned.put(id, 1);
+                stack.setCount(0);
+            }
         }
         return earned;
     }

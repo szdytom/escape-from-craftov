@@ -97,6 +97,7 @@ final class SnowArena {
 
     private final SnowLayout layout;
     private final Catalog catalog;
+    private final RaidConfig.Rules rules;
     private final List<SnowMetro> metros;
     private final List<SnowGate> gates = List.of(new SnowGate(INNER.minX(), 500), new SnowGate(INNER.maxX() - 1, 500));
     private final HashSet<BlockPos> placedCrates = new HashSet<>();
@@ -104,9 +105,10 @@ final class SnowArena {
     private List<BlockPos> alarmLights = List.of();
     private boolean bossDefeated;
 
-    SnowArena(SnowLayout layout, Catalog catalog) {
+    SnowArena(SnowLayout layout, Catalog catalog, RaidConfig.Rules rules) {
         this.layout = layout;
         this.catalog = catalog;
+        this.rules = rules;
         metros = layout.stations.stream().map(SnowMetro::new).toList();
     }
 
@@ -248,24 +250,30 @@ final class SnowArena {
         var retreat = world(hall, 12, 1, 17);
         alarmLights = List.of(world(hall, 10, 4, 6), world(hall, 14, 4, 16));
         for (var alarm : alarmLights) level.setBlock(alarm, Blocks.SEA_LANTERN.defaultBlockState(), Block.UPDATE_CLIENTS);
-        add(level, encounters, Guard.COMMANDER, Duty.SNOW_COMMANDER, List.of(initial), retreat, hall.bounds(), spawn, squad);
+        add(level, encounters, Guard.COMMANDER.profile(squad), Duty.SNOW_COMMANDER,
+                List.of(initial), retreat, hall.bounds(), spawn);
         var checkpoint = new BlockPos(INNER.maxX() - 8, FLOOR + 1, 502);
-        add(level, encounters, Guard.BREACHER, Duty.SNOW_BREACHER, List.of(checkpoint, checkpoint.west(3)),
-                null, INNER, spawn, squad);
+        add(level, encounters, Guard.BREACHER.profile(squad), Duty.SNOW_BREACHER,
+                List.of(checkpoint, checkpoint.west(3)), null, INNER, spawn);
         var lookout = layout.outposts.get(5);
-        add(level, encounters, Guard.OBSERVER, Duty.SNOW_OBSERVER, posts(lookout), null,
-                lookout.bounds().expand(6), spawn, squad);
+        add(level, encounters, Guard.OBSERVER.profile(squad), Duty.SNOW_OBSERVER, posts(lookout), null,
+                lookout.bounds().expand(6), spawn);
 
         for (int index = 0; index < layout.outposts.size(); index++) {
             if (index == 5) continue;
             var module = layout.outposts.get(index);
             var type = index % 3 == 0 ? Guard.FACILITY : Guard.PATROL;
             var duty = type == Guard.FACILITY ? Duty.SNOW_FACILITY : Duty.SNOW_PATROL;
-            add(level, encounters, type, duty, posts(module), null, module.bounds().expand(6), spawn, squad);
+            var loadout = type == Guard.FACILITY ? RaidConfig.Loadout.PISTOL_SENTRY
+                    : module.model() == Model.CABIN ? RaidConfig.Loadout.SMG_ROAD_PATROL : RaidConfig.Loadout.OUTDOOR_PATROL;
+            var profile = type.profile(squad);
+            add(level, encounters, profile.withWeapons(rules.loadout(loadout, profile)), duty,
+                    posts(module), null, module.bounds().expand(6), spawn);
         }
         for (int index = 1; index < layout.rooms.size(); index++) {
             var module = layout.rooms.get(index);
-            add(level, encounters, Guard.INNER, Duty.SNOW_INNER, posts(module), null, module.bounds().expand(3), spawn, squad);
+            add(level, encounters, Guard.INNER.profile(squad), Duty.SNOW_INNER,
+                    posts(module), null, module.bounds().expand(3), spawn);
         }
         return List.copyOf(encounters);
     }
@@ -276,13 +284,13 @@ final class SnowArena {
                 world(module, center, 1, 2));
     }
 
-    private static void add(ServerLevel level, List<RaidEncounters.Encounter> encounters, Guard guard, Duty duty,
-                            List<BlockPos> route, BlockPos target, RaidLayout.Rect area, BlockPos spawn, int squad) {
+    private static void add(ServerLevel level, List<RaidEncounters.Encounter> encounters, RaidConfig.Enemy profile,
+                            Duty duty, List<BlockPos> route, BlockPos target, RaidLayout.Rect area, BlockPos spawn) {
         var walkable = route.stream().filter(pos -> RaidEncounters.isWalkable(level, pos)).toList();
         if (walkable.isEmpty() || target != null && !RaidEncounters.isWalkable(level, target)) {
             throw new IllegalStateException("Invalid Snowfield patrol for " + duty + " at " + route);
         }
-        encounters.add(new RaidEncounters.Encounter(guard.profile(squad), YardGunner.Faction.SECURITY, walkable.getFirst(),
+        encounters.add(new RaidEncounters.Encounter(profile, YardGunner.Faction.SECURITY, walkable.getFirst(),
                 walkable, area.minX(), area.maxX(), 30000 + encounters.size(), spawn, duty, target, area));
     }
 

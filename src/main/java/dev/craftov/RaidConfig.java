@@ -57,12 +57,12 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
 
     enum Station { ARMORER, QUARTERMASTER, TASKS, DEPARTURE }
     enum Kind { ITEM, GUN, AMMO, POTION, ATTACHMENT }
-    enum TradeGate { NONE, CINDER_UNLOCKED, SNOW_EXTRACTED }
+    enum TradeGate { NONE, CINDER_UNLOCKED, SNOW_EXTRACTED, AMMO_REPLICATION, DESERT_EAGLE_REPLICATION }
     enum Threat { LOOKOUT, PATROL, WARDEN, MARKSMAN }
     enum WeaponStyle { STANDARD, SMG, SEMI_RIFLE, BURST_RIFLE, SUPPORT, SHOTGUN, BOLT_ACTION, CROSSBOW, ROCKET }
     enum CinderEnemy { PATROL, BELL_SENTRY, BRIDGE_GUARD, FURNACE_WARDEN, BOMBER }
     enum Loadout { INDOOR_SCAVENGER, YARD_INDOOR, CINDER_INDOOR, CINDER_ROAD, CINDER_WARDEN, CINDER_MARKSMAN,
-        YARD_SUPPORT, CINDER_SUPPORT, MERCENARY }
+        YARD_SUPPORT, CINDER_SUPPORT, MERCENARY, PISTOL_SENTRY, OUTDOOR_PATROL, SMG_ROAD_PATROL }
 
     record Base(ResourceLocation structure, BlockPos origin, BlockPos spawn, BlockPos trader,
                 Map<Station, BlockPos> stations) {}
@@ -120,6 +120,10 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
             var matching = weapons.stream().filter(weapon -> weapon.style() == style).toList();
             if (matching.isEmpty()) return this;
             return new Enemy(type, name, health, armor, matching, matching.stream().mapToInt(Weapon::weight).sum());
+        }
+
+        Enemy withWeapons(Enemy loadout) {
+            return new Enemy(type, name, health, armor, loadout.weapons, loadout.totalWeight);
         }
     }
 

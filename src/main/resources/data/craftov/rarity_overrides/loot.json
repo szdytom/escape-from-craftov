@@ -53,7 +53,7 @@
       "rarity": "uncommon",
       "targets": [
         "tacz:p320", "tacz:b93r", "tacz:tec_9", "tacz:hk_mk23", "tacz:uzi", "tacz:hk_mp5a5", "tacz:ump45",
-        "tacz:m870", "tacz:m1897", "tacz:m1014", "tacz:spas_12"
+        "tacz:m870", "tacz:m1897", "tacz:m1014", "tacz:spas_12", "tacz:deagle", "tacz:timeless50"
       ]
     },
     {
@@ -82,7 +82,7 @@
       "rarity": "rare",
       "targets": [
         "tacz:30_06", "tacz:308", "tacz:762x54", "tacz:338", "tacz:792x57", "tacz:58x42", "tacz:545x39",
-        "tacz:46x30", "tacz:57x28", "tacz:300blk", "tacz:rpg_rocket"
+        "tacz:46x30", "tacz:57x28", "tacz:50ae", "tacz:300blk", "tacz:rpg_rocket"
       ]
     },
     {

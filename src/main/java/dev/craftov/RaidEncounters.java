@@ -6,6 +6,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.stream.Stream;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -52,9 +53,16 @@ final class RaidEncounters {
                 default -> throw new IllegalArgumentException("Cannot place enemies in " + role);
             };
             var groups = new ArrayList<Group>();
+            int westBuildings = 0;
             for (Post post : posts) {
                 if (post.building.role() != role) continue;
                 var bounds = post.building.bounds();
+                if (cinder && role == RaidLayout.Role.SERVICE) {
+                    int group = role.ordinal() * RaidLayout.EDGE + RaidLayout.EDGE / 2 + westBuildings;
+                    if (cinderWestBuilding(level, config, layout.terrain(), post, deployment, exits,
+                            random, group, occupied, result)) westBuildings++;
+                    continue;
+                }
                 if (role == RaidLayout.Role.HIGH) {
                     var building = post.building;
                     boolean eastWest = building.front() == RaidLayout.Facing.EAST || building.front() == RaidLayout.Facing.WEST;
@@ -83,7 +91,12 @@ final class RaidEncounters {
                         ? RaidLayout.Role.HIGH : RaidLayout.district(encounter.pos.getX());
                 if (district == role) specialtyCount++;
             }
-            allocate(level, config, cinder, role, groups, quota - specialtyCount, occupied, deployment, result);
+            int regularQuota = quota - specialtyCount;
+            if (westBuildings > 0) {
+                // Buildings have their own four-person roster. Leave the bridge groups their share of the old quota.
+                regularQuota = Math.round((float) regularQuota * groups.size() / (westBuildings + groups.size()));
+            }
+            allocate(level, config, cinder, role, groups, regularQuota, occupied, deployment, result);
         }
         var mercenary = config.rules().loadouts().get(RaidConfig.Loadout.MERCENARY);
         var mercenaryDistricts = mercenary == null ? List.<RaidLayout.Role>of() : RaidPatrols.mercenaryDistricts(cinder, squadSize);
@@ -108,14 +121,16 @@ final class RaidEncounters {
                 continue;
             }
             boolean paired = pairedGroups.contains(patrol.group());
-            var kind = role == RaidLayout.Role.SERVICE || !paired && role == RaidLayout.Role.FREIGHT && random.nextInt(3) == 0
-                    ? RaidConfig.Threat.LOOKOUT : RaidConfig.Threat.PATROL;
+            var kind = roadThreat(cinder, role, patrol.road(), paired, random);
             var enemy = profile(config, cinder, role, kind);
-            if (cinder && kind == RaidConfig.Threat.PATROL) enemy = config.rules().loadout(RaidConfig.Loadout.CINDER_ROAD, enemy);
-            if (paired) {
-                boolean leader = seenGroups.add(patrol.group());
-                var style = leader ? RaidConfig.WeaponStyle.SMG
-                        : cinder ? RaidConfig.WeaponStyle.SEMI_RIFLE : RaidConfig.WeaponStyle.SHOTGUN;
+            boolean leader = paired && seenGroups.add(patrol.group());
+            if (cinder && kind == RaidConfig.Threat.PATROL) {
+                var road = config.rules().loadout(RaidConfig.Loadout.CINDER_ROAD, enemy);
+                enemy = paired && !leader ? road.withStyle(RaidConfig.WeaponStyle.SEMI_RIFLE)
+                        : config.rules().loadout(RaidConfig.Loadout.SMG_ROAD_PATROL, road);
+            }
+            if (leader || paired && !cinder) {
+                var style = leader ? RaidConfig.WeaponStyle.SMG : RaidConfig.WeaponStyle.SHOTGUN;
                 enemy = enemy.withStyle(style);
             }
             result.add(new Encounter(enemy, faction(role), patrol.pos(), patrol.route(),
@@ -126,6 +141,16 @@ final class RaidEncounters {
             Craftov.LOG.warn("Planned {} of {} requested mercenary squads", squads, mercenaryDistricts.size());
         }
         return List.copyOf(result);
+    }
+
+    private static RaidConfig.Threat roadThreat(boolean cinder, RaidLayout.Role role, RaidLayout.RoadKind road,
+                                               boolean paired, Random random) {
+        if (role == RaidLayout.Role.SERVICE) {
+            return cinder && road != RaidLayout.RoadKind.TRAIL && road != RaidLayout.RoadKind.TRACK
+                    && random.nextInt(3) != 0 ? RaidConfig.Threat.PATROL : RaidConfig.Threat.LOOKOUT;
+        }
+        return !paired && role == RaidLayout.Role.FREIGHT && random.nextInt(3) == 0
+                ? RaidConfig.Threat.LOOKOUT : RaidConfig.Threat.PATROL;
     }
 
     private static void bridgeGroups(ServerLevel level, RaidLayout.Layout layout, RaidLayout.Role role,
@@ -169,6 +194,43 @@ final class RaidEncounters {
         if (candidates.isEmpty()) return;
         var route = post.route.stream().filter(point -> allowed(point, start, exits)).toList();
         groups.add(new Group(candidates, route, post.building.y() + 1, true));
+    }
+
+    private static boolean cinderWestBuilding(ServerLevel level, RaidConfig config, RaidTerrain terrain, Post post,
+                                              BlockPos start, List<ArenaWorld.Exit> exits, Random random, int group,
+                                              List<BlockPos> occupied, List<Encounter> result) {
+        var building = post.building;
+        var bounds = building.bounds();
+        var positions = ground(level, bounds.expand(4), terrain, start, exits);
+        if (positions.isEmpty()) return false;
+        Collections.shuffle(positions, random);
+        var markedRoute = post.route.stream().filter(pos -> allowed(pos, start, exits) && isWalkable(level, pos)).toList();
+        var candidates = Stream.concat(markedRoute.stream(), positions.stream()).distinct().toList();
+        var inside = candidates.stream()
+                .filter(pos -> bounds.contains(pos.getX(), pos.getZ()) && !level.canSeeSky(pos)).toList();
+        var outside = candidates.stream()
+                .filter(pos -> !bounds.contains(pos.getX(), pos.getZ()) || level.canSeeSky(pos)).toList();
+        var pistol = profile(config, true, building.role(), RaidConfig.Threat.LOOKOUT);
+        var patrol = profile(config, true, building.role(), RaidConfig.Threat.PATROL);
+        var closeGuard = config.rules().loadout(RaidConfig.Loadout.CINDER_INDOOR, patrol);
+        var roster = List.of(closeGuard, patrol, pistol, pistol);
+        var preferred = List.of(inside, outside, candidates, candidates);
+        var defenders = new ArrayList<Encounter>(roster.size());
+        for (int slot = 0; slot < roster.size(); slot++) {
+            var points = preferred.get(slot);
+            var position = Stream.concat(points.stream(), candidates.stream())
+                    .filter(pos -> occupied.stream().noneMatch(other -> other.distSqr(pos) < 3 * 3))
+                    .filter(pos -> defenders.stream().noneMatch(other -> other.pos().distSqr(pos) < 3 * 3))
+                    .findFirst().orElse(null);
+            if (position == null) return false;
+            var route = new ArrayList<>(markedRoute.stream().filter(points::contains).toList());
+            if (!route.contains(position)) route.add(position);
+            defenders.add(new Encounter(roster.get(slot), faction(building.role()), position, List.copyOf(route),
+                    minX(building.role()), maxX(building.role()), group, start, Duty.REGULAR, null, null));
+        }
+        result.addAll(defenders);
+        defenders.stream().map(Encounter::pos).forEach(occupied::add);
+        return true;
     }
 
     private static void addParcelGroup(List<Group> groups, ServerLevel level, RaidDevelopments.Parcel parcel,
@@ -274,8 +336,9 @@ final class RaidEncounters {
         var common = config.rules().enemies().get(kind);
         if (!cinder) return common;
         return switch (kind) {
-            case LOOKOUT -> common;
-            case PATROL -> role == RaidLayout.Role.FREIGHT ? config.cinderEnemies().get(RaidConfig.CinderEnemy.PATROL) : common;
+            case LOOKOUT -> config.rules().loadout(RaidConfig.Loadout.PISTOL_SENTRY, common);
+            case PATROL -> config.rules().loadout(RaidConfig.Loadout.OUTDOOR_PATROL,
+                    role == RaidLayout.Role.FREIGHT ? config.cinderEnemies().get(RaidConfig.CinderEnemy.PATROL) : common);
             case WARDEN -> config.rules().loadout(RaidConfig.Loadout.CINDER_WARDEN, common);
             case MARKSMAN -> config.rules().loadout(RaidConfig.Loadout.CINDER_MARKSMAN, common);
         };
