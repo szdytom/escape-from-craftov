@@ -32,6 +32,7 @@ final class FieldOperations {
 
     private enum Action { RECORD, TAKE, DELIVER }
     private record Target(String label, String objective, Action action, String document) {}
+    record Recovery(boolean east, List<ItemStack> items) {}
 
     private final long seed;
     private final RaidDestination destination;
@@ -350,20 +351,23 @@ final class FieldOperations {
         }
     }
 
-    Map<String, Integer> extract(boolean east, List<ItemStack> recovered) {
+    Map<String, Integer> extract(List<Recovery> recoveries) {
         var earned = new LinkedHashMap<>(countedKills);
         completed.forEach(id -> earned.put(id, 1));
         if (destination == RaidDestination.YARD && pending("yard_extract")) earned.put("yard_extract", 1);
+        boolean east = recoveries.stream().anyMatch(Recovery::east);
         if (east && eastBreach) earned.put("east_breach", 1);
         if (!east) earned.remove("empty_truck");
-        for (ItemStack stack : recovered) {
-            if (recoveredDesertEagle(stack)) {
-                earned.merge(Operations.RECOVER_DESERT_EAGLE, 1, Integer::sum);
-                CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.remove(DESERT_EAGLE_RAID));
-            } else if (isDocument(stack)) {
-                String id = documentId(stack);
-                if (pending(id) && (east || !id.equals("cinder_freight"))) earned.put(id, 1);
-                stack.setCount(0);
+        for (Recovery recovery : recoveries) {
+            for (ItemStack stack : recovery.items()) {
+                if (recoveredDesertEagle(stack)) {
+                    earned.merge(Operations.RECOVER_DESERT_EAGLE, 1, Integer::sum);
+                    CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.remove(DESERT_EAGLE_RAID));
+                } else if (isDocument(stack)) {
+                    String id = documentId(stack);
+                    if (pending(id) && (recovery.east() || !id.equals("cinder_freight"))) earned.put(id, 1);
+                    stack.setCount(0);
+                }
             }
         }
         return earned;

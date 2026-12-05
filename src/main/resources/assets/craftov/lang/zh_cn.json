@@ -633,6 +633,7 @@
   "item.craftov.54_slot_storage_disk": "54 格存储盘",
   "tooltip.craftov.storage_disk_slots": "已用 %s / %s 格",
   "tooltip.craftov.storage_disk_items": "已存 %s / %s 件",
+  "message.craftov.extraction_not_ready": "每名存活队员都要进入一个撤离点。",
   "message.craftov.extracted_storage": "小队已撤离。可在共享仓库终端存放物资。",
   "shop.craftov.unavailable": "该货品当前未上架。",
   "shop.craftov.insufficient": "队伍公款不足。",

@@ -633,6 +633,7 @@
   "item.craftov.54_slot_storage_disk": "54-Slot Storage Disk",
   "tooltip.craftov.storage_disk_slots": "%s / %s slots used",
   "tooltip.craftov.storage_disk_items": "%s / %s items stored",
+  "message.craftov.extraction_not_ready": "Every living teammate must be in an extraction zone.",
   "message.craftov.extracted_storage": "Squad extracted. Use the shared storage terminal to store your supplies.",
   "shop.craftov.unavailable": "This item is unavailable.",
   "shop.craftov.insufficient": "The team cannot afford this order.",

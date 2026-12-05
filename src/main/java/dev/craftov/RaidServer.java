@@ -161,7 +161,7 @@ final class RaidServer {
         ArenaWorld.Site site;
         RaidMap map;
         ServiceBridge serviceBridge;
-        ArenaWorld.Exit extracting;
+        Set<ArenaWorld.Exit> litExits = Set.of();
         int extractTicks;
         long experience;
         boolean wardenRetreat;
@@ -388,7 +388,7 @@ final class RaidServer {
                 }
             }
             if (tickDowned() || raid.members.values().stream().allMatch(member -> member.status == Status.DEAD)) {
-                finish(false);
+                finish(Map.of());
             } else {
                 activateTrader();
                 activateEncounters();
@@ -518,7 +518,7 @@ final class RaidServer {
         for (ArenaWorld.Exit exit : raid.site.exits()) {
             if (exit.lever().equals(pos)) {
                 consume(event);
-                requestExtract(player, exit);
+                requestExtract(player);
                 return;
             }
         }
@@ -922,7 +922,7 @@ final class RaidServer {
         player.setHealth(1);
         player.setAbsorptionAmount(0);
         keepDownedInPlace(player, member);
-        if (raid.extracting != null) {
+        if (raid.extractTicks > 0) {
             for (ServerPlayer teammate : arena.players()) {
                 if (isActive(teammate)) reviveNotice(teammate, "extract");
             }
@@ -1383,51 +1383,74 @@ final class RaidServer {
         }
     }
 
-    private void requestExtract(ServerPlayer player, ArenaWorld.Exit exit) {
-        if (raid.extracting != null) return;
-        if (!canExtract(exit)) {
+    private void requestExtract(ServerPlayer player) {
+        if (raid.extractTicks > 0) return;
+        var exits = findExtractionExits();
+        if (exits.isEmpty()) {
             if (raid.members.values().stream().anyMatch(member -> member.status == Status.DOWNED)) {
                 reviveNotice(player, "extract");
-            } else message(player, "Gather every living teammate on this pad.");
+            } else {
+                player.sendSystemMessage(Component.translatable("message.craftov.extraction_not_ready"));
+            }
             return;
         }
-        raid.extracting = exit;
         raid.extractTicks = EXTRACT_TICKS;
-        ArenaWorld.lamp(arena, exit, true);
-        arena.playSound(null, exit.lever(), SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, 1, 1);
+        updateExtractionLamps(Set.copyOf(exits.values()));
+        for (var exit : raid.litExits) {
+            arena.playSound(null, exit.lever(), SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, 1, 1);
+        }
     }
 
-    private boolean canExtract(ArenaWorld.Exit exit) {
-        boolean anyAlive = false;
+    private Map<ServerPlayer, ArenaWorld.Exit> findExtractionExits() {
+        var exits = new LinkedHashMap<ServerPlayer, ArenaWorld.Exit>();
         for (var entry : raid.members.entrySet()) {
             if (entry.getValue().status == Status.DEAD) continue;
-            if (entry.getValue().status != Status.ALIVE) return false;
+            if (entry.getValue().status != Status.ALIVE) return Map.of();
             ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
-            if (player == null || player.serverLevel() != arena || !exit.zone().contains(player.position())) return false;
-            anyAlive = true;
+            if (player == null || player.serverLevel() != arena) return Map.of();
+            for (var exit : raid.site.exits()) {
+                if (exit.zone().contains(player.position())) {
+                    exits.put(player, exit);
+                    break;
+                }
+            }
+            if (!exits.containsKey(player)) return Map.of();
         }
-        return anyAlive;
+        return exits;
     }
 
     private void tickExtraction() {
-        ArenaWorld.Exit exit = raid.extracting;
-        if (exit == null) return;
-        if (!canExtract(exit)) {
+        if (raid.extractTicks == 0) return;
+        var exits = findExtractionExits();
+        if (exits.isEmpty()) {
             cancelCountdown();
             return;
         }
+        updateExtractionLamps(Set.copyOf(exits.values()));
         if (--raid.extractTicks == 0) {
-            arena.playSound(null, exit.lever(), SoundEvents.NOTE_BLOCK_BELL.value(), SoundSource.BLOCKS, 1, 1.25f);
-            finish(true);
+            for (var exit : raid.litExits) {
+                arena.playSound(null, exit.lever(), SoundEvents.NOTE_BLOCK_BELL.value(), SoundSource.BLOCKS, 1, 1.25f);
+            }
+            finish(exits);
         } else if (raid.extractTicks % 20 == 0) {
-            arena.playSound(null, exit.lever(), SoundEvents.NOTE_BLOCK_HAT.value(), SoundSource.BLOCKS, 0.8f, 1.3f);
+            for (var exit : raid.litExits) {
+                arena.playSound(null, exit.lever(), SoundEvents.NOTE_BLOCK_HAT.value(), SoundSource.BLOCKS, 0.8f, 1.3f);
+            }
         }
     }
 
+    private void updateExtractionLamps(Set<ArenaWorld.Exit> exits) {
+        for (var exit : raid.litExits) {
+            if (!exits.contains(exit)) ArenaWorld.lamp(arena, exit, false);
+        }
+        for (var exit : exits) {
+            if (!raid.litExits.contains(exit)) ArenaWorld.lamp(arena, exit, true);
+        }
+        raid.litExits = exits;
+    }
+
     private void cancelCountdown() {
-        if (raid.extracting == null) return;
-        ArenaWorld.lamp(arena, raid.extracting, false);
-        raid.extracting = null;
+        updateExtractionLamps(Set.of());
         raid.extractTicks = 0;
     }
 
@@ -1796,22 +1819,21 @@ final class RaidServer {
         }
     }
 
-    private void finish(boolean success) {
+    private void finish(Map<ServerPlayer, ArenaWorld.Exit> exits) {
         Raid completed = raid;
-        boolean east = completed.extracting != null && completed.extracting.lever().getX() >= completed.destination.edge / 2;
+        boolean success = !exits.isEmpty();
         cancelCountdown();
         var carriedOnCursor = new LinkedHashMap<UUID, ItemStack>();
-        var extracted = new ArrayList<ServerPlayer>();
+        var extracted = List.copyOf(exits.keySet());
         var newRecipes = new ArrayList<Manufacturing.Recipe>();
         Map<String, Integer> objectives = Map.of();
         if (success) {
-            var recovered = new ArrayList<ItemStack>();
+            var recoveries = new ArrayList<FieldOperations.Recovery>();
             var settlementItems = new ArrayList<ItemStack>();
-            for (var entry : completed.members.entrySet()) {
-                if (entry.getValue().status != Status.ALIVE) continue;
-                ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
-                if (player == null) continue;
-                extracted.add(player);
+            for (var entry : exits.entrySet()) {
+                ServerPlayer player = entry.getKey();
+                boolean east = entry.getValue().lever().getX() >= completed.destination.edge / 2;
+                var recovered = new ArrayList<ItemStack>();
                 ItemStack cursor = player.containerMenu.getCarried();
                 if (!cursor.isEmpty()) {
                     carriedOnCursor.put(player.getUUID(), cursor);
@@ -1833,9 +1855,10 @@ final class RaidServer {
                     var stack = safe.getItem(slot);
                     if (completed.operations.recoveredDesertEagle(stack)) recovered.add(stack);
                 }
+                recoveries.add(new FieldOperations.Recovery(east, recovered));
                 inventory.setChanged();
             }
-            objectives = completed.operations.extract(east, recovered);
+            objectives = completed.operations.extract(recoveries);
             for (ItemStack stack : settlementItems) {
                 var recipe = manufacturing.bookRecipe(stack);
                 if (recipe != null && registerRecipe(recipe)) {
@@ -1843,7 +1866,7 @@ final class RaidServer {
                     newRecipes.add(recipe);
                 }
             }
-            if (!extracted.isEmpty() && completed.destination == RaidDestination.YARD) {
+            if (completed.destination == RaidDestination.YARD) {
                 if (completed.operations.pending(Operations.GUNSMITH)
                         && takeRecovered(settlementItems, Manufacturing.gunsmithTable())) {
                     objectives.put(Operations.GUNSMITH, 1);
@@ -1870,7 +1893,7 @@ final class RaidServer {
             }
         }
 
-        if (!extracted.isEmpty()) {
+        if (success) {
             if (completed.destination == RaidDestination.SNOW && !team.snowExtracted) {
                 team.snowExtracted = true;
                 extracted.forEach(player -> player.sendSystemMessage(Component.translatable("quest.craftov.snow_supply_unlocked")));
