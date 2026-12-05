@@ -1255,7 +1255,7 @@ def build(destination, world_preset=None):
             "minecraft:salmon": 110, "minecraft:cooked_salmon": 300, "minecraft:cod": 145,
             "minecraft:white_wool": 125, "minecraft:rabbit_hide": 90, "minecraft:rabbit_foot": 350,
             "minecraft:ink_sac": 90, "minecraft:glow_ink_sac": 450, "minecraft:oak_sign": 120,
-            "minecraft:book": 800, "minecraft:chest": 3000, "minecraft:egg": 45,
+            "minecraft:book": 800, "minecraft:writable_book": 300, "minecraft:chest": 3000, "minecraft:egg": 45,
         },
         "ammo_sell": {"tacz:792x57": 145, "tacz:58x42": 125, "tacz:545x39": 80, "tacz:50ae": 80,
                       "tacz:rpg_rocket": 600},
