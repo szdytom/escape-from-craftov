@@ -97,14 +97,19 @@
       "rarity": "uncommon",
       "targets": [
         "tacz:sight_t2", "tacz:sight_552", "tacz:sight_okp7", "tacz:grip_magpul_afg_2", "tacz:grip_vertical_ranger",
-        "tacz:stock_moe", "tacz:light_extended_mag_1", "tacz:muzzle_brake_cyclone_d2"
+        "tacz:grip_cobra", "tacz:laser_compact", "tacz:stock_moe", "tacz:light_extended_mag_1",
+        "tacz:shotgun_extended_mag_1", "tacz:muzzle_brake_cyclone_d2", "tacz:muzzle_choke_sg"
       ]
     },
     {
       "priority": -100,
       "selector": "craftov:attachment",
       "rarity": "rare",
-      "targets": ["tacz:scope_acog_ta31", "tacz:scope_elcan_4x", "tacz:scope_reap_ir", "tacz:extended_mag_1", "tacz:muzzle_silencer_socom_rc1"]
+      "targets": [
+        "tacz:scope_acog_ta31", "tacz:scope_elcan_4x", "tacz:scope_reap_ir", "tacz:scope_hamr",
+        "tacz:stock_heavy_ctr", "tacz:extended_mag_1", "tacz:extended_mag_2", "tacz:light_extended_mag_2",
+        "tacz:muzzle_silencer_socom_rc1"
+      ]
     },
     {
       "priority": -100,

@@ -129,6 +129,12 @@ def checkQuestProgression = tasks.register('checkQuestProgression', JavaExec) {
     mainClass = 'dev.craftov.QuestProgressionCheck'
 }
 
+def checkCinderAttachments = tasks.register('checkCinderAttachments', JavaExec) {
+    group = 'verification'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.craftov.CinderAttachmentCheck'
+}
+
 def checkOrnaments = tasks.register('checkOrnaments', JavaExec) {
     group = 'verification'
     classpath = sourceSets.test.runtimeClasspath
@@ -179,7 +185,7 @@ def checkDocs = tasks.register('checkDocs', Exec) {
 
 tasks.named('check') {
     dependsOn checkDocs, checkRaidLayouts, checkSnowLayouts, checkRaidCover, checkGunnerReaction, checkQuestProgression,
-            checkOrnaments, checkRaidRevive, checkGunDurability, checkInventorySort, checkWarehouse, checkCraft
+            checkCinderAttachments, checkOrnaments, checkRaidRevive, checkGunDurability, checkInventorySort, checkWarehouse, checkCraft
     dependsOn project(':tacz-craftov-suppression').tasks.named('check')
 }
 

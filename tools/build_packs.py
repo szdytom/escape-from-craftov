@@ -1076,6 +1076,10 @@ def build(destination, world_preset=None):
         "values": ["minecraft:wheat", "minecraft:carrots", "minecraft:potatoes", "minecraft:beetroots"]
     }
     pistol_sights = ("tacz:sight_rmr_dot", "tacz:sight_sro_dot")
+
+    def npc_attachments(chance, *names):
+        return {"chance": chance, "items": [item("ATTACHMENT", "tacz:" + name) for name in names]}
+
     fire_resistance = item("POTION", "minecraft:fire_resistance")
     cinder_modules = []
     for role, entries in CINDER_MODULES.items():
@@ -1130,8 +1134,12 @@ def build(destination, world_preset=None):
             ]
             attachments = {
                 "SERVICE": [*pistol_sights, "tacz:light_extended_mag_1"],
-                "FREIGHT": ["tacz:sight_552", "tacz:grip_magpul_afg_2", "tacz:stock_moe"],
-                "BONDED": ["tacz:scope_acog_ta31", "tacz:muzzle_silencer_socom_rc1", "tacz:extended_mag_1"],
+                "FREIGHT": ["tacz:sight_552", "tacz:grip_magpul_afg_2", "tacz:stock_moe",
+                            "tacz:scope_acog_ta31", "tacz:grip_cobra", "tacz:laser_compact",
+                            "tacz:shotgun_extended_mag_1", "tacz:muzzle_choke_sg"],
+                "BONDED": ["tacz:scope_acog_ta31", "tacz:muzzle_silencer_socom_rc1", "tacz:extended_mag_1",
+                           "tacz:scope_hamr", "tacz:stock_heavy_ctr", "tacz:extended_mag_2",
+                           "tacz:light_extended_mag_2"],
             }[role]
             variants["searchable_crates:tactical_crate"].update(chance=chance, bonus=bonus, pools=[
                 {"items": [item("ATTACHMENT", attachment) for attachment in attachments], "rolls": 1,
@@ -1142,7 +1150,13 @@ def build(destination, world_preset=None):
     cinder_loot["BONDED"]["pools"] = [
         {"items": [ammo("58x42", 12), ammo("545x39", 12), *precision_ammo], "rolls": 0, "extra_chance": 30},
     ]
-    cinder_loot["HIGH"]["pools"] = [{"items": precision_ammo, "rolls": 0, "extra_chance": 75}]
+    cinder_loot["HIGH"]["pools"] = [
+        {"items": precision_ammo, "rolls": 0, "extra_chance": 75},
+        {"items": [item("ATTACHMENT", attachment) for attachment in (
+            "tacz:scope_acog_ta31", "tacz:muzzle_silencer_socom_rc1", "tacz:extended_mag_1",
+            "tacz:scope_hamr", "tacz:stock_heavy_ctr", "tacz:extended_mag_2", "tacz:light_extended_mag_2",
+        )], "rolls": 0, "extra_chance": 50},
+    ]
     yard_loot = crate_loot(gameplay, pistol_sights)
     food_entries = [
         ("baked_potato", 12, 3), ("apple", 10, 3), ("cooked_chicken", 10, 3), ("sweet_berries", 8, 3),
@@ -1268,6 +1282,9 @@ def build(destination, world_preset=None):
             "tacz:light_extended_mag_1": 850, "tacz:extended_mag_1": 1750,
             "tacz:muzzle_brake_cyclone_d2": 1200, "tacz:muzzle_silencer_socom_rc1": 3500,
             "tacz:scope_acog_ta31": 2800, "tacz:scope_elcan_4x": 3200,
+            "tacz:scope_hamr": 3000, "tacz:grip_cobra": 900, "tacz:laser_compact": 1100,
+            "tacz:stock_heavy_ctr": 1700, "tacz:extended_mag_2": 3000, "tacz:light_extended_mag_2": 1600,
+            "tacz:shotgun_extended_mag_1": 900, "tacz:muzzle_choke_sg": 1100,
         },
         "gun_sell": {"tacz:" + name: price for name, price in {
             "m9a4": 1050, "p320": 1350, "m1911": 1250, "deagle": 2800, "timeless50": 3000,
@@ -1314,8 +1331,12 @@ def build(destination, world_preset=None):
                             "weapons": [npc_gun("m870", 35, style="SHOTGUN"), npc_gun("m1897", 25, style="SHOTGUN"),
                                         npc_gun("hk_mp5a5", 20, style="SMG"), npc_gun("ump45", 20, style="SMG")]},
             "CINDER_INDOOR": {"type": "PATROL", "name": "Cinder Close Guard", "health": 22, "armor": 1,
-                              "weapons": [npc_gun("m870", 35, style="SHOTGUN"), npc_gun("m1014", 25, style="SHOTGUN"),
-                                          npc_gun("hk_mp5a5", 25, style="SMG"), npc_gun("ump45", 15, style="SMG")]},
+                              "weapons": [npc_gun("m870", 35, style="SHOTGUN"),
+                                          npc_gun("m1014", 25, style="SHOTGUN", attachment_pool=npc_attachments(
+                                              25, "muzzle_choke_sg", "shotgun_extended_mag_1")),
+                                          npc_gun("hk_mp5a5", 25, style="SMG",
+                                                  attachment_pool=npc_attachments(15, "laser_compact")),
+                                          npc_gun("ump45", 15, style="SMG")]},
             "PISTOL_SENTRY": {"type": "LOOKOUT", "name": "Pistol Sentry", "health": 16, "armor": 0,
                              "weapons": [npc_gun("p320", 25), npc_gun("m1911", 25),
                                          npc_gun("timeless50", 15), npc_gun("deagle", 15),
@@ -1324,8 +1345,11 @@ def build(destination, world_preset=None):
                                                               "items": [item("ATTACHMENT", sight) for sight in pistol_sights]}},
                                          npc_gun("cz75", 6), npc_gun("m9a4", 6)]},
             "OUTDOOR_PATROL": {"type": "PATROL", "name": "Outdoor Patrol", "health": 22, "armor": 1,
-                               "weapons": [npc_gun("hk_mp5a5", 40, style="SMG"), npc_gun("uzi", 20, style="SMG"),
-                                           npc_gun("ump45", 20, style="SMG"), npc_gun("vector45", 20, style="SMG")]},
+                               "weapons": [npc_gun("hk_mp5a5", 40, style="SMG", attachment_pool=npc_attachments(
+                                               15, "scope_acog_ta31", "laser_compact")),
+                                           npc_gun("uzi", 20, style="SMG"), npc_gun("ump45", 20, style="SMG"),
+                                           npc_gun("vector45", 20, style="SMG",
+                                                   attachment_pool=npc_attachments(15, "scope_acog_ta31"))]},
             "SMG_ROAD_PATROL": {"type": "PATROL", "name": "Road Patrol", "health": 22, "armor": 1,
                                 "weapons": [npc_gun("hk_mp5a5", 45, style="SMG"), npc_gun("uzi", 25, style="SMG"),
                                             npc_gun("ump45", 20, style="SMG"), npc_gun("p90", 10, style="SMG")]},
@@ -1334,12 +1358,23 @@ def build(destination, world_preset=None):
                                         npc_gun("tec_9", 20, style="SMG"), npc_gun("uzi", 15, style="SMG"),
                                         npc_gun("m1014", 15, style="SHOTGUN")]},
             "CINDER_WARDEN": {"type": "WARDEN", "name": "Cinder Warden", "health": 26, "armor": 2,
-                              "weapons": [npc_gun("g36k", 25), npc_gun("aug", 25), npc_gun("hk416d", 20),
-                                          npc_gun("qbz_95", 15, max_spare_ammo=24),
-                                          npc_gun("ak12", 15, max_spare_ammo=24)]},
+                              "weapons": [npc_gun("g36k", 25, attachment_pool=npc_attachments(20, "scope_acog_ta31")),
+                                          npc_gun("aug", 25, attachment_pool=npc_attachments(20, "scope_hamr")),
+                                          npc_gun("hk416d", 20, attachment_pool=npc_attachments(
+                                              20, "scope_acog_ta31", "scope_hamr")),
+                                          npc_gun("qbz_95", 15, max_spare_ammo=24,
+                                                  attachment_pool=npc_attachments(15, "extended_mag_2")),
+                                          npc_gun("ak12", 15, max_spare_ammo=24,
+                                                  attachment_pool=npc_attachments(15, "stock_heavy_ctr"))]},
             "CINDER_MARKSMAN": {"type": "MARKSMAN", "name": "Cinder Marksman", "health": 22, "armor": 1,
-                                "weapons": [npc_gun("svd", 20, style="SEMI_RIFLE"), npc_gun("sks_tactical", 20, style="SEMI_RIFLE"),
-                                            npc_gun("mk14", 15, style="SEMI_RIFLE"), npc_gun("scar_mk20", 15, style="SEMI_RIFLE"),
+                                "weapons": [npc_gun("svd", 20, style="SEMI_RIFLE",
+                                                    attachment_pool=npc_attachments(15, "scope_hamr")),
+                                            npc_gun("sks_tactical", 20, style="SEMI_RIFLE",
+                                                    attachment_pool=npc_attachments(15, "scope_acog_ta31")),
+                                            npc_gun("mk14", 15, style="SEMI_RIFLE",
+                                                    attachment_pool=npc_attachments(15, "scope_hamr")),
+                                            npc_gun("scar_mk20", 15, style="SEMI_RIFLE",
+                                                    attachment_pool=npc_attachments(15, "scope_acog_ta31")),
                                             npc_gun("m700", 10, style="BOLT_ACTION"), npc_gun("kar98", 10, style="BOLT_ACTION"),
                                             npc_gun("ai_awp", 10, style="BOLT_ACTION")]},
             "YARD_SUPPORT": {"type": "WARDEN", "name": "Armory Support Gunner", "health": 26, "armor": 2,
