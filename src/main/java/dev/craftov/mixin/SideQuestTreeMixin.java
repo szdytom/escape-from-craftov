@@ -5,7 +5,6 @@ import dev.craftov.QuestBook;
 import earth.terrarium.heracles.client.components.quests.OffsetBounds;
 import earth.terrarium.heracles.client.components.quests.QuestsWidget;
 import earth.terrarium.heracles.client.handlers.ClientQuests;
-import earth.terrarium.heracles.client.ui.QuestTab;
 import earth.terrarium.heracles.common.utils.ModUtils.QuestStatus;
 import java.util.List;
 import org.spongepowered.asm.mixin.Final;
@@ -22,7 +21,6 @@ abstract class SideQuestTreeMixin {
     @ModifyVariable(method = "update", at = @At("HEAD"), argsOnly = true)
     private List<Pair<ClientQuests.QuestEntry, QuestStatus>> craftov$hideLockedSides(
             List<Pair<ClientQuests.QuestEntry, QuestStatus>> quests) {
-        if (QuestTab.isEditing()) return quests;
         return quests.stream().filter(quest ->
                 quest.getSecond() != QuestStatus.LOCKED || !QuestBook.isSideQuest(quest.getFirst().key())).toList();
     }

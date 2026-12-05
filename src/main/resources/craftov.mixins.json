@@ -31,6 +31,8 @@
     "IrisKeyMappingMixin",
     "OptionsKeyMappingMixin",
     "PinnedQuestDecodeMixin",
+    "QuestTabMixin",
+    "QuestDetailHeaderMixin",
     "QuestOverviewMixin",
     "SideQuestTreeMixin"
   ],
