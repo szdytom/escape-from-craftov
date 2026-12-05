@@ -1429,6 +1429,16 @@ final class RaidServer {
         return member != null && member.status == Status.ALIVE;
     }
 
+    void unstuck(ServerPlayer player) {
+        if (!isActive(player) || raid.site == null || !player.isAlive() || player.isSpectator()
+                || !ArenaWorld.inside(raid.destination, player.position())) {
+            player.displayClientMessage(Component.translatable("message.craftov.unstuck_unavailable"), true);
+            return;
+        }
+        RaidUnstuck.teleport(player, pos -> ArenaWorld.inside(raid.destination, Vec3.atBottomCenterOf(pos))
+                && (raid.snow == null || !raid.site.layout().snow().peak(pos.getX(), pos.getZ())));
+    }
+
     boolean isDowned(ServerPlayer player) {
         Member member = raid == null ? null : raid.members.get(player.getUUID());
         return member != null && member.status == Status.DOWNED;

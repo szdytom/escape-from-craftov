@@ -96,6 +96,7 @@ public final class Craftov {
         modBus.addListener((RegisterPayloadHandlersEvent event) -> {
             QuestBook.registerPayloads(event, game);
             InventorySort.register(event, game);
+            RaidUnstuck.register(event, game);
         });
         var bus = NeoForge.EVENT_BUS;
         bus.addListener(game::start);

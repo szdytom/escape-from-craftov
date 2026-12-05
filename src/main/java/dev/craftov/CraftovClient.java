@@ -8,12 +8,16 @@ import com.tacz.guns.api.item.IGun;
 import dev.craftovweight.WeightClient;
 import dev.tradeui.TradeSearch;
 import dev.tradeui.TradeUi;
+import java.util.Comparator;
 import java.util.List;
 import net.minecraft.ChatFormatting;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.model.AnimationUtils;
 import net.minecraft.client.model.HumanoidModel;
@@ -48,6 +52,7 @@ import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.event.AnvilUpdateEvent;
 import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.network.registration.NetworkRegistry;
 import top.theillusivec4.curios.client.gui.CuriosScreen;
 import top.theillusivec4.curios.common.network.client.CPacketOpenCurios;
 
@@ -104,6 +109,26 @@ final class CraftovClient {
         gunBonuses = null;
         wornGun = false;
         gunRepairNoticeAt = 0;
+    }
+
+    @SubscribeEvent
+    public static void addUnstuckButton(ScreenEvent.Init.Post event) {
+        if (!(event.getScreen() instanceof PauseScreen screen) || !screen.showsPauseMenu()) return;
+        var client = Minecraft.getInstance();
+        var player = client.player;
+        if (player == null || player.isSpectator() || !RaidDestination.isArena(player.level().dimension())
+                || !NetworkRegistry.hasChannel(player.connection, RaidUnstuck.TYPE.id())) return;
+
+        var lastButton = screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
+                .max(Comparator.comparingInt(Button::getY)).orElse(null);
+        if (lastButton == null) return;
+        int y = lastButton.getY() + lastButton.getHeight() + 4;
+        event.addListener(Button.builder(Component.translatable("button.craftov.unstuck"), button -> {
+            // Return to the game so the integrated server can resume.
+            client.setScreen(null);
+            PacketDistributor.sendToServer(RaidUnstuck.REQUEST);
+        }).bounds(lastButton.getX(), y + 20 <= screen.height ? y : 12, lastButton.getWidth(), 20)
+                .tooltip(Tooltip.create(Component.translatable("tooltip.craftov.unstuck"))).build());
     }
 
     @SubscribeEvent
