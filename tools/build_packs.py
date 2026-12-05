@@ -959,7 +959,7 @@ def cinder_biomes(world):
         if particle is not None:
             effects["particle"] = {"options": {"type": f"minecraft:{particle}"}, "probability": probability}
         world[f"data/craftov/worldgen/biome/cinder/{name}.json"] = {
-            "has_precipitation": True, "temperature": 2.0, "downfall": 0.4, "effects": effects,
+            "has_precipitation": False, "temperature": 2.0, "downfall": 0.4, "effects": effects,
             "spawners": {}, "spawn_costs": {}, "carvers": {}, "features": [],
         }
 
@@ -1029,19 +1029,21 @@ def build(destination, world_preset=None):
     }
     world["data/craftov/dimension/yard.json"] = yard
     cinder = {
-        "type": "craftov:cinder",
+        "type": "minecraft:the_nether",
         "generator": {"type": "minecraft:flat", "settings": {"biome": "craftov:cinder/nether_wastes",
             "layers": [{"height": 1, "block": "minecraft:air"}],
             "features": False, "lakes": False, "structure_overrides": []}},
     }
     world["data/craftov/dimension/cinder.json"] = cinder
+    # Existing worlds may still reference craftov:cinder as their dimension type.
+    # Match the built-in Nether dimension type so those saves use the same rules.
     world["data/craftov/dimension_type/cinder.json"] = {
-        "effects": "minecraft:overworld", "infiniburn": "#minecraft:infiniburn_nether",
-        "ultrawarm": True, "natural": False, "coordinate_scale": 1.0,
-        "bed_works": False, "respawn_anchor_works": False, "has_raids": False,
-        "has_skylight": True, "has_ceiling": False, "piglin_safe": True, "ambient_light": 0.36,
-        "min_y": 0, "height": 192, "logical_height": 192, "monster_spawn_light_level": 0,
-        "monster_spawn_block_light_limit": 0,
+        "effects": "minecraft:the_nether", "infiniburn": "#minecraft:infiniburn_nether",
+        "fixed_time": 18000, "ultrawarm": True, "natural": False, "coordinate_scale": 8.0,
+        "bed_works": False, "respawn_anchor_works": True, "has_raids": False,
+        "has_skylight": False, "has_ceiling": True, "piglin_safe": True, "ambient_light": 0.1,
+        "min_y": 0, "height": 256, "logical_height": 128, "monster_spawn_light_level": 7,
+        "monster_spawn_block_light_limit": 15,
     }
     cinder_biomes(world)
     modules = []
