@@ -35,7 +35,6 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.PotionContents;
-import net.minecraft.world.item.component.ChargedProjectiles;
 import net.minecraft.world.level.storage.loot.LootTable;
 
 record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<CinderEnemy, Enemy> cinderEnemies,
@@ -132,7 +131,7 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
         int weight();
         WeaponStyle style();
         ItemStack createWeapon(HolderLookup.Provider registries, RandomSource random);
-        ItemStack lootAmmo(ItemStack weapon, RandomSource random);
+        ItemStack lootAmmo(RandomSource random);
     }
 
     record Gun(Stack item, ResourceLocation ammo, int magazine, boolean chambered, FireMode fireMode,
@@ -159,7 +158,7 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
         }
 
         @Override
-        public ItemStack lootAmmo(ItemStack weapon, RandomSource random) {
+        public ItemStack lootAmmo(RandomSource random) {
             int count = ammoBudget(magazine, style == WeaponStyle.ROCKET ? 1 : maxSpareAmmo, random);
             return new Stack(Kind.AMMO, ammo, count).create();
         }
@@ -191,12 +190,8 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
         }
 
         @Override
-        public ItemStack lootAmmo(ItemStack weapon, RandomSource random) {
-            int budget = random.nextIntBetweenInclusive(4, 8);
-            var charged = weapon.getOrDefault(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.EMPTY).getItems();
-            var arrows = charged.stream().filter(stack -> stack.is(Items.ARROW)).limit(budget).toList();
-            weapon.set(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.of(arrows));
-            return new Stack(Kind.ITEM, ARROW, budget - arrows.size()).create();
+        public ItemStack lootAmmo(RandomSource random) {
+            return new Stack(Kind.ITEM, ARROW, random.nextIntBetweenInclusive(4, 8)).create();
         }
     }
     record Rules(List<Stack> starter, List<Stack> repeatStarter, ResourceLocation cargo, long funds,

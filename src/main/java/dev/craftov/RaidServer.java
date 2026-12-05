@@ -6,6 +6,7 @@ import com.tacz.guns.api.event.common.GunFireEvent;
 import com.tacz.guns.api.event.common.GunFirePostEvent;
 import com.tacz.guns.api.event.common.GunMeleeEvent;
 import com.tacz.guns.api.event.common.GunShootEvent;
+import com.tacz.guns.api.item.IGun;
 import com.tacz.guns.entity.EntityKineticBullet;
 import com.tacz.guns.init.ModAttributes;
 import dev.craftovweight.WeightContent;
@@ -1136,18 +1137,23 @@ final class RaidServer {
             }
         }
         if (loadout != null) {
-            rules().addLoot(loot, loadout.lootAmmo(weapon, gunner.getRandom()));
+            rules().addLoot(loot, loadout.lootAmmo(gunner.getRandom()));
         }
         if (!weapon.isEmpty()) CustomData.update(DataComponents.CUSTOM_DATA, weapon,
                 tag -> tag.putBoolean("craftov_salvaged_weapon", true));
         int carriedStart = loot.size();
         gunner.collectCarriedLoot(loot);
         for (int i = carriedStart; i < loot.size(); i++) {
-            GunDurability.salvage(loot.get(i), rules().gunDurability(), gunner.getRandom());
+            ItemStack stack = loot.get(i);
+            if (stack.getItem() instanceof IGun gun) {
+                gun.setCurrentAmmoCount(stack, 0);
+                gun.setBulletInBarrel(stack, false);
+            } else if (stack.is(Items.CROSSBOW)) {
+                stack.set(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.EMPTY);
+            }
+            GunDurability.salvage(stack, rules().gunDurability(), gunner.getRandom());
         }
         if (encounter.duty() == RaidEncounters.Duty.BOMBER) {
-            loot.stream().filter(stack -> stack.is(Items.CROSSBOW))
-                    .forEach(stack -> stack.set(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.EMPTY));
             loot.add(new ItemStack(Items.TNT, 2));
         }
         if (encounter.duty() == RaidEncounters.Duty.FURNACE_WARDEN) {
