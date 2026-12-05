@@ -47,7 +47,7 @@
 先运行 `./gradlew release`，然后把 NeoForge 安装器和第三方模组的 JAR 路径传给打包脚本。下载链接和安装端见[模组清单](mods.md)。Iris 1.8.12 与 Sodium 0.6.13 配套使用。
 
 ```sh
-python3 tools/package_release.py --version 0.8.0 \
+python3 tools/package_release.py --version 0.8.1 \
   --installer local/neoforge-21.1.268-installer.jar \
   --tacz local/tacz-neoforge-1.21.1-1.2.0-hotfix.jar \
   --refined-storage local/refinedstorage-neoforge-2.0.9.jar \

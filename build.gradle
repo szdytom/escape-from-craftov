@@ -10,7 +10,7 @@ evaluationDependsOn(':craftov-rarity-overrider')
 evaluationDependsOn(':lootbeams-craftov-fork')
 
 group = 'dev.craftov'
-version = '0.8.0'
+version = '0.8.1'
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
