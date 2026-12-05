@@ -1199,7 +1199,7 @@ def build(destination, world_preset=None):
         "cargo": "minecraft:echo_shard",
         "currency_scale": 100,
         "funds": 14000,
-        "bullet_resistance": 0.60,
+        "bullet_resistance": {"YARD": 0.60, "CINDER": 0.50, "SNOW": 0.40},
         "raid_exhaustion_per_minute": 4.0,
         "stack_limits": {
             "minecraft:echo_shard": 1, "minecraft:heart_of_the_sea": 1,

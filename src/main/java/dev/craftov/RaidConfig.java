@@ -54,6 +54,8 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
     static final int MAX_ATTACHMENT_PRICES = 4096;
     static final int MAX_GUN_PRICES = 4096;
     static final int MAX_AMMO_PRICES = 4096;
+    private static final Map<RaidDestination, Double> DEFAULT_BULLET_RESISTANCE = Map.of(
+            RaidDestination.YARD, 0.60, RaidDestination.CINDER, 0.50, RaidDestination.SNOW, 0.40);
 
     enum Station { ARMORER, QUARTERMASTER, TASKS, DEPARTURE }
     enum Kind { ITEM, GUN, AMMO, POTION, ATTACHMENT }
@@ -228,13 +230,17 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
         }
     }
     record Rules(List<Stack> starter, List<Stack> repeatStarter, ResourceLocation cargo, long funds,
-                 double bulletResistance, float raidExhaustionPerMinute,
+                 Map<RaidDestination, Double> bulletResistanceByDestination, float raidExhaustionPerMinute,
                  Map<Station, List<Trade>> vendors, Map<ResourceLocation, Integer> sell,
                  Map<ResourceLocation, Integer> attachmentSell, Map<ResourceLocation, Integer> gunSell,
                  Map<ResourceLocation, Integer> gunDurability,
                  Map<ResourceLocation, Integer> ammoSell, Map<ResourceLocation, Integer> potionSell,
                  Map<ResourceLocation, Integer> stackLimits, Map<Threat, Enemy> enemies, Map<Loadout, Enemy> loadouts,
                  NpcValueLoot npcValueLoot) {
+        double bulletResistance(RaidDestination destination) {
+            return bulletResistanceByDestination.get(destination);
+        }
+
         Enemy loadout(Loadout loadout, Enemy fallback) {
             return loadouts.getOrDefault(loadout, fallback);
         }
@@ -459,8 +465,7 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
         int currencyScale = json.has("currency_scale") ? number(json, "currency_scale") : 1;
         long funds = json.get("funds").getAsLong();
         require(currencyScale > 0 && funds >= 0, "Invalid currency denomination or starting funds");
-        double bulletResistance = json.has("bullet_resistance") ? json.get("bullet_resistance").getAsDouble() : 0.60;
-        require(bulletResistance >= 0 && bulletResistance <= 1, "Invalid bullet resistance");
+        var bulletResistance = loadBulletResistance(json);
         float raidExhaustionPerMinute = json.has("raid_exhaustion_per_minute")
                 ? json.get("raid_exhaustion_per_minute").getAsFloat() : 4.0F;
         require(Float.isFinite(raidExhaustionPerMinute) && raidExhaustionPerMinute >= 0,
@@ -577,6 +582,30 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
                 raidExhaustionPerMinute, vendors, sell, Map.copyOf(attachmentSell), Map.copyOf(gunSell),
                 loadGunDurability(json),
                 ammoSell, potionSell, stackLimits, Map.copyOf(enemies), Map.copyOf(loadouts), npcLoot);
+    }
+
+    static Map<RaidDestination, Double> loadBulletResistance(JsonObject rules) {
+        var configured = rules.get("bullet_resistance");
+        if (configured == null) return DEFAULT_BULLET_RESISTANCE;
+
+        var values = new EnumMap<>(DEFAULT_BULLET_RESISTANCE);
+        if (configured.isJsonObject()) {
+            for (var entry : configured.getAsJsonObject().entrySet()) {
+                var destination = RaidDestination.valueOf(entry.getKey());
+                values.put(destination, readBulletResistance(entry.getValue(), "bullet_resistance." + destination));
+            }
+        } else {
+            double legacyValue = readBulletResistance(configured, "bullet_resistance");
+            values.replaceAll((destination, previous) -> legacyValue);
+        }
+        return Map.copyOf(values);
+    }
+
+    private static double readBulletResistance(JsonElement value, String key) {
+        require(value.isJsonPrimitive() && value.getAsJsonPrimitive().isNumber(), key + " must be a number");
+        double resistance = value.getAsDouble();
+        require(resistance >= 0 && resistance <= 1, key + " must be between 0 and 1");
+        return resistance;
     }
 
     private static Map<ResourceLocation, Integer> loadGunDurability(JsonObject rules) {

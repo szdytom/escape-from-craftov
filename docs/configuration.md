@@ -14,7 +14,7 @@
 
 玩法包的 `data/craftov/craftov/district_rules.json` 控制各地区行动规则：
 
-- `bullet_resistance` 控制出击时的基础防弹属性加成，范围 `0` 至 `1`，省略时使用 `0.60`。防御 I 和 II 在这个值结算后分别将剩余子弹伤害降低 10% 和 20%。
+- `bullet_resistance` 按地图设置基础子弹减伤，范围为 `0` 至 `1`。`YARD`、`CINDER`、`SNOW` 分别对应货运园区（M1）、烬火裂谷（M2）和寒原实验区（M3），默认配置为 `{"YARD": 0.60, "CINDER": 0.50, "SNOW": 0.40}`。可以只填写需要覆盖的地图，其余地图使用各自的默认值。旧数据包中的单个数值继续应用于所有地图。防御 I 和 II 分别将各地图的剩余子弹伤害降低 10% 和 20%。
 - `raid_exhaustion_per_minute`：每分钟行动时间额外累积的原版消耗值（exhaustion），默认 `4.0`；设为 `0` 可关闭基础消耗。
 - `starter`、`repeat_starter`：分别指定队伍首次货运园区撤离前后的安全屋补给。
 - `loot`：每个地区的默认掉落；`variants` 可按箱子方块 ID 覆盖。

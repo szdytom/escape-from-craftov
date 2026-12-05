@@ -2130,7 +2130,8 @@ final class RaidServer {
                     TRAINING_FITNESS, fitnessHealthBonus, AttributeModifier.Operation.ADD_VALUE));
             spreadLevel = Operations.trainingLevel(team, id, "spread");
             int defenseLevel = Operations.trainingLevel(team, id, "defense");
-            bulletResistance = Operations.bulletResistanceAfterTraining(rules().bulletResistance(), defenseLevel);
+            bulletResistance = Operations.bulletResistanceAfterTraining(
+                    rules().bulletResistance(raid.destination), defenseLevel);
         }
         setRaidBulletResistance(player, bulletResistance);
         OrnamentGuns.setSpreadTraining(player, spreadLevel);

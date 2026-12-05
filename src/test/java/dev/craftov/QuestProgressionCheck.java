@@ -39,6 +39,7 @@ public final class QuestProgressionCheck {
         checkMobilityTraining();
         checkShootingTraining();
         checkSpreadAndDefenseTraining();
+        checkBulletResistance();
         checkChorusFruitDrops();
         checkPotLoot();
         checkHoneyDrops();
@@ -421,19 +422,52 @@ public final class QuestProgressionCheck {
                             && Operations.trainingLevel(reloaded, teammate, training) == 0,
                     training + " II must persist for the player who completed it");
         }
-        require(Math.abs(Operations.bulletResistanceAfterTraining(0.60, 1) - 0.64) < 0.000001
-                        && Math.abs(Operations.bulletResistanceAfterTraining(0.60, 2) - 0.68) < 0.000001,
-                "Defense I and II must grant 64% and 68% resistance by default");
-        require(Operations.bulletResistanceAfterTraining(0.50, 0) == 0.50
-                        && Operations.bulletResistanceAfterTraining(0.50, 2) == 0.60
-                        && Operations.bulletResistanceAfterTraining(1.0, 2) == 1.0,
-                "Defense must scale the damage remaining under the configured resistance");
         require(Math.abs(OrnamentGuns.spreadMultiplier(false, 0, 0.06F, false) - 0.94F) < 0.000001F
                         && Math.abs(OrnamentGuns.spreadMultiplier(true, 0, 0.06F, false) - 0.97F) < 0.000001F,
                 "Spread I must reduce hip-fire spread by 6% and aimed spread by 3%");
         require(Math.abs(OrnamentGuns.spreadMultiplier(false, 24, 0.12F, true) - 0.836F) < 0.000001F
                         && Math.abs(OrnamentGuns.spreadMultiplier(true, 24, 0.12F, true) - 1.034F) < 0.000001F,
                 "Spread II must stack multiplicatively with wear and with the hip-fire ornament");
+    }
+
+    private static void checkBulletResistance() throws IOException {
+        var rules = readResource("craftov/district_rules.json");
+        require(rules.getAsJsonObject("bullet_resistance").size() == RaidDestination.values().length,
+                "The gameplay pack must configure each raid destination");
+        var defaults = RaidConfig.loadBulletResistance(rules);
+        require(defaults.equals(RaidConfig.loadBulletResistance(new JsonObject())),
+                "The gameplay pack and omitted field must have the same defaults");
+        checkBulletResistance(defaults, RaidDestination.YARD, 0.60, 0.64, 0.68);
+        checkBulletResistance(defaults, RaidDestination.CINDER, 0.50, 0.55, 0.60);
+        checkBulletResistance(defaults, RaidDestination.SNOW, 0.40, 0.46, 0.52);
+
+        var custom = RaidConfig.loadBulletResistance(JsonParser.parseString("""
+                {"bullet_resistance": {"YARD": 0, "CINDER": 0.25, "SNOW": 1}}
+                """).getAsJsonObject());
+        checkBulletResistance(custom, RaidDestination.YARD, 0, 0.10, 0.20);
+        checkBulletResistance(custom, RaidDestination.CINDER, 0.25, 0.325, 0.40);
+        checkBulletResistance(custom, RaidDestination.SNOW, 1, 1, 1);
+
+        var partial = RaidConfig.loadBulletResistance(JsonParser.parseString("""
+                {"bullet_resistance": {"SNOW": 0.30}}
+                """).getAsJsonObject());
+        require(partial.equals(Map.of(RaidDestination.YARD, 0.60, RaidDestination.CINDER, 0.50, RaidDestination.SNOW, 0.30)),
+                "An override must leave unspecified maps at their own defaults");
+        var legacy = RaidConfig.loadBulletResistance(JsonParser.parseString("""
+                {"bullet_resistance": 0.35}
+                """).getAsJsonObject());
+        require(legacy.equals(Map.of(RaidDestination.YARD, 0.35, RaidDestination.CINDER, 0.35, RaidDestination.SNOW, 0.35)),
+                "A legacy scalar must apply to every destination");
+    }
+
+    private static void checkBulletResistance(Map<RaidDestination, Double> base, RaidDestination destination,
+                                              double... expected) {
+        for (int defenseLevel = 0; defenseLevel < expected.length; defenseLevel++) {
+            double actual = Operations.bulletResistanceAfterTraining(base.get(destination), defenseLevel);
+            require(Math.abs(actual - expected[defenseLevel]) < 0.000001,
+                    destination + " defense level " + defenseLevel + " must grant " + expected[defenseLevel]
+                            + " bullet resistance, got " + actual);
+        }
     }
 
     private static void checkHoneyDrops() throws IOException {
