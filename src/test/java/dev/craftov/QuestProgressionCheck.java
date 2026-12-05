@@ -33,6 +33,7 @@ public final class QuestProgressionCheck {
         checkAmmoReplicationBranch();
         checkOldSave();
         checkOrnamentTutorial();
+        checkTrapTutorial();
         checkCrossbowTntTutorial();
         checkShopUnlocksAndMigration();
         checkMobilityTraining();
@@ -232,6 +233,33 @@ public final class QuestProgressionCheck {
                             && TradePrices.Availability.from(reloaded).unlocked(loadBoost),
                     "Either completed legacy follow-up must permanently award the tutorial and its potion");
         }
+    }
+
+    private static void checkTrapTutorial() {
+        var tutorial = Operations.order("disarm_traps");
+        var terminal = Operations.order("warehouse_labels");
+        var team = new TeamData();
+        finishWithPrerequisites(team, Operations.order("wobbly_stool"));
+        require(tutorial.sideBranch() && tutorial.group().equals(Operations.SIDE_YARD)
+                        && tutorial.dependencies().equals(List.of(terminal.id())) && !Operations.ready(team, tutorial, null),
+                "The trap tutorial must wait for the storage terminal and paper quest");
+        require(Operations.orders().stream().noneMatch(order -> order.dependencies().contains(tutorial.id())),
+                "The trap tutorial must be the end of its optional branch");
+        var openTerminal = terminal.objectives().getFirst();
+        team.objective(null, openTerminal.id(), openTerminal.target());
+        require(!Operations.ready(team, tutorial, null), "Opening the terminal alone must not unlock the trap tutorial");
+        finish(team, terminal);
+        var previousSave = TeamData.load(team.save(new CompoundTag(), RegistryAccess.EMPTY), RegistryAccess.EMPTY);
+        require(Operations.ready(previousSave, tutorial, null) && tutorial.objectives().size() == 1,
+                "Finishing the terminal quest must unlock the trap tutorial in existing saves");
+        var plates = tutorial.objectives().getFirst();
+        require(plates.submits() && plates.target() == 2 && plates.cost().test(new ItemStack(Items.HEAVY_WEIGHTED_PRESSURE_PLATE))
+                        && !plates.cost().test(new ItemStack(Items.LIGHT_WEIGHTED_PRESSURE_PLATE))
+                        && !plates.cost().test(new ItemStack(Items.TNT)), "Require only heavy weighted pressure plates");
+        previousSave.objective(null, plates.id(), 1);
+        require(!Operations.complete(previousSave, tutorial, null), "One pressure plate must leave the tutorial in progress");
+        finish(previousSave, tutorial);
+        require(Operations.complete(previousSave, tutorial, null), "Two pressure plates must complete the tutorial");
     }
 
     private static void checkCrossbowTntTutorial() {

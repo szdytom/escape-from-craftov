@@ -94,6 +94,8 @@ final class Operations {
         side("warehouse_labels", 48, 0, Items.COMPARATOR, List.of("wobbly_stool"), 0,
                 supplies(ammo("9mm", 24)), field("base_chest", Items.COMPARATOR),
                 cost("warehouse_paper", 3, Items.PAPER));
+        sideBranch("disarm_traps", SIDE_YARD, 48, -56, Items.HEAVY_WEIGHTED_PRESSURE_PLATE, "warehouse_labels",
+                cost("trap_plates", 2, Items.HEAVY_WEIGHTED_PRESSURE_PLATE));
         side("bridge_plates", 0, 80, Items.OAK_SIGN, List.of(DRAW_ORNAMENT, WEST), 3600, List.of(),
                 field("bridge_road", Items.OAK_SIGN), field("bridge_service", Items.OAK_SIGN),
                 field("bridge_foot", Items.OAK_SIGN));
