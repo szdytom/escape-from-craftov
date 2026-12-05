@@ -10,6 +10,7 @@ Craftov 自有代码、数据和构建脚本的完整源码在安装包同一 Gi
 |---|---|---|
 | NeoForge 安装器 21.1.268 | LegacyInstaller 及 NeoForge 补丁采用 [LGPL-2.1](third-party/licenses/LGPL-2.1.txt) | [LegacyInstaller 3.0.48 源码](https://maven.neoforged.net/releases/net/neoforged/legacyinstaller/3.0.48/legacyinstaller-3.0.48-sources.jar) · [NeoForge 21.1.268 源码](https://maven.neoforged.net/releases/net/neoforged/neoforge/21.1.268/neoforge-21.1.268-sources.jar) · [补丁和构建脚本](https://github.com/neoforged/NeoForge/tree/2ffbdab6d4ef41bce895fbeb14cca0795af239f0) |
 | TaCZ 1.2.0-hotfix，NeoForge 1.21.1 | 代码采用 [GPL-3.0-only](LICENSE)，素材采用 [CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/) | [官方源码标签，含构建脚本](https://github.com/MCModderAnchor/TACZ/releases/tag/1.2.0-hotfix-neoforge-mc1.21.1) · [该版本与 sources JAR](https://modrinth.com/mod/timeless-and-classics-zero/version/tJiZL0He) |
+| TACZ Turrets 4.6.0，NeoForge 1.21.1 | MIT | [源码、构建脚本和素材鸣谢](https://github.com/Entropy159/TACZ-Turrets/tree/v4.6.0) · [官方版本](https://www.curseforge.com/minecraft/mc-mods/tacz-turrets/files/10023254) |
 | Refined Storage 2.0.9，NeoForge 1.21.1 | MIT，许可随 JAR 提供 | [源码和许可](https://github.com/refinedmods/refinedstorage2/tree/v2.0.9) · [官方版本](https://modrinth.com/mod/refined-storage/version/lHHiI26k) |
 | Odyssey Quests（Heracles）2.0.3 | MIT | [官方版本](https://modrinth.com/mod/odyssey-quests/version/DYaRmc9w) |
 | Resourceful Lib 3.0.12 | MIT | [源码标签](https://github.com/Team-Resourceful/ResourcefulLib/tree/v3.0.12) |
@@ -32,6 +33,7 @@ Iris 的官方 JAR 标为 `1.8.12-snapshot+mc1.21.1-local`。表中提交与发�
 |---|---|
 | NeoForge 安装器 | NeoForged InstallerTools 的 `cli-utils`（[LGPL-2.1](third-party/licenses/LGPL-2.1.txt)，[对应源码](https://maven.neoforged.net/releases/net/neoforged/installertools/cli-utils/2.1.0/cli-utils-2.1.0-sources.jar)）、Google Gson 2.11.0 与 Error Prone Annotations 2.27.0（[Apache-2.0](third-party/licenses/Apache-2.0.txt)）、JOpt Simple 5.0.4（MIT）。 |
 | TaCZ | LuaJ 的 Figura 版本 3.0.8-figura（MIT）、Apache Commons BCEL 6.6.1 和 Commons Math 3.6.1（[Apache-2.0](third-party/licenses/Apache-2.0.txt)，保留各自 NOTICE）、SimpleBedrockModel 2.6.3-neoforge-mc1.21.1（[LGPL-3.0](third-party/licenses/LGPL-3.0.txt)，[对应源码](https://github.com/MCModderAnchor/SimpleBedrockModel/tree/2.6.3-neoforge-mc1.21.1)）。 |
+| TACZ Turrets | GeckoLib 4.9.4（MIT，[对应源码](https://dl.cloudsmith.io/public/geckolib3/geckolib/maven/software/bernie/geckolib/geckolib-neoforge-1.21.1/4.9.4/geckolib-neoforge-1.21.1-4.9.4-sources.jar)）、SmartBrainLib 1.16.11（[MPL-2.0](third-party/licenses/MPL-2.0.txt)，[对应源码](https://dl.cloudsmith.io/public/tslat/sbl/maven/net/tslat/smartbrainlib/SmartBrainLib-neoforge-1.21.1/1.16.11/SmartBrainLib-neoforge-1.21.1-1.16.11-sources.jar)）。 |
 | Odyssey Quests | Hermes 2.0.5 与 Olympus 1.0.19（MIT）。Hermes 内嵌 commonmark-java 0.21.0 及表格、删除线扩展（BSD-2-Clause）。 |
 | Resourceful Lib | ByteCodecs 1.1.2 与 Yet Another Binary Notation（YABN）1.0.3（MIT）。 |
 | Sodium 和 Iris | Sinytra 的 Forgified Fabric API 模块 `fabric-api-base`、`fabric-block-view-api-v2`、`fabric-renderer-api-v1` 和 `fabric-rendering-data-attachment-v1`（[Apache-2.0](third-party/licenses/Apache-2.0.txt)）。Sodium 内嵌的 service JAR 沿用 Sodium 许可。 |

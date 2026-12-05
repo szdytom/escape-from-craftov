@@ -20,6 +20,7 @@ WEIGHT_RULES = "src/main/resources/data/craftov_weight/weight_rules.json"
 
 DEPENDENCY_LABELS = {
     "tacz": "TaCZ",
+    "tacz_turrets": "TACZ Turrets",
     "refined_storage": "Refined Storage",
     "odyssey_quests": "Odyssey Quests",
     "resourceful_lib": "Resourceful Lib",
@@ -37,6 +38,7 @@ DEPENDENCY_LABELS = {
 UPSTREAM_SHA256 = {
     "installer": "6e9da1f350ab34b303ebdec2d446389bd176632d84b61f7ba52eb5a80086c8ff",
     "tacz": "f07dc9cab8c3baa27bbbb740e38c30512cae38972d5d4792a3c0d21bc82ad601",
+    "tacz_turrets": "0cd21317fe12139efa88017194442aefffe88337e01152ab324086c2cbfb02e1",
     "refined_storage": "e9c758dddcdfa9c02a7370ca3f4f972a285a1e38ca434bd1fc15cb223ffa06ab",
     "odyssey_quests": "2b720c56b0628caf9de4a094a9b930124700fa9174c3b441c06df9f1eee08c6b",
     "resourceful_lib": "5e36f2c69de008dc5795f730c84ab767688f15c810944b585485349a0c911261",

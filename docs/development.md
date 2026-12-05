@@ -50,6 +50,7 @@
 python3 tools/package_release.py --version 0.8.1 \
   --installer local/neoforge-21.1.268-installer.jar \
   --tacz local/tacz-neoforge-1.21.1-1.2.0-hotfix.jar \
+  --tacz-turrets local/tacz_turrets-neoforge-4.6.0-1.21.1.jar \
   --refined-storage local/refinedstorage-neoforge-2.0.9.jar \
   --odyssey-quests local/heracles-neoforge-1.21.1-2.0.3.jar \
   --resourceful-lib local/resourcefullib-neoforge-1.21-3.0.12.jar \
@@ -73,7 +74,7 @@ GitHub Actions 的 **Build install package** 工作流在每次 push 后运行�
 
 1. 在要发布的 Git 标签上构建，确认工作树干净、标签和产物版本一致。发布说明同时提供该标签的完整源码，包含 Gradle、数据包生成脚本和打包脚本。GitHub 同一 Release 的 `Source code (zip)` 可作为 Craftov 的源码下载入口。
 2. 用模组清单里的官方原版 JAR 打包。打包器按 SHA-256 检查安装器和各依赖，并带上[第三方许可与源码清单](../THIRD_PARTY_NOTICES.md)及配套许可文本。升级依赖时，同时更新模组清单、源码对应关系和打包器中的校验值。
-3. 在同一 Release 的安装 ZIP 旁提供 GPL、LGPL 和 AGPL 组件的对应源码。可以上传源码附件，或在发布说明里列出清单中已核对的精确源码入口。需包含生成相应二进制所需的源码和构建脚本，并在该 ZIP 可用期间保持源码可得。NeoForge 安装器的 LGPL-2.1 源码随 Release 一并提供。发布前核对每个入口及源码与实际 JAR 的对应关系。
+3. 在同一 Release 的安装 ZIP 旁提供 GPL、LGPL、AGPL 和 MPL 组件的对应源码。可以上传源码附件，或在发布说明里列出清单中已核对的精确源码入口。需包含生成相应二进制所需的源码和构建脚本，并在该 ZIP 可用期间保持源码可得。NeoForge 安装器的 LGPL-2.1 源码随 Release 一并提供。发布前核对每个入口及源码与实际 JAR 的对应关系。
 4. 以非商业方式提供含原版 TaCZ 的完整 ZIP，保留 TaCZ 的署名和素材许可。在发布页注明维护者、公开联系方式，并沿用[安装指南](installation.md)开头的社区制作声明。Minecraft 游戏文件由官方启动器或 NeoForge 安装流程获取。服主首次开服时按[安装指南](installation.md#专用服务器)确认 Minecraft EULA。
 
 [GPLv3 对应源码条款](https://www.gnu.org/licenses/gpl-3.0.en.html#section6) · [Minecraft EULA](https://www.minecraft.net/en-us/eula) · [Minecraft 使用指南](https://www.minecraft.net/en-us/usage-guidelines)

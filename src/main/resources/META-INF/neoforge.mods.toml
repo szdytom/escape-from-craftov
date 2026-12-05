@@ -45,6 +45,12 @@ versionRange="[1.2.0-hotfix]"
 ordering="AFTER"
 side="BOTH"
 [[dependencies.craftov]]
+modId="tacz_turrets"
+type="required"
+versionRange="[4.6.0]"
+ordering="AFTER"
+side="BOTH"
+[[dependencies.craftov]]
 modId="curios"
 type="required"
 versionRange="[9.6.1,10)"

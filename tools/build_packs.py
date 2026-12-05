@@ -725,6 +725,18 @@ def loot_table(entries, rolls, extra_pools):
     return {"type": "minecraft:chest", "pools": pools}
 
 
+def sentry_loot(gameplay):
+    for name, materials in (
+        ("salvage", (("iron_ingot", 2), ("redstone", 2), ("copper_ingot", 1))),
+        ("blast_salvage", (("iron_ingot", 1), ("redstone", 1))),
+    ):
+        gameplay[f"data/craftov/loot_table/sentry/{name}.json"] = {
+            "type": "minecraft:entity",
+            "pools": [loot_table([(material, 1, count)], 1, ())["pools"][0]
+                      for material, count in materials],
+        }
+
+
 def barrel_loot(gameplay, district):
     profiles = {
         "yard": [
@@ -994,6 +1006,11 @@ def manufacturing_recipe(spec):
 def build(destination, world_preset=None):
     world = {}
     gameplay = {}
+    sentry_loot(gameplay)
+    gameplay["data/craftov/sentry_loadouts/elite.json"] = {
+        "types": ["tactical"], "hostile": True, "guns": [{"gun": "tacz:m4a1"}],
+        "range": 24, "ammo": {"min": 48, "max": 48}, "gun_drop_chance": 0,
+    }
     cover_templates = Path(__file__).with_name("cover_templates")
     for template in cover_templates.glob("*/*/*.nbt"):
         path = template.relative_to(cover_templates).as_posix()

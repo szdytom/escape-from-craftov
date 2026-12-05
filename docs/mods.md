@@ -7,6 +7,7 @@
 | 模组 | 版本 | 安装端 | 获取 |
 |---|---|---|---|
 | TaCZ | 1.2.0-hotfix，官方 NeoForge 版 | 客户端、服务端 | [TaCZ 发布页](https://www.curseforge.com/minecraft/mc-mods/timeless-and-classics-zero/files/9623169) |
+| TACZ Turrets | 4.6.0，NeoForge 版，内嵌 GeckoLib 和 SmartBrainLib | 客户端、服务端 | [TACZ Turrets 发布页](https://www.curseforge.com/minecraft/mc-mods/tacz-turrets/files/10023254) |
 | Refined Storage | 2.0.9，NeoForge 1.21.1 版 | 客户端、服务端 | [Refined Storage 发布页](https://modrinth.com/mod/refined-storage/version/lHHiI26k) |
 | Odyssey Quests（Heracles） | 2.0.3，NeoForge 版 | 客户端、服务端 | [Odyssey Quests 发布页](https://modrinth.com/mod/odyssey-quests/version/DYaRmc9w) |
 | Resourceful Lib | 3.0.12，NeoForge 版 | 客户端、服务端 | [Resourceful Lib 发布页](https://modrinth.com/mod/resourceful-lib/version/x99nCLTm) |

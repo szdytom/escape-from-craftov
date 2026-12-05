@@ -76,6 +76,7 @@ public final class Craftov {
         Ornaments.register(modBus, ITEMS);
         OrnamentGuns.register(modBus);
         GunDurability.register(modBus);
+        modBus.addListener(RaidSentries::registerCapabilities);
         ITEMS.register(modBus);
         modBus.addListener((FMLCommonSetupEvent event) -> event.enqueueWork(() ->
                 RefinedStorageApi.INSTANCE.getStorageTypeRegistry().register(id("stack_disk"), StackDiskStorage.TYPE)));

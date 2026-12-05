@@ -1,5 +1,6 @@
 package dev.craftov;
 
+import com.entropy.tacz_turrets.turret.TurretEntity;
 import com.refinedmods.refinedstorage.common.grid.GridBlockEntity;
 import com.refinedmods.refinedstorage.common.grid.GridContainerMenu;
 import com.tacz.guns.api.event.common.GunFireEvent;
@@ -1105,6 +1106,17 @@ final class RaidServer {
     }
 
     void entityDrops(LivingDropsEvent event) {
+        if (raid != null && raid.site != null && event.getEntity().level() == arena
+                && event.getEntity() instanceof TurretEntity turret && turret.isSentry()) {
+            if (arena.getGameRules().getBoolean(GameRules.RULE_DOMOBLOOT)) {
+                var loot = RaidSentries.loot(arena, turret, event, rules().gunDurability());
+                event.getDrops().clear();
+                for (var stack : loot) {
+                    if (!stack.isEmpty()) event.getDrops().add(raidDrop(turret.position(), stack));
+                }
+            }
+            return;
+        }
         if (raid != null && event.getEntity().level() == arena && event.getEntity() instanceof Mob mob
                 && RaidWildlife.isWildlife(mob)) {
             RaidWildlife.drops(event, mob);
@@ -1205,6 +1217,14 @@ final class RaidServer {
         }
         var affectedBlocks = List.copyOf(event.getAffectedBlocks());
         event.getAffectedBlocks().clear();
+        var entities = event.getAffectedEntities().iterator();
+        while (entities.hasNext()) {
+            if (entities.next() instanceof TurretEntity turret && turret.isSentry()) {
+                entities.remove();
+                if (turret.isAlive() && !protectedFromExplosive(turret.position())
+                        && affectedBlocks.contains(turret.blockPosition())) RaidSentries.breach(turret);
+            }
+        }
         boolean fromSquad = event.getExplosion().getIndirectSourceEntity() instanceof ServerPlayer player && isActive(player);
         for (BlockPos pos : affectedBlocks) {
             if (protectedFromExplosive(Vec3.atCenterOf(pos)) || raid.operations.isTarget(pos)) continue;

@@ -31,6 +31,9 @@ repositories {
             includeModule 'maven.modrinth', 'resourceful-lib'
             includeModule 'maven.modrinth', 'appleskin'
             includeModule 'maven.modrinth', 'refined-storage'
+            includeModule 'maven.modrinth', 'tacz-turrets'
+            includeModule 'maven.modrinth', 'geckolib'
+            includeModule 'maven.modrinth', 'smartbrainlib'
         }
     }
     maven {
@@ -81,6 +84,9 @@ dependencies {
     implementation project(':trade-ui')
     implementation project(':craftov-rarity-overrider')
     implementation 'curse.maven:timeless-and-classics-zero-1028108:9623169'
+    implementation 'maven.modrinth:tacz-turrets:iITI0HqJ'
+    compileOnly 'maven.modrinth:geckolib:nxAPSFAR'
+    compileOnly 'maven.modrinth:smartbrainlib:O5EpeqI3'
     implementation 'top.theillusivec4.curios:curios-neoforge:9.6.1+1.21.1'
     implementation 'maven.modrinth:odyssey-quests:DYaRmc9w'
     implementation 'maven.modrinth:resourceful-lib:x99nCLTm'
