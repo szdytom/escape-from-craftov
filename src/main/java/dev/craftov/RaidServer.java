@@ -735,6 +735,7 @@ final class RaidServer {
         crossbow.hurtAndBreak(3, player, LivingEntity.getSlotForHand(hand));
         player.awardStat(Stats.ITEM_USED.get(Items.CROSSBOW));
         CriteriaTriggers.SHOT_CROSSBOW.trigger(player, crossbow);
+        if (advance(player, Operations.CROSSBOW_TNT, 1)) syncQuests(player);
     }
 
     void damage(LivingIncomingDamageEvent event) {

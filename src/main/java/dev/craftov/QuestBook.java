@@ -196,8 +196,11 @@ public final class QuestBook {
         if (!order.id().equals(Operations.CINDER) && order.objectives().stream().anyMatch(Operations.Objective::submits)) {
             lines.add(Component.translatable(PREFIX + "overview.at_base").getString());
         }
-        lines.add("# " + Component.translatable(PREFIX + "overview.rewards").getString());
-        lines.add(display.subtitle().getString());
+        String reward = display.subtitle().getString();
+        if (!reward.isBlank()) {
+            lines.add("# " + Component.translatable(PREFIX + "overview.rewards").getString());
+            lines.add(reward);
+        }
         return lines;
     }
 

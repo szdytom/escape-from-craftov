@@ -33,6 +33,7 @@ public final class QuestProgressionCheck {
         checkAmmoReplicationBranch();
         checkOldSave();
         checkOrnamentTutorial();
+        checkCrossbowTntTutorial();
         checkShopUnlocksAndMigration();
         checkMobilityTraining();
         checkShootingTraining();
@@ -231,6 +232,24 @@ public final class QuestProgressionCheck {
                             && TradePrices.Availability.from(reloaded).unlocked(loadBoost),
                     "Either completed legacy follow-up must permanently award the tutorial and its potion");
         }
+    }
+
+    private static void checkCrossbowTntTutorial() {
+        var tutorial = Operations.order(Operations.CROSSBOW_TNT);
+        var repair = Operations.order(Operations.REPAIR_GUN);
+        var team = new TeamData();
+        finishWithPrerequisites(team, Operations.order("old_guns"));
+        require(tutorial.sideBranch() && tutorial.group().equals(Operations.SIDE_YARD)
+                        && tutorial.dependencies().equals(List.of(repair.id()))
+                        && !Operations.ready(team, tutorial, null), "The TNT tutorial must follow the repair side branch");
+        finish(team, repair);
+        var previousSave = TeamData.load(team.save(new CompoundTag(), RegistryAccess.EMPTY), RegistryAccess.EMPTY);
+        require(Operations.ready(previousSave, tutorial, null) && !Operations.complete(previousSave, tutorial, null)
+                        && tutorial.objectives().size() == 1 && tutorial.objectives().getFirst().target() == 1
+                        && !tutorial.objectives().getFirst().submits(), "An existing repair must unlock one TNT shot");
+        finish(previousSave, tutorial);
+        var reloaded = TeamData.load(previousSave.save(new CompoundTag(), RegistryAccess.EMPTY), RegistryAccess.EMPTY);
+        require(Operations.complete(reloaded, tutorial, null), "The TNT tutorial must persist after completion");
     }
 
     private static void checkShopUnlocksAndMigration() throws IOException {

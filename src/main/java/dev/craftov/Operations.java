@@ -33,6 +33,7 @@ final class Operations {
     static final String RECOVER_DESERT_EAGLE = "recover_desert_eagle";
     static final String DRAW_ORNAMENT = "draw_ornament";
     static final String REPAIR_GUN = "repair_gun";
+    static final String CROSSBOW_TNT = "crossbow_tnt";
     static final String CINDER_SUPPLY_ORDER = "side_room_order";
     static final String CINDER_BRIDGE_SENTRIES = "west_river_sentries";
     static final String BONDED_GUARDS = "bonded_guards";
@@ -133,7 +134,8 @@ final class Operations {
         side("empty_truck", 432, 0, Items.MINECART, List.of("knocking_east"), 4200, List.of(),
                 field("empty_truck", Items.MINECART));
 
-        sideBranch("repair_gun", SIDE_YARD, 144, 136, Items.ANVIL, "old_guns", field(REPAIR_GUN, Items.ANVIL));
+        sideBranch(REPAIR_GUN, SIDE_YARD, 144, 136, Items.ANVIL, "old_guns", field(REPAIR_GUN, Items.ANVIL));
+        sideBranch(CROSSBOW_TNT, SIDE_YARD, 192, 136, Items.TNT, REPAIR_GUN, field(CROSSBOW_TNT, Items.TNT));
         sideBranch("yard_m1897", SIDE_YARD, 48, 136, Items.TRIPWIRE_HOOK, WEST,
                 field("motor_pool_order", Items.PAPER));
         sideBranch("yard_m870", SIDE_YARD, 96, 136, Items.PAPER, "mismatched_seal",
