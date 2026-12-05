@@ -87,6 +87,7 @@ public final class Craftov {
         LootRaritySelectors.register();
         EnemySupport.register(modBus);
         FieldTrader.register(modBus);
+        CraftMenu.register(modBus);
         modBus.addListener(RaidMap::register);
         modBus.addListener(TradePrices::register);
         modBus.addListener(InventoryUnload::register);
@@ -205,11 +206,11 @@ public final class Craftov {
     }
 
     public static boolean allowsAutomatedCrafting(Level level, ResourceLocation id) {
-        return !managesManufacturing(level.getServer()) || Manufacturing.basic(id);
+        return !managesManufacturing(level.getServer());
     }
 
     public static boolean allowsPlayerCrafting(ServerPlayer player, ResourceLocation id) {
-        return GAME.allowsPlayerCrafting(player, id);
+        return !managesManufacturing(player.getServer());
     }
 
     public static void showManagedGunsmith(ServerPlayer player) {

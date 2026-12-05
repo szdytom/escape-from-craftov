@@ -162,6 +162,12 @@ def checkWarehouse = tasks.register('checkWarehouse', JavaExec) {
     mainClass = 'dev.craftov.WarehouseCheck'
 }
 
+def checkCraft = tasks.register('checkCraft', JavaExec) {
+    group = 'verification'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.craftov.CraftCheck'
+}
+
 def checkDocs = tasks.register('checkDocs', Exec) {
     group = 'verification'
     inputs.files 'README.md', 'THIRD_PARTY_NOTICES.md', 'tools/check_docs.py', 'tools/package_release.py'
@@ -173,7 +179,7 @@ def checkDocs = tasks.register('checkDocs', Exec) {
 
 tasks.named('check') {
     dependsOn checkDocs, checkRaidLayouts, checkSnowLayouts, checkRaidCover, checkGunnerReaction, checkQuestProgression,
-            checkOrnaments, checkRaidRevive, checkGunDurability, checkInventorySort, checkWarehouse
+            checkOrnaments, checkRaidRevive, checkGunDurability, checkInventorySort, checkWarehouse, checkCraft
     dependsOn project(':tacz-craftov-suppression').tasks.named('check')
 }
 

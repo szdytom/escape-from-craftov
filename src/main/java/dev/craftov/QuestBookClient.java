@@ -69,10 +69,8 @@ final class QuestBookClient {
     @SubscribeEvent
     static void openTree(ScreenEvent.Opening event) {
         if (!(event.getNewScreen() instanceof AbstractQuestsScreen tree)) return;
-        for (var order : Operations.orders()) {
-            String id = order.questId();
-            ClientQuests.getStatus(id).ifPresent(status -> tree.content.quests().replace(id, status));
-        }
+        tree.content.quests().replaceAll((id, status) -> Operations.byQuestId(id) != null || QuestBook.isRecipeQuest(id)
+                ? ClientQuests.getStatus(id).orElse(status) : status);
     }
 
     private record Widget(QuestBook.Task task, TaskProgress<NumericTag> progress,

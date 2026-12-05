@@ -3,44 +3,38 @@ package dev.craftov;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.tacz.guns.init.ModBlocks;
-import dev.tradeui.TradeInventory;
+import com.tacz.guns.init.ModItems;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Container;
+import net.minecraft.world.Containers;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ItemLore;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.WallSignBlock;
 import net.minecraft.world.level.block.entity.SignBlockEntity;
+import net.minecraft.world.level.block.entity.LecternBlockEntity;
 
 final class Manufacturing {
     static final int FUEL_BATCHES = 20;
-    static final int GUNSMITH_PRICE = 5_400;
     static final int BREWING_PRICE = 5;
     static final String STARTER = "ammo_9mm";
-    static final ResourceLocation GOLDEN_CARROT_RECIPE = ResourceLocation.withDefaultNamespace("golden_carrot");
-    private static final RaidConfig.Stack FUEL = new RaidConfig.Stack(RaidConfig.Kind.ITEM,
-            ResourceLocation.withDefaultNamespace("blaze_powder"), 1);
-    private static final Set<String> DEFAULT_RECIPES = Set.of(
-            "iron_block", "iron_ingot_from_iron_block", "iron_ingot_from_nuggets", "iron_nugget",
-            "gold_block", "gold_ingot_from_gold_block", "gold_ingot_from_nuggets", "gold_nugget",
-            "blaze_powder", "glass_bottle");
+    static final RaidConfig.Stack FUEL = item("blaze_powder", 1);
     private final Map<String, Recipe> recipes;
     private final Map<Station, BlockPos> stations;
     private final List<FieldSupply> fieldSupplies;
@@ -64,24 +58,20 @@ final class Manufacturing {
 
         boolean installed(TeamData team) {
             return switch (this) {
-                case INDEX, WORKBENCH -> true;
+                case WORKBENCH -> true;
                 case BREWING -> team.brewingInstalled;
                 case GUNSMITH -> team.gunsmithInstalled;
-            };
-        }
-
-        Block block(TeamData team) {
-            return switch (this) {
-                case INDEX -> Blocks.LECTERN;
-                case WORKBENCH -> Blocks.CRAFTING_TABLE;
-                case BREWING -> installed(team) ? Blocks.BREWING_STAND : Blocks.CYAN_TERRACOTTA;
-                case GUNSMITH -> installed(team) ? ModBlocks.GUN_SMITH_TABLE.get() : Blocks.IRON_BLOCK;
+                case INDEX -> false;
             };
         }
     }
 
+    static ItemStack gunsmithTable() {
+        return new ItemStack(ModItems.GUN_SMITH_TABLE.get());
+    }
+
     enum Source {
-        REWARD(null), BASE(null),
+        BASIC(null), REWARD(null), BASE(null),
         SERVICE_ROW(RaidDestination.YARD), MOTOR_POOL(RaidDestination.YARD), ALLOTMENTS(RaidDestination.YARD),
         DISTRIBUTION(RaidDestination.YARD), RAIL_TERMINAL(RaidDestination.YARD), TANK_FARM(RaidDestination.YARD),
         SECURITY_YARD(RaidDestination.YARD), UTILITIES(RaidDestination.YARD), ARMORY(RaidDestination.YARD),
@@ -98,7 +88,7 @@ final class Manufacturing {
         Component title() {
             String key = name().toLowerCase(Locale.ROOT);
             return switch (this) {
-                case REWARD, BASE -> Component.translatable("manufacturing.craftov.source." + key);
+                case BASIC, REWARD, BASE -> Component.translatable("manufacturing.craftov.source." + key);
                 case ASH_KILNS, MAGMA_FOUNDRY, QUARTZ_WORKS, OBSIDIAN_DOCKS, IRON_REDOUBT ->
                         Component.translatable("map.craftov.site." + key);
                 case MOTOR_POOL, TANK_FARM, UTILITIES -> Component.translatable("manufacturing.craftov.source.northern",
@@ -129,9 +119,25 @@ final class Manufacturing {
     }
 
     record Recipe(String id, Station station, RaidConfig.Stack output, List<RaidConfig.Stack> inputs,
-                  Source source, String requires, int basePrice, int fieldPrice, boolean random, String objective) {
+                  Source source, String requires, int basePrice, int fieldPrice, boolean random, String objective, int ticks) {
+        boolean tracked() {
+            return source != Source.BASIC;
+        }
+
+        boolean learned(TeamData team) {
+            return tracked() ? team.learnedRecipes.contains(id) : available(team);
+        }
+
         boolean available(TeamData team) {
             return Manufacturing.available(team, requires);
+        }
+
+        ItemStack outputStack() {
+            var stack = output.create();
+            if (output.kind() == RaidConfig.Kind.AMMO && !stack.isEmpty()) {
+                stack.getItem().verifyComponentsAfterLoad(stack);
+            }
+            return stack;
         }
 
         ItemStack book() {
@@ -157,26 +163,35 @@ final class Manufacturing {
     static Manufacturing load(MinecraftServer server, RaidConfig.Base base) throws IOException {
         JsonObject data = RaidConfig.read(server, "manufacturing");
         var recipes = new LinkedHashMap<String, Recipe>();
+        addBasicRecipes(recipes);
         for (JsonElement element : data.getAsJsonArray("recipes")) {
             var json = element.getAsJsonObject();
             var id = json.get("id").getAsString();
             var station = Station.valueOf(json.get("station").getAsString());
             var output = RaidConfig.stack(json.getAsJsonObject("output"));
-            var inputs = RaidConfig.stacks(json, "inputs");
+            var totals = new LinkedHashMap<RaidConfig.Stack, Integer>();
+            for (var input : RaidConfig.stacks(json, "inputs")) {
+                totals.merge(new RaidConfig.Stack(input.kind(), input.id(), 1), input.count(), Math::addExact);
+            }
+            var inputs = totals.entrySet().stream().map(entry -> new RaidConfig.Stack(
+                    entry.getKey().kind(), entry.getKey().id(), entry.getValue())).toList();
             var source = Source.valueOf(json.get("source").getAsString());
             var requires = string(json, "requires");
             int basePrice = number(json, "base_price");
             int fieldPrice = number(json, "field_price");
             boolean random = json.has("random") && json.get("random").getAsBoolean();
             var objective = string(json, "objective");
-            if (id.isBlank() || ResourceLocation.tryBuild(Craftov.ID, id) == null || station == Station.INDEX
+            int seconds = number(json, "seconds_per_batch");
+            if (id.isBlank() || id.length() > 64 || ResourceLocation.tryBuild(Craftov.ID, id) == null
+                    || station == Station.INDEX || source == Source.BASIC || seconds < 0 || seconds > 3600
+                    || inputs.size() > 64 || output.count() > 64 || inputs.stream().anyMatch(input -> input.count() > 64)
                     || source == Source.BASE && basePrice <= 0 || basePrice < 0 || fieldPrice < 0 || fieldPrice > 64
                     || objective != null && (source.destination == null || Operations.objective(objective) == null)) {
                 throw new IllegalArgumentException("Invalid manufacturing recipe " + id);
             }
             validateRequirement(requires);
             if (recipes.putIfAbsent(id, new Recipe(id, station, output, inputs, source, requires,
-                    basePrice, fieldPrice, random, objective)) != null) {
+                    basePrice, fieldPrice, random, objective, seconds * 20)) != null) {
                 throw new IllegalArgumentException("Duplicate manufacturing recipe " + id);
             }
         }
@@ -230,15 +245,35 @@ final class Manufacturing {
                 || Operations.complete(team, requirement);
     }
 
-    static boolean basic(ResourceLocation id) {
-        return "minecraft".equals(id.getNamespace()) && DEFAULT_RECIPES.contains(id.getPath())
-                || id.equals(Craftov.id("gunpowder"));
+    private static RaidConfig.Stack item(String id, int count) {
+        return new RaidConfig.Stack(RaidConfig.Kind.ITEM, ResourceLocation.withDefaultNamespace(id), count);
     }
 
-    boolean learnedWorkbenchRecipe(TeamData team, ResourceLocation id) {
-        if (!Craftov.ID.equals(id.getNamespace())) return false;
-        Recipe recipe = recipes.get(id.getPath());
-        return recipe != null && recipe.station() == Station.WORKBENCH && team.learnedRecipes.contains(recipe.id());
+    private static void addBasicRecipes(Map<String, Recipe> recipes) {
+        for (String metal : List.of("iron", "gold")) {
+            var nugget = metal + "_nugget";
+            var ingot = metal + "_ingot";
+            var block = metal + "_block";
+            addBasic(recipes, block, null, item(block, 1), item(ingot, 9));
+            addBasic(recipes, ingot + "_from_block", null, item(ingot, 9), item(block, 1));
+            addBasic(recipes, ingot + "_from_nuggets", null, item(ingot, 1), item(nugget, 9));
+            addBasic(recipes, nugget, null, item(nugget, 9), item(ingot, 1));
+        }
+        addBasic(recipes, "blaze_powder", null, item("blaze_powder", 2), item("blaze_rod", 1));
+        addBasic(recipes, "glass_bottle", null, item("glass_bottle", 3), item("glass", 3));
+        addBasic(recipes, "gunpowder", null, item("gunpowder", 4), item("coal", 1), item("redstone", 1));
+        addBasic(recipes, "golden_carrot", Operations.BONDED, item("golden_carrot", 1),
+                item("carrot", 1), item("gold_nugget", 8));
+    }
+
+    private static void addBasic(Map<String, Recipe> recipes, String id, String milestone,
+                                 RaidConfig.Stack result, RaidConfig.Stack... inputs) {
+        recipes.put(id, new Recipe(id, Station.WORKBENCH, result, List.of(inputs),
+                Source.BASIC, milestone, 0, 0, false, null, 0));
+    }
+
+    Recipe recipe(String id) {
+        return recipes.get(id);
     }
 
     List<Recipe> recipes() {
@@ -253,187 +288,79 @@ final class Manufacturing {
         return stations.get(station);
     }
 
-    Station station(BlockPos pos) {
-        for (var entry : stations.entrySet()) {
-            if (entry.getValue().equals(pos)) return entry.getKey();
+    void prepareBase(ServerLevel level, TeamData team) {
+        var workbench = position(Station.WORKBENCH);
+        if (level.getBlockEntity(workbench) != null) {
+            throw new IllegalStateException("Crafting station overlaps a block entity at " + workbench);
         }
-        return null;
+        if (!level.getBlockState(workbench).is(Blocks.CRAFTING_TABLE)) {
+            level.setBlock(workbench, Blocks.CRAFTING_TABLE.defaultBlockState(), Block.UPDATE_ALL);
+        }
+        if (team.craftUiMigrated) return;
+
+        if (level.getBlockEntity(workbench.above()) instanceof SignBlockEntity sign
+                && sign.getFrontText().getMessage(1, false).equals(Station.WORKBENCH.title())) {
+            sign.setText(sign.getFrontText().setMessage(2,
+                    Component.translatable("manufacturing.craftov.workbench_sign")), true);
+        }
+        var brewing = position(Station.BREWING);
+        if (level.getBlockState(brewing).is(Blocks.BREWING_STAND)) team.brewingInstalled = true;
+        var gunsmith = position(Station.GUNSMITH);
+        if (level.getBlockState(gunsmith).is(ModBlocks.GUN_SMITH_TABLE.get())
+                || level.getBlockState(gunsmith).is(Blocks.SMITHING_TABLE)) team.gunsmithInstalled = true;
+        team.migrateManufacturing();
+
+        removeLegacyStation(level, Station.INDEX, Blocks.LECTERN);
+        removeLegacyStation(level, Station.BREWING, Blocks.BREWING_STAND, Blocks.CYAN_TERRACOTTA);
+        removeLegacyStation(level, Station.GUNSMITH, ModBlocks.GUN_SMITH_TABLE.get(), Blocks.SMITHING_TABLE, Blocks.IRON_BLOCK);
     }
 
-    void placeStations(ServerLevel level, TeamData team) {
-        stations.forEach((station, pos) -> {
-            placeStation(level, team, station);
-            placeSign(level, station, pos.above());
-        });
-    }
-
-    private static void placeSign(ServerLevel level, Station station, BlockPos pos) {
-        var state = Blocks.SPRUCE_WALL_SIGN.defaultBlockState().setValue(WallSignBlock.FACING, Direction.SOUTH);
-        if (level.isEmptyBlock(pos) && state.canSurvive(level, pos)) {
-            level.setBlock(pos, state, Block.UPDATE_ALL);
-            if (level.getBlockEntity(pos) instanceof SignBlockEntity sign) {
-                var text = sign.getFrontText().setMessage(1, station.title());
-                if (station == Station.WORKBENCH || station == Station.INDEX) {
-                    text = text.setMessage(2, Component.translatable("manufacturing.craftov." + station.key() + "_sign"));
-                }
-                sign.setText(text, true);
-                sign.setWaxed(true);
-            }
+    private void removeLegacyStation(ServerLevel level, Station station, Block... expected) {
+        var pos = position(station);
+        var state = level.getBlockState(pos);
+        if (Arrays.stream(expected).noneMatch(state::is)) return;
+        var entity = level.getBlockEntity(pos);
+        if (entity instanceof Container contents) Containers.dropContents(level, pos, contents);
+        if (entity instanceof LecternBlockEntity lectern && lectern.hasBook()) {
+            // The lectern block drops its book when removed.
+            level.destroyBlock(pos, true);
+        } else {
+            level.removeBlock(pos, false);
         }
-    }
-
-    private void placeStation(ServerLevel level, TeamData team, Station station) {
-        BlockPos pos = position(station);
-        if (station == Station.BREWING && level.getBlockState(pos).is(Blocks.BREWING_STAND)) {
-            team.brewingInstalled = true;
-        } else if (station == Station.GUNSMITH && (level.getBlockState(pos).is(Blocks.SMITHING_TABLE)
-                || level.getBlockState(pos).is(ModBlocks.GUN_SMITH_TABLE.get()))) {
-            team.gunsmithInstalled = true;
+        var signPos = pos.above();
+        if (level.getBlockEntity(signPos) instanceof SignBlockEntity sign
+                && sign.getFrontText().getMessage(1, false).equals(station.title())) {
+            level.removeBlock(signPos, false);
         }
-        Block block = station.block(team);
-        if (level.getBlockState(pos).is(block)) return;
-        if (level.getBlockEntity(pos) != null) {
-            throw new IllegalStateException("Manufacturing station " + station + " overlaps a block entity at " + pos);
-        }
-        level.setBlock(pos, block.defaultBlockState(), Block.UPDATE_ALL);
     }
 
     Recipe bookRecipe(ItemStack stack) {
         if (!stack.is(Craftov.RECIPE_BOOK.get())) return null;
         List<ResourceLocation> keys = stack.getOrDefault(DataComponents.RECIPES, List.of());
         if (keys.size() != 1 || !keys.getFirst().getNamespace().equals(Craftov.ID)) return null;
-        return recipes.get(keys.getFirst().getPath());
+        var recipe = recipes.get(keys.getFirst().getPath());
+        return recipe != null && recipe.tracked() ? recipe : null;
     }
 
-    void giveStarter(ServerPlayer player) {
-        Recipe recipe = recipes.get(STARTER);
-        give(player, recipe.book(), 1);
-        recipe.inputs.forEach(input -> give(player, input.create(), input.count()));
+    void giveStarterMaterials(ServerPlayer player) {
+        for (var input : recipes.get(STARTER).inputs()) {
+            player.getInventory().placeItemBackInInventory(input.create());
+        }
         tell(player, "starter_claimed");
     }
 
-    void buyBook(ServerPlayer player, TeamData team, Recipe recipe) {
-        if (recipe.basePrice() <= 0 || !recipe.available(team) || team.learnedRecipes.contains(recipe.id())) return;
-        var book = recipe.book();
-        if (team.funds < recipe.basePrice()) {
-            tell(player, "insufficient_funds", recipe.basePrice());
-        } else if (TradeInventory.capacity(player.getInventory(), book) < book.getCount()) {
-            tell(player, "inventory_full");
-        } else {
-            player.getInventory().add(book);
-            team.funds -= recipe.basePrice();
-            team.setDirty();
-            tell(player, "book_bought");
-        }
-    }
-
-    void install(ServerPlayer player, TeamData team, Station station) {
-        if (station.installed(team)) return;
-        if (station == Station.BREWING) {
-            if (!Operations.complete(team, Operations.WEST)) {
-                tell(player, "milestone", QuestBook.title(Operations.WEST));
-                return;
-            }
-            var stand = player.getInventory().items.stream().filter(stack -> stack.is(Items.BREWING_STAND))
-                    .findFirst().orElse(ItemStack.EMPTY);
-            if (stand.isEmpty()) {
-                tell(player, "bring_brewing_stand");
-                return;
-            }
-            if (!placeInstalledStation(player, team, station)) return;
-            stand.shrink(1);
-        } else if (station == Station.GUNSMITH) {
-            if (!Operations.complete(team, Operations.BONDED)) {
-                tell(player, "milestone", QuestBook.title(Operations.BONDED));
-                return;
-            }
-            if (team.funds < GUNSMITH_PRICE) {
-                tell(player, "insufficient_funds", GUNSMITH_PRICE);
-                return;
-            }
-            if (!placeInstalledStation(player, team, station)) return;
-            team.funds -= GUNSMITH_PRICE;
-        }
-        team.setDirty();
-        player.getInventory().setChanged();
-        tell(player, "installed", station.title());
-    }
-
-    private boolean placeInstalledStation(ServerPlayer player, TeamData team, Station station) {
-        ServerLevel level = player.serverLevel();
-        BlockPos pos = position(station);
-        Block block = station == Station.BREWING ? Blocks.BREWING_STAND : ModBlocks.GUN_SMITH_TABLE.get();
-        if (!level.getBlockState(pos).is(station.block(team)) || !level.setBlock(pos, block.defaultBlockState(), Block.UPDATE_ALL)) {
-            tell(player, "station_missing");
-            return false;
-        }
-        if (station == Station.BREWING) team.brewingInstalled = true;
-        else team.gunsmithInstalled = true;
-        return true;
-    }
-
-    void craft(ServerPlayer player, TeamData team, Station station, Recipe recipe) {
-        if (station == Station.WORKBENCH || recipe.station() != station || !station.installed(team)) return;
-        if (!team.learnedRecipes.contains(recipe.id())) {
-            tell(player, "locked");
-            return;
-        }
+    boolean installBrewing(ServerPlayer player, TeamData team) {
+        if (team.brewingInstalled || !Operations.complete(team, Operations.WEST)) return false;
         var inventory = player.getInventory();
-        int[] used = new int[inventory.items.size()];
-        for (var input : recipe.inputs()) {
-            if (!reserve(inventory.items, used, input)) {
-                tell(player, "need_material", input.count(), input.displayName());
-                return;
-            }
-        }
-        boolean loadFuel = station == Station.BREWING && team.brewingFuel == 0;
-        if (loadFuel && !reserve(inventory.items, used, FUEL)) {
-            tell(player, "need_fuel");
-            return;
-        }
-        ItemStack output = recipe.output().create();
-        int remaining = recipe.output().count();
-        for (int slot = 0; slot < used.length && remaining > 0; slot++) {
-            ItemStack stack = inventory.items.get(slot);
-            int kept = stack.getCount() - used[slot];
-            if (kept == 0 || ItemStack.isSameItemSameComponents(stack, output)) {
-                remaining -= Math.max(0, inventory.getMaxStackSize(output) - kept);
-            }
-        }
-        if (remaining > 0) {
-            tell(player, "inventory_full");
-            return;
-        }
-        for (int slot = 0; slot < used.length; slot++) {
-            inventory.items.get(slot).shrink(used[slot]);
-        }
-        give(player, output, recipe.output().count());
-        if (station == Station.BREWING) {
-            team.brewingFuel = (loadFuel ? FUEL_BATCHES : team.brewingFuel) - 1;
+        for (ItemStack stack : inventory.items) {
+            if (!stack.is(Items.BREWING_STAND)) continue;
+            stack.shrink(1);
+            inventory.setChanged();
+            team.brewingInstalled = true;
             team.setDirty();
+            return true;
         }
-        inventory.setChanged();
-        tell(player, "crafted", recipe.output().count(), recipe.output().displayName());
-    }
-
-    private static boolean reserve(List<ItemStack> items, int[] used, RaidConfig.Stack input) {
-        int remaining = input.count();
-        for (int slot = 0; slot < used.length && remaining > 0; slot++) {
-            var stack = items.get(slot);
-            if (stack.isEmpty() || !input.matches(stack)) continue;
-            int count = Math.min(remaining, stack.getCount() - used[slot]);
-            used[slot] += count;
-            remaining -= count;
-        }
-        return remaining == 0;
-    }
-
-    private static void give(ServerPlayer player, ItemStack stack, int count) {
-        for (int left = count; left > 0;) {
-            int size = Math.min(left, stack.getMaxStackSize());
-            player.getInventory().placeItemBackInInventory(stack.copyWithCount(size));
-            left -= size;
-        }
+        return false;
     }
 
     static void tell(ServerPlayer player, String key, Object... args) {

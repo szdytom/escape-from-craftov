@@ -55,6 +55,12 @@ final class BaseShop implements TradeShop {
             visible.add(new Offer(entry.getKey(), category(offer, stack), stack, offer.stack().displayName(), details,
                     FUNDS, prices.buyPrice(offer), offer.stack().count(), offer.isStorageDisk() ? 1 : MAX_BUNDLES));
         }
+        for (var recipe : game.manufacturing().recipes()) {
+            if (recipe.basePrice() <= 0 || recipe.learned(team) || !recipe.available(team)) continue;
+            visible.add(new Offer(Craftov.id("recipe/" + recipe.id()), text("category.recipes"), recipe.book(),
+                    recipe.book().getHoverName(), Component.translatable("craftov.craft.recipe_purchase"),
+                    FUNDS, recipe.basePrice(), 1, 1));
+        }
         visible.add(new Offer(DRAW, text("category.exchange"), new ItemStack(Items.AMETHYST_SHARD),
                 Component.translatable("ornament.craftov.draw"), Component.translatable("ornament.craftov.odds"),
                 MAGIC, Ornaments.DRAW_COST, 1, 1));
@@ -71,6 +77,11 @@ final class BaseShop implements TradeShop {
     @Override
     public Result buy(ServerPlayer player, Offer quote, int bundles) {
         if (quote.id().equals(DRAW)) return draw(player);
+        if (quote.id().getNamespace().equals(Craftov.ID) && quote.id().getPath().startsWith("recipe/")) {
+            var recipe = game.manufacturing().recipe(quote.id().getPath().substring("recipe/".length()));
+            if (recipe == null || bundles != 1 || !game.buyRecipe(player, recipe)) return rejected("unavailable");
+            return Result.accepted(Component.translatable("manufacturing.craftov.team_registered", recipe.output().displayName()));
+        }
         var offer = offers.get(quote.id());
         var team = game.team();
         if (offer == null || !TradePrices.Availability.from(team).unlocked(offer)) return rejected("unavailable");

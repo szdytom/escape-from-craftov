@@ -16,8 +16,11 @@ import earth.terrarium.heracles.common.handlers.pinned.PinnedQuestHandler;
 import earth.terrarium.heracles.common.handlers.progress.QuestProgressHandler;
 import earth.terrarium.heracles.common.handlers.progress.QuestsProgress;
 import earth.terrarium.heracles.common.handlers.quests.QuestHandler;
+import earth.terrarium.heracles.common.utils.ItemValue;
 import earth.terrarium.heracles.common.utils.ModUtils;
 import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.function.ToIntFunction;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -25,6 +28,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.RegistryAccess;
 import net.minecraft.nbt.IntTag;
 import net.minecraft.nbt.NumericTag;
 import net.minecraft.nbt.CompoundTag;
@@ -37,6 +41,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import org.joml.Vector2i;
@@ -44,6 +49,8 @@ import org.joml.Vector2i;
 public final class QuestBook {
     private static final String PREFIX = "quest.craftov.";
     private static final int ODYSSEY_VIEW_PADDING = 100;
+    private static final String RECIPE_PREFIX = "craftov_recipe/";
+    private static final String REGISTERED = "recipe_registered";
 
     private QuestBook() {}
 
@@ -57,7 +64,7 @@ public final class QuestBook {
         }).playToClient(Update.TYPE, Update.CODEC, (update, context) -> QuestBookClient.update(update));
     }
 
-    static void install() {
+    static void install(Manufacturing manufacturing) {
         boolean wasEmpty = QuestHandler.quests().isEmpty();
         for (String group : Operations.GROUPS) {
             var groupOrders = Operations.orders().stream().filter(order -> order.group().equals(group)).toList();
@@ -65,6 +72,7 @@ public final class QuestBook {
             int maxY = groupOrders.stream().mapToInt(Operations.Order::y).max().orElse(0);
             for (var order : groupOrders) QuestHandler.quests().put(order.questId(), create(order, maxX, maxY));
         }
+        installRecipeQuests(manufacturing);
         var groups = QuestHandler.groups();
         var order = QuestHandler.groupsOrder();
         if (wasEmpty) {
@@ -73,6 +81,59 @@ public final class QuestBook {
         }
         prioritizeGroups(groups);
         prioritizeGroups(order);
+    }
+
+    private static void installRecipeQuests(Manufacturing manufacturing) {
+        QuestHandler.quests().keySet().removeIf(QuestBook::isRecipeQuest);
+        var grouped = new EnumMap<Manufacturing.Station, List<Manufacturing.Recipe>>(Manufacturing.Station.class);
+        for (var recipe : manufacturing.recipes()) {
+            if (recipe.tracked()) grouped.computeIfAbsent(recipe.station(), ignored -> new ArrayList<>()).add(recipe);
+        }
+        int rows = grouped.values().stream().mapToInt(list -> Math.ceilDiv(list.size(), 6)).sum();
+        int row = 0;
+        for (var recipes : grouped.values()) {
+            for (int i = 0; i < recipes.size(); i++) {
+                var recipe = recipes.get(i);
+                var quest = recipeQuest((i % 6 - 5) * 48 - ODYSSEY_VIEW_PADDING,
+                        (row + i / 6 - rows + 1) * 48 - ODYSSEY_VIEW_PADDING);
+                var display = quest.display();
+                display.setTitle(recipe.output().displayName());
+                display.setIcon(new ItemQuestIcon(new ItemValue(recipe.outputStack().copyWithCount(1))));
+                display.setSubtitle(recipe.station().title());
+                var description = new ArrayList<String>();
+                description.add(Component.Serializer.toJson(recipe.source().hint(), RegistryAccess.EMPTY));
+                if (recipe.basePrice() > 0 && recipe.source() == Manufacturing.Source.BASE) {
+                    description.add(Component.Serializer.toJson(Component.translatable(
+                            "craftov.craft.base_book", recipe.basePrice()), RegistryAccess.EMPTY));
+                }
+                if (recipe.fieldPrice() > 0) {
+                    description.add(Component.Serializer.toJson(Component.translatable(
+                            "craftov.craft.field_book", recipe.fieldPrice()), RegistryAccess.EMPTY));
+                }
+                if (recipe.random()) {
+                    description.add(Component.Serializer.toJson(Component.translatable(
+                            "craftov.craft.random_book"), RegistryAccess.EMPTY));
+                }
+                if (recipe.requires() != null) {
+                    description.add(Component.Serializer.toJson(Component.translatable(
+                            "craftov.craft.source_requirement", title(recipe.requires())), RegistryAccess.EMPTY));
+                }
+                display.setDescription(description);
+                QuestHandler.quests().put(RECIPE_PREFIX + recipe.id(), quest);
+            }
+            row += Math.ceilDiv(recipes.size(), 6);
+        }
+    }
+
+    private static Quest recipeQuest(int x, int y) {
+        var display = QuestDisplay.createDefault(new GroupDisplay(Operations.RECIPES, new Vector2i(x, y)));
+        display.setIcon(new ItemQuestIcon(Items.KNOWLEDGE_BOOK));
+        var task = new Task(REGISTERED, 1, Items.KNOWLEDGE_BOOK, false);
+        return new Quest(display, QuestSettings.createDefault(), Set.of(), Map.of(task.id(), task), Map.of());
+    }
+
+    static boolean isRecipeQuest(String id) {
+        return id.startsWith(RECIPE_PREFIX);
     }
 
     private static void prioritizeGroups(List<String> groups) {
@@ -114,6 +175,12 @@ public final class QuestBook {
     }
 
     public static List<String> overview(String questId, QuestDisplay display) {
+        if (isRecipeQuest(questId)) {
+            return display.description().stream().map(line -> {
+                var source = Component.Serializer.fromJson(line, RegistryAccess.EMPTY);
+                return source == null ? "" : source.getString();
+            }).toList();
+        }
         var order = Operations.byQuestId(questId);
         if (order == null) return display.description();
         var lines = new ArrayList<String>();
@@ -130,6 +197,7 @@ public final class QuestBook {
     }
 
     public static Quest definition(String questId) {
+        if (isRecipeQuest(questId)) return recipeQuest(0, 0);
         var order = Operations.byQuestId(questId);
         return order == null ? null : create(order, 0, 0);
     }
@@ -141,6 +209,10 @@ public final class QuestBook {
                     : Operations.ready(team, order, player) ? ModUtils.QuestStatus.IN_PROGRESS
                     : ModUtils.QuestStatus.LOCKED;
             statuses.put(order.questId(), status);
+        }
+        for (String id : QuestHandler.quests().keySet()) {
+            if (isRecipeQuest(id)) statuses.put(id, recipeLearned(team, id)
+                    ? ModUtils.QuestStatus.COMPLETED_CLAIMED : ModUtils.QuestStatus.IN_PROGRESS);
         }
         return statuses;
     }
@@ -156,28 +228,21 @@ public final class QuestBook {
         List<String> completed = new ArrayList<>();
         for (Operations.Order order : Operations.orders()) {
             String id = order.questId();
-            Quest quest = QuestHandler.get(id);
+            boolean complete = Operations.complete(team, order, player.getUUID());
+            var quest = QuestHandler.get(id);
             if (quest == null) continue;
-            var progress = progresses.getProgress(id);
-            boolean wasComplete = progress.isComplete();
-            boolean changed = false;
-            for (var entry : quest.tasks().values()) {
-                if (!(entry instanceof Task task)) continue;
-                var objective = Operations.objective(task.id);
-                if (objective == null) continue;
-                int value = Operations.progress(team, order, objective, player.getUUID());
-                var state = progress.getTask(task);
-                if (state.progress().getAsInt() != value || state.isComplete() != (value >= task.target())) {
-                    state.setProgress(IntTag.valueOf(value));
-                    state.setComplete(value >= task.target());
-                    changed = true;
-                }
+            boolean wasComplete = progresses.getProgress(id).isComplete();
+            if (syncQuest(progresses, id, quest, complete, task ->
+                    Operations.progress(team, order, Operations.objective(task.id()), player.getUUID()))) {
+                updates.add(id);
             }
-            progress.setComplete(Operations.complete(team, order, player.getUUID()));
-            progresses.progress().put(id, progress);
-            if (changed || wasComplete != progress.isComplete()) updates.add(id);
-            if (notify && !wasComplete && progress.isComplete()) completed.add(id);
+            if (notify && !wasComplete && complete) completed.add(id);
         }
+        QuestHandler.quests().forEach((id, quest) -> {
+            if (!isRecipeQuest(id)) return;
+            boolean complete = recipeLearned(team, id);
+            if (syncQuest(progresses, id, quest, complete, task -> complete ? 1 : 0)) updates.add(id);
+        });
         progresses.completableQuests().updateCompleteQuests(progresses);
         if (!notify || updates.isEmpty()) return;
         var taskData = new CompoundTag();
@@ -189,6 +254,29 @@ public final class QuestBook {
         for (String id : completed) {
             QuestsProgress.sendOutQuestComplete(earth.terrarium.heracles.api.quests.QuestEntry.of(id, QuestHandler.get(id)), player);
         }
+    }
+
+    private static boolean recipeLearned(TeamData team, String id) {
+        return team.learnedRecipes.contains(id.substring(RECIPE_PREFIX.length()));
+    }
+
+    private static boolean syncQuest(QuestsProgress progresses, String id, Quest quest, boolean complete,
+                                     ToIntFunction<Task> valueFor) {
+        var progress = progresses.getProgress(id);
+        boolean changed = complete != progress.isComplete();
+        for (var entry : quest.tasks().values()) {
+            if (!(entry instanceof Task task)) continue;
+            int value = valueFor.applyAsInt(task);
+            var state = progress.getTask(task);
+            if (state.progress().getAsInt() != value || state.isComplete() != (value >= task.target())) {
+                state.setProgress(IntTag.valueOf(value));
+                state.setComplete(value >= task.target());
+                changed = true;
+            }
+        }
+        progress.setComplete(complete);
+        progresses.progress().put(id, progress);
+        return changed;
     }
 
     record Update(CompoundTag tasks, CompoundTag statuses) implements CustomPacketPayload {

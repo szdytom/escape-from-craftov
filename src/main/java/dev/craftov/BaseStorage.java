@@ -1,6 +1,8 @@
 package dev.craftov;
 
+import com.refinedmods.refinedstorage.api.storage.Storage;
 import com.refinedmods.refinedstorage.common.content.Blocks;
+import com.refinedmods.refinedstorage.common.grid.GridBlockEntity;
 import com.refinedmods.refinedstorage.common.storage.diskdrive.AbstractDiskDriveBlockEntity;
 import com.refinedmods.refinedstorage.common.support.direction.BiDirection;
 import java.util.ArrayList;
@@ -24,6 +26,13 @@ final class BaseStorage {
 
     static BlockPos terminal(RaidConfig.Base base) {
         return base.origin().offset(TERMINAL);
+    }
+
+    static Storage itemStorage(ServerLevel level, RaidConfig.Base base) {
+        if (level.getBlockEntity(terminal(base)) instanceof GridBlockEntity grid && grid.isGridActive()) {
+            return grid.getItemStorage();
+        }
+        return null;
     }
 
     static int galleryColumns(int disks) {

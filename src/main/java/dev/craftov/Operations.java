@@ -25,6 +25,7 @@ final class Operations {
     static final String WEST = "west_line";
     static final String BONDED = "inspection";
     static final String ARMORY = "armory_audit";
+    static final String GUNSMITH = "recover_gunsmith";
     static final String CINDER = "cinder_permit";
     static final String FINAL = "cinder_reopened";
     static final String AMMO_REPLICATION = "ammo_replication_1";
@@ -37,9 +38,10 @@ final class Operations {
     static final String SAFE_TRAINING = "safe";
     static final String MAIN = "主线";
     static final String SIDE = "支线";
+    static final String RECIPES = "配方";
     static final String TRAINING = "个人训练";
     static final String QUEST_PREFIX = "craftov_";
-    static final List<String> GROUPS = List.of(MAIN, SIDE, TRAINING);
+    static final List<String> GROUPS = List.of(MAIN, SIDE, RECIPES, TRAINING);
     static final List<String> VENDOR_MILESTONES = List.of(WEST, BONDED, ARMORY, FINAL);
 
     private static final List<Order> ORDERS = new ArrayList<>();
@@ -70,10 +72,12 @@ final class Operations {
         main("first_manifest", 96, 56, Items.ECHO_SHARD, BONDED, 4000,
                 cost("manifest", 1, Items.ECHO_SHARD, stack -> stack.is(Items.ECHO_SHARD)));
         main(ARMORY, 96, 112, Items.IRON_SWORD, "first_manifest", 6000, field("armory_ledger", Items.BOOK));
-        main(CINDER, 192, 56, Items.TRIPWIRE_HOOK, BONDED, 0,
+        main(GUNSMITH, 192, 56, Items.SMITHING_TABLE, BONDED, 0,
+                field(GUNSMITH, Items.SMITHING_TABLE));
+        main(CINDER, 192, 112, Items.TRIPWIRE_HOOK, GUNSMITH, 0,
                 cost("cinder_key", 1, Items.TRIPWIRE_HOOK, stack -> stack.is(Craftov.CINDER_KEY.get())));
-        main("cinder_survey", 192, 112, Items.BASALT, CINDER, 3000, field("survey_notes", Items.PAPER));
-        add(FINAL, MAIN, 144, 168, Items.OBSIDIAN, List.of(ARMORY, "cinder_survey"), 8000, List.of(),
+        main("cinder_survey", 192, 168, Items.BASALT, CINDER, 3000, field("survey_notes", Items.PAPER));
+        add(FINAL, MAIN, 144, 224, Items.OBSIDIAN, List.of(ARMORY, "cinder_survey"), 8000, List.of(),
                 field("cinder_freight", Items.OBSIDIAN));
 
         side("wobbly_stool", 0, 0, Items.SCAFFOLDING, List.of(OPEN), 2500, List.of(),

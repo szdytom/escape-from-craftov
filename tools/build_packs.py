@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Build the two server packs, including the original structure templates."""
 import argparse
-from collections import Counter
 import gzip
 import json
 import struct
@@ -976,33 +975,6 @@ def cinder_biomes(world):
         }
 
 
-def manufacturing_recipe(spec):
-    output = spec["output"]
-    item, kind = output["id"], output["kind"]
-    result = {"id": item, "count": output["count"]}
-    if kind == "AMMO":
-        result.update(id="tacz:ammo", components={
-            "minecraft:custom_data": {"AmmoId": item}, "minecraft:max_stack_size": spec["stack_size"]})
-    elif kind != "ITEM":
-        raise ValueError(f"Unsupported manufacturing result {kind}")
-
-    inputs = spec["inputs"]
-    if any(stack["kind"] != "ITEM" for stack in inputs):
-        raise ValueError(f"Unsupported workbench ingredients for {spec['id']}")
-    recipe = {"category": "food" if item == "minecraft:bread" else "misc", "result": result}
-    if "pattern" in spec:
-        pattern = spec["pattern"]
-        key = {chr(ord("A") + index): stack for index, stack in enumerate(inputs)}
-        if Counter("".join(pattern).replace(" ", "")) != {symbol: stack["count"] for symbol, stack in key.items()}:
-            raise ValueError(f"Pattern does not match materials for {spec['id']}")
-        return dict(recipe, type="minecraft:crafting_shaped", pattern=pattern,
-                    key={symbol: {"item": stack["id"]} for symbol, stack in key.items()})
-    ingredients = [{"item": stack["id"]} for stack in inputs for _ in range(stack["count"])]
-    if not 1 <= len(ingredients) <= 9:
-        raise ValueError(f"Workbench ingredients do not fit the crafting grid for {spec['id']}")
-    return dict(recipe, type="minecraft:crafting_shapeless", ingredients=ingredients)
-
-
 def build(destination, world_preset=None):
     world = {}
     gameplay = {}
@@ -1022,14 +994,6 @@ def build(destination, world_preset=None):
         world[f"data/craftov/structure/cover/{path}"] = template.read_bytes()
     manufacturing = json.loads(Path(__file__).with_name("manufacturing.json").read_text(encoding="utf-8"))
     gameplay["data/craftov/craftov/manufacturing.json"] = manufacturing
-    for spec in manufacturing["recipes"]:
-        if spec["station"] == "WORKBENCH":
-            gameplay[f"data/craftov/recipe/{spec['id']}.json"] = manufacturing_recipe(spec)
-    gameplay["data/craftov/recipe/gunpowder.json"] = {
-        "type": "minecraft:crafting_shapeless", "category": "misc",
-        "ingredients": [{"item": "minecraft:coal"}, {"item": "minecraft:redstone"}],
-        "result": {"id": "minecraft:gunpowder", "count": 4},
-    }
     snow = build_snow(world, Structure, encode_json)
     base, stations = lobby()
     old_cookyard, cookyard = lobby_cookyard(base)

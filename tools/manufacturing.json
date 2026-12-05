@@ -9,7 +9,6 @@
     {
       "id": "ammo_9mm",
       "station": "WORKBENCH",
-      "stack_size": 60,
       "output": {"kind": "AMMO", "id": "tacz:9mm", "count": 24},
       "inputs": [
         {"kind": "ITEM", "id": "minecraft:copper_ingot", "count": 1},
@@ -23,7 +22,6 @@
     {
       "id": "ammo_12g",
       "station": "WORKBENCH",
-      "stack_size": 36,
       "output": {"kind": "AMMO", "id": "tacz:12g", "count": 10},
       "inputs": [
         {"kind": "ITEM", "id": "minecraft:iron_ingot", "count": 1},
@@ -36,6 +34,7 @@
     {
       "id": "ammo_762x39",
       "station": "GUNSMITH",
+      "seconds_per_batch": 10,
       "output": {"kind": "AMMO", "id": "tacz:762x39", "count": 16},
       "inputs": [
         {"kind": "ITEM", "id": "minecraft:copper_ingot", "count": 1},
@@ -50,6 +49,7 @@
     {
       "id": "ammo_556x45",
       "station": "GUNSMITH",
+      "seconds_per_batch": 10,
       "output": {"kind": "AMMO", "id": "tacz:556x45", "count": 18},
       "inputs": [
         {"kind": "ITEM", "id": "minecraft:copper_ingot", "count": 1},
@@ -63,6 +63,7 @@
     {
       "id": "ammo_30_06",
       "station": "GUNSMITH",
+      "seconds_per_batch": 10,
       "output": {"kind": "AMMO", "id": "tacz:30_06", "count": 10},
       "inputs": [
         {"kind": "ITEM", "id": "minecraft:iron_ingot", "count": 1},
@@ -75,6 +76,7 @@
     {
       "id": "ammo_45acp",
       "station": "GUNSMITH",
+      "seconds_per_batch": 10,
       "output": {"kind": "AMMO", "id": "tacz:45acp", "count": 24},
       "inputs": [
         {"kind": "ITEM", "id": "minecraft:copper_ingot", "count": 1},
@@ -87,6 +89,7 @@
     {
       "id": "potion_healing",
       "station": "BREWING",
+      "seconds_per_batch": 15,
       "output": {"kind": "POTION", "id": "minecraft:healing", "count": 3},
       "inputs": [
         {"kind": "ITEM", "id": "minecraft:glass_bottle", "count": 3},
@@ -99,6 +102,7 @@
     {
       "id": "potion_strong_healing",
       "station": "BREWING",
+      "seconds_per_batch": 15,
       "output": {"kind": "POTION", "id": "minecraft:strong_healing", "count": 3},
       "inputs": [
         {"kind": "POTION", "id": "minecraft:healing", "count": 3},
@@ -110,6 +114,7 @@
     {
       "id": "potion_load",
       "station": "BREWING",
+      "seconds_per_batch": 15,
       "output": {"kind": "POTION", "id": "craftov_weight:load_boost", "count": 3},
       "inputs": [
         {"kind": "ITEM", "id": "minecraft:glass_bottle", "count": 3},
@@ -122,6 +127,7 @@
     {
       "id": "potion_long_load",
       "station": "BREWING",
+      "seconds_per_batch": 15,
       "output": {"kind": "POTION", "id": "craftov_weight:long_load_boost", "count": 3},
       "inputs": [
         {"kind": "POTION", "id": "craftov_weight:load_boost", "count": 3},
@@ -135,6 +141,7 @@
     {
       "id": "potion_strong_load",
       "station": "BREWING",
+      "seconds_per_batch": 15,
       "output": {"kind": "POTION", "id": "craftov_weight:strong_load_boost", "count": 3},
       "inputs": [
         {"kind": "POTION", "id": "craftov_weight:load_boost", "count": 3},
@@ -148,6 +155,7 @@
     {
       "id": "potion_fire_resistance",
       "station": "BREWING",
+      "seconds_per_batch": 15,
       "output": {"kind": "POTION", "id": "minecraft:fire_resistance", "count": 3},
       "inputs": [
         {"kind": "ITEM", "id": "minecraft:glass_bottle", "count": 3},
@@ -159,6 +167,7 @@
     {
       "id": "potion_long_fire_resistance",
       "station": "BREWING",
+      "seconds_per_batch": 15,
       "output": {"kind": "POTION", "id": "minecraft:long_fire_resistance", "count": 3},
       "inputs": [
         {"kind": "POTION", "id": "minecraft:fire_resistance", "count": 3},
@@ -170,6 +179,7 @@
     {
       "id": "potion_swiftness",
       "station": "BREWING",
+      "seconds_per_batch": 15,
       "output": {"kind": "POTION", "id": "minecraft:swiftness", "count": 3},
       "inputs": [
         {"kind": "ITEM", "id": "minecraft:glass_bottle", "count": 3},
@@ -182,6 +192,7 @@
     {
       "id": "attachment_rmr",
       "station": "GUNSMITH",
+      "seconds_per_batch": 20,
       "output": {"kind": "ATTACHMENT", "id": "tacz:sight_rmr_dot", "count": 1},
       "inputs": [
         {"kind": "ITEM", "id": "minecraft:copper_ingot", "count": 1},
@@ -194,6 +205,7 @@
     {
       "id": "attachment_t2",
       "station": "GUNSMITH",
+      "seconds_per_batch": 20,
       "output": {"kind": "ATTACHMENT", "id": "tacz:sight_t2", "count": 1},
       "inputs": [
         {"kind": "ITEM", "id": "minecraft:copper_ingot", "count": 1},
@@ -206,6 +218,7 @@
     {
       "id": "attachment_light_mag",
       "station": "GUNSMITH",
+      "seconds_per_batch": 20,
       "output": {"kind": "ATTACHMENT", "id": "tacz:light_extended_mag_1", "count": 1},
       "inputs": [
         {"kind": "ITEM", "id": "minecraft:iron_ingot", "count": 1},
@@ -217,6 +230,7 @@
     {
       "id": "attachment_afg",
       "station": "GUNSMITH",
+      "seconds_per_batch": 20,
       "output": {"kind": "ATTACHMENT", "id": "tacz:grip_magpul_afg_2", "count": 1},
       "inputs": [
         {"kind": "ITEM", "id": "minecraft:copper_ingot", "count": 1},
@@ -229,6 +243,7 @@
     {
       "id": "attachment_moe",
       "station": "GUNSMITH",
+      "seconds_per_batch": 20,
       "output": {"kind": "ATTACHMENT", "id": "tacz:stock_moe", "count": 1},
       "inputs": [
         {"kind": "ITEM", "id": "minecraft:iron_ingot", "count": 1},
@@ -240,6 +255,7 @@
     {
       "id": "attachment_socom",
       "station": "GUNSMITH",
+      "seconds_per_batch": 20,
       "output": {"kind": "ATTACHMENT", "id": "tacz:muzzle_silencer_socom_rc1", "count": 1},
       "inputs": [
         {"kind": "ITEM", "id": "minecraft:iron_ingot", "count": 1},
@@ -262,7 +278,6 @@
     {
       "id": "supply_arrows",
       "station": "WORKBENCH",
-      "pattern": ["ABC"],
       "output": {"kind": "ITEM", "id": "minecraft:arrow", "count": 16},
       "inputs": [
         {"kind": "ITEM", "id": "minecraft:flint", "count": 1},
@@ -275,6 +290,7 @@
     {
       "id": "supply_tnt",
       "station": "WORKBENCH",
+      "seconds_per_batch": 5,
       "output": {"kind": "ITEM", "id": "minecraft:tnt", "count": 1},
       "inputs": [
         {"kind": "ITEM", "id": "minecraft:gunpowder", "count": 4},
@@ -286,7 +302,6 @@
     {
       "id": "supply_leather_boots",
       "station": "WORKBENCH",
-      "pattern": ["AA", "AA"],
       "output": {"kind": "ITEM", "id": "minecraft:leather_boots", "count": 1},
       "inputs": [
         {"kind": "ITEM", "id": "minecraft:leather", "count": 4}

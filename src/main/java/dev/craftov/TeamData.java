@@ -40,6 +40,8 @@ final class TeamData extends SavedData {
     final Set<String> learnedRecipes = new LinkedHashSet<>();
     boolean brewingInstalled;
     boolean gunsmithInstalled;
+    boolean craftUiMigrated;
+    final CraftQueue baseCrafts = new CraftQueue();
     int brewingFuel;
     private boolean currentFormat = true;
 
@@ -79,6 +81,17 @@ final class TeamData extends SavedData {
         setDirty();
     }
 
+    void migrateManufacturing() {
+        if (craftUiMigrated) return;
+        if (cinderUnlocked) {
+            gunsmithInstalled = true;
+            objective(null, "cinder_key", 1);
+        }
+        if (gunsmithInstalled) objective(null, Operations.GUNSMITH, 1);
+        craftUiMigrated = true;
+        setDirty();
+    }
+
     static TeamData load(CompoundTag root, HolderLookup.Provider registries) {
         var state = new TeamData();
         state.currentFormat = root.getInt("format") == SAVE_FORMAT;
@@ -112,6 +125,8 @@ final class TeamData extends SavedData {
         for (Tag entry : root.getList("learnedRecipes", Tag.TAG_STRING)) state.learnedRecipes.add(entry.getAsString());
         state.brewingInstalled = root.getBoolean("brewingInstalled");
         state.gunsmithInstalled = root.getBoolean("gunsmithInstalled");
+        state.craftUiMigrated = root.getBoolean("craftUiMigrated");
+        state.baseCrafts.load(root.getList("craftOrders", Tag.TAG_COMPOUND), registries);
         state.brewingFuel = Math.clamp(root.getInt("brewingFuel"), 0, Manufacturing.FUEL_BATCHES);
         for (Tag entry : root.getList("inFlight", Tag.TAG_INT_ARRAY)) state.inFlight.add(NbtUtils.loadUUID(entry));
         for (Tag entry : root.getList("clearOnLogin", Tag.TAG_INT_ARRAY)) state.clearOnLogin.add(NbtUtils.loadUUID(entry));
@@ -177,6 +192,8 @@ final class TeamData extends SavedData {
         root.put("learnedRecipes", recipes);
         root.putBoolean("brewingInstalled", brewingInstalled);
         root.putBoolean("gunsmithInstalled", gunsmithInstalled);
+        root.putBoolean("craftUiMigrated", craftUiMigrated);
+        root.put("craftOrders", baseCrafts.save(registries));
         root.putInt("brewingFuel", brewingFuel);
         ListTag active = new ListTag();
         inFlight.forEach(id -> active.add(NbtUtils.createUUID(id)));

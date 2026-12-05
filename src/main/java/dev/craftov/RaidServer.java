@@ -1,6 +1,7 @@
 package dev.craftov;
 
 import com.entropy.tacz_turrets.turret.TurretEntity;
+import com.refinedmods.refinedstorage.api.storage.Storage;
 import com.refinedmods.refinedstorage.common.grid.GridBlockEntity;
 import com.refinedmods.refinedstorage.common.grid.GridContainerMenu;
 import com.tacz.guns.api.entity.IGunOperator;
@@ -12,6 +13,7 @@ import com.tacz.guns.api.item.IGun;
 import com.tacz.guns.config.common.GunConfig;
 import com.tacz.guns.entity.EntityKineticBullet;
 import com.tacz.guns.init.ModAttributes;
+import com.tacz.guns.init.ModBlocks;
 import com.tacz.guns.resource.modifier.custom.SilenceModifier;
 import dev.craftovweight.WeightContent;
 import dev.searchablecrates.LootCrate;
@@ -61,6 +63,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.PolarBear;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.item.PrimedTnt;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.food.FoodConstants;
 import net.minecraft.world.item.ItemStack;
@@ -68,9 +71,6 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.item.component.ChargedProjectiles;
 import net.minecraft.world.item.component.CustomData;
-import net.minecraft.world.item.crafting.CraftingRecipe;
-import net.minecraft.world.item.crafting.RecipeHolder;
-import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
@@ -188,6 +188,7 @@ final class RaidServer {
     private TradePrices prices;
     private BaseShop shop;
     private Raid raid;
+    private final Map<BlockPos, CraftQueue> fieldCrafts = new LinkedHashMap<>();
     private final Set<UUID> ready = new HashSet<>();
 
     void start(ServerStartedEvent event) {
@@ -215,7 +216,7 @@ final class RaidServer {
             throw new IllegalStateException("This Craftov save predates the rebuilt maps. Create a new Craftov world.");
         }
         team.initializeFunds(config.rules().funds());
-        QuestBook.install();
+        QuestBook.install(manufacturing);
         if (!team.basePlaced) {
             ArenaWorld.place(base, config.base().structure(), config.base().origin(), Rotation.NONE,
                     RandomSource.create(1L));
@@ -237,7 +238,7 @@ final class RaidServer {
         if (!team.baseCookyardUpdated) team.baseCookyardUpdated = BaseCookyard.upgrade(base, config.base());
         if (!team.baseBookshelvesUpdated) team.baseBookshelvesUpdated = BaseBookshelves.upgrade(base, config.base());
         if (team.baseCookyardUpdated && !team.baseRepairsApplied) team.baseRepairsApplied = BaseRepairs.apply(base, config.base());
-        manufacturing.placeStations(base, team);
+        manufacturing.prepareBase(base, team);
         placeRepairAnvil();
         boolean interrupted = team.arenaDirty || !team.inFlight.isEmpty();
         if (interrupted) {
@@ -281,6 +282,7 @@ final class RaidServer {
         }
         raid = null;
         ready.clear();
+        fieldCrafts.clear();
         team = null;
         prices = null;
         shop = null;
@@ -296,7 +298,6 @@ final class RaidServer {
         if (config == null || !(event.getEntity() instanceof ServerPlayer player)) return;
         updateTrainingCapacities(player);
         prices.sendTo(player);
-        syncCraftingBook(player);
         UUID id = player.getUUID();
         if (team.clearOnLogin.remove(id)) {
             takeInventory(player);
@@ -359,6 +360,8 @@ final class RaidServer {
 
     void tick() {
         if (config == null) return;
+        if (team.baseCrafts.tick()) team.setDirty();
+        fieldCrafts.values().forEach(CraftQueue::tick);
         if (server.getTickCount() % 20 == 0) BaseTrader.keepAtCounter(base, config.base().trader());
         if (server.getTickCount() % 5 == 0 && !prices.availability().equals(TradePrices.Availability.from(team))) refreshPrices();
         if (preparing()) tickPreparation();
@@ -441,12 +444,20 @@ final class RaidServer {
             return;
         }
         BlockPos pos = event.getPos();
-        if (player.serverLevel() == base && !player.isSpectator()) {
-            var workstation = manufacturing.station(pos);
-            if (workstation != null && workstation != Manufacturing.Station.WORKBENCH && atBase(player)) {
-                useManufacturingStation(event, player, workstation);
-                return;
+        var state = player.serverLevel().getBlockState(pos);
+        if (state.is(Blocks.CRAFTING_TABLE)) {
+            consume(event);
+            if (event.getHand() == InteractionHand.MAIN_HAND && canCraftAt(player, pos, atBase(player))) {
+                CraftMenu.open(player, this, pos, atBase(player));
             }
+            return;
+        }
+        if (state.is(Blocks.BREWING_STAND) || state.is(ModBlocks.GUN_SMITH_TABLE.get())) {
+            consume(event);
+            if (event.getHand() == InteractionHand.MAIN_HAND) Manufacturing.tell(player, "gun_table_managed");
+            return;
+        }
+        if (player.serverLevel() == base && !player.isSpectator()) {
             if (atBase(player) && event.getHand() == InteractionHand.MAIN_HAND && !player.isShiftKeyDown()) {
                 var stations = config.base().stations();
                 if (pos.equals(BaseStorage.terminal(config.base())) && base.getBlockEntity(pos) instanceof GridBlockEntity) {
@@ -538,38 +549,37 @@ final class RaidServer {
                 && trader.level() == viewer.level() && viewer.distanceToSqr(trader) < 64);
     }
 
-    private void useManufacturingStation(PlayerInteractEvent.RightClickBlock event, ServerPlayer player,
-                                         Manufacturing.Station station) {
-        consume(event);
-        if (event.getHand() != InteractionHand.MAIN_HAND) return;
-        if (station.installed(team)) {
-            openManufacturing(player, station, 0);
-        } else if (station == Manufacturing.Station.BREWING) {
-            Manufacturing.tell(player, "brewing_offer", Manufacturing.BREWING_PRICE);
-        } else {
-            Manufacturing.tell(player, "gunsmith_offer", Manufacturing.GUNSMITH_PRICE);
-        }
+    boolean canCraftAt(ServerPlayer player, BlockPos pos, boolean inBase) {
+        return player.getServer() == server && player.isAlive() && !player.isSpectator() && !isDowned(player)
+                && pos.closerToCenterThan(player.position(), 8) && player.serverLevel().getBlockState(pos).is(Blocks.CRAFTING_TABLE)
+                && (inBase ? atBase(player) && manufacturing.position(Manufacturing.Station.WORKBENCH).equals(pos)
+                           : isActive(player));
     }
 
-    void openManufacturing(ServerPlayer player, Manufacturing.Station station, int page) {
-        if (station == Manufacturing.Station.WORKBENCH || !station.installed(team)
-                || !validMenu(player, manufacturing.position(station))) return;
-        player.openMenu(new SimpleMenuProvider((id, inventory, ignored) ->
-                new ManufacturingMenu(id, inventory, player, this, manufacturing, station, page), station.title()));
+    Manufacturing manufacturing() {
+        return manufacturing;
+    }
+
+    CraftQueue craftQueue(BlockPos pos, boolean inBase) {
+        return inBase ? team.baseCrafts : fieldCrafts.computeIfAbsent(pos.immutable(), ignored -> new CraftQueue());
+    }
+
+    Storage craftingWarehouse() {
+        return BaseStorage.itemStorage(base, config.base());
     }
 
     boolean managesManufacturing(MinecraftServer instance) {
         return instance != null && instance == server && manufacturing != null;
     }
 
-    boolean allowsPlayerCrafting(ServerPlayer player, ResourceLocation id) {
-        return !managesManufacturing(player.getServer()) || Manufacturing.basic(id)
-                || Manufacturing.GOLDEN_CARROT_RECIPE.equals(id) && Operations.complete(team, Operations.BONDED)
-                || manufacturing.learnedWorkbenchRecipe(team, id);
-    }
-
     void applyQuestStatuses(ServerPlayer player, Map<String, ModUtils.QuestStatus> statuses) {
         if (team != null && player.server == server) statuses.putAll(QuestBook.statuses(team, player.getUUID()));
+    }
+
+    private boolean registerRecipe(Manufacturing.Recipe recipe) {
+        if (!team.learnedRecipes.add(recipe.id())) return false;
+        team.setDirty();
+        return true;
     }
 
     boolean readManufacturingBook(ServerPlayer player, ItemStack book) {
@@ -580,46 +590,35 @@ final class RaidServer {
         }
         var recipe = manufacturing.bookRecipe(book);
         if (recipe == null) return false;
-        if (!recipe.available(team)) {
-            Manufacturing.tell(player, "milestone", QuestBook.title(recipe.requires()));
-            return false;
+        if (registerRecipe(recipe)) {
+            book.shrink(1);
+            player.getInventory().setChanged();
+            notifyRecipes(player, List.of(recipe));
+        } else {
+            Manufacturing.tell(player, "already_registered", recipe.output().displayName());
         }
-        var title = recipe.output().displayName();
-        List<RecipeHolder<?>> workbenchRecipes = List.of();
-        if (recipe.station() == Manufacturing.Station.WORKBENCH) {
-            var holder = server.getRecipeManager().byKey(Craftov.id(recipe.id()));
-            if (holder.isEmpty() || !(holder.get().value() instanceof CraftingRecipe)) {
-                Manufacturing.tell(player, "recipe_unavailable", title);
-                return false;
-            }
-            workbenchRecipes = List.of(holder.get());
-        }
-        if (!team.learnedRecipes.add(recipe.id())) {
-            if (!workbenchRecipes.isEmpty()) player.awardRecipes(workbenchRecipes);
-            Manufacturing.tell(player, "already_registered", title);
-            return true;
-        }
-        team.setDirty();
-        if (!workbenchRecipes.isEmpty()) {
-            for (ServerPlayer member : server.getPlayerList().getPlayers()) member.awardRecipes(workbenchRecipes);
-        }
-        if (recipe.objective() != null) {
-            advance(player, recipe.objective(), 1);
-            syncQuests(player);
-        }
-        var unlocked = Component.translatable("manufacturing.craftov.team_registered", title);
-        server.getPlayerList().broadcastSystemMessage(unlocked, false);
         return true;
     }
 
-    private void syncCraftingBook(ServerPlayer player) {
-        var locked = new ArrayList<RecipeHolder<?>>();
-        var unlocked = new ArrayList<RecipeHolder<?>>();
-        for (var recipe : server.getRecipeManager().getAllRecipesFor(RecipeType.CRAFTING)) {
-            (allowsPlayerCrafting(player, recipe.id()) ? unlocked : locked).add(recipe);
+    boolean buyRecipe(ServerPlayer player, Manufacturing.Recipe recipe) {
+        if (!atBase(player) || recipe.basePrice() <= 0 || !recipe.available(team)
+                || team.funds < recipe.basePrice() || !registerRecipe(recipe)) return false;
+        team.funds -= recipe.basePrice();
+        team.setDirty();
+        notifyRecipes(player, List.of(recipe));
+        return true;
+    }
+
+    private void notifyRecipes(ServerPlayer player, List<Manufacturing.Recipe> recipes) {
+        if (recipes.isEmpty()) return;
+        var names = Component.empty();
+        for (var recipe : recipes) {
+            if (!names.getSiblings().isEmpty()) names.append(Component.translatable("craftov.craft.separator"));
+            names.append(recipe.output().displayName());
         }
-        player.resetRecipes(locked);
-        player.awardRecipes(unlocked);
+        server.getPlayerList().broadcastSystemMessage(Component.translatable(
+                "manufacturing.craftov.team_registered", names), false);
+        syncQuests(player);
     }
 
     private void openWardenCache(ServerPlayer player, PlayerInteractEvent.RightClickBlock event) {
@@ -1627,7 +1626,7 @@ final class RaidServer {
                     starterKit = Operations.complete(team, Operations.OPEN) ? rules().repeatStarter() : rules().starter();
                 }
                 site = ArenaWorld.placeSites(arena, config, next.destination, layout, next.seed, squad.size(),
-                        !team.cinderUnlocked, starterKit, supplies);
+                        ArenaWorld.ArmoryPrize.forTeam(team), starterKit, supplies);
             }
             var district = config.district(next.destination);
             next.operations = new FieldOperations(arena, site, district, pendingObjectives, next.destination,
@@ -1768,9 +1767,11 @@ final class RaidServer {
         cancelCountdown();
         var carriedOnCursor = new LinkedHashMap<UUID, ItemStack>();
         var extracted = new ArrayList<ServerPlayer>();
+        var newRecipes = new ArrayList<Manufacturing.Recipe>();
         Map<String, Integer> objectives = Map.of();
         if (success) {
             var recovered = new ArrayList<ItemStack>();
+            var settlementItems = new ArrayList<ItemStack>();
             for (var entry : completed.members.entrySet()) {
                 if (entry.getValue().status != Status.ALIVE) continue;
                 ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
@@ -1780,13 +1781,16 @@ final class RaidServer {
                 if (!cursor.isEmpty()) {
                     carriedOnCursor.put(player.getUUID(), cursor);
                     recovered.add(cursor);
+                    settlementItems.add(cursor);
                     player.containerMenu.setCarried(ItemStack.EMPTY);
                 }
                 player.closeContainer();
                 var inventory = player.getInventory();
                 for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
                     ItemStack stack = inventory.getItem(slot);
-                    if (!stack.isEmpty()) recovered.add(stack);
+                    if (stack.isEmpty()) continue;
+                    recovered.add(stack);
+                    if (slot < inventory.items.size() || slot == Inventory.SLOT_OFFHAND) settlementItems.add(stack);
                 }
                 recovered.addAll(Ornaments.equipped(player));
                 var safe = new SafeInventory(player);
@@ -1797,13 +1801,20 @@ final class RaidServer {
                 inventory.setChanged();
             }
             objectives = completed.operations.extract(east, recovered);
-            if (!extracted.isEmpty() && completed.destination == RaidDestination.YARD
-                    && completed.operations.pending("cinder_key") && !team.cinderUnlocked) {
-                for (ItemStack stack : recovered) {
-                    if (!stack.is(Craftov.CINDER_KEY.get())) continue;
+            for (ItemStack stack : settlementItems) {
+                var recipe = manufacturing.bookRecipe(stack);
+                if (recipe != null && registerRecipe(recipe)) {
                     stack.shrink(1);
+                    newRecipes.add(recipe);
+                }
+            }
+            if (!extracted.isEmpty() && completed.destination == RaidDestination.YARD) {
+                if (completed.operations.pending(Operations.GUNSMITH)
+                        && takeRecovered(settlementItems, Manufacturing.gunsmithTable())) {
+                    objectives.put(Operations.GUNSMITH, 1);
+                } else if (completed.operations.pending("cinder_key")
+                        && takeRecovered(settlementItems, new ItemStack(Craftov.CINDER_KEY.get()))) {
                     objectives.put("cinder_key", 1);
-                    break;
                 }
             }
         }
@@ -1846,8 +1857,10 @@ final class RaidServer {
                 }
             }
             if (trainingReady) extracted.forEach(player -> advance(player, "personal_extract", 1));
-            syncQuests(recipient);
+            if (newRecipes.isEmpty()) syncQuests(recipient);
+            else notifyRecipes(recipient, newRecipes);
         }
+        fieldCrafts.clear();
         raid = null;
         ArenaWorld.discardEntities(arena);
         arena = null;
@@ -1858,13 +1871,19 @@ final class RaidServer {
         Craftov.LOG.info("Craftov raid {} ended: {}", completed.seed, success ? "extracted" : "squad lost");
     }
 
+    private static boolean takeRecovered(List<ItemStack> items, ItemStack target) {
+        for (ItemStack stack : items) {
+            if (!stack.is(target.getItem())) continue;
+            stack.shrink(1);
+            return true;
+        }
+        return false;
+    }
+
     void syncDatapacks(OnDatapackSyncEvent event) {
         if (team == null || event.getPlayer() != null || event.getPlayerList().getServer() != server) return;
-        QuestBook.install();
-        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            QuestBook.sync(team, player, false);
-            syncCraftingBook(player);
-        }
+        QuestBook.install(manufacturing);
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) QuestBook.sync(team, player, false);
     }
 
     void submitObjective(ServerPlayer player, String id, int choice) {
@@ -1934,9 +1953,14 @@ final class RaidServer {
         if (Operations.complete(team, order, uuid)) {
             if (order.personal()) updateTrainingCapacities(player);
             if (order.funds() > 0) team.credit(order.funds());
-            if (order.id().equals(Operations.OPEN)) manufacturing.giveStarter(player);
-            if (order.id().equals(Operations.BONDED)) {
-                server.getPlayerList().getPlayers().forEach(this::syncCraftingBook);
+            if (order.id().equals(Operations.OPEN)) {
+                registerRecipe(manufacturing.recipe(Manufacturing.STARTER));
+                manufacturing.giveStarterMaterials(player);
+            }
+            if (order.id().equals(Operations.GUNSMITH)) {
+                team.gunsmithInstalled = true;
+                team.setDirty();
+                server.getPlayerList().broadcastSystemMessage(Component.translatable("craftov.craft.gunsmith_unlocked"), false);
             }
             for (RaidConfig.Stack stack : order.supplies()) {
                 for (int remaining = stack.count(); remaining > 0;) {

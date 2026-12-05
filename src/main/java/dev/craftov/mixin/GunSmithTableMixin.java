@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class GunSmithTableMixin {
     @Inject(method = "doCraft", at = @At("HEAD"), cancellable = true)
     private void craftov$requireManagedRecipes(ResourceLocation id, Player player, CallbackInfo callback) {
-        if (player instanceof ServerPlayer serverPlayer && !player.isCreative()
+        if (player instanceof ServerPlayer serverPlayer
                 && Craftov.managesManufacturing(serverPlayer.getServer())) {
             callback.cancel();
             Craftov.showManagedGunsmith(serverPlayer);

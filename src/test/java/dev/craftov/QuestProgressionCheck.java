@@ -176,7 +176,7 @@ public final class QuestProgressionCheck {
 
         var third = Operations.order("mobility_3");
         require(!Operations.ready(team, third, player), "Mobility III must wait for Cinder Reach");
-        finish(team, Operations.order(Operations.CINDER));
+        finishWithPrerequisites(team, Operations.order(Operations.CINDER));
         require(Operations.ready(team, third, player), "Mobility III must open before Frostfield");
         require(!Operations.ready(team, third, teammate), "Mobility II must be completed personally");
         checkTrainingIronCost("mobility_3_iron", 24);
@@ -357,7 +357,7 @@ public final class QuestProgressionCheck {
         var fourth = Operations.order("carry_4");
         require(Operations.carryTrainingBonusGrams(team, player) == 12_500, "Load II must retain its original bonus");
         require(!Operations.ready(team, third, player), "Load III must wait for Cinder Reach");
-        finish(team, Operations.order(Operations.CINDER));
+        finishWithPrerequisites(team, Operations.order(Operations.CINDER));
         require(Operations.ready(team, third, player), "Load III must open after Cinder Reach unlocks");
         require(!Operations.ready(team, third, teammate), "Load II must be completed personally");
         var porkchops = Operations.objective("carry_3_food");
@@ -478,7 +478,7 @@ public final class QuestProgressionCheck {
                 require(Operations.ready(team, second, player), "Bonded Inspection must open Safe Upgrade II");
             } else if (order == second) {
                 require(!Operations.ready(team, third, player), "Safe Upgrade III must wait for Cinder Reach");
-                finish(team, Operations.order(Operations.CINDER));
+                finishWithPrerequisites(team, Operations.order(Operations.CINDER));
                 require(Operations.ready(team, third, player), "Cinder Reach must open Safe Upgrade III");
             }
         }

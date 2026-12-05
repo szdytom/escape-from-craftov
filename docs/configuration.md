@@ -48,9 +48,9 @@ Core 把食物默认堆叠上限压至 4，曲奇和干海带设为 16，以容�
 
 ## 制造配置
 
-构建时从 [tools/manufacturing.json](../tools/manufacturing.json) 生成 `data/craftov/craftov/manufacturing.json` 和六条普通工作台配方 `data/craftov/recipe/<id>.json`。改动配方 ID 会影响已有队伍的登记记录。
+构建时从 [tools/manufacturing.json](../tools/manufacturing.json) 生成 `data/craftov/craftov/manufacturing.json`。制造界面按 `station` 分类，`seconds_per_batch` 指定每批耗时，省略或设为 0 即时完成。改动配方 ID 会影响已有队伍的登记记录。
 
-自定义基地可以用 `stations` 指定工作台、配方索引、酿造台和枪械工作台相对基地原点的坐标。配方解锁与使用方式见[基地与成长](progression.md#制造)。
+自定义基地可以用 `stations.workbench` 指定制造入口相对基地原点的坐标。旧的 `index`、`brewing` 和 `gunsmith` 坐标用于迁移既有基地设施。配方解锁与使用方式见[基地与成长](progression.md#制造)。
 
 ## 负重配置
 

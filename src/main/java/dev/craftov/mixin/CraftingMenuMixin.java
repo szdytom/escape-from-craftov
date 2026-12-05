@@ -17,10 +17,6 @@ abstract class CraftingMenuMixin {
                     + "Lnet/minecraft/server/level/ServerPlayer;Lnet/minecraft/world/item/crafting/RecipeHolder;)Z"))
     private static boolean craftov$checkCraftingRecipe(ResultContainer result, Level level, ServerPlayer player,
                                                        RecipeHolder<?> recipe) {
-        if (player.isCreative() && Craftov.managesManufacturing(level.getServer())) {
-            result.setRecipeUsed(recipe);
-            return true;
-        }
         return Craftov.allowsPlayerCrafting(player, recipe.id()) && result.setRecipeUsed(level, player, recipe);
     }
 }

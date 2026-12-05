@@ -92,8 +92,17 @@ final class ArenaWorld {
         return footprints;
     }
 
+    enum ArmoryPrize {
+        NONE, GUNSMITH, KEY;
+
+        static ArmoryPrize forTeam(TeamData team) {
+            if (team.cinderUnlocked || !Operations.complete(team, Operations.BONDED)) return NONE;
+            return team.gunsmithInstalled ? KEY : GUNSMITH;
+        }
+    }
+
     static Site placeSites(ServerLevel level, RaidConfig config, RaidDestination destination,
-                           RaidLayout.Layout layout, long seed, int squadSize, boolean includeKey,
+                           RaidLayout.Layout layout, long seed, int squadSize, ArmoryPrize armoryPrize,
                            List<RaidConfig.Stack> starterKit, ManufacturingLoot manufacturing) {
         var random = new Random(seed);
         var district = config.district(destination);
@@ -131,7 +140,7 @@ final class ArenaWorld {
                             new RaidConfig.Stack(RaidConfig.Kind.ITEM,
                                     ResourceLocation.withDefaultNamespace("chorus_fruit"), wardenSupplies ? 1 : 2));
                 }
-                fill(level, config.rules(), district.loot().get(lootRole), prize, destination, includeKey, guaranteed,
+                fill(level, config.rules(), district.loot().get(lootRole), prize, destination, armoryPrize, guaranteed,
                         pos, random, manufacturing, source, lootRole);
                 if (wardenSupplies) wardenCache = pos;
             }
@@ -161,7 +170,7 @@ final class ArenaWorld {
         for (var parcel : layout.parcels()) {
             var structures = ArenaDevelopments.place(level, parcel, seed);
             for (int i = 0; i < structures.loot().size(); i++) {
-                fill(level, config.rules(), district.loot().get(parcel.district()), false, destination, false,
+                fill(level, config.rules(), district.loot().get(parcel.district()), false, destination, ArmoryPrize.NONE,
                         List.of(), structures.loot().get(i), random, manufacturing,
                         i == 0 ? ManufacturingLoot.parcel(layout, parcel) : null, parcel.district());
             }
@@ -180,7 +189,7 @@ final class ArenaWorld {
                 if (!level.isEmptyBlock(cache)) throw new IllegalStateException("Blocked bridge cache at " + cache);
                 level.setBlock(cache, SearchableCrates.LOOT_CRATE.get().defaultBlockState(), Block.UPDATE_CLIENTS);
                 var role = RaidLayout.district(cache.getX());
-                fill(level, config.rules(), district.loot().get(role), false, destination, false, List.of(), cache,
+                fill(level, config.rules(), district.loot().get(role), false, destination, ArmoryPrize.NONE, List.of(), cache,
                         furnishingsRandom, manufacturing, null, role);
             }
         }
@@ -198,7 +207,7 @@ final class ArenaWorld {
         if (camp != null) {
             var role = RaidLayout.Role.SERVICE;
             for (var barrel : camp.place(level)) {
-                fill(level, config.rules(), district.loot().get(role), false, destination, false, List.of(), barrel,
+                fill(level, config.rules(), district.loot().get(role), false, destination, ArmoryPrize.NONE, List.of(), barrel,
                         random, manufacturing, null, role);
             }
         }
@@ -233,7 +242,7 @@ final class ArenaWorld {
     }
 
     private static void fill(ServerLevel level, RaidConfig.Rules rules, RaidConfig.DistrictLoot districtLoot,
-                             boolean prize, RaidDestination destination, boolean includeKey,
+                             boolean prize, RaidDestination destination, ArmoryPrize armoryPrize,
                              List<RaidConfig.Stack> guaranteed, BlockPos pos, Random random,
                              ManufacturingLoot manufacturing, Manufacturing.Source source, RaidLayout.Role role) {
         if (!(level.getBlockEntity(pos) instanceof LootCrate crate)) {
@@ -247,7 +256,11 @@ final class ArenaWorld {
         }
         var supplies = manufacturing.forCrate(source, role, crate.getBlockState(), pos);
         if (prize && destination == RaidDestination.YARD) {
-            if (includeKey) contents.add(new ItemStack(Craftov.CINDER_KEY.get()));
+            switch (armoryPrize) {
+                case GUNSMITH -> contents.add(Manufacturing.gunsmithTable());
+                case KEY -> contents.add(new ItemStack(Craftov.CINDER_KEY.get()));
+                case NONE -> { }
+            }
             rules.addLoot(contents, new RaidConfig.Stack(RaidConfig.Kind.ITEM, rules.cargo(), 1).create());
         }
         int protectedSlots = contents.size();
