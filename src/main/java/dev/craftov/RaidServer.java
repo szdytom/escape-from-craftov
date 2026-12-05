@@ -133,6 +133,7 @@ final class RaidServer {
         Vec3 logoutPosition;
         long reconnectUntil;
         List<Carried> waiting = List.of();
+        int downs;
         RaidRevive revive;
         Vec3 downedPosition;
         ItemStack downedCursor = ItemStack.EMPTY;
@@ -910,7 +911,7 @@ final class RaidServer {
     private void down(ServerPlayer player, Member member) {
         stopRescuing(player, "unavailable");
         member.status = Status.DOWNED;
-        member.revive = new RaidRevive(server.getTickCount());
+        member.revive = new RaidRevive(server.getTickCount(), member.downs++);
         member.downedPosition = player.isInLava() ? member.lastSafe : player.position();
         member.downedCursor = player.containerMenu.getCarried();
         player.containerMenu.setCarried(ItemStack.EMPTY);
@@ -1060,10 +1061,12 @@ final class RaidServer {
     private RaidMapPlayers.Rescue rescueProgress(UUID player, int now) {
         Member member = raid.members.get(player);
         if (member != null && member.revive != null && member.revive.rescuer() != null) {
-            return new RaidMapPlayers.Rescue(player, member.revive.rescueTicks(now));
+            return new RaidMapPlayers.Rescue(player, member.revive.rescueTicks(now), member.revive.durationTicks());
         }
         var target = rescueTarget(player);
-        return target == null ? null : new RaidMapPlayers.Rescue(target.getKey(), target.getValue().revive.rescueTicks(now));
+        if (target == null) return null;
+        RaidRevive revive = target.getValue().revive;
+        return new RaidMapPlayers.Rescue(target.getKey(), revive.rescueTicks(now), revive.durationTicks());
     }
 
     private void stopRescuing(ServerPlayer player, String reason) {

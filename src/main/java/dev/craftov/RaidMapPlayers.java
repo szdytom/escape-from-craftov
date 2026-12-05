@@ -11,13 +11,13 @@ import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 record RaidMapPlayers(List<Marker> markers, Rescue rescue) implements CustomPacketPayload {
-    static final Type<RaidMapPlayers> TYPE = new Type<>(Craftov.id("raid_map_players_v3"));
+    static final Type<RaidMapPlayers> TYPE = new Type<>(Craftov.id("raid_map_players_v4"));
     static final StreamCodec<FriendlyByteBuf, RaidMapPlayers> CODEC =
             StreamCodec.ofMember(RaidMapPlayers::write, RaidMapPlayers::read);
 
     record Marker(UUID player, String name, double x, double z, boolean dead, boolean downed, int downedTicks) {}
 
-    record Rescue(UUID target, int ticks) {}
+    record Rescue(UUID target, int remainingTicks, int durationTicks) {}
 
     @Override
     public Type<RaidMapPlayers> type() {
@@ -41,7 +41,8 @@ record RaidMapPlayers(List<Marker> markers, Rescue rescue) implements CustomPack
         }
         buffer.writeNullable(rescue, (out, progress) -> {
             out.writeUUID(progress.target);
-            out.writeVarInt(progress.ticks);
+            out.writeVarInt(progress.remainingTicks);
+            out.writeVarInt(progress.durationTicks);
         });
     }
 
@@ -53,7 +54,7 @@ record RaidMapPlayers(List<Marker> markers, Rescue rescue) implements CustomPack
             markers.add(new Marker(buffer.readUUID(), buffer.readUtf(64),
                     buffer.readDouble(), buffer.readDouble(), buffer.readBoolean(), buffer.readBoolean(), buffer.readVarInt()));
         }
-        Rescue rescue = buffer.readNullable(in -> new Rescue(in.readUUID(), in.readVarInt()));
+        Rescue rescue = buffer.readNullable(in -> new Rescue(in.readUUID(), in.readVarInt(), in.readVarInt()));
         return new RaidMapPlayers(List.copyOf(markers), rescue);
     }
 }

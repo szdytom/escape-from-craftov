@@ -3,17 +3,19 @@ package dev.craftov;
 import java.util.UUID;
 
 final class RaidRevive {
-    static final int DOWNED_TICKS = 90 * 20;
-    static final int RESCUE_TICKS = 90;
     static final double RANGE = 3;
     static final float REVIVED_HEALTH = 4;
+    private static final int MAX_PENALTY_STEPS = 3;
 
     private final int expiresAt;
+    private final int durationTicks;
     private UUID rescuer;
     private int completesAt;
 
-    RaidRevive(int now) {
-        expiresAt = now + DOWNED_TICKS;
+    RaidRevive(int now, int previousDowns) {
+        int penaltySteps = Math.min(previousDowns, MAX_PENALTY_STEPS);
+        expiresAt = now + (90 - 15 * penaltySteps) * 20;
+        durationTicks = 90 + 30 * penaltySteps;
     }
 
     int downedTicks(int now) {
@@ -28,10 +30,14 @@ final class RaidRevive {
         return rescuer;
     }
 
+    int durationTicks() {
+        return durationTicks;
+    }
+
     boolean start(UUID player, int now) {
         if (rescuer != null || downedTicks(now) == 0) return false;
         rescuer = player;
-        completesAt = now + RESCUE_TICKS;
+        completesAt = now + durationTicks;
         return true;
     }
 

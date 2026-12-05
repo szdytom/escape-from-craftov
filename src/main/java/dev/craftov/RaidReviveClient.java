@@ -179,7 +179,7 @@ final class RaidReviveClient {
             Component label = downed() ? Component.translatable("revive.craftov.being_rescued")
                     : Component.translatable("revive.craftov.rescuing", casualty.name());
             int width = Math.max(102, drawPanel(graphics, client, x, y, label, TEXT));
-            float progress = 1 - Math.max(0, rescue.ticks() - age) / RaidRevive.RESCUE_TICKS;
+            float progress = 1 - Math.max(0, rescue.remainingTicks() - age) / rescue.durationTicks();
             int start = x - width / 2;
             graphics.fill(start, y + 11, start + width, y + 14, PANEL);
             graphics.fill(start, y + 11, start + Math.round(width * Math.min(1, progress)), y + 14, AMBER);
