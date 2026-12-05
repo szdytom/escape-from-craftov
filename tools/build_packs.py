@@ -1138,7 +1138,7 @@ def build(destination, world_preset=None):
                 variants[f"searchable_crates:{kind}_crate"] = {"table": f"craftov:cinder/{key}_{kind}"}
             add_manufacturing_loot(gameplay[f"{path}_material.json"], 1.0, supplies)
             ammo_choices = {
-                "SERVICE": [ammo("9mm", 24), ammo("9mm", 36)],
+                "SERVICE": [ammo("9mm", 24), ammo("9mm", 36), ammo("45acp", 20), ammo("50ae", 15)],
                 "FREIGHT": [ammo("9mm", 36), ammo("762x39", 28), ammo("556x45", 30)],
                 "BONDED": [ammo("762x39", 36), ammo("556x45", 42), ammo("30_06", 12)],
             }[role]
