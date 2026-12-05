@@ -62,6 +62,7 @@ import net.minecraft.world.entity.animal.PolarBear;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.food.FoodConstants;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.context.UseOnContext;
@@ -1335,7 +1336,8 @@ final class RaidServer {
         member.status = Status.DEAD;
         member.deathPosition = player.serverLevel() == arena && ArenaWorld.inside(raid.destination, player.position())
                 ? player.position() : position;
-        player.setHealth(player.getMaxHealth());
+        // A player whose death was canceled needs positive health to spectate.
+        if (player.getHealth() <= 0) player.setHealth(1);
         player.setRemainingFireTicks(0);
         cancelCountdown();
         spectate(player);
@@ -1664,7 +1666,12 @@ final class RaidServer {
             var player = squad.get(index);
             player.closeContainer();
             enterRaid(player, Vec3.atBottomCenterOf(next.site.spawns().get(index)));
-            restoreHealth(player);
+            clearRaidEffects(player);
+            player.setHealth(player.getMaxHealth());
+            var food = player.getFoodData();
+            food.setFoodLevel(FoodConstants.MAX_FOOD);
+            food.setSaturation(FoodConstants.START_SATURATION);
+            food.setExhaustion(0);
         }
         Craftov.LOG.info("Craftov {} raid {} started with {} participants and {} enemy positions",
                 next.destination, next.seed, squad.size(), next.site.encounters().size());
@@ -1995,9 +2002,7 @@ final class RaidServer {
 
     private void returnToBase(ServerPlayer player) {
         training(player, false);
-        restoreHealth(player);
-        player.getFoodData().setFoodLevel(20);
-        player.getFoodData().setSaturation(5);
+        clearRaidEffects(player);
         player.getFoodData().setExhaustion(0);
         move(player, base, Vec3.atBottomCenterOf(config.base().spawn()), GameType.SURVIVAL);
     }
@@ -2060,8 +2065,7 @@ final class RaidServer {
         }
     }
 
-    private static void restoreHealth(ServerPlayer player) {
-        player.setHealth(player.getMaxHealth());
+    private static void clearRaidEffects(ServerPlayer player) {
         for (var effect : List.copyOf(player.getActiveEffects())) {
             if (!effect.getEffect().is(WeightContent.LOAD_BOOST.getKey())) player.removeEffect(effect.getEffect());
         }

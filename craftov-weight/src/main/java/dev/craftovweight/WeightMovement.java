@@ -23,8 +23,10 @@ public final class WeightMovement {
             long carried = rules.carriedGrams(player);
             var thresholds = rules.thresholds(player);
             if (!CraftovWeight.isMovementExempt(player)) stage = thresholds.stage(carried);
-            exhaustion = rules.hungerExhaustionPerBlock() * Math.min(1, (double) carried / thresholds.immobile())
-                    * player.getAttributeValue(WeightContent.LOAD_EXERTION);
+            if (!CraftovWeight.isHungerExempt(player)) {
+                exhaustion = rules.hungerExhaustionPerBlock() * Math.min(1, (double) carried / thresholds.immobile())
+                        * player.getAttributeValue(WeightContent.LOAD_EXERTION);
+            }
         }
         WeightHunger.update(player, exhaustion);
         var tier = rules.tier(stage);

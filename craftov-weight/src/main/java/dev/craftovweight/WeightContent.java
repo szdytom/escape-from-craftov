@@ -51,7 +51,8 @@ public final class WeightContent {
             () -> new InstantenousMobEffect(MobEffectCategory.HARMFUL, 0xC58C55) {
                 @Override
                 public boolean applyEffectTick(LivingEntity entity, int amplifier) {
-                    if (entity instanceof ServerPlayer player && WeightMovement.appliesTo(player)) {
+                    if (entity instanceof ServerPlayer player && WeightMovement.appliesTo(player)
+                            && !CraftovWeight.isHungerExempt(player)) {
                         var food = player.getFoodData();
                         int remaining = Math.max(0, food.getFoodLevel() - 2);
                         food.setFoodLevel(remaining);

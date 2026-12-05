@@ -23,6 +23,7 @@ public final class CraftovWeight {
     public static final String ID = "craftov_weight";
     private static final List<Function<Player, ? extends Iterable<ItemStack>>> EQUIPMENT_SOURCES = new ArrayList<>();
     private static final List<Predicate<ServerPlayer>> MOVEMENT_EXEMPTIONS = new ArrayList<>();
+    private static final List<Predicate<ServerPlayer>> HUNGER_EXEMPTIONS = new ArrayList<>();
     private static WeightRules rules;
 
     public CraftovWeight(IEventBus modBus) {
@@ -48,6 +49,17 @@ public final class CraftovWeight {
 
     public static void addMovementExemption(Predicate<ServerPlayer> exemption) {
         MOVEMENT_EXEMPTIONS.add(exemption);
+    }
+
+    public static void addHungerExemption(Predicate<ServerPlayer> exemption) {
+        HUNGER_EXEMPTIONS.add(exemption);
+    }
+
+    static boolean isHungerExempt(ServerPlayer player) {
+        for (var exemption : HUNGER_EXEMPTIONS) {
+            if (exemption.test(player)) return true;
+        }
+        return false;
     }
 
     /** Returns the total weight of this stack using the active server's rules. Call on the server thread. */

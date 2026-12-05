@@ -82,6 +82,7 @@ public final class Craftov {
                 RefinedStorageApi.INSTANCE.getStorageTypeRegistry().register(id("stack_disk"), StackDiskStorage.TYPE)));
         CraftovWeight.addEquipmentSource(Ornaments::equipped);
         CraftovWeight.addMovementExemption(GAME::atBase);
+        CraftovWeight.addHungerExemption(GAME::atBase);
         modBus.addListener(EventPriority.LOWEST, Craftov::setStackSizes);
         LootRaritySelectors.register();
         EnemySupport.register(modBus);
@@ -181,6 +182,10 @@ public final class Craftov {
 
     public static boolean isDowned(ServerPlayer player) {
         return GAME.isDowned(player);
+    }
+
+    public static boolean isAtBase(ServerPlayer player) {
+        return GAME.atBase(player);
     }
 
     public static boolean permanentAnvil(Level level, BlockPos pos) {
