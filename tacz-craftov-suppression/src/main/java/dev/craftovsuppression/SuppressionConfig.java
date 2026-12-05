@@ -15,7 +15,7 @@ final class SuppressionConfig {
 
     static {
         var server = new ModConfigSpec.Builder();
-        ENABLED = server.comment("Detect and send TaCZ bullet near misses.")
+        ENABLED = server.comment("Enable TaCZ bullet near-miss detection and suppression from bullet hits and near misses.")
                 .define("enabled", true);
         RADIUS = server.comment("Maximum distance from the player's eyes to a passing bullet, in blocks.")
                 .defineInRange("radius", Suppression.DEFAULT_RADIUS, 0.25, 8.0);

@@ -98,13 +98,20 @@ public final class Suppression {
         return signaled;
     }
 
+    static void onBulletHit(ServerPlayer player) {
+        if (SuppressionConfig.SERVER.isLoaded() && SuppressionConfig.ENABLED.get()
+                && player.serverLevel().getGameRules().getInt(INTENSITY) > 0 && canReceive(player)) {
+            PENDING.put(player, 1.0f);
+        }
+    }
+
     private static boolean canReceive(ServerPlayer player) {
         return player.isAlive() && !player.isSpectator() && player.connection.hasChannel(Impulse.TYPE);
     }
 
     private static void flush(ServerTickEvent.Post event) {
         if (PENDING.isEmpty()) return;
-        // Multiple rounds in a tick share a packet. Keep the closest near miss.
+        // Multiple rounds in a tick share a packet carrying the strongest impulse.
         int intensity = Mth.clamp(event.getServer().getGameRules().getInt(INTENSITY), 0, MAX_INTENSITY);
         PENDING.forEach((player, strength) -> {
             if (intensity > 0 && canReceive(player)) {

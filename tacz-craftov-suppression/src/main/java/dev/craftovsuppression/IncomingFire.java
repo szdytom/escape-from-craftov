@@ -57,12 +57,15 @@ public final class IncomingFire {
 
     private static void onDamage(LivingDamageEvent.Post event) {
         var source = event.getSource();
-        if (!(event.getEntity() instanceof ServerPlayer player) || !canReceive(player)
+        if (!(event.getEntity() instanceof ServerPlayer player)
                 || !(source.getDirectEntity() instanceof EntityKineticBullet bullet)
                 || source.is(DamageTypeTags.IS_EXPLOSION)) return;
 
         float damage = event.getNewDamage() + event.getReduction(DamageContainer.Reduction.ABSORPTION);
         if (damage <= 0.0f) return;
+
+        Suppression.onBulletHit(player);
+        if (!canReceive(player)) return;
         float yaw = incomingYaw(bullet.getDeltaMovement());
         if (Float.isFinite(yaw)) keepStrongest(HITS, player, new Shot(bullet.getId(), yaw, damage));
     }

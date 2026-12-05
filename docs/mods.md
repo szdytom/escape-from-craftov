@@ -36,6 +36,6 @@ Craftov Core 实现行动、基地菜单、共享进度和四类敌人。敌人�
 - [Craftov Rarity Overrider](../craftov-rarity-overrider/README.md) 提供原版物品稀有度的数据包覆盖规则和背包彩边。
 - [Lootbeams Craftov Fork](../lootbeams-craftov-fork/README.md) 为地面掉落物显示稀有度光柱和标签。
 - [Trade UI](../trade-ui/README.md)：商店界面和服务端交易 API。
-- [TaCZ Craftov Suppression](../tacz-craftov-suppression/README.md) 为掠过玩家的 TaCZ 子弹添加短暂的画面暗角、模糊和色散。
+- [TaCZ Craftov Suppression](../tacz-craftov-suppression/README.md) 为 TaCZ 子弹命中和擦过玩家时添加短暂的画面暗角、模糊和色散。
 
 玩家通常不需要配置这些独立模组。想调整规则时，从[配置参考](configuration.md)进入对应主题。

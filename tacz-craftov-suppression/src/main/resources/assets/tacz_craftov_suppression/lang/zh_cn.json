@@ -1,5 +1,5 @@
 {
   "gamerule.craftovSuppressionIntensity": "TaCZ 压制视效强度",
-  "gamerule.craftovSuppressionIntensity.description": "调整擦弹视效的整体强度，范围为 0 至 255。设为 0 即关闭，默认为 127。",
+  "gamerule.craftovSuppressionIntensity.description": "调整中弹和擦弹压制视效的整体强度，范围为 0 至 255。设为 0 即关闭，默认为 127。",
   "attribute.name.tacz_craftov_suppression.direction_hint": "来弹方向提示"
 }
