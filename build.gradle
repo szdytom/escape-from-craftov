@@ -124,6 +124,13 @@ def checkGunnerReaction = tasks.register('checkGunnerReaction', JavaExec) {
     mainClass = 'dev.craftov.GunnerReactionCheck'
 }
 
+tasks.register('simulateCrossbowAim', JavaExec) {
+    group = 'verification'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.craftov.CrossbowAimCheck'
+    maxHeapSize = '512m'
+}
+
 def checkQuestProgression = tasks.register('checkQuestProgression', JavaExec) {
     group = 'verification'
     classpath = sourceSets.test.runtimeClasspath
@@ -197,6 +204,7 @@ tasks.withType(AbstractArchiveTask).configureEach {
 
 tasks.named('jar') {
     from('LICENSE')
+    from('third-party/licenses/LGPL-3.0.txt') { into 'META-INF/licenses/BlockOrchestra' }
 }
 
 def worldPresetDir = layout.buildDirectory.dir('generated/craftovPreset')

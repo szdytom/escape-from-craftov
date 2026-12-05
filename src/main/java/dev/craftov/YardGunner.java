@@ -140,7 +140,7 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
                 case SHOTGUN -> standard.withWeapon(9, 14, 16, 1, 12, 50, 5);
                 case BOLT_ACTION -> standard.withWeapon(standard.preferredRange, standard.fireRange,
                         24, 1, 22, 60, 2);
-                case CROSSBOW -> standard.withWeapon(17, 28, 12, 1, 10, 0, 0);
+                case CROSSBOW -> standard.withWeapon(standard.acquisitionRange * 2 / 3, standard.sight, 12, 1, 10, 0, 0);
                 case ROCKET -> new Tactics(55, 46, 49, 48, 22, 34, 26, 1, 65, 68, 1.5F, 28,
                         standard.reactionSpeed);
             };
@@ -281,6 +281,11 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
         getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(tactics.sight);
         setHealth(profile.health());
         setItemInHand(InteractionHand.MAIN_HAND, weapon.createWeapon(registryAccess(), getRandom()));
+        if (weapon instanceof RaidConfig.Crossbow) {
+            var tier = CrossbowLoadout.at(level().dimension(), encounter.pos().getX());
+            var arrow = tier == null ? new ItemStack(Items.ARROW) : tier.equip(getMainHandItem(), registryAccess(), getRandom());
+            inventory.addItem(arrow.copyWithCount(RaidConfig.crossbowArrowBudget(getRandom())));
+        }
         setDropChance(EquipmentSlot.MAINHAND, 0);
         if (isBomber()) {
             inventory.setItem(BOMBER_WEAPON_SLOT, new ItemStack(Items.CROSSBOW));
@@ -561,12 +566,15 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
     }
 
     private boolean isEligible(LivingEntity entity) {
+        if (entity == null || !entity.isAlive()) return false;
+        if (getMainHandItem().is(Items.CROSSBOW)
+                && !CrossbowLoadout.canTargetWithArrow(carriedArrows(), entity.hasEffect(MobEffects.LEVITATION))) return false;
         if (entity instanceof PolarBear bear) {
             var data = getPersistentData();
-            return bear.isAlive() && bear.getTarget() == this && data.hasUUID(BEAR_AGGRESSOR)
+            return bear.getTarget() == this && data.hasUUID(BEAR_AGGRESSOR)
                     && data.getUUID(BEAR_AGGRESSOR).equals(bear.getUUID());
         }
-        if (entity == null || !entity.isAlive() || !ArenaWorld.inside(entity.position())) return false;
+        if (!ArenaWorld.inside(entity.position())) return false;
         if (entity instanceof Player player) return !player.isSpectator() && !player.isCreative()
                 && !(player instanceof net.minecraft.server.level.ServerPlayer serverPlayer && Craftov.isDowned(serverPlayer))
                 && outsideShelter(player.position(), 19);
@@ -626,7 +634,16 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
 
     @Override
     public ItemStack getProjectile(ItemStack stack) {
-        return stack.is(Items.CROSSBOW) ? new ItemStack(Items.ARROW) : super.getProjectile(stack);
+        if (!stack.is(Items.CROSSBOW)) return super.getProjectile(stack);
+        var arrows = carriedArrows();
+        return arrows.isEmpty() ? new ItemStack(Items.ARROW) : arrows.copyWithCount(1);
+    }
+
+    ItemStack carriedArrows() {
+        for (ItemStack stack : inventory.getItems()) {
+            if (stack.is(Items.ARROW) || stack.is(Items.TIPPED_ARROW)) return stack;
+        }
+        return ItemStack.EMPTY;
     }
 
     @Override
@@ -1524,6 +1541,36 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
             return isUsingItem() && getUsedItemHand() == InteractionHand.MAIN_HAND && getUseItem().is(Items.CROSSBOW);
         }
 
+        private void repositionForShot(LivingEntity target) {
+            if (tickCount >= nextMove) {
+                nextMove = tickCount + 15;
+                moveAround(target, false);
+            }
+            nextShot = tickCount + 4;
+        }
+
+        private boolean fireArrow(CrossbowItem crossbow, ItemStack held, Vec3 aim, LivingEntity target) {
+            var muzzle = getEyePosition().add(0, CrossbowAim.MUZZLE_OFFSET, 0);
+            var movement = target.getKnownMovement();
+            if (target.onGround()) movement = movement.multiply(1, 0, 1);
+            var shot = CrossbowAim.solve(muzzle, aim, movement);
+            if (shot == null) return false;
+            var start = muzzle;
+            var velocity = shot.direction().scale(CrossbowAim.SPEED);
+            for (int tick = 0; tick < shot.ticks(); tick++) {
+                var end = start.add(velocity.scale(Math.min(1, shot.ticks() - tick)));
+                if (!clearSight(start, end) || !clearOfAllies(start, end)) return false;
+                start = end;
+                velocity = CrossbowAim.FLIGHT.nextVelocity(velocity);
+            }
+            // With a target argument vanilla replaces these angles with its mob aim heuristic.
+            setYHeadRot(shot.yaw());
+            setXRot(shot.pitch());
+            crossbow.performShooting(level(), YardGunner.this, InteractionHand.MAIN_HAND, held,
+                    CrossbowAim.SPEED, CrossbowAim.INACCURACY, null);
+            return true;
+        }
+
         @Override
         public void tick() {
             LivingEntity target = getTarget();
@@ -1586,11 +1633,7 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
             Vec3 aim = target.getBoundingBox().getCenter().add(0, 0.27, 0);
             if (!clearSight(eye, aim)) aim = target.getEyePosition();
             if (!clearSight(eye, aim) || !clearOfAllies(eye, aim)) {
-                if (tickCount >= nextMove) {
-                    nextMove = tickCount + 15;
-                    moveAround(target, false);
-                }
-                nextShot = tickCount + 4;
+                repositionForShot(target);
                 return;
             }
 
@@ -1599,7 +1642,10 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
                     if (!isUsingItem()) startUsingItem(InteractionHand.MAIN_HAND);
                     return;
                 }
-                crossbow.performShooting(level(), YardGunner.this, InteractionHand.MAIN_HAND, held, 2.2F, 2, target);
+                if (!fireArrow(crossbow, held, aim, target)) {
+                    repositionForShot(target);
+                    return;
+                }
                 reaction.fired(tickCount);
                 swing(InteractionHand.MAIN_HAND);
                 nextShot = tickCount + tactics.shotInterval;

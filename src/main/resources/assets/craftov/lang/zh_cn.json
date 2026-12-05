@@ -15,6 +15,7 @@
   "entity.craftov.warden_escort": "炉监护卫",
   "entity.craftov.bomber": "炸弹人",
   "entity.craftov.mercenary": "雇佣兵",
+  "item.craftov.levitation_arrow": "飘浮之箭",
   "item.craftov.warden_key": "炉监钥匙",
   "message.craftov.warden_cache_locked": "侧室物资箱已上锁。手持炉监钥匙右键开启。",
   "generator.craftov.escape_from_craftov": "Escape from Craftov",

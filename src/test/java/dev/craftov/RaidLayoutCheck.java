@@ -220,8 +220,15 @@ public final class RaidLayoutCheck {
         }
         boolean cinder = layout.terrain().cinder();
         var districts = RaidPatrols.mercenaryDistricts(cinder, squadSize);
-        var patrols = RaidPatrols.plan(layout, start, exits, sites, districts, pos -> true);
-        require(patrols.size() == RaidPatrols.QUOTA, seed,
+        var patrols = RaidPatrols.plan(layout, start, exits, sites, districts, new java.util.Random(seed), pos -> true);
+        int archers = 0;
+        for (var region : List.of(RaidLayout.Role.SERVICE, RaidLayout.Role.FREIGHT, RaidLayout.Role.BONDED)) {
+            int count = (int) patrols.stream().filter(p -> p.kind() == RaidPatrols.Kind.ARCHER
+                    && RaidLayout.district(p.pos().getX()) == region).count();
+            require(cinder ? count == 3 || count == 4 : count == 0, seed, "Wrong extra archer count in " + region + ": " + count);
+            archers += count;
+        }
+        require(patrols.size() == RaidPatrols.QUOTA + archers, seed,
                 "Road network supports only " + patrols.size() + " patrol gunners, Cinder=" + cinder + ", players=" + squadSize);
         var groupSizes = new HashMap<Integer, Integer>();
         var mercenaries = new HashMap<Integer, RaidPatrols.Patrol>();
@@ -263,6 +270,9 @@ public final class RaidLayoutCheck {
                 int minimum = Math.min(patrol.pos().getX(), other.pos().getX()) < RaidLayout.FREIGHT_START
                         ? RaidPatrols.WEST_SPACING : RaidPatrols.SPACING;
                 if (size == 2 || groupSizes.get(other.group()) == 2) minimum = RaidPatrols.SITE_CLEARANCE;
+                if (patrol.kind() == RaidPatrols.Kind.ARCHER || other.kind() == RaidPatrols.Kind.ARCHER) {
+                    minimum = RaidPatrols.ARCHER_SPACING;
+                }
                 require(RaidEncounters.horizontalDistanceSquared(patrol.pos(), other.pos()) >= minimum * minimum,
                         seed, "Patrols are too close horizontally");
             }

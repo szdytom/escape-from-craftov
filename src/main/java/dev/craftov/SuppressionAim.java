@@ -50,6 +50,10 @@ record SuppressionAim(double speed, double gravity, double drag) {
     }
 
     Trajectory trajectory(Vec3 muzzle, Vec3 passingPoint, Vec3 inheritedMotion) {
+        return trajectory(muzzle, passingPoint, inheritedMotion, 20);
+    }
+
+    Trajectory trajectory(Vec3 muzzle, Vec3 passingPoint, Vec3 inheritedMotion, int maxTicks) {
         Vec3 offset = passingPoint.subtract(muzzle);
         double travel = 0;
         double velocity = 1;
@@ -57,7 +61,7 @@ record SuppressionAim(double speed, double gravity, double drag) {
         Vec3 corrected = offset;
         // TaCZ moves the bullet first, then applies drag and gravity. Find the first tick
         // when the bullet can reach the passing point and refine the aim within that tick.
-        for (int tick = 0; tick < 20; tick++) {
+        for (int tick = 0; tick < maxTicks; tick++) {
             double nextTravel = travel + velocity;
             Vec3 next = corrected.add(0, fallSpeed, 0).subtract(inheritedMotion.scale(velocity));
             if (next.lengthSqr() <= speed * speed * nextTravel * nextTravel) {

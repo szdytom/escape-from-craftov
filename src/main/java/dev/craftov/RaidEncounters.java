@@ -13,6 +13,8 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.phys.Vec3;
 
 final class RaidEncounters {
+    private static final RaidConfig.Enemy CINDER_ARCHER = new RaidConfig.Enemy(RaidConfig.Threat.MARKSMAN,
+            "Cinder Crossbowman", 22, 1, List.of(new RaidConfig.Crossbow(1)), 1);
     record Post(RaidLayout.Building building, List<BlockPos> markers, List<BlockPos> route) {}
     private record Group(List<BlockPos> positions, List<BlockPos> route, int floor, boolean building) {}
     enum Duty { REGULAR, BELL_SENTRY, BRIDGE_GUARD, BRIDGE_SENTRY, FURNACE_WARDEN, WARDEN_ESCORT, BOMBER, MERCENARY,
@@ -106,10 +108,11 @@ final class RaidEncounters {
         }
         var mercenary = config.rules().loadouts().get(RaidConfig.Loadout.MERCENARY);
         var mercenaryDistricts = mercenary == null ? List.<RaidLayout.Role>of() : RaidPatrols.mercenaryDistricts(cinder, squadSize);
-        var patrols = RaidPatrols.plan(layout, deployment, exits, result.stream().map(Encounter::pos).toList(), mercenaryDistricts,
+        var patrols = RaidPatrols.plan(layout, deployment, exits, result.stream().map(Encounter::pos).toList(), mercenaryDistricts, random,
                 pos -> isWalkable(level, pos));
-        if (patrols.size() < RaidPatrols.QUOTA) {
-            Craftov.LOG.warn("Planned {} of {} requested road patrol gunners", patrols.size(), RaidPatrols.QUOTA);
+        long basePatrols = patrols.stream().filter(p -> p.kind() != RaidPatrols.Kind.ARCHER).count();
+        if (basePatrols < RaidPatrols.QUOTA) {
+            Craftov.LOG.warn("Planned {} of {} requested road patrol gunners", basePatrols, RaidPatrols.QUOTA);
         }
         var seenGroups = new HashSet<Integer>();
         var pairedGroups = new HashSet<Integer>();
@@ -124,6 +127,11 @@ final class RaidEncounters {
                 result.add(new Encounter(mercenary, YardGunner.Faction.RAIDERS, patrol.pos(), patrol.route(),
                         minX(role), maxX(role), patrol.group(), deployment, Duty.MERCENARY, null, null));
                 mercenaryCount++;
+                continue;
+            }
+            if (patrol.kind() == RaidPatrols.Kind.ARCHER) {
+                result.add(new Encounter(CINDER_ARCHER, faction(role), patrol.pos(), patrol.route(),
+                        minX(role), maxX(role), patrol.group(), deployment, Duty.REGULAR, null, null));
                 continue;
             }
             boolean paired = pairedGroups.contains(patrol.group());

@@ -29,6 +29,8 @@ Iris 的官方 JAR 标为 `1.8.12-snapshot+mc1.21.1-local`。表中提交与发�
 
 ## 内嵌组件
 
+Craftov 的 NPC 弩手使用 szdytom 的 BlockOrchestra 弩射表。射表按 [LGPL-3.0](third-party/licenses/LGPL-3.0.txt) 分发。[上游射表和生成器对应版本](https://github.com/szdytom/BlockOrchestra/tree/5921208e56c385342a64363ac2bd36a3dae6daca) · [箭矢运动公式](https://github.com/szdytom/BlockOrchestra/blob/5921208e56c385342a64363ac2bd36a3dae6daca/docs/arrow.md)
+
 TaCZ Craftov Suppression 的着色器使用了 TaCZ Fixes 的 MIT 授权代码。原项目署名与许可随附属模组 JAR 和源码 JAR 提供。 [上游着色器](https://github.com/3SCR1P7/TaczFixes/blob/6545a07050633659bdf560f30c54b7b668f91415/src/main/resources/assets/taczfixes/shaders/core/suppress_blur.fsh) · [MIT 署名和许可](tacz-craftov-suppression/LICENSE-MIT)
 
 | 所在 JAR | 组件和许可 |

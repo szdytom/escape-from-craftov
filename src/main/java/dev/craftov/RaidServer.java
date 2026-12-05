@@ -1200,8 +1200,11 @@ final class RaidServer {
             var direct = event.getSource().getDirectEntity();
             raid.operations.kill(encounter, gunner.blockPosition(), direct instanceof EntityKineticBullet bullet ? bullet.getGunId() : null);
         }
-        if (loadout != null) {
-            rules().addLoot(loot, loadout.lootAmmo(weapon, gunner.getRandom()));
+        if (loadout instanceof RaidConfig.Gun gun) {
+            rules().addLoot(loot, gun.lootAmmo(weapon, gunner.getRandom()));
+        } else if (loadout instanceof RaidConfig.Crossbow && gunner.carriedArrows().isEmpty()) {
+            // Pre-loadout saves fired ordinary arrows and did not store a bundle in the inventory.
+            rules().addLoot(loot, new ItemStack(Items.ARROW, RaidConfig.crossbowArrowBudget(gunner.getRandom())));
         }
         if (!weapon.isEmpty()) CustomData.update(DataComponents.CUSTOM_DATA, weapon,
                 tag -> tag.putBoolean("craftov_salvaged_weapon", true));

@@ -3,12 +3,8 @@ package dev.craftov;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.SharedConstants;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
-import net.minecraft.world.item.component.ChargedProjectiles;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.fml.loading.LoadingModList;
@@ -25,6 +21,8 @@ public final class GunnerReactionCheck {
         LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
         Bootstrap.bootStrap();
         checkShotHearing();
+        CrossbowAimCheck.checkAim();
+        CrossbowLoadoutCheck.check();
         checkAlert();
         require(firstShot(1.0, 0) == 20, "A calm patrol should need 8 ticks to confirm and 12 to aim");
         require(firstShot(1.0, 100) == 15, "Alert should shorten confirmation and aiming");
@@ -207,8 +205,6 @@ public final class GunnerReactionCheck {
 
         var expected = RandomSource.create(485L);
         var rolls = RandomSource.create(485L);
-        var crossbow = new ItemStack(Items.CROSSBOW);
-        var loadout = new RaidConfig.Crossbow(1);
         int[][] sentryRanges = {{19, 20, 30}, {20, 20, 30}, {21, 21, 31}, {30, 30, 45}};
         for (int draw = 0; draw < 128; draw++) {
             for (int[] range : sentryRanges) {
@@ -218,7 +214,7 @@ public final class GunnerReactionCheck {
             }
             require(RaidConfig.ammoBudget(RaidConfig.WeaponStyle.ROCKET, 1, 1, rolls)
                             == expected.nextIntBetweenInclusive(2, 4), "Rocket budget should be uniform from 2 to 4");
-            require(loadout.lootAmmo(crossbow, rolls).getCount() == expected.nextIntBetweenInclusive(8, 12),
+            require(RaidConfig.crossbowArrowBudget(rolls) == expected.nextIntBetweenInclusive(8, 12),
                     "Arrow budget should be uniform from 8 to 12");
         }
     }
@@ -229,16 +225,6 @@ public final class GunnerReactionCheck {
         require(RaidConfig.looseRoundCount(20, 6, false) == 14, "Only count an occupied chamber");
         require(RaidConfig.looseRoundCount(2, 0, true) == 1, "A loaded launcher accounts for its rocket");
         require(RaidConfig.looseRoundCount(20, 24, true) == 0, "Excess loaded rounds leave no loose drop");
-
-        var crossbow = new ItemStack(Items.CROSSBOW);
-        var loadout = new RaidConfig.Crossbow(1);
-        int budget = loadout.lootAmmo(crossbow, RandomSource.create(42)).getCount();
-        var charged = ChargedProjectiles.of(new ItemStack(Items.ARROW));
-        crossbow.set(DataComponents.CHARGED_PROJECTILES, charged);
-        var arrows = loadout.lootAmmo(crossbow, RandomSource.create(42));
-        require(arrows.is(Items.ARROW) && arrows.getCount() == budget - 1
-                        && crossbow.get(DataComponents.CHARGED_PROJECTILES) == charged,
-                "A charged arrow stays in the crossbow and counts toward the arrow roll");
     }
 
     private static void checkAlert() {

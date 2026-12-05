@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Random;
 import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 
@@ -16,19 +17,23 @@ final class RaidPatrols {
     static final int WEST_SPACING = 40;
     static final int MERCENARY_SPACING = 100;
     static final int MERCENARY_SIZE = 3;
+    static final int ARCHER_SPACING = 12;
     private static final int MAX_WEST_PATROLS = 14;
     private static final int MAX_COMPANIONS = QUOTA / 4;
     private static final int[] WAYPOINT_OFFSETS = {-12, -6, 0, 6, 12, 6, 0, -6};
     private static final int FIRST_PATROL_GROUP = RaidLayout.Role.values().length * RaidLayout.EDGE;
 
-    record Patrol(BlockPos pos, List<BlockPos> route, int group, boolean mercenary, RaidLayout.RoadKind road) {}
+    enum Kind { REGULAR, MERCENARY, ARCHER }
+    record Patrol(BlockPos pos, List<BlockPos> route, int group, Kind kind, RaidLayout.RoadKind road) {
+        boolean mercenary() { return kind == Kind.MERCENARY; }
+    }
 
     private record Candidate(BlockPos pos, List<BlockPos> route, RaidLayout.RoadKind kind) {
         boolean west() { return pos.getX() < RaidLayout.FREIGHT_START; }
     }
 
     static List<Patrol> plan(RaidLayout.Layout layout, BlockPos start, List<ArenaWorld.Exit> exits,
-                             List<BlockPos> sites, List<RaidLayout.Role> mercenaryDistricts, Predicate<BlockPos> walkable) {
+                             List<BlockPos> sites, List<RaidLayout.Role> mercenaryDistricts, Random random, Predicate<BlockPos> walkable) {
         var protectedLots = new ArrayList<RaidLayout.Rect>();
         layout.buildings().forEach(building -> protectedLots.add(building.bounds().expand(7)));
         layout.parcels().forEach(parcel -> protectedLots.add(parcel.bounds().expand(7)));
@@ -71,6 +76,7 @@ final class RaidPatrols {
             clearance[i] = sites.stream().mapToInt(site -> horizontalDistanceSquared(pos, site)).min()
                     .orElse(RaidLayout.EDGE * RaidLayout.EDGE);
         }
+        int[] archerClearance = layout.terrain().cinder() ? clearance.clone() : null;
         addMercenaries(layout, start, exits, sites, mercenaryDistricts, candidates, clearance, patrols);
         int west = 0;
         for (var patrol : patrols) {
@@ -93,7 +99,7 @@ final class RaidPatrols {
             if (best < 0) break;
             var chosen = candidates.get(best);
             if (chosen.west()) west++;
-            var patrol = new Patrol(chosen.pos(), chosen.route(), FIRST_PATROL_GROUP + patrols.size(), false, chosen.kind);
+            var patrol = new Patrol(chosen.pos(), chosen.route(), FIRST_PATROL_GROUP + patrols.size(), Kind.REGULAR, chosen.kind);
             patrols.add(patrol);
             if (!chosen.west() && chosen.kind.radius > 0) {
                 companionPosts.add(patrol);
@@ -114,11 +120,54 @@ final class RaidPatrols {
             if (alternate == null) continue;
             var route = patrol.route.stream().filter(pos -> pos.distSqr(alternate) <= 16 * 16).toList();
             if (route.stream().distinct().count() < 3) continue;
-            patrols.add(new Patrol(alternate, route, patrol.group, false, patrol.road));
+            patrols.add(new Patrol(alternate, route, patrol.group, Kind.REGULAR, patrol.road));
             occupied.add(alternate);
             companions++;
         }
+        if (archerClearance != null) addArchers(layout, candidates, archerClearance, patrols, random);
         return List.copyOf(patrols);
+    }
+
+    private static void addArchers(RaidLayout.Layout layout, List<Candidate> candidates, int[] clearance,
+                                   List<Patrol> patrols, Random random) {
+        // Keep the original garrisons and patrol quota. Fit each additional archer into a gap
+        // on its own bank, using actual distances to both members of any existing road pair.
+        for (int i = 0; i < candidates.size(); i++) {
+            var candidate = candidates.get(i);
+            var district = RaidLayout.district(candidate.pos.getX());
+            if (clearance[i] < SITE_CLEARANCE * SITE_CLEARANCE || candidate.route.stream()
+                    .anyMatch(point -> bankAt(layout.terrain(), point) != district)) {
+                clearance[i] = 0;
+                continue;
+            }
+            for (var patrol : patrols) {
+                clearance[i] = Math.min(clearance[i], horizontalDistanceSquared(candidate.pos, patrol.pos));
+            }
+        }
+        for (var district : List.of(RaidLayout.Role.SERVICE, RaidLayout.Role.FREIGHT, RaidLayout.Role.BONDED)) {
+            int quota = 3 + random.nextInt(2);
+            for (int count = 0; count < quota; count++) {
+                int best = -1;
+                for (int i = 0; i < candidates.size(); i++) {
+                    if (clearance[i] >= ARCHER_SPACING * ARCHER_SPACING && (best < 0 || clearance[i] > clearance[best])
+                            && RaidLayout.district(candidates.get(i).pos.getX()) == district) best = i;
+                }
+                if (best < 0) {
+                    Craftov.LOG.warn("Placed {} of {} Cinder crossbow patrols in {}", count, quota, district);
+                    break;
+                }
+                var chosen = candidates.get(best);
+                patrols.add(new Patrol(chosen.pos, chosen.route, FIRST_PATROL_GROUP + patrols.size(), Kind.ARCHER, chosen.kind));
+                for (int i = 0; i < candidates.size(); i++) {
+                    clearance[i] = Math.min(clearance[i], horizontalDistanceSquared(candidates.get(i).pos, chosen.pos));
+                }
+            }
+        }
+    }
+
+    private static RaidLayout.Role bankAt(RaidTerrain terrain, BlockPos pos) {
+        if (pos.getX() < terrain.river(pos.getZ())) return RaidLayout.Role.SERVICE;
+        return pos.getX() < terrain.ridge(pos.getZ()) ? RaidLayout.Role.FREIGHT : RaidLayout.Role.BONDED;
     }
 
     static List<RaidLayout.Role> mercenaryDistricts(boolean cinder, int squadSize) {
@@ -166,7 +215,7 @@ final class RaidPatrols {
             var route = new ArrayList<>(best.route);
             Collections.rotate(route, -route.indexOf(best.pos));
             var sharedRoute = List.copyOf(route);
-            for (var pos : bestSpawns) patrols.add(new Patrol(pos, sharedRoute, group, true, best.kind));
+            for (var pos : bestSpawns) patrols.add(new Patrol(pos, sharedRoute, group, Kind.MERCENARY, best.kind));
         }
     }
 

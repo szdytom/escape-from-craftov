@@ -36,7 +36,6 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.PotionContents;
-import net.minecraft.world.item.component.ChargedProjectiles;
 import net.minecraft.world.level.storage.loot.LootTable;
 
 record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<CinderEnemy, Enemy> cinderEnemies,
@@ -162,7 +161,6 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
         int weight();
         WeaponStyle style();
         ItemStack createWeapon(HolderLookup.Provider registries, RandomSource random);
-        ItemStack lootAmmo(ItemStack weapon, RandomSource random);
     }
 
     record Gun(Stack item, ResourceLocation ammo, int magazine, boolean chambered, FireMode fireMode,
@@ -194,8 +192,7 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
             if (gunItem != null && gunItem.getFireMode(stack) != fireMode) gunItem.setFireMode(stack, fireMode);
         }
 
-        @Override
-        public ItemStack lootAmmo(ItemStack weapon, RandomSource random) {
+        ItemStack lootAmmo(ItemStack weapon, RandomSource random) {
             int budget = ammoBudget(style, magazine, maxSpareAmmo, random);
             return looseGunAmmo(weapon, ammo, budget);
         }
@@ -212,6 +209,10 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
     static int sentryAmmoBudget(int magazine, RandomSource random) {
         int lootMagazine = Math.max(MIN_LOOT_MAGAZINE, magazine);
         return random.nextIntBetweenInclusive(lootMagazine, lootMagazine + lootMagazine / 2);
+    }
+
+    static int crossbowArrowBudget(RandomSource random) {
+        return random.nextIntBetweenInclusive(8, 12);
     }
 
     static ItemStack looseGunAmmo(ItemStack weapon, ResourceLocation ammo, int budget) {
@@ -241,15 +242,8 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
         public ItemStack createWeapon(HolderLookup.Provider registries, RandomSource random) {
             return ITEM.create();
         }
-
-        @Override
-        public ItemStack lootAmmo(ItemStack weapon, RandomSource random) {
-            int loadedArrows = weapon.getOrDefault(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.EMPTY)
-                    .getItems().stream().filter(stack -> stack.is(Items.ARROW)).mapToInt(ItemStack::getCount).sum();
-            int count = random.nextIntBetweenInclusive(8, 12) - loadedArrows;
-            return count > 0 ? new ItemStack(Items.ARROW, count) : ItemStack.EMPTY;
-        }
     }
+
     record Rules(List<Stack> starter, List<Stack> repeatStarter, ResourceLocation cargo, long funds,
                  Map<RaidDestination, Double> bulletResistanceByDestination, float raidExhaustionPerMinute,
                  Map<Station, List<Trade>> vendors, Map<ResourceLocation, Integer> sell,
