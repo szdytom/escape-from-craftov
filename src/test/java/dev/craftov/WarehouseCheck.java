@@ -30,7 +30,10 @@ public final class WarehouseCheck {
         diskCapacity();
         migrationPacking();
         archiveBalance();
-        System.out.println("Validated slot accounting, minimum migration capacity and Cargo Yard archives.");
+        cinderArchiveBalance();
+        cinderArchiveDisks();
+        archiveRecipeRolls();
+        System.out.println("Validated slot accounting, migration capacity, archive layouts and recipe rolls.");
     }
 
     private static void diskCapacity() {
@@ -67,31 +70,31 @@ public final class WarehouseCheck {
     }
 
     private static void archiveBalance() {
-        var candidates = new ArrayList<YardArchives.Candidate>(30);
+        var candidates = new ArrayList<RaidArchives.Candidate>(30);
         var capacities = List.of(27, 54, 54);
         for (int index = 0; index < LAYERS.size(); index++) {
             var layer = LAYERS.get(index);
             int total = 0;
-            for (int roll = 0; roll < 350; roll++) total += slotCapacity(YardArchives.rollSlotDisk(layer, roll));
+            for (int roll = 0; roll < 350; roll++) total += slotCapacity(RaidArchives.rollSlotDisk(layer, roll));
             check(total == capacities.get(index) * 60, "Layer slot expectation " + layer);
             for (int point = 0; point < 10; point++) {
-                candidates.add(new YardArchives.Candidate(new BlockPos(index, 0, point), layer, Rotation.NONE));
+                candidates.add(new RaidArchives.Candidate(new BlockPos(index, 0, point), layer, Rotation.NONE));
             }
         }
         var totals = new HashSet<Integer>();
         var allocations = new HashSet<Integer>();
         int epics = 0;
         for (int seed = 0; seed < 10_000; seed++) {
-            var placements = YardArchives.roll(candidates, new Random(seed));
+            var placements = RaidArchives.rollYard(candidates, new Random(seed));
             check(placements.size() >= 15 && placements.size() <= 20, "Archives count limit");
             totals.add(placements.size());
-            check(placements.stream().map(YardArchives.Placement::candidate).distinct().count() == placements.size(),
+            check(placements.stream().map(RaidArchives.Placement::candidate).distinct().count() == placements.size(),
                     "Archive positions must be unique");
             var byLayer = new EnumMap<RaidLayout.Role, Integer>(RaidLayout.Role.class);
             int epicCount = 0;
             for (var placement : placements) {
                 byLayer.merge(placement.candidate().role(), 1, Integer::sum);
-                if (placement.disk() == YardArchives.Disk.NATIVE) {
+                if (placement.disk() == RaidArchives.Disk.NATIVE) {
                     check(placement.candidate().role() != RaidLayout.Role.SERVICE, "No 1K disk in the outskirts");
                     epicCount++;
                 }
@@ -104,7 +107,76 @@ public final class WarehouseCheck {
         check(epics >= 700 && epics <= 900, "Whole map 1K rate");
     }
 
-    private static int slotCapacity(YardArchives.Disk disk) {
+    private static void cinderArchiveBalance() {
+        var candidates = new ArrayList<RaidArchives.Candidate>();
+        for (int index = 0; index < 42; index++) {
+            candidates.add(new RaidArchives.Candidate(new BlockPos(index, 0, 0), RaidLayout.Role.SERVICE, Rotation.NONE));
+        }
+        var random = new Random(172);
+        var totals = new HashSet<Integer>();
+        int sum = 0;
+        for (int raid = 0; raid < 10_000; raid++) {
+            var placements = RaidArchives.rollCinder(candidates, random);
+            check(placements.stream().map(RaidArchives.Placement::candidate).distinct().count() == placements.size(),
+                    "At most one Cinder archive per candidate");
+            totals.add(placements.size());
+            sum += placements.size();
+        }
+        check(Math.abs(sum - 150_000) < 1_000, "Cinder raids average 15 archives");
+        check(totals.size() >= 20, "Cinder archive count varies across raids");
+    }
+
+    private static void cinderArchiveDisks() {
+        var sizes = new EnumMap<RaidArchives.Disk, Integer>(RaidArchives.Disk.class);
+        for (int roll = 0; roll < 100; roll++) sizes.merge(RaidArchives.rollCinderDisk(roll), 1, Integer::sum);
+        check(sizes.equals(Map.of(RaidArchives.Disk.SMALL, 49, RaidArchives.Disk.LARGE, 50, RaidArchives.Disk.NATIVE, 1)),
+                "Cinder disks use the 49/50/1 size split");
+
+        var slots = new ArrayList<RaidArchives.Placement>();
+        for (int index = 0; index < 15; index++) {
+            var candidate = new RaidArchives.Candidate(new BlockPos(index, 0, 0), RaidLayout.Role.SERVICE, Rotation.NONE);
+            slots.add(new RaidArchives.Placement(candidate, RaidArchives.Disk.NONE));
+        }
+        var random = new Random(460522);
+        int[] totals = new int[4];
+        for (int raid = 0; raid < 3_000; raid++) {
+            var stocked = RaidArchives.stockCinderDisks(slots, random);
+            int count = 0;
+            for (int i = 0; i < slots.size(); i++) {
+                check(stocked.get(i).candidate().equals(slots.get(i).candidate()), "Disk placement preserves the archive order");
+                if (stocked.get(i).disk() != RaidArchives.Disk.NONE) count++;
+            }
+            check(count >= 1 && count <= 3, "Cinder stocks 1–3 distinct archive crates");
+            totals[count]++;
+        }
+        for (int count = 1; count <= 3; count++) {
+            check(Math.abs(totals[count] - 1_000) < 100, "Cinder disk quantities are equally likely");
+        }
+        check(RaidArchives.stockCinderDisks(slots.subList(0, 1), random).getFirst().disk() != RaidArchives.Disk.NONE,
+                "Cinder can stock a lone archive without duplicating its disk");
+    }
+
+    private static void archiveRecipeRolls() {
+        var random = new Random(498201);
+        for (var destination : List.of(RaidDestination.YARD, RaidDestination.CINDER)) {
+            int[] slots = new int[destination == RaidDestination.YARD ? 17 : 20];
+            for (int i = 0; i < 100_000; i++) {
+                int slot = RaidArchives.recipeSlot(destination, slots.length, random);
+                if (slot >= 0) slots[slot]++;
+            }
+            int expected = destination == RaidDestination.YARD ? 15_000 : 50_000;
+            int total = 0;
+            for (int count : slots) {
+                check(Math.abs(count - expected / slots.length) < 150, "Uniform archive recipe allocation in " + destination);
+                total += count;
+            }
+            check(Math.abs(total - expected) < 600, "Per-raid archive recipe rate in " + destination);
+        }
+        check(RaidArchives.recipeSlot(RaidDestination.SNOW, 20, random) == -1
+                && RaidArchives.recipeSlot(RaidDestination.CINDER, 0, random) == -1, "Recipe roll requires an eligible archive");
+    }
+
+    private static int slotCapacity(RaidArchives.Disk disk) {
         return switch (disk) {
             case SMALL -> 27;
             case LARGE -> 54;

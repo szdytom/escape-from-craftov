@@ -32,6 +32,16 @@
       "base_price": 1200
     },
     {
+      "id": "iron_ammo_box",
+      "station": "WORKBENCH",
+      "output": {"kind": "ITEM", "id": "tacz:ammo_box", "count": 1},
+      "inputs": [
+        {"kind": "ITEM", "id": "minecraft:iron_ingot", "count": 1},
+        {"kind": "ITEM", "id": "minecraft:leather", "count": 1}
+      ],
+      "source": "ARCHIVES"
+    },
+    {
       "id": "ammo_12g",
       "station": "WORKBENCH",
       "output": {"kind": "AMMO", "id": "tacz:12g", "count": 10},

@@ -40,7 +40,7 @@ import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.level.storage.loot.LootTable;
 
 record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<CinderEnemy, Enemy> cinderEnemies,
-                  Map<ResourceLocation, List<BlockPos>> yardArchives) {
+                  Map<ResourceLocation, List<BlockPos>> archives) {
     private static final ResourceKey<LootTable> FOOD_CRATE_TABLE = ResourceKey.create(Registries.LOOT_TABLE,
             ResourceLocation.fromNamespaceAndPath(Craftov.ID, "food_crate"));
     static final ResourceKey<LootTable> LATE_FOOD_CRATE_TABLE = ResourceKey.create(Registries.LOOT_TABLE,
@@ -377,16 +377,18 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
             profiles.put(role, enemy(source.getAsJsonObject(role.name()), !role.bridgeSentry()));
         }
         var archives = new LinkedHashMap<ResourceLocation, List<BlockPos>>();
-        read(server, "yard_archives").entrySet().forEach(entry -> {
-            var points = new ArrayList<BlockPos>();
-            entry.getValue().getAsJsonArray().forEach(point -> points.add(pos(point)));
-            archives.put(ResourceLocation.parse(entry.getKey()), List.copyOf(points));
-        });
+        for (String name : List.of("yard_archives", "cinder_archives")) {
+            read(server, name).entrySet().forEach(entry -> {
+                var points = new ArrayList<BlockPos>();
+                entry.getValue().getAsJsonArray().forEach(point -> points.add(pos(point)));
+                archives.put(ResourceLocation.parse(entry.getKey()), List.copyOf(points));
+            });
+        }
         var npcLoot = NpcValueLoot.load(rules.getAsJsonObject("npc_value_loot"));
         // Older gameplay packs may omit NPC value loot. Pots still use the bundled pools.
         if (npcLoot.pools().isEmpty()) {
             var defaults = NpcValueLoot.load(read(server, "npc_value_loot"));
-            npcLoot = new NpcValueLoot(defaults.pools(), Map.of());
+            npcLoot = new NpcValueLoot(defaults.pools(), defaults.potPools(), Map.of());
         }
         return new RaidConfig(base, new District(loadModules(server, world, 24, 16, 28),
                 loadLoot(server, rules.getAsJsonObject("loot"), FOOD_CRATE_TABLE)),

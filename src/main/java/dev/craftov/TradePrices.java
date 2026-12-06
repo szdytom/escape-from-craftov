@@ -1,8 +1,13 @@
 package dev.craftov;
 
+import com.tacz.guns.api.TimelessAPI;
 import com.tacz.guns.api.item.IAmmo;
+import com.tacz.guns.api.item.IAmmoBox;
 import com.tacz.guns.api.item.IAttachment;
 import com.tacz.guns.api.item.IGun;
+import com.tacz.guns.api.item.builder.AmmoItemBuilder;
+import com.tacz.guns.resource.pojo.data.gun.Bolt;
+import dev.tradeui.TradeShop;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -97,10 +102,35 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
         return null;
     }
 
-    int salePrice(ItemStack stack) {
-        int price = baseSalePrice(stack);
-        var condition = GunDurability.recorded(stack);
-        return condition != null && IGun.getIGunOrNull(stack) != null ? condition.resalePrice(price) : price;
+    long salePrice(ItemStack stack) {
+        if (stack.isEmpty()) return 0;
+        int basePrice = baseSalePrice(stack);
+        long price = switch (stack.getItem()) {
+            case IGun gun -> {
+                var condition = GunDurability.recorded(stack);
+                int gunPrice = condition == null ? basePrice : condition.resalePrice(basePrice);
+                yield gunPrice + loadedAmmoPrice(stack, gun);
+            }
+            case IAmmoBox box when !box.isCreative(stack) && !box.isAllTypeCreative(stack) ->
+                    basePrice + ammoPrice(box.getAmmoId(stack), box.getAmmoCount(stack));
+            default -> basePrice;
+        };
+        return Math.min(price, Long.MAX_VALUE / TradeShop.INVENTORY_SIZE / stack.getCount());
+    }
+
+    private long loadedAmmoPrice(ItemStack stack, IGun gun) {
+        if (gun.useDummyAmmo(stack)) return 0;
+        var index = TimelessAPI.getCommonGunIndex(gun.getGunId(stack)).orElse(null);
+        if (index == null || !index.canUnloadAmmo()) return 0;
+        var data = index.getGunData();
+        boolean chambered = data.getBolt() != Bolt.OPEN_BOLT && gun.hasBulletInBarrel(stack);
+        long rounds = Math.max(0, gun.getCurrentAmmoCount(stack)) + (chambered ? 1L : 0L);
+        return ammoPrice(data.getAmmoId(), rounds);
+    }
+
+    private long ammoPrice(ResourceLocation id, long rounds) {
+        if (rounds <= 0 || TimelessAPI.getCommonAmmoIndex(id).isEmpty()) return 0;
+        return rounds * baseSalePrice(AmmoItemBuilder.create().setId(id).build());
     }
 
     int baseSalePrice(ItemStack stack) {
@@ -140,10 +170,10 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
     }
 
     Component saleTooltip(ItemStack stack) {
-        int price = salePrice(stack);
+        long price = salePrice(stack);
         if (price == 0) return Component.translatable("tooltip.craftov.recycle");
         if (stack.getCount() == 1) return Component.translatable("tooltip.craftov.sell", price);
-        return Component.translatable("tooltip.craftov.sell_stack", price, (long) price * stack.getCount());
+        return Component.translatable("tooltip.craftov.sell_stack", price, price * stack.getCount());
     }
 
     Component buyTooltip(RaidConfig.Trade offer) {

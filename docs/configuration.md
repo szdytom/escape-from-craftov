@@ -12,6 +12,8 @@
 
 货运园区的 `data/craftov/craftov/yard_archives.json` 按建筑模板列出资料箱候选点。三个区域当局生成的候选点须等量。资料箱的普通物资由 `data/craftov/loot_table/yard/archive_crate.json` 控制，存储盘概率由 Core 控制。
 
+烬火裂谷的建筑内资料箱候选点在 `data/craftov/craftov/cinder_archives.json`，堡垒桥房间的点位随家具一起布置。普通掉落在 `data/craftov/loot_table/cinder/archive_crate.json`。铁弹药盒的容器加抽由 `data/craftov/loot_table/ammo_box/` 下的表控制，类型为 `ammo` 或 `tactical`，区域编号 `0` 到 `2` 对应 R1 到 R3。
+
 ## 地区规则
 
 玩法包的 `data/craftov/craftov/district_rules.json` 控制各地区行动规则：
@@ -38,7 +40,7 @@
 
 ## NPC 价值物
 
-`npc_value_loot` 来自 [NPC 价值池](../tools/npc_value_loot.json)，包含玩家击杀不同身份 NPC 时使用的档位权重和档内物品。物品条目可用 `destinations` 指定适用地图，取值为 `YARD`、`CINDER`、`SNOW`。省略时适用全部地图。完整档位、条目与理论统计见[容器与击杀掉落](loot.md#npc-价值池)，武器和弹药掉落见[敌人武器与缴获](enemies.md)。
+`npc_value_loot` 来自 [NPC 价值池](../tools/npc_value_loot.json)，包含玩家击杀不同身份 NPC 时使用的档位权重和档内物品。物品条目可用 `destinations` 指定适用地图，取值为 `YARD`、`CINDER`、`SNOW`。省略时适用全部地图。设 `npc_only` 为 `true` 可将条目限于玩家击杀 NPC 时的抽取。完整档位、条目与理论统计见[容器与击杀掉落](loot.md#npc-价值池)，武器和弹药掉落见[敌人武器与缴获](enemies.md)。
 
 ## 食品与木桶
 

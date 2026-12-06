@@ -98,7 +98,7 @@ final class RaidPots {
         if (!decorated && random.nextInt(10) < 4) return ItemStack.EMPTY;
         var profile = LOOT.get(destination.ordinal() * 3 + zone);
         var tiers = decorated ? profile.decorated() : profile.plain();
-        return pools.roll(tiers.getRandom(random).orElseThrow().data(), destination, random);
+        return pools.rollPot(tiers.getRandom(random).orElseThrow().data(), destination, random);
     }
 
     private static WeightedRandomList<WeightedEntry.Wrapper<NpcValueLoot.Tier>> weights(int... weights) {

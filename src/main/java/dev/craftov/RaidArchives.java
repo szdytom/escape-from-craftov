@@ -17,14 +17,18 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.storage.loot.LootTable;
 
-final class YardArchives {
-    private static final ResourceKey<LootTable> TABLE = ResourceKey.create(Registries.LOOT_TABLE, Craftov.id("yard/archive_crate"));
+final class RaidArchives {
+    private static final int CINDER_EXPECTED_CRATES = 15;
+    private static final ResourceKey<LootTable> YARD_TABLE = ResourceKey.create(Registries.LOOT_TABLE,
+            Craftov.id("yard/archive_crate"));
+    private static final ResourceKey<LootTable> CINDER_TABLE = ResourceKey.create(Registries.LOOT_TABLE,
+            Craftov.id("cinder/archive_crate"));
 
     record Candidate(BlockPos pos, RaidLayout.Role role, Rotation rotation) {}
     enum Disk { NONE, SMALL, LARGE, NATIVE }
     record Placement(Candidate candidate, Disk disk) {}
 
-    static List<Placement> roll(List<Candidate> candidates, Random random) {
+    static List<Placement> rollYard(List<Candidate> candidates, Random random) {
         var countByRole = new EnumMap<RaidLayout.Role, Integer>(RaidLayout.Role.class);
         for (var candidate : candidates) countByRole.merge(candidate.role(), 1, Integer::sum);
         int candidatesPerLayer = countByRole.getOrDefault(RaidLayout.Role.SERVICE, 0);
@@ -49,6 +53,37 @@ final class YardArchives {
         return List.copyOf(result);
     }
 
+    static List<Placement> rollCinder(List<Candidate> candidates, Random random) {
+        if (candidates.isEmpty()) return List.of();
+        double chance = (double) CINDER_EXPECTED_CRATES / candidates.size();
+        var placements = new ArrayList<Placement>();
+        for (var candidate : candidates) {
+            if (random.nextDouble() < chance) placements.add(new Placement(candidate, Disk.NONE));
+        }
+        return List.copyOf(placements);
+    }
+
+    static List<Placement> stockCinderDisks(List<Placement> placements, Random random) {
+        if (placements.isEmpty()) return placements;
+        int count = Math.min(random.nextInt(1, 4), placements.size());
+        var disks = new ArrayList<Disk>(count);
+        for (int i = 0; i < count; i++) disks.add(rollCinderDisk(random.nextInt(100)));
+
+        var slots = new ArrayList<Integer>(placements.size());
+        for (int i = 0; i < placements.size(); i++) slots.add(i);
+        Collections.shuffle(slots, random);
+        var stocked = new ArrayList<>(placements);
+        for (int i = 0; i < count; i++) {
+            int slot = slots.get(i);
+            stocked.set(slot, new Placement(placements.get(slot).candidate(), disks.get(i)));
+        }
+        return List.copyOf(stocked);
+    }
+
+    static Disk rollCinderDisk(int roll) {
+        return roll < 49 ? Disk.SMALL : roll < 99 ? Disk.LARGE : Disk.NATIVE;
+    }
+
     static Disk rollSlotDisk(RaidLayout.Role role, int roll) {
         return switch (role) {
             case SERVICE -> roll < 48 ? Disk.SMALL : roll < 54 ? Disk.LARGE : Disk.NONE;
@@ -58,20 +93,38 @@ final class YardArchives {
         };
     }
 
-    static void place(ServerLevel level, List<Candidate> candidates, long seed) {
+    static int recipeSlot(RaidDestination destination, int crateCount, Random random) {
+        int chance = switch (destination) {
+            case YARD -> 15;
+            case CINDER -> 50;
+            case SNOW -> 0;
+        };
+        return chance > 0 && crateCount > 0 && random.nextInt(100) < chance ? random.nextInt(crateCount) : -1;
+    }
+
+    static void place(ServerLevel level, RaidDestination destination, List<Candidate> candidates, long seed,
+                      ItemStack recipeBook) {
         var random = new Random(seed ^ 0x4152434849564553L);
-        for (var placement : roll(candidates, random)) {
+        var recipeRandom = new Random(seed ^ 0x2614cbcc5a8d4a79L);
+        boolean yard = destination == RaidDestination.YARD;
+        var placements = yard ? rollYard(candidates, random)
+                : stockCinderDisks(rollCinder(candidates, random), new Random(seed ^ 0x6c1922c454ae69b9L));
+        var table = yard ? YARD_TABLE : CINDER_TABLE;
+        int recipeSlot = recipeBook.isEmpty() ? -1 : recipeSlot(destination, placements.size(), recipeRandom);
+        for (int index = 0; index < placements.size(); index++) {
+            var placement = placements.get(index);
             var candidate = placement.candidate();
             var pos = candidate.pos();
             if (!level.isEmptyBlock(pos) || !level.isEmptyBlock(pos.above()) || level.isEmptyBlock(pos.below())) {
-                throw new IllegalStateException("Obstructed Cargo Yard archives position at " + pos);
+                throw new IllegalStateException("Obstructed archives position at " + pos + " in " + destination);
             }
+            if (!yard && !hasRoof(level, pos)) throw new IllegalStateException("Uncovered Cinder archives position at " + pos);
             var state = SearchableCrates.ARCHIVE_CRATE.get().defaultBlockState().rotate(candidate.rotation());
             level.setBlock(pos, state, Block.UPDATE_CLIENTS);
             if (!(level.getBlockEntity(pos) instanceof LootCrate crate)) {
                 throw new IllegalStateException("Missing archives crate at " + pos);
             }
-            var loot = new ArrayList<>(ArenaWorld.rollCrateLoot(level, TABLE, pos, random.nextLong()));
+            var loot = new ArrayList<>(ArenaWorld.rollCrateLoot(level, table, pos, random.nextLong()));
             switch (placement.disk()) {
                 case SMALL -> loot.add(new ItemStack(Craftov.SMALL_STORAGE_DISK.get()));
                 case LARGE -> loot.add(new ItemStack(Craftov.LARGE_STORAGE_DISK.get()));
@@ -79,7 +132,19 @@ final class YardArchives {
                 case NONE -> { }
             }
             Collections.shuffle(loot, random);
+            if (index == recipeSlot) {
+                if (loot.size() >= LootCrate.CAPACITY) loot.subList(LootCrate.CAPACITY - 1, loot.size()).clear();
+                loot.add(recipeRandom.nextInt(loot.size() + 1), recipeBook);
+            }
             crate.setLoot(loot, null);
         }
+    }
+
+    static boolean hasRoof(ServerLevel level, BlockPos pos) {
+        // Arena terrain can be painted before the skylight column reflects the bridge roof.
+        for (int height = 2; height <= 10; height++) {
+            if (level.getBlockState(pos.above(height)).blocksMotion()) return true;
+        }
+        return false;
     }
 }

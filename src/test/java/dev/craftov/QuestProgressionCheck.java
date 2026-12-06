@@ -646,6 +646,15 @@ public final class QuestProgressionCheck {
         require(config.equals(readResource("craftov/district_rules.json").getAsJsonObject("npc_value_loot")),
                 "Default pot and NPC pools differ");
         var loot = vanillaValueLoot(config);
+        for (var destination : RaidDestination.values()) {
+            var quality = loot.pools().get(NpcValueLoot.Tier.QUALITY).get(destination).unwrap();
+            var potQuality = loot.potPools().get(NpcValueLoot.Tier.QUALITY).get(destination).unwrap();
+            var npcOnly = quality.stream().filter(reward -> reward.data().npcOnly()).toList();
+            require(quality.size() == 21 && npcOnly.size() == 1 && npcOnly.getFirst().data().max() == 1
+                    && npcOnly.getFirst().weight().equals(quality.getFirst().weight())
+                    && potQuality.size() == 20 && !potQuality.contains(npcOnly.getFirst()),
+                    "Only NPC kills can roll one empty ammo box in the quality tier: " + destination);
+        }
         var random = RandomSource.create(720851);
         var items = new HashSet<>();
         int empty = 0;

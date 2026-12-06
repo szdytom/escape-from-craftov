@@ -34,6 +34,7 @@ final class Manufacturing {
     static final int FUEL_BATCHES = 20;
     static final int BREWING_PRICE = 5;
     static final String STARTER = "ammo_9mm";
+    static final String IRON_AMMO_BOX = "iron_ammo_box";
     static final RaidConfig.Stack FUEL = item("blaze_powder", 1);
     private final Map<String, Recipe> recipes;
     private final Map<Station, BlockPos> stations;
@@ -71,7 +72,7 @@ final class Manufacturing {
     }
 
     enum Source {
-        BASIC(null), REWARD(null), BASE(null),
+        BASIC(null), REWARD(null), BASE(null), ARCHIVES(null),
         SERVICE_ROW(RaidDestination.YARD), MOTOR_POOL(RaidDestination.YARD), ALLOTMENTS(RaidDestination.YARD),
         DISTRIBUTION(RaidDestination.YARD), RAIL_TERMINAL(RaidDestination.YARD), TANK_FARM(RaidDestination.YARD),
         SECURITY_YARD(RaidDestination.YARD), UTILITIES(RaidDestination.YARD), ARMORY(RaidDestination.YARD),
@@ -88,7 +89,7 @@ final class Manufacturing {
         Component title() {
             String key = name().toLowerCase(Locale.ROOT);
             return switch (this) {
-                case BASIC, REWARD, BASE -> Component.translatable("manufacturing.craftov.source." + key);
+                case BASIC, REWARD, BASE, ARCHIVES -> Component.translatable("manufacturing.craftov.source." + key);
                 case ASH_KILNS, MAGMA_FOUNDRY, QUARTZ_WORKS, OBSIDIAN_DOCKS, IRON_REDOUBT ->
                         Component.translatable("map.craftov.site." + key);
                 case MOTOR_POOL, TANK_FARM, UTILITIES -> Component.translatable("manufacturing.craftov.source.northern",

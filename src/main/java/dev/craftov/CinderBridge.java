@@ -41,7 +41,7 @@ record CinderBridge(RaidLayout.Crossing crossing, List<Partition> partitions) {
     record Partition(int x, int opening) {}
     record Room(int west, int east) {}
     record Mount(BlockPos pos, Direction support, float yaw) {}
-    record Furnishings(List<BlockPos> crates, List<BlockPos> pots) {}
+    record Furnishings(List<BlockPos> crates, List<BlockPos> pots, List<BlockPos> archives) {}
 
     static List<CinderBridge> in(RaidLayout.Layout layout) {
         return layout.crossings().stream().filter(c -> c.kind() == RaidLayout.RoadKind.FORTRESS_BRIDGE)
@@ -86,6 +86,7 @@ record CinderBridge(RaidLayout.Crossing crossing, List<Partition> partitions) {
     Furnishings furnish(ServerLevel level, RaidLayout.Layout layout, Random random) {
         var crates = new ArrayList<BlockPos>();
         var pots = new ArrayList<BlockPos>();
+        var archives = new ArrayList<BlockPos>();
         int z = crossing.west().z();
         var cache = cache();
         var mainCrate = ArenaWorld.deckPosition(layout, cache.x(), cache.z());
@@ -113,8 +114,9 @@ record CinderBridge(RaidLayout.Crossing crossing, List<Partition> partitions) {
                 if (decoration.getBlock() instanceof WallBannerBlock) pos = pos.above();
                 level.setBlock(pos, decoration, Block.UPDATE_CLIENTS);
             }
+            archives.add(spots.getLast());
         }
-        return new Furnishings(List.copyOf(crates), List.copyOf(pots));
+        return new Furnishings(List.copyOf(crates), List.copyOf(pots), List.copyOf(archives));
     }
 
     void verifyWalkways(ServerLevel level, RaidLayout.Layout layout) {

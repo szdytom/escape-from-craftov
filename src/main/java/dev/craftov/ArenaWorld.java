@@ -14,6 +14,7 @@ import java.util.Random;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
@@ -113,7 +114,7 @@ final class ArenaWorld {
         var placementRandom = RandomSource.create(seed);
         var exits = new ArrayList<Exit>();
         var posts = new ArrayList<RaidEncounters.Post>();
-        var archives = new ArrayList<YardArchives.Candidate>();
+        var archives = new ArrayList<RaidArchives.Candidate>();
         BlockPos wardenCache = null;
 
         for (var building : layout.buildings()) {
@@ -122,10 +123,8 @@ final class ArenaWorld {
             place(level, module.structure(), at(building, 0, 0, 0), rotation(building.front()), placementRandom);
             verifyDoor(level, building, 0);
             if (role == RaidLayout.Role.HIGH) verifyDoor(level, building, building.size().depth() - 1);
-            if (destination == RaidDestination.YARD) {
-                for (var offset : config.yardArchives().getOrDefault(module.structure(), List.of())) {
-                    archives.add(new YardArchives.Candidate(at(building, offset), role, rotation(building.front())));
-                }
+            for (var offset : config.archives().getOrDefault(module.structure(), List.of())) {
+                archives.add(new RaidArchives.Candidate(at(building, offset), role, rotation(building.front())));
             }
 
             for (int i = 0; i < module.loot().size(); i++) {
@@ -188,6 +187,10 @@ final class ArenaWorld {
             fortress.verifyWalkways(level, layout);
             var furnishings = fortress.furnish(level, layout, furnishingsRandom);
             priorityPots.addAll(furnishings.pots());
+            for (var pos : furnishings.archives()) {
+                var facing = pos.getZ() < fortress.crossing().west().z() ? Rotation.CLOCKWISE_180 : Rotation.NONE;
+                archives.add(new RaidArchives.Candidate(pos, RaidLayout.district(pos.getX()), facing));
+            }
             var point = fortress.cache();
             var crates = new ArrayList<>(furnishings.crates());
             crates.addFirst(deckPosition(layout, point.x(), point.z()));
@@ -217,7 +220,7 @@ final class ArenaWorld {
                         random, manufacturing, null, role);
             }
         }
-        if (destination == RaidDestination.YARD) YardArchives.place(level, archives, seed);
+        RaidArchives.place(level, destination, archives, seed, manufacturing.archiveBook());
         var encounters = RaidEncounters.plan(level, config, destination, layout, posts, parcelPosts,
                 spawns.getFirst(), exits, squadSize, random);
         var traps = RaidTraps.place(level, layout, seed, encounters);
@@ -283,6 +286,13 @@ final class ArenaWorld {
                 }
             }
         }
+        int tier = switch (role) {
+            case SERVICE -> 0;
+            case FREIGHT -> 1;
+            case BONDED, HIGH -> 2;
+            case START, EXIT -> -1;
+        };
+        contents.addAll(rollAmmoBoxLoot(level, crate.getBlockState().getBlock(), pos, tier, lootSeed));
         rollCrateLoot(level, specification.table(), pos, lootSeed).stream()
                 .filter(stack -> !stack.is(Items.CHEST))
                 .forEach(stack -> rules.addLoot(contents, stack));
@@ -298,6 +308,16 @@ final class ArenaWorld {
         var title = prize ? Component.translatable(destination == RaidDestination.CINDER
                 ? "container.craftov.cinder_cache" : "container.craftov.armory_cache") : supplies.title();
         crate.setLoot(slots, title);
+    }
+
+    static List<ItemStack> rollAmmoBoxLoot(ServerLevel level, Block block, BlockPos pos, int tier, long seed) {
+        if (tier < 0) return List.of();
+        String kind;
+        if (block == SearchableCrates.AMMO_CRATE.get()) kind = "ammo";
+        else if (block == SearchableCrates.TACTICAL_CRATE.get()) kind = "tactical";
+        else return List.of();
+        var table = ResourceKey.create(Registries.LOOT_TABLE, Craftov.id("ammo_box/" + kind + "_" + tier));
+        return rollCrateLoot(level, table, pos, seed ^ 0x9a53fbcf02e6ae61L);
     }
 
     static List<ItemStack> rollCrateLoot(ServerLevel level, ResourceKey<LootTable> table, BlockPos pos, long seed) {

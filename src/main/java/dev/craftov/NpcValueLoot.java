@@ -13,19 +13,21 @@ import net.minecraft.util.random.WeightedRandomList;
 import net.minecraft.world.item.ItemStack;
 
 record NpcValueLoot(Map<Tier, Map<RaidDestination, WeightedRandomList<WeightedEntry.Wrapper<Entry>>>> pools,
+                    Map<Tier, Map<RaidDestination, WeightedRandomList<WeightedEntry.Wrapper<Entry>>>> potPools,
                     Map<Profile, WeightedRandomList<WeightedEntry.Wrapper<Tier>>> profiles) {
     enum Tier { MISC, SUPPLIES, QUALITY, RARE, JACKPOT }
     enum Profile { LOOKOUT, PATROL, WARDEN, MARKSMAN, MERCENARY, FURNACE_WARDEN, BOMBER }
 
-    record Entry(RaidConfig.Stack stack, int max) {
+    record Entry(RaidConfig.Stack stack, int max, boolean npcOnly) {
         ItemStack roll(RandomSource random) {
             return stack.create().copyWithCount(random.nextIntBetweenInclusive(stack.count(), max));
         }
     }
 
     static NpcValueLoot load(JsonObject json) {
-        if (json == null) return new NpcValueLoot(Map.of(), Map.of());
+        if (json == null) return new NpcValueLoot(Map.of(), Map.of(), Map.of());
         var pools = new EnumMap<Tier, Map<RaidDestination, WeightedRandomList<WeightedEntry.Wrapper<Entry>>>>(Tier.class);
+        var potPools = new EnumMap<Tier, Map<RaidDestination, WeightedRandomList<WeightedEntry.Wrapper<Entry>>>>(Tier.class);
         for (var tier : Tier.values()) {
             var entries = new EnumMap<RaidDestination, List<WeightedEntry.Wrapper<Entry>>>(RaidDestination.class);
             for (var destination : RaidDestination.values()) entries.put(destination, new ArrayList<>());
@@ -37,20 +39,27 @@ record NpcValueLoot(Map<Tier, Map<RaidDestination, WeightedRandomList<WeightedEn
                 }
                 int max = entry.has("max") ? entry.get("max").getAsInt() : stack.count();
                 int weight = entry.has("weight") ? entry.get("weight").getAsInt() : 1;
+                boolean npcOnly = entry.has("npc_only") && entry.get("npc_only").getAsBoolean();
                 if (stack.kind() == RaidConfig.Kind.AMMO || stack.kind() == RaidConfig.Kind.GUN
                         || max < stack.count() || max > 64 || weight <= 0
                         || stack.kind() == RaidConfig.Kind.ATTACHMENT && max != 1) {
                     throw new IllegalArgumentException("Invalid NPC value loot: " + entry);
                 }
-                var reward = WeightedEntry.wrap(new Entry(stack, max), weight);
+                var reward = WeightedEntry.wrap(new Entry(stack, max, npcOnly), weight);
                 for (var destination : destinations(entry)) entries.get(destination).add(reward);
             }
             var tierPools = new EnumMap<RaidDestination, WeightedRandomList<WeightedEntry.Wrapper<Entry>>>(RaidDestination.class);
+            var tierPotPools = new EnumMap<RaidDestination, WeightedRandomList<WeightedEntry.Wrapper<Entry>>>(RaidDestination.class);
             entries.forEach((destination, rewards) -> {
-                if (rewards.isEmpty()) throw new IllegalArgumentException("Empty NPC value loot tier: " + tier + " for " + destination);
+                var potRewards = rewards.stream().filter(reward -> !reward.data().npcOnly()).toList();
+                if (potRewards.isEmpty()) {
+                    throw new IllegalArgumentException("Empty shared value loot tier: " + tier + " for " + destination);
+                }
                 tierPools.put(destination, WeightedRandomList.create(rewards));
+                tierPotPools.put(destination, WeightedRandomList.create(potRewards));
             });
             pools.put(tier, Map.copyOf(tierPools));
+            potPools.put(tier, Map.copyOf(tierPotPools));
         }
         var profiles = new EnumMap<Profile, WeightedRandomList<WeightedEntry.Wrapper<Tier>>>(Profile.class);
         for (var profile : Profile.values()) {
@@ -66,7 +75,7 @@ record NpcValueLoot(Map<Tier, Map<RaidDestination, WeightedRandomList<WeightedEn
             }
             profiles.put(profile, WeightedRandomList.create(tiers));
         }
-        return new NpcValueLoot(Map.copyOf(pools), Map.copyOf(profiles));
+        return new NpcValueLoot(Map.copyOf(pools), Map.copyOf(potPools), Map.copyOf(profiles));
     }
 
     private static EnumSet<RaidDestination> destinations(JsonObject entry) {
@@ -81,11 +90,12 @@ record NpcValueLoot(Map<Tier, Map<RaidDestination, WeightedRandomList<WeightedEn
     ItemStack roll(Profile profile, RaidDestination destination, RandomSource random) {
         var tiers = profiles.get(profile);
         if (tiers == null) return ItemStack.EMPTY;
-        return roll(tiers.getRandom(random).orElseThrow().data(), destination, random);
+        var tier = tiers.getRandom(random).orElseThrow().data();
+        return pools.get(tier).get(destination).getRandom(random).orElseThrow().data().roll(random);
     }
 
-    ItemStack roll(Tier tier, RaidDestination destination, RandomSource random) {
-        return pools.get(tier).get(destination).getRandom(random).orElseThrow().data().roll(random);
+    ItemStack rollPot(Tier tier, RaidDestination destination, RandomSource random) {
+        return potPools.get(tier).get(destination).getRandom(random).orElseThrow().data().roll(random);
     }
 
     static Profile profile(RaidEncounters.Duty duty, RaidConfig.Threat threat, RaidConfig.Weapon weapon) {

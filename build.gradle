@@ -91,10 +91,12 @@ neoForge.runs.matching { it.name in ['server', 'deploymentPreview'] }.configureE
 tasks.matching { it.name in ['runClient', 'runServer'] }.configureEach {
     doFirst {
         def configDir = gameDirectory.dir('config').get().asFile
-        if (!new File(configDir, 'refinedstorage-common.toml').exists()) {
-            project.copy {
-                from project.file('config/refinedstorage-common.toml')
-                into configDir
+        ['refinedstorage-common.toml', 'tacz-server.toml'].each { name ->
+            if (!new File(configDir, name).exists()) {
+                project.copy {
+                    from project.file("config/$name")
+                    into configDir
+                }
             }
         }
     }

@@ -459,8 +459,11 @@ final class SnowArena {
             crate.setLoot(food.stream().limit(LootCrate.CAPACITY).toList(), null);
             return;
         }
+        var ammoBoxLoot = ArenaWorld.rollAmmoBoxLoot(level, block, at, tier, layout.seed ^ at.asLong());
         if (supplies == Supplies.AMMO) {
-            crate.setLoot(List.of(gun.ammo(24)), null);
+            var loot = new ArrayList<>(ammoBoxLoot);
+            loot.addFirst(gun.ammo(24));
+            crate.setLoot(loot, null);
             return;
         }
         if (supplies == Supplies.MEDICINE) {
@@ -503,6 +506,7 @@ final class SnowArena {
             loot.add(gun.gun.create());
             loot.add(gun.ammo(gun == Guard.OBSERVER ? 6 : 12));
         }
+        loot.addAll(ammoBoxLoot);
         crate.setLoot(loot, cache ? Component.translatable("container.craftov.snow_cache") : null);
     }
 

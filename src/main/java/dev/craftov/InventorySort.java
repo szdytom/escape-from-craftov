@@ -59,7 +59,7 @@ record InventorySort(int menuId, Order order) implements CustomPacketPayload {
         ToLongFunction<ItemStack> score = switch (order) {
             case WEIGHT -> stack -> CraftovWeight.stackWeightGrams(stack).orElseThrow();
             case RARITY -> stack -> stack.getRarity().ordinal();
-            case VALUE -> stack -> BaseShop.canSell(stack) ? (long) prices.salePrice(stack) * stack.getCount() : 0;
+            case VALUE -> stack -> BaseShop.canSell(stack) ? prices.salePrice(stack) * stack.getCount() : 0;
         };
         // Weight rules are loaded on server startup and kept on the server thread.
         if (order == Order.WEIGHT && CraftovWeight.stackWeightGrams(ItemStack.EMPTY).isEmpty()) return;

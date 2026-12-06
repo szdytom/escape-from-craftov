@@ -45,6 +45,8 @@ Escape from Craftov 需要 **Minecraft Java 版 1.21.1、NeoForge 21.1.268 和 J
 
 把随包的 [refinedstorage-common.toml](../config/refinedstorage-common.toml) 放到游戏实例或专用服务器的 `config/` 目录。如果已有同名文件，将其中的 `requireEnergy` 设为 `false`，使基地终端和驱动器无需供电。
 
+使用随包的 [tacz-server.toml](../config/tacz-server.toml) 将铁弹药盒容量设为两组同口径弹药。已有 TaCZ 配置的实例或专服可将 `[misc]` 下的 `AmmoBoxStackSize` 改为 `2`。
+
 ### 性能配置
 
 客户端和专用服务器都需要把随包的 [lithium.properties](../config/lithium.properties) 放到各自的 `config/` 目录。如果已有同名文件，把随包的两项设置合并进去即可。它们关闭 Lithium 里和 ModernFix 重复的区块票据及生物群系温度优化。

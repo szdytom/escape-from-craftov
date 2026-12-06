@@ -318,6 +318,16 @@ CINDER_EXTRA_CRATES = {
     "citadel": ((4, 21), (17, 14), (7, 5), (9, 14), (22, 21)),
 }
 
+CINDER_ARCHIVE_POINTS = {
+    "nursery": (13, 1, 4), "shrine": (3, 1, 4), "watch": (13, 1, 4),
+    "ossuary": (5, 1, 9), "kilns": (8, 1, 3), "survey": (13, 1, 7),
+    "forge": (3, 1, 12), "exchange": (3, 1, 3), "quartz": (3, 1, 5),
+    "slag": (4, 1, 3), "reservoir": (3, 1, 3), "pilgrim": (4, 1, 13),
+    "docks": (15, 1, 13), "battery": (3, 1, 9), "bastion": (3, 1, 10),
+    "reliquary": (3, 1, 11), "belfry": (16, 1, 5), "redoubt": (2, 1, 7),
+    "tribunal": (3, 1, 12), "citadel": (19, 1, 25),
+}
+
 EXTRA_CRATE_TYPES = {
     "SERVICE": ("material", "ammo"),
     "FREIGHT": ("material", "ammo", "loot"),
@@ -850,7 +860,18 @@ def archive_loot(gameplay):
         ("glow_ink_sac", 5, 1), ("leather", 25, 2), ("oak_sign", 15, 2),
     ], 1, [])
     table["pools"].insert(0, loot_table([("paper", 1, (2, 4))], 1, [])["pools"][0])
-    gameplay["data/craftov/loot_table/yard/archive_crate.json"] = table
+    for district in ("yard", "cinder"):
+        gameplay[f"data/craftov/loot_table/{district}/archive_crate.json"] = table
+
+
+def ammo_box_loot(gameplay):
+    for kind, chances in (("ammo", (0.03, 0.05, 0.06)), ("tactical", (0.01, 0.02, 0.02))):
+        for tier, chance in enumerate(chances):
+            gameplay[f"data/craftov/loot_table/ammo_box/{kind}_{tier}.json"] = {
+                "type": "minecraft:chest",
+                "pools": [{"rolls": 1, "conditions": [{"condition": "minecraft:random_chance", "chance": chance}],
+                           "entries": [{"type": "minecraft:item", "name": "tacz:ammo_box"}]}],
+            }
 
 
 def crate_loot(gameplay, pistol_sights):
@@ -1104,6 +1125,7 @@ def build(destination, world_preset=None):
 
     world["data/craftov/craftov/yard_archives.json"] = archives
     archive_loot(gameplay)
+    ammo_box_loot(gameplay)
     protected_blocks = ["bedrock", "light", "chest", "trapped_chest", "ender_chest", "barrel",
                         "hopper", "dispenser", "dropper", "furnace", "blast_furnace", "smoker", "brewing_stand"]
     gameplay["data/craftov/tags/block/unbreachable.json"] = {
@@ -1127,10 +1149,31 @@ def build(destination, world_preset=None):
 
     fire_resistance = item("POTION", "minecraft:fire_resistance")
     cinder_modules = []
+    cinder_archives = {}
     for role, entries in CINDER_MODULES.items():
         for name, width, depth, design in entries:
             key = name.lower().replace(" ", "_")
             template, loot, posts = cinder_module(role, name, width, depth, design)
+            if role not in ("START", "EXIT"):
+                pos = CINDER_ARCHIVE_POINTS[design]
+                x, y, z = pos
+                roof = any(template.blocks.get((x, h, z), ("air",))[0].endswith(
+                    ("_bricks", "_planks", "_slab", "_stairs")) for h in range(y + 2, y + 11))
+                if (not roof or pos in loot or pos in posts or clear_at(template, x, y - 1, z)
+                        or not all(clear_at(template, x, h, z) for h in (y, y + 1))):
+                    raise ValueError((name, "invalid indoor archive position", pos))
+                # Verify routes with the archive in place, then restore the template for the raid roll.
+                previous = template.blocks.get(pos)
+                template.block(*pos, "searchable_crates:archive_crate")
+                crates = [point for point in loot if template.blocks[point][0] != "searchable_crates:loot_barrel"]
+                reached = check_access(template, name, role, width // 2, width, depth, [*crates, pos])
+                if any((px, pz) not in reached for px, _, pz in posts):
+                    raise ValueError((name, "archive blocks enemy post", pos))
+                if previous is None:
+                    del template.blocks[pos]
+                else:
+                    template.blocks[pos] = previous
+                cinder_archives[f"craftov:cinder/{key}"] = [pos]
             world[f"data/craftov/structure/cinder/{key}.nbt"] = template.encode()
             entry = {"id": f"craftov:cinder/{key}", "role": role, "size": template.size,
                      "loot": loot, "posts": posts}
@@ -1142,6 +1185,7 @@ def build(destination, world_preset=None):
                 entry["control_x"], entry["control_floor"], entry["control_depth"] = cinder_structures.terminal_controls(
                     design, width, depth)
             cinder_modules.append(entry)
+    world["data/craftov/craftov/cinder_archives.json"] = cinder_archives
     cinder_loot = {}
     for role, rolls, chance, bonus, entries in [
         ("START", 1, 100, [fire_resistance], [("quartz", 3, 2), ("gold_nugget", 2, 3)]),

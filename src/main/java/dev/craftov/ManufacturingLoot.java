@@ -27,6 +27,7 @@ final class ManufacturingLoot {
             RaidDevelopments.Kind.UTILITIES, RaidDevelopments.Kind.SECURITY_YARD);
 
     private final List<Manufacturing.Recipe> recipes;
+    private final Manufacturing.Recipe archiveRecipe;
     private final RaidDestination destination;
     private final Set<String> pendingObjectives;
     private final Random random;
@@ -41,6 +42,9 @@ final class ManufacturingLoot {
                 .filter(recipe -> recipe.available(team) && !team.learnedRecipes.contains(recipe.id()))
                 .filter(recipe -> recipe.source().destination == destination
                         || recipe.random() && recipe.source() == Source.BASE).toList();
+        var recipe = manufacturing.recipe(Manufacturing.IRON_AMMO_BOX);
+        archiveRecipe = recipe != null && recipe.source() == Source.ARCHIVES
+                && recipe.available(team) && !recipe.learned(team) ? recipe : null;
         this.destination = destination;
         this.pendingObjectives = pendingObjectives;
         random = new Random(seed ^ 0xaefc7259c23d4637L);
@@ -49,6 +53,10 @@ final class ManufacturingLoot {
                 parcelSources.put(Source.valueOf(kind.name()), Source.valueOf(parcelDestination(layout, kind).name()));
             }
         }
+    }
+
+    ItemStack archiveBook() {
+        return archiveRecipe == null ? ItemStack.EMPTY : archiveRecipe.book();
     }
 
     static Source building(RaidDestination destination, RaidLayout.Role role, RaidConfig.Module module) {

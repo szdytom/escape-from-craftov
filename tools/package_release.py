@@ -82,6 +82,7 @@ RESOURCE_TARGETS = {
     "LICENSE": "LICENSE",
     "config/lithium.properties": "config/lithium.properties",
     "config/refinedstorage-common.toml": "config/refinedstorage-common.toml",
+    "config/tacz-server.toml": "config/tacz-server.toml",
     "searchable-crates/LICENSE": "extras/searchable-crates/LICENSE",
     "craftov-weight/LICENSE-MIT": "extras/craftov-weight/LICENSE-MIT",
     "lootbeams-craftov-fork/LICENSE": "extras/lootbeams-craftov-fork/LICENSE",

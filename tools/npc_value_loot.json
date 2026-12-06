@@ -73,7 +73,8 @@
       {"kind": "ATTACHMENT", "id": "tacz:stock_moe", "count": 1},
       {"kind": "ATTACHMENT", "id": "tacz:extended_mag_1", "count": 1},
       {"kind": "ITEM", "id": "minecraft:gold_nugget", "count": 4, "max": 6},
-      {"kind": "POTION", "id": "craftov_weight:long_load_boost", "count": 2}
+      {"kind": "POTION", "id": "craftov_weight:long_load_boost", "count": 2},
+      {"kind": "ITEM", "id": "tacz:ammo_box", "count": 1, "npc_only": true}
     ],
     "rare": [
       {"kind": "ITEM", "id": "minecraft:gold_ingot", "count": 1, "max": 2},
