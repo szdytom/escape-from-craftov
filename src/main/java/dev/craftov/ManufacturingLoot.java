@@ -27,7 +27,7 @@ final class ManufacturingLoot {
             RaidDevelopments.Kind.UTILITIES, RaidDevelopments.Kind.SECURITY_YARD);
 
     private final List<Manufacturing.Recipe> recipes;
-    private final Manufacturing.Recipe archiveRecipe;
+    private final List<Manufacturing.Recipe> archiveRecipes;
     private final RaidDestination destination;
     private final Set<String> pendingObjectives;
     private final Random random;
@@ -38,13 +38,12 @@ final class ManufacturingLoot {
 
     ManufacturingLoot(Manufacturing manufacturing, TeamData team, RaidDestination destination,
                       RaidLayout.Layout layout, long seed, Set<String> pendingObjectives) {
-        recipes = manufacturing.recipes().stream()
+        var allRecipes = manufacturing.recipes();
+        recipes = allRecipes.stream()
                 .filter(recipe -> recipe.available(team) && !team.learnedRecipes.contains(recipe.id()))
                 .filter(recipe -> recipe.source().destination == destination
                         || recipe.random() && recipe.source() == Source.BASE).toList();
-        var recipe = manufacturing.recipe(Manufacturing.IRON_AMMO_BOX);
-        archiveRecipe = recipe != null && recipe.source() == Source.ARCHIVES
-                && recipe.available(team) && !recipe.learned(team) ? recipe : null;
+        archiveRecipes = archiveRecipes(allRecipes, team);
         this.destination = destination;
         this.pendingObjectives = pendingObjectives;
         random = new Random(seed ^ 0xaefc7259c23d4637L);
@@ -55,8 +54,13 @@ final class ManufacturingLoot {
         }
     }
 
-    ItemStack archiveBook() {
-        return archiveRecipe == null ? ItemStack.EMPTY : archiveRecipe.book();
+    static List<Manufacturing.Recipe> archiveRecipes(List<Manufacturing.Recipe> recipes, TeamData team) {
+        return recipes.stream().filter(recipe -> recipe.source() == Source.ARCHIVES)
+                .filter(recipe -> recipe.available(team) && !recipe.learned(team)).toList();
+    }
+
+    List<Manufacturing.Recipe> archiveRecipes() {
+        return archiveRecipes;
     }
 
     static Source building(RaidDestination destination, RaidLayout.Role role, RaidConfig.Module module) {

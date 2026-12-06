@@ -119,6 +119,9 @@ public final class QuestBook {
                     description.add(Component.Serializer.toJson(Component.translatable(
                             "craftov.craft.source_requirement", title(recipe.requires())), RegistryAccess.EMPTY));
                 }
+                if (recipe.requiresRecipe() != null) {
+                    description.add(Component.Serializer.toJson(manufacturing.recipeRequirement(recipe), RegistryAccess.EMPTY));
+                }
                 display.setDescription(description);
                 QuestHandler.quests().put(RECIPE_PREFIX + recipe.id(), quest);
             }

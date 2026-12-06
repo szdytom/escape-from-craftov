@@ -286,7 +286,12 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
                 case GUN -> TimelessAPI.getCommonGunIndex(id).map(index -> index.getPojo().getName()).orElse(null);
                 case AMMO -> TimelessAPI.getCommonAmmoIndex(id).map(index -> index.getPojo().getName()).orElse(null);
                 case ATTACHMENT -> TimelessAPI.getCommonAttachmentIndex(id).map(index -> index.getPojo().getName()).orElse(null);
-                case ITEM, POTION -> null;
+                case POTION -> switch (id.toString()) {
+                    case "minecraft:long_swiftness" -> "manufacturing.craftov.potion.long_swiftness";
+                    case "minecraft:strong_swiftness" -> "manufacturing.craftov.potion.strong_swiftness";
+                    default -> null;
+                };
+                case ITEM -> null;
             };
             return key == null ? create().getHoverName() : Component.translatableWithFallback(key, id.getPath());
         }

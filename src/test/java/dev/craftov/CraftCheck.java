@@ -75,7 +75,7 @@ public final class CraftCheck {
         var recipe = new Manufacturing.Recipe("test", Manufacturing.Station.BREWING,
                 new RaidConfig.Stack(RaidConfig.Kind.ITEM, ResourceLocation.withDefaultNamespace("iron_ingot"), 1),
                 List.of(new RaidConfig.Stack(RaidConfig.Kind.ITEM, ResourceLocation.withDefaultNamespace("iron_nugget"), 9)),
-                Manufacturing.Source.BASIC, null, 0, 0, false, null, 20);
+                Manufacturing.Source.BASIC, null, null, 0, 0, false, null, 20);
         int powder = CraftQueue.powderRequired(5, 2);
         check(powder == 1 && 2 + powder * Manufacturing.FUEL_BATCHES - 5 == 17, "Charge five batches from two remaining");
         check(CraftQueue.powderRequired(21, 0) == 2, "Orders can load multiple powders");

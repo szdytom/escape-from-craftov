@@ -27,6 +27,7 @@ final class RaidArchives {
     record Candidate(BlockPos pos, RaidLayout.Role role, Rotation rotation) {}
     enum Disk { NONE, SMALL, LARGE, NATIVE }
     record Placement(Candidate candidate, Disk disk) {}
+    record RecipePlacement(int slot, Manufacturing.Recipe recipe) {}
 
     static List<Placement> rollYard(List<Candidate> candidates, Random random) {
         var countByRole = new EnumMap<RaidLayout.Role, Integer>(RaidLayout.Role.class);
@@ -93,24 +94,28 @@ final class RaidArchives {
         };
     }
 
-    static int recipeSlot(RaidDestination destination, int crateCount, Random random) {
+    static RecipePlacement rollRecipe(RaidDestination destination, int crateCount,
+                                      List<Manufacturing.Recipe> recipes, Random random) {
         int chance = switch (destination) {
             case YARD -> 15;
             case CINDER -> 50;
             case SNOW -> 0;
         };
-        return chance > 0 && crateCount > 0 && random.nextInt(100) < chance ? random.nextInt(crateCount) : -1;
+        if (chance == 0 || crateCount == 0 || recipes.isEmpty() || random.nextInt(100) >= chance) return null;
+        int slot = random.nextInt(crateCount);
+        var recipe = recipes.get(recipes.size() == 1 ? 0 : random.nextInt(recipes.size()));
+        return new RecipePlacement(slot, recipe);
     }
 
     static void place(ServerLevel level, RaidDestination destination, List<Candidate> candidates, long seed,
-                      ItemStack recipeBook) {
+                      List<Manufacturing.Recipe> archiveRecipes) {
         var random = new Random(seed ^ 0x4152434849564553L);
         var recipeRandom = new Random(seed ^ 0x2614cbcc5a8d4a79L);
         boolean yard = destination == RaidDestination.YARD;
         var placements = yard ? rollYard(candidates, random)
                 : stockCinderDisks(rollCinder(candidates, random), new Random(seed ^ 0x6c1922c454ae69b9L));
         var table = yard ? YARD_TABLE : CINDER_TABLE;
-        int recipeSlot = recipeBook.isEmpty() ? -1 : recipeSlot(destination, placements.size(), recipeRandom);
+        var recipe = rollRecipe(destination, placements.size(), archiveRecipes, recipeRandom);
         for (int index = 0; index < placements.size(); index++) {
             var placement = placements.get(index);
             var candidate = placement.candidate();
@@ -132,9 +137,9 @@ final class RaidArchives {
                 case NONE -> { }
             }
             Collections.shuffle(loot, random);
-            if (index == recipeSlot) {
+            if (recipe != null && index == recipe.slot()) {
                 if (loot.size() >= LootCrate.CAPACITY) loot.subList(LootCrate.CAPACITY - 1, loot.size()).clear();
-                loot.add(recipeRandom.nextInt(loot.size() + 1), recipeBook);
+                loot.add(recipeRandom.nextInt(loot.size() + 1), recipe.recipe().book());
             }
             crate.setLoot(loot, null);
         }

@@ -34,7 +34,6 @@ final class Manufacturing {
     static final int FUEL_BATCHES = 20;
     static final int BREWING_PRICE = 5;
     static final String STARTER = "ammo_9mm";
-    static final String IRON_AMMO_BOX = "iron_ammo_box";
     static final RaidConfig.Stack FUEL = item("blaze_powder", 1);
     private final Map<String, Recipe> recipes;
     private final Map<Station, BlockPos> stations;
@@ -120,7 +119,8 @@ final class Manufacturing {
     }
 
     record Recipe(String id, Station station, RaidConfig.Stack output, List<RaidConfig.Stack> inputs,
-                  Source source, String requires, int basePrice, int fieldPrice, boolean random, String objective, int ticks) {
+                  Source source, String requires, String requiresRecipe, int basePrice, int fieldPrice,
+                  boolean random, String objective, int ticks) {
         boolean tracked() {
             return source != Source.BASIC;
         }
@@ -130,6 +130,7 @@ final class Manufacturing {
         }
 
         boolean available(TeamData team) {
+            if (requiresRecipe != null && !team.learnedRecipes.contains(requiresRecipe)) return false;
             if (id.equals(Operations.FISH_HEAT)) {
                 return Operations.ready(team, Operations.order(Operations.FISH_HEAT), null);
             }
@@ -181,6 +182,7 @@ final class Manufacturing {
                     entry.getKey().kind(), entry.getKey().id(), entry.getValue())).toList();
             var source = Source.valueOf(json.get("source").getAsString());
             var requires = string(json, "requires");
+            var requiresRecipe = string(json, "requires_recipe");
             int basePrice = number(json, "base_price");
             int fieldPrice = number(json, "field_price");
             boolean random = json.has("random") && json.get("random").getAsBoolean();
@@ -194,9 +196,17 @@ final class Manufacturing {
                 throw new IllegalArgumentException("Invalid manufacturing recipe " + id);
             }
             validateRequirement(requires);
-            if (recipes.putIfAbsent(id, new Recipe(id, station, output, inputs, source, requires,
+            if (recipes.putIfAbsent(id, new Recipe(id, station, output, inputs, source, requires, requiresRecipe,
                     basePrice, fieldPrice, random, objective, seconds * 20)) != null) {
                 throw new IllegalArgumentException("Duplicate manufacturing recipe " + id);
+            }
+        }
+        for (var recipe : recipes.values()) {
+            if (recipe.requiresRecipe() == null) continue;
+            var required = recipes.get(recipe.requiresRecipe());
+            if (required == null || required == recipe || !required.tracked()) {
+                throw new IllegalArgumentException("Invalid prerequisite recipe " + recipe.requiresRecipe()
+                        + " for " + recipe.id());
             }
         }
         Recipe starter = recipes.get(STARTER);
@@ -287,11 +297,15 @@ final class Manufacturing {
     private static void addBasic(Map<String, Recipe> recipes, String id, String milestone,
                                  RaidConfig.Stack result, RaidConfig.Stack... inputs) {
         recipes.put(id, new Recipe(id, Station.WORKBENCH, result, List.of(inputs),
-                Source.BASIC, milestone, 0, 0, false, null, 0));
+                Source.BASIC, milestone, null, 0, 0, false, null, 0));
     }
 
     Recipe recipe(String id) {
         return recipes.get(id);
+    }
+
+    Component recipeRequirement(Recipe recipe) {
+        return Component.translatable("craftov.craft.requires_recipe", recipes.get(recipe.requiresRecipe()).output().displayName());
     }
 
     List<Recipe> recipes() {

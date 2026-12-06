@@ -212,6 +212,30 @@
       "random": true
     },
     {
+      "id": "potion_long_swiftness",
+      "station": "BREWING",
+      "seconds_per_batch": 15,
+      "output": {"kind": "POTION", "id": "minecraft:long_swiftness", "count": 3},
+      "inputs": [
+        {"kind": "POTION", "id": "minecraft:swiftness", "count": 3},
+        {"kind": "ITEM", "id": "minecraft:redstone", "count": 1}
+      ],
+      "source": "ARCHIVES",
+      "requires_recipe": "potion_swiftness"
+    },
+    {
+      "id": "potion_strong_swiftness",
+      "station": "BREWING",
+      "seconds_per_batch": 15,
+      "output": {"kind": "POTION", "id": "minecraft:strong_swiftness", "count": 3},
+      "inputs": [
+        {"kind": "POTION", "id": "minecraft:swiftness", "count": 3},
+        {"kind": "ITEM", "id": "minecraft:glowstone_dust", "count": 1}
+      ],
+      "source": "ARCHIVES",
+      "requires_recipe": "potion_swiftness"
+    },
+    {
       "id": "attachment_rmr",
       "station": "GUNSMITH",
       "seconds_per_batch": 20,

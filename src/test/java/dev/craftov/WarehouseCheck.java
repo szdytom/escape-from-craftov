@@ -13,6 +13,7 @@ import java.util.Random;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -157,12 +158,26 @@ public final class WarehouseCheck {
     }
 
     private static void archiveRecipeRolls() {
+        var basic = recipe("potion_swiftness", Manufacturing.Source.ALLOTMENTS, null);
+        var iron = recipe("iron_ammo_box", Manufacturing.Source.ARCHIVES, null);
+        var extended = recipe("potion_long_swiftness", Manufacturing.Source.ARCHIVES, basic.id());
+        var strong = recipe("potion_strong_swiftness", Manufacturing.Source.ARCHIVES, basic.id());
+        var recipes = List.of(basic, iron, extended, strong);
+        var team = new TeamData();
+        check(ManufacturingLoot.archiveRecipes(recipes, team).equals(List.of(iron)), "Only the iron ammo box starts eligible");
+        team.learnedRecipes.add(basic.id());
+        var pool = ManufacturingLoot.archiveRecipes(recipes, team);
+        check(pool.equals(List.of(iron, extended, strong)), "Both Swiftness upgrades join the pool after registration");
+
         var random = new Random(498201);
         for (var destination : List.of(RaidDestination.YARD, RaidDestination.CINDER)) {
             int[] slots = new int[destination == RaidDestination.YARD ? 17 : 20];
+            var hits = new LinkedHashMap<Manufacturing.Recipe, Integer>();
             for (int i = 0; i < 100_000; i++) {
-                int slot = RaidArchives.recipeSlot(destination, slots.length, random);
-                if (slot >= 0) slots[slot]++;
+                var placement = RaidArchives.rollRecipe(destination, slots.length, pool, random);
+                if (placement == null) continue;
+                slots[placement.slot()]++;
+                hits.merge(placement.recipe(), 1, Integer::sum);
             }
             int expected = destination == RaidDestination.YARD ? 15_000 : 50_000;
             int total = 0;
@@ -171,9 +186,27 @@ public final class WarehouseCheck {
                 total += count;
             }
             check(Math.abs(total - expected) < 600, "Per-raid archive recipe rate in " + destination);
+            for (var recipe : pool) {
+                check(Math.abs(hits.getOrDefault(recipe, 0) - total / pool.size()) < 300,
+                        "Equal archive recipe weights in " + destination + " for " + recipe.id());
+            }
         }
-        check(RaidArchives.recipeSlot(RaidDestination.SNOW, 20, random) == -1
-                && RaidArchives.recipeSlot(RaidDestination.CINDER, 0, random) == -1, "Recipe roll requires an eligible archive");
+        check(RaidArchives.rollRecipe(RaidDestination.SNOW, 20, pool, random) == null
+                && RaidArchives.rollRecipe(RaidDestination.CINDER, 0, pool, random) == null,
+                "Recipe roll requires an eligible archive");
+        team.learnedRecipes.add(iron.id());
+        check(ManufacturingLoot.archiveRecipes(recipes, team).equals(List.of(extended, strong)), "Learned iron ammo box leaves the pool");
+        team.learnedRecipes.add(extended.id());
+        check(ManufacturingLoot.archiveRecipes(recipes, team).equals(List.of(strong)), "Learned Swiftness upgrade leaves the pool");
+        team.learnedRecipes.add(strong.id());
+        check(RaidArchives.rollRecipe(RaidDestination.YARD, 20, ManufacturingLoot.archiveRecipes(recipes, team), random) == null,
+                "No book spawns after every archive recipe has been learned");
+    }
+
+    private static Manufacturing.Recipe recipe(String id, Manufacturing.Source source, String requiresRecipe) {
+        var output = new RaidConfig.Stack(RaidConfig.Kind.ITEM, ResourceLocation.withDefaultNamespace("paper"), 1);
+        return new Manufacturing.Recipe(id, Manufacturing.Station.WORKBENCH, output, List.of(), source,
+                null, requiresRecipe, 0, 0, false, null, 0);
     }
 
     private static int slotCapacity(RaidArchives.Disk disk) {

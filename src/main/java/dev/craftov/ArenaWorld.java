@@ -220,7 +220,7 @@ final class ArenaWorld {
                         random, manufacturing, null, role);
             }
         }
-        RaidArchives.place(level, destination, archives, seed, manufacturing.archiveBook());
+        RaidArchives.place(level, destination, archives, seed, manufacturing.archiveRecipes());
         var encounters = RaidEncounters.plan(level, config, destination, layout, posts, parcelPosts,
                 spawns.getFirst(), exits, squadSize, random);
         var traps = RaidTraps.place(level, layout, seed, encounters);
