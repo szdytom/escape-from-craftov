@@ -285,8 +285,9 @@ final class SnowArena {
 
         validate(level, spawns, "deployment");
         var encounters = encounters(level, spawns.getFirst(), exits, squad);
+        var traps = RaidTraps.placeSnow(level, layout, encounters);
         return new ArenaWorld.Site(List.copyOf(spawns), List.copyOf(exits), raidLayout, encounters, null,
-                java.util.Set.of(), List.of());
+                traps, List.of());
     }
 
     private Module site(Model model) {

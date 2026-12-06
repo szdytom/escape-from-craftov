@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Random;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -54,21 +55,80 @@ final class RaidTraps {
             Collections.shuffle(district, random);
             int remaining = 3 + random.nextInt(2);
             for (var tnt : district) {
-                if (traps.stream().anyMatch(other -> other.distSqr(tnt) < MIN_SPACING * MIN_SPACING)
-                        || encounters.stream().anyMatch(encounter -> encounter.pos().distSqr(tnt) < 8 * 8)
-                        || patrolWaypoints.stream().anyMatch(point -> RaidEncounters.horizontalDistanceSquared(point, tnt) < 4 * 4)) continue;
-                var plate = tnt.above();
-                var ground = level.getBlockState(tnt);
-                if (!ground.isCollisionShapeFullBlock(level, tnt)
-                        || !level.isEmptyBlock(plate) || !level.isEmptyBlock(plate.above())
-                        || level.hasNeighborSignal(tnt)) continue;
-                // Replace the surface block so the plate is at walking height.
-                level.setBlock(tnt, Blocks.TNT.defaultBlockState(), Block.UPDATE_ALL);
-                level.setBlock(plate, Blocks.HEAVY_WEIGHTED_PRESSURE_PLATE.defaultBlockState(), Block.UPDATE_ALL);
-                traps.add(tnt);
-                if (--remaining == 0) break;
+                if (placeIfClear(level, tnt, false, traps, encounters, patrolWaypoints) && --remaining == 0) break;
             }
         }
         return Set.copyOf(traps);
+    }
+
+    static Set<BlockPos> placeSnow(ServerLevel level, SnowLayout layout, List<RaidEncounters.Encounter> encounters) {
+        var protectedAreas = new ArrayList<RaidLayout.Rect>();
+        protectedAreas.add(layout.deployment.bounds().expand(32));
+        protectedAreas.add(layout.labBounds.expand(8));
+        for (var exit : layout.extractions) protectedAreas.add(exit.bounds().expand(16));
+        for (var module : layout.outposts) protectedAreas.add(module.bounds().expand(8));
+        for (var module : layout.service) protectedAreas.add(module.bounds().expand(8));
+        for (var station : layout.stations) protectedAreas.add(station.headhouse().bounds().expand(8));
+        for (var pit : layout.traps) protectedAreas.add(RaidLayout.Rect.between(pit, pit).expand(5));
+
+        var random = new Random(layout.seed ^ 0xC7A970FL);
+        int roadCount = random.nextInt(15, 26);
+        int snowfieldCount = random.nextInt(20, 41);
+        var traps = new HashSet<BlockPos>();
+        var patrolWaypoints = encounters.stream().flatMap(encounter -> encounter.route().stream()).distinct().toList();
+        placeSnowGroup(level, layout, random, roadCount, true, protectedAreas, traps, encounters, patrolWaypoints);
+        placeSnowGroup(level, layout, random, snowfieldCount, false, protectedAreas, traps, encounters, patrolWaypoints);
+        return Set.copyOf(traps);
+    }
+
+    private static void placeSnowGroup(ServerLevel level, SnowLayout layout, Random random, int remaining, boolean onRoad,
+                                       List<RaidLayout.Rect> protectedAreas, Set<BlockPos> traps,
+                                       List<RaidEncounters.Encounter> encounters, List<BlockPos> patrolWaypoints) {
+        for (int attempts = 0; remaining > 0 && attempts < 10000; attempts++) {
+            int x = random.nextInt(8, SnowLayout.EDGE - 8);
+            int z = random.nextInt(8, SnowLayout.EDGE - 8);
+            if (layout.road(x, z) != onRoad || layout.pad(x, z) || layout.apron(x, z) != 0 || layout.wall(x, z) != 0
+                    || protectedAreas.stream().anyMatch(area -> area.contains(x, z))) continue;
+            if (!onRoad && !layout.clear(new RaidLayout.Point(x, z), 1)) continue;
+
+            var tnt = new BlockPos(x, layout.ground(x, z), z);
+            if (!onRoad && !isSnowClearing(level, tnt)) continue;
+            if (placeIfClear(level, tnt, !onRoad, traps, encounters, patrolWaypoints)) remaining--;
+        }
+        if (remaining > 0) Craftov.LOG.warn("Could not place {} {} TNT traps in Frostfield for seed {}",
+                remaining, onRoad ? "road" : "snowfield", layout.seed);
+    }
+
+    private static boolean isSnowClearing(ServerLevel level, BlockPos ground) {
+        if (!level.getBlockState(ground).is(Blocks.SNOW_BLOCK)) return false;
+        // Keep the TNT sides buried and the surrounding snow open to foot traffic.
+        for (var direction : Direction.Plane.HORIZONTAL) {
+            var neighbor = ground.relative(direction);
+            var surface = level.getBlockState(neighbor.above());
+            if (!level.getBlockState(neighbor).is(Blocks.SNOW_BLOCK)
+                    || !(surface.isAir() || surface.is(Blocks.SNOW))
+                    || !level.isEmptyBlock(neighbor.above(2))) return false;
+        }
+        return true;
+    }
+
+    private static boolean placeIfClear(ServerLevel level, BlockPos tnt, boolean replaceSnow, Set<BlockPos> traps,
+                                        List<RaidEncounters.Encounter> encounters, List<BlockPos> patrolWaypoints) {
+        if (traps.stream().anyMatch(other -> other.distSqr(tnt) < MIN_SPACING * MIN_SPACING)
+                || encounters.stream().anyMatch(encounter -> encounter.pos().distSqr(tnt) < 8 * 8)
+                || patrolWaypoints.stream().anyMatch(point -> RaidEncounters.horizontalDistanceSquared(point, tnt) < 4 * 4)) {
+            return false;
+        }
+        var plate = tnt.above();
+        var surface = level.getBlockState(plate);
+        if (!level.getBlockState(tnt).isCollisionShapeFullBlock(level, tnt)
+                || !(surface.isAir() || replaceSnow && surface.is(Blocks.SNOW)) || !level.isEmptyBlock(plate.above())
+                || level.hasNeighborSignal(tnt)) return false;
+
+        // Replace the surface block so the plate is at walking height.
+        level.setBlock(tnt, Blocks.TNT.defaultBlockState(), Block.UPDATE_ALL);
+        level.setBlock(plate, Blocks.HEAVY_WEIGHTED_PRESSURE_PLATE.defaultBlockState(), Block.UPDATE_ALL);
+        traps.add(tnt);
+        return true;
     }
 }
