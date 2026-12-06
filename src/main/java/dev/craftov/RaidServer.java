@@ -64,6 +64,7 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.FishingHook;
 import net.minecraft.world.food.FoodConstants;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -96,6 +97,7 @@ import net.neoforged.neoforge.event.entity.living.LivingEntityUseItemEvent;
 import net.neoforged.neoforge.event.entity.player.ArrowLooseEvent;
 import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 import net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent;
+import net.neoforged.neoforge.event.entity.player.ItemFishedEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerXpEvent;
@@ -190,6 +192,7 @@ final class RaidServer {
     private RaidConfig config;
     private SnowArena.Catalog snowCatalog;
     private Manufacturing manufacturing;
+    private FishingLoot fishingLoot;
     private TeamData team;
     private TradePrices prices;
     private BaseShop shop;
@@ -214,6 +217,7 @@ final class RaidServer {
             config = RaidConfig.load(server);
             if (starting.getLevel(RaidDestination.SNOW.dimension) != null) snowCatalog = SnowArena.Catalog.load(server);
             manufacturing = Manufacturing.load(server, config.base());
+            fishingLoot = FishingLoot.load(server);
         } catch (IOException | RuntimeException failure) {
             throw new IllegalStateException("Could not initialize Craftov: " + failure.getMessage(), failure);
         }
@@ -296,6 +300,7 @@ final class RaidServer {
         config = null;
         snowCatalog = null;
         manufacturing = null;
+        fishingLoot = null;
         base = null;
         arena = null;
         server = null;
@@ -1579,6 +1584,29 @@ final class RaidServer {
         return member != null && member.status == Status.ALIVE;
     }
 
+    boolean lavaFishing(FishingHook hook) {
+        return hook.getPlayerOwner() instanceof ServerPlayer player && isActive(player) && raid.operations != null
+                && raid.operations.lavaFishing(hook.blockPosition());
+    }
+
+    List<ItemStack> fishingDrops(FishingHook hook, float luck) {
+        if (!(hook.getPlayerOwner() instanceof ServerPlayer player) || !isActive(player) || raid.operations == null
+                || !ArenaWorld.inside(raid.destination, hook.position())) return null;
+        var drops = new ArrayList<ItemStack>();
+        if (raid.destination != RaidDestination.CINDER || Craftov.lavaFishing(hook)) {
+            drops.add(fishingLoot.catchItem(raid.destination, player.getRandom(), luck));
+            raid.operations.addFishingDocument(player, hook.blockPosition(), drops);
+        }
+        return drops;
+    }
+
+    void fished(ItemFishedEvent event) {
+        var hook = event.getHookEntity();
+        if (event.getDrops().isEmpty() || !(event.getEntity() instanceof ServerPlayer player) || !isActive(player)
+                || raid.operations == null || !ArenaWorld.inside(raid.destination, hook.position())) return;
+        raid.operations.fishingCatch(player, hook.blockPosition(), event.getDrops());
+    }
+
     void unstuck(ServerPlayer player) {
         if (!isActive(player) || raid.site == null || !player.isAlive() || player.isSpectator()
                 || !ArenaWorld.inside(raid.destination, player.position())) {
@@ -1641,13 +1669,17 @@ final class RaidServer {
     void repairEquipment(AnvilUpdateEvent event) {
         if (prices != null && event.getPlayer() instanceof ServerPlayer player && player.getServer() == server) {
             AnvilRepair.update(event, prices);
+            if (atBase(player)) FishingEquipment.updateAnvil(event);
         }
     }
 
-    void repairedGun(AnvilRepairEvent event) {
-        if (team == null || !(event.getEntity() instanceof ServerPlayer player) || player.getServer() != server
-                || !AnvilRepair.isGunResult(event.getLeft(), event.getRight(), event.getOutput())) return;
-        if (advance(player, Operations.REPAIR_GUN, 1)) syncQuests(player);
+    void finishedAnvilWork(AnvilRepairEvent event) {
+        if (team == null || !(event.getEntity() instanceof ServerPlayer player) || player.getServer() != server) return;
+        if (AnvilRepair.isGunResult(event.getLeft(), event.getRight(), event.getOutput())) {
+            if (advance(player, Operations.REPAIR_GUN, 1)) syncQuests(player);
+        } else if (atBase(player) && FishingEquipment.isHeatUpgrade(event.getLeft(), event.getRight(), event.getOutput())) {
+            if (advance(player, Operations.FISH_HEAT, 1)) syncQuests(player);
+        }
     }
 
     boolean validMenu(ServerPlayer player, BlockPos pos) {
@@ -1980,7 +2012,7 @@ final class RaidServer {
                     var stack = safe.getItem(slot);
                     if (completed.operations.recoveredDesertEagle(stack)) recovered.add(stack);
                 }
-                recoveries.add(new FieldOperations.Recovery(east, recovered));
+                recoveries.add(new FieldOperations.Recovery(player.getUUID(), east, recovered));
                 inventory.setChanged();
             }
             objectives = completed.operations.extract(recoveries);

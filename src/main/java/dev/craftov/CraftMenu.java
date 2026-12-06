@@ -266,7 +266,8 @@ final class CraftMenu extends AbstractContainerMenu {
         boolean full = recipe.ticks() > 0 && !queue.hasRoom(recipe.station(), viewer.getUUID());
         Component hint = Component.empty();
         if (!learned) {
-            if (!recipe.available(team)) hint = text("requires_quest", QuestBook.title(recipe.requires()));
+            if (!recipe.available(team)) hint = recipe.id().equals(Operations.FISH_HEAT)
+                    ? text("fishing_heat_hook_locked") : text("requires_quest", QuestBook.title(recipe.requires()));
             else hint = recipe.source().hint();
         } else if (!installed) {
             hint = text("station_locked", recipe.station().title());

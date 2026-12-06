@@ -1,0 +1,56 @@
+{
+  "yard": {
+    "common": [
+      {"kind": "ITEM", "id": "minecraft:salmon", "count": 1},
+      {"kind": "ITEM", "id": "minecraft:salmon", "count": 1},
+      {"kind": "ITEM", "id": "minecraft:string", "count": 2},
+      {"kind": "ITEM", "id": "minecraft:leather", "count": 1},
+      {"kind": "ITEM", "id": "minecraft:glass_bottle", "count": 1}
+    ],
+    "supply": [
+      {"kind": "AMMO", "id": "tacz:9mm", "count": 6},
+      {"kind": "AMMO", "id": "tacz:9mm", "count": 12},
+      {"kind": "AMMO", "id": "tacz:45acp", "count": 6},
+      {"kind": "ITEM", "id": "minecraft:copper_ingot", "count": 1}
+    ],
+    "rare": [
+      {"kind": "ATTACHMENT", "id": "tacz:sight_rmr_dot", "count": 1},
+      {"kind": "ATTACHMENT", "id": "tacz:sight_sro_dot", "count": 1}
+    ]
+  },
+  "cinder": {
+    "common": [
+      {"kind": "ITEM", "id": "minecraft:quartz", "count": 1},
+      {"kind": "ITEM", "id": "minecraft:magma_cream", "count": 1},
+      {"kind": "ITEM", "id": "minecraft:gold_nugget", "count": 1}
+    ],
+    "supply": [
+      {"kind": "ITEM", "id": "craftov:heat_catalyst", "count": 1},
+      {"kind": "AMMO", "id": "tacz:50ae", "count": 4},
+      {"kind": "AMMO", "id": "tacz:50ae", "count": 8},
+      {"kind": "AMMO", "id": "tacz:556x45", "count": 6}
+    ],
+    "rare": [
+      {"kind": "ATTACHMENT", "id": "tacz:muzzle_choke_sg", "count": 1},
+      {"kind": "ATTACHMENT", "id": "tacz:laser_compact", "count": 1},
+      {"kind": "ATTACHMENT", "id": "tacz:grip_cobra", "count": 1}
+    ]
+  },
+  "snow": {
+    "common": [
+      {"kind": "ITEM", "id": "minecraft:cod", "count": 1},
+      {"kind": "ITEM", "id": "minecraft:salmon", "count": 1},
+      {"kind": "ITEM", "id": "minecraft:string", "count": 2}
+    ],
+    "supply": [
+      {"kind": "ITEM", "id": "minecraft:amethyst_shard", "count": 1},
+      {"kind": "AMMO", "id": "tacz:308", "count": 4},
+      {"kind": "AMMO", "id": "tacz:762x54", "count": 8}
+    ],
+    "rare": [
+      {"kind": "AMMO", "id": "tacz:338", "count": 4},
+      {"kind": "ATTACHMENT", "id": "tacz:scope_elcan_4x", "count": 1},
+      {"kind": "POTION", "id": "minecraft:long_regeneration", "count": 1}
+    ]
+  }
+}

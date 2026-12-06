@@ -61,6 +61,12 @@ final class BaseShop implements TradeShop {
                     recipe.book().getHoverName(), Component.translatable("craftov.craft.recipe_purchase"),
                     FUNDS, recipe.basePrice(), 1, 1));
         }
+        for (var rod : FishingEquipment.STOCK) {
+            if (!Operations.complete(team, rod.requirement())) continue;
+            var stack = rod.create(player.registryAccess());
+            visible.add(new Offer(Craftov.id(rod.id()), text("category.supplies"), stack, stack.getHoverName(),
+                    Component.empty(), FUNDS, rod.price(), 1, MAX_BUNDLES));
+        }
         visible.add(new Offer(DRAW, text("category.exchange"), new ItemStack(Items.AMETHYST_SHARD),
                 Component.translatable("ornament.craftov.draw"), Component.translatable("ornament.craftov.odds"),
                 RAID_EXPERIENCE, Ornaments.DRAW_COST, 1, 1));
@@ -84,14 +90,20 @@ final class BaseShop implements TradeShop {
         }
         var offer = offers.get(quote.id());
         var team = game.team();
-        if (offer == null || !TradePrices.Availability.from(team).unlocked(offer)) return rejected("unavailable");
+        if (offer == null) {
+            boolean fishingStock = FishingEquipment.STOCK.stream().anyMatch(rod -> Craftov.id(rod.id()).equals(quote.id())
+                    && Operations.complete(team, rod.requirement()));
+            if (!fishingStock) return rejected("unavailable");
+        } else if (!TradePrices.Availability.from(team).unlocked(offer)) {
+            return rejected("unavailable");
+        }
         long price = quote.price() * bundles;
         if (team.funds < price) return rejected("insufficient");
         if (!TradeInventory.tryGive(player.getInventory(), quote.icon(), quote.itemsPerBundle() * bundles)) {
             return rejected("inventory_full");
         }
         team.funds -= price;
-        if (offer.isStorageDisk()) game.storageDiskPurchased();
+        if (offer != null && offer.isStorageDisk()) game.storageDiskPurchased();
         team.setDirty();
         return Result.accepted(Component.translatable("shop.craftov.bought", quote.itemsPerBundle() * bundles, quote.name(), price));
     }

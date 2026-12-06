@@ -17,6 +17,7 @@
     "BrewingStandMixin",
     "PotionItemMixin",
     "AnvilMenuMixin",
+    "FishingHookMixin",
     "GunAmmoUnloadMixin",
     "NpcShotSpreadMixin",
     "SentryFireMixin",

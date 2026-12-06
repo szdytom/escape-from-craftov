@@ -42,6 +42,7 @@ public final class RaidLayoutCheck {
             checkYardWildlife(layout, seed, yardSpecies);
             checkRoadPatrols(layout, seed, (int) (index % 4) + 1);
             yardPotCounts.add(checkPots(RaidDestination.YARD, layout, seed));
+            checkFishingSpots(RaidDestination.YARD, layout, seed);
             if (index % 4 != 3) checkRoadPatrols(layout, seed, 4);
             starts.add(layout.start().door().z() < RaidLayout.EDGE / 2);
             passages.add(List.of(layout.bridgeZ(), layout.passZ()));
@@ -55,6 +56,7 @@ public final class RaidLayoutCheck {
             blazes.forEach(group -> blazeGroupSizes.add(group.size()));
             checkRoadPatrols(cinder, seed, (int) (index % 4) + 1);
             cinderPotCounts.add(checkPots(RaidDestination.CINDER, cinder, seed));
+            checkFishingSpots(RaidDestination.CINDER, cinder, seed);
             if (index % 4 != 3) checkRoadPatrols(cinder, seed, 4);
             cinderStarts.add(cinder.start().door().z() < RaidLayout.EDGE / 2);
             if (index % 16 == 0) {
@@ -101,6 +103,20 @@ public final class RaidLayoutCheck {
         }
         require(banks.size() == 3, seed, "Missing blaze groups on one or more banks");
         return groups;
+    }
+
+    private static void checkFishingSpots(RaidDestination destination, RaidLayout.Layout layout, long seed) {
+        for (var spot : FishingSpots.plan(destination, layout)) {
+            var shore = spot.shore();
+            var water = spot.water();
+            var terrain = layout.terrain();
+            require(terrain.ground(shore.x(), shore.z()) >= RaidTerrain.WATER
+                    && terrain.ground(water.x(), water.z()) < RaidTerrain.WATER
+                    && !terrain.bridge(water.x(), water.z())
+                    && spot.reached(new BlockPos(water.x(), RaidTerrain.WATER, water.z()),
+                            new BlockPos(shore.x(), terrain.ground(shore.x(), shore.z()) + 1, shore.z())),
+                    seed, "Fishing spot misses the bank or fluid " + spot);
+        }
     }
 
     static int checkPots(RaidDestination destination, RaidLayout.Layout layout, long seed) {

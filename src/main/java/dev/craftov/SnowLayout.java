@@ -119,6 +119,8 @@ final class SnowLayout {
     final List<Peak> peaks;
     final List<Point> traps;
     final List<Point> lakeOpenings;
+    final Point fishingShedHole;
+    final Point lakeRescueHole;
     final List<Feature> features;
     private final SnowLandscape landscape;
     final Rect track;
@@ -243,6 +245,10 @@ final class SnowLayout {
                 }
             }
         }
+        var fishingShed = outposts.stream().filter(module -> module.model == Model.FISHING_SHED).findFirst().orElseThrow();
+        var lakeRescue = outposts.stream().filter(module -> module.model == Model.LAKE_RESCUE).findFirst().orElseThrow();
+        fishingShedHole = openFishingHole(fishingShed.at(9, 21));
+        lakeRescueHole = openFishingHole(lakeRescue.at(21, -9));
 
         var patches = new ArrayList<Point>();
         var sampled = new ArrayList<Point>();
@@ -443,6 +449,41 @@ final class SnowLayout {
                 }
             }
         }
+    }
+
+    private Point openFishingHole(Point mouth) {
+        final int radius = 4;
+        Point center = null;
+        int closest = 32 * 32;
+        for (int z = mouth.z() - 31; z <= mouth.z() + 31; z++) {
+            for (int x = mouth.x() - 31; x <= mouth.x() + 31; x++) {
+                var candidate = new Point(x, z);
+                int distance = candidate.distanceSquared(mouth);
+                if (distance >= closest || !fitsFishingHole(candidate, radius)) continue;
+                center = candidate;
+                closest = distance;
+            }
+        }
+        if (center == null) throw new UnusableLayout("No fishable inlet near " + mouth);
+        for (int dz = -radius; dz <= radius; dz++) {
+            for (int dx = -radius; dx <= radius; dx++) {
+                if (dx * dx + dz * dz <= radius * radius) waterfront[index(center.x() + dx, center.z() + dz)] = 2;
+            }
+        }
+        return center;
+    }
+
+    private boolean fitsFishingHole(Point center, int radius) {
+        for (int dz = -radius; dz <= radius; dz++) {
+            for (int dx = -radius; dx <= radius; dx++) {
+                if (dx * dx + dz * dz > radius * radius) continue;
+                int x = center.x() + dx;
+                int z = center.z() + dz;
+                if (!inBounds(x, z) || !lake(x, z) || wall(x, z) != 0 || apron(x, z) != 0
+                        || waterfront(x, z) == 1 || waterfront(x, z) == 3) return false;
+            }
+        }
+        return true;
     }
 
     boolean lake(int x, int z) {

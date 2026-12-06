@@ -69,6 +69,15 @@ public final class SnowLayoutCheck {
             }
             require(snow.peak(snow.peaks.getFirst().center().x(), snow.peaks.getFirst().center().z()), seed, "Missing peak");
             require(snow.lake(232, 342), seed, "Missing lake");
+            for (var spot : FishingSpots.plan(RaidDestination.SNOW, layout)) {
+                var water = spot.water();
+                for (int z = water.z() - 2; z <= water.z() + 2; z++) {
+                    for (int x = water.x() - 2; x <= water.x() + 2; x++) {
+                        require(snow.lake(x, z) && snow.waterfront(x, z) == 2 && snow.ground(x, z) == LAKE_HEIGHT,
+                                seed, "Fishing area needs an open surface at lake height " + spot);
+                    }
+                }
+            }
             checkWildlife(layout, seed);
             checkLandscape(snow, seed, i < 0);
             potCounts.add(RaidLayoutCheck.checkPots(RaidDestination.SNOW, layout, seed));

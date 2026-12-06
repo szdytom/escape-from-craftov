@@ -108,6 +108,9 @@ final class TraderStock {
 
     static void addManufacturing(MerchantOffers offers, Manufacturing manufacturing, TeamData team, long seed) {
         var random = RandomSource.create(seed ^ 0x27e4d1235d792acbL);
+        if (Operations.complete(team, Operations.LINE_PLAN)) {
+            offers.add(ironOffer(new ItemStack(Items.FISHING_ROD), 4));
+        }
         if (!team.brewingInstalled && Operations.complete(team, Operations.WEST)) {
             offers.add(ironOffer(new ItemStack(Items.BREWING_STAND), Manufacturing.BREWING_PRICE));
         }

@@ -171,6 +171,7 @@ public final class QuestBook {
             case Operations.MAIN -> Component.translatable(PREFIX + "group.main");
             case Operations.SIDE_YARD -> Component.translatable(PREFIX + "group.side_yard");
             case Operations.SIDE_CINDER -> Component.translatable(PREFIX + "group.side_cinder");
+            case Operations.FISHING -> Component.translatable(PREFIX + "group.fishing");
             case Operations.RECIPES -> Component.translatable(PREFIX + "group.recipes");
             case Operations.TRAINING -> Component.translatable(PREFIX + "group.training");
             default -> Component.literal(group);

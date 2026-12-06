@@ -1271,6 +1271,7 @@ def build(destination, world_preset=None):
                 trade("AMMO", "tacz:762x39", 16, 4000, 110, 2),
                 trade("AMMO", "tacz:556x45", 18, 5400, 120, gate="AMMO_556"),
                 trade("POTION", HEALING_POTION, 2, 1500, 325),
+                trade("POTION", "minecraft:regeneration", 1, 1500, 330, gate="FISHING_REGEN"),
                 trade("ITEM", "minecraft:tnt", 1, 3400, 800),
                 trade("ITEM", "craftov:27_slot_storage_disk", 1, 14000, 0),
                 trade("AMMO", "tacz:12g", 10, 2500, 100, 1),

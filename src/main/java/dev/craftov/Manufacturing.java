@@ -129,6 +129,9 @@ final class Manufacturing {
         }
 
         boolean available(TeamData team) {
+            if (id.equals(Operations.FISH_HEAT)) {
+                return Operations.ready(team, Operations.order(Operations.FISH_HEAT), null);
+            }
             return Manufacturing.available(team, requires);
         }
 
@@ -264,6 +267,20 @@ final class Manufacturing {
         addBasic(recipes, "gunpowder", null, item("gunpowder", 4), item("coal", 1), item("redstone", 1));
         addBasic(recipes, "golden_carrot", Operations.BONDED, item("golden_carrot", 1),
                 item("carrot", 1), item("gold_nugget", 8));
+        addBasic(recipes, "fishing_rod", Operations.FISH_FOOT, item("fishing_rod", 1),
+                item("stick", 3), item("string", 2));
+        addBasic(recipes, "fishing_durability_book", Operations.FISH_SPOOL, fishingItem("fishing_durability_book"),
+                item("book", 1), item("amethyst_shard", 1), item("copper_ingot", 1));
+        addBasic(recipes, "fishing_lure_book", Operations.FISH_TACKLE, fishingItem("fishing_lure_book"),
+                item("book", 1), item("amethyst_shard", 1), item("string", 1));
+        addBasic(recipes, "fishing_luck_book", Operations.FISH_LAVA_UP, fishingItem("fishing_luck_book"),
+                item("book", 1), item("amethyst_shard", 2), item("gold_nugget", 1));
+        addBasic(recipes, Operations.FISH_HEAT, Operations.FISH_HEAT, fishingItem("fishing_heat_hook"),
+                item("tripwire_hook", 1), item("copper_ingot", 1), item("magma_cream", 1));
+    }
+
+    private static RaidConfig.Stack fishingItem(String id) {
+        return new RaidConfig.Stack(RaidConfig.Kind.ITEM, Craftov.id(id), 1);
     }
 
     private static void addBasic(Map<String, Recipe> recipes, String id, String milestone,

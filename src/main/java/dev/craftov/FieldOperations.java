@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
@@ -32,7 +33,7 @@ final class FieldOperations {
 
     private enum Action { RECORD, TAKE, DELIVER }
     private record Target(String label, String objective, Action action, String document) {}
-    record Recovery(boolean east, List<ItemStack> items) {}
+    record Recovery(UUID player, boolean east, List<ItemStack> items) {}
 
     private final long seed;
     private final RaidDestination destination;
@@ -47,6 +48,9 @@ final class FieldOperations {
     private final Set<BlockPos> used = new HashSet<>();
     private final Set<String> completed = new HashSet<>();
     private final Map<String, Integer> countedKills = new LinkedHashMap<>();
+    private final List<FishingSpots.Spot> fishingSpots;
+    private final Map<UUID, Map<String, Integer>> fishingCatches = new LinkedHashMap<>();
+    private final Set<String> fishedDocuments = new HashSet<>();
     private boolean eastBreach;
 
     FieldOperations(ServerLevel level, ArenaWorld.Site site, RaidConfig.District district, Set<String> pending,
@@ -59,6 +63,7 @@ final class FieldOperations {
         this.seed = seed;
         this.serviceBridge = serviceBridge;
         this.snow = snow;
+        fishingSpots = FishingSpots.plan(destination, layout);
         if (destination == RaidDestination.YARD) yard();
         else if (destination == RaidDestination.CINDER) cinder(site.wardenCache());
         else snow();
@@ -252,7 +257,50 @@ final class FieldOperations {
     List<RaidMap.Site> markers() {
         var sites = new ArrayList<>(objectiveSites);
         targets.forEach((pos, target) -> sites.add(marker(pos.getX(), pos.getZ(), target.label)));
+        for (var spot : fishingSpots) {
+            if (pending(spot.objective())) sites.add(marker(spot.shore().x(), spot.shore().z(), spot.objective()));
+            else if (destination == RaidDestination.CINDER) {
+                sites.add(marker(spot.shore().x(), spot.shore().z(), spot.objective() + "_site"));
+            }
+        }
+        if (destination == RaidDestination.YARD && pending(Operations.FISH_TRIAL)) {
+            var shore = fishingSpots.getFirst().shore();
+            sites.add(marker(shore.x(), shore.z(), Operations.FISH_TRIAL));
+        }
         return sites;
+    }
+
+    boolean lavaFishing(BlockPos bobber) {
+        return destination == RaidDestination.CINDER && fishingSpots.stream().anyMatch(spot -> spot.contains(bobber));
+    }
+
+    void addFishingDocument(ServerPlayer player, BlockPos bobber, List<ItemStack> drops) {
+        for (var spot : fishingSpots) {
+            if (spot.document() && pending(spot.objective()) && !fishedDocuments.contains(spot.objective())
+                    && spot.reached(bobber, player.blockPosition())) drops.add(document(spot.objective(), seed));
+        }
+    }
+
+    void fishingCatch(ServerPlayer player, BlockPos bobber, List<ItemStack> drops) {
+        for (ItemStack stack : drops) {
+            String id = documentId(stack);
+            if (id.equals(Operations.FISH_SPOOL) || id.equals(Operations.FISH_TACKLE)) fishedDocuments.add(id);
+        }
+        if (destination == RaidDestination.YARD && pending(Operations.FISH_TRIAL)
+                && FishingSpots.westRiver(layout.terrain(), bobber, player.blockPosition())) {
+            countCatch(player, Operations.FISH_TRIAL);
+        }
+        for (var spot : fishingSpots) {
+            if (!spot.document() && pending(spot.objective()) && spot.reached(bobber, player.blockPosition())) {
+                countCatch(player, spot.objective());
+            }
+        }
+    }
+
+    private void countCatch(ServerPlayer player, String objective) {
+        var catches = fishingCatches.computeIfAbsent(player.getUUID(), unused -> new LinkedHashMap<>());
+        catches.compute(objective, (id, previous) -> previous == null ? 1
+                : Math.min(previous + 1, Operations.objective(id).target()));
     }
 
     private static RaidMap.Site marker(int x, int z, String label) {
@@ -394,6 +442,8 @@ final class FieldOperations {
         if (east && eastBreach) earned.put("east_breach", 1);
         if (!east) earned.remove("empty_truck");
         for (Recovery recovery : recoveries) {
+            fishingCatches.getOrDefault(recovery.player(), Map.of())
+                    .forEach((id, amount) -> earned.merge(id, amount, Integer::sum));
             for (ItemStack stack : recovery.items()) {
                 if (recoveredDesertEagle(stack)) {
                     earned.merge(Operations.RECOVER_DESERT_EAGLE, 1, Integer::sum);

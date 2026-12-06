@@ -29,6 +29,7 @@ public final class QuestProgressionCheck {
         LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
         Bootstrap.bootStrap();
         int states = checkReachableStates();
+        checkFishingQuests();
         checkCinderSideQuests();
         checkFrostfieldMainline();
         checkAmmoReplicationBranch();
@@ -53,7 +54,8 @@ public final class QuestProgressionCheck {
     }
 
     private static int checkReachableStates() {
-        var orders = Operations.orders().stream().filter(order -> !order.personal() && !order.sideBranch()).toList();
+        var orders = Operations.orders().stream().filter(order -> !order.personal() && !order.sideBranch()
+                && !order.group().equals(Operations.FISHING)).toList();
         var queue = new ArrayDeque<Long>();
         var visited = new HashSet<Long>();
         queue.add(0L);
@@ -79,6 +81,39 @@ public final class QuestProgressionCheck {
         }
         require(visited.contains((1L << orders.size()) - 1), "Some shared quests cannot be completed");
         return visited.size();
+    }
+
+    private static void checkFishingQuests() throws IOException {
+        var team = new TeamData();
+        var group = Operations.FISHING;
+        require(activeSideIds(team, group, true).isEmpty(), "Fishing starts locked");
+        finishWithPrerequisites(team, Operations.order(Operations.LINE_PLAN));
+        require(activeSideIds(team, group, true).equals(Set.of(Operations.FISH_TRIAL)), "Line plan must open the first cast");
+        finish(team, Operations.order(Operations.FISH_TRIAL));
+        require(activeSideIds(team, group, true).equals(Set.of(Operations.FISH_FOOT, Operations.FISH_SERVICE)),
+                "The first cast must open both fishing routes");
+        finishWithPrerequisites(team, Operations.order(Operations.FISH_SPOOL));
+        require(activeSideIds(team, group, true).equals(Set.of(Operations.FISH_SERVICE)),
+                "One early route cannot open the heatproof upgrade");
+        finishWithPrerequisites(team, Operations.order(Operations.FISH_TACKLE));
+        require(activeSideIds(team, group, true).isEmpty(), "Heatproof upgrade must wait for Cinder Reach");
+        finishWithPrerequisites(team, Operations.order(Operations.CINDER));
+        require(activeSideIds(team, group, true).equals(Set.of(Operations.FISH_HEAT)), "Both routes must join at the hook");
+        finish(team, Operations.order(Operations.FISH_HEAT));
+        require(activeSideIds(team, group, true).equals(Set.of(Operations.FISH_LAVA_UP, Operations.FISH_LAVA_DOWN)),
+                "Heatproof upgrade must open both lava spots");
+        var regeneration = offer("quartermaster", "minecraft:regeneration");
+        finish(team, Operations.order(Operations.FISH_LAVA_UP));
+        require(activeSideIds(team, group, true).equals(Set.of(Operations.FISH_LAVA_DOWN))
+                && !TradePrices.Availability.from(team).unlocked(regeneration), "The ice hunt and shop must stay gated");
+        finishWithPrerequisites(team, Operations.order(Operations.FINAL));
+        require(activeSideIds(team, group, true).equals(Set.of(Operations.FISH_SHED, Operations.FISH_LAVA_DOWN)),
+                "One ice task must open independently of the other route");
+        finish(team, Operations.order(Operations.FISH_LAVA_DOWN));
+        require(activeSideIds(team, group, true).equals(Set.of(Operations.FISH_SHED, Operations.FISH_RESCUE))
+                && TradePrices.Availability.from(team).unlocked(regeneration), "Both ice tasks and the shop must open");
+        require(Operations.orders().stream().filter(order -> order.group().equals(group)).count() == 10,
+                "Expected ten fishing jobs");
     }
 
     private static void checkCinderSideQuests() {
@@ -323,8 +358,8 @@ public final class QuestProgressionCheck {
         var gated = vendors.entrySet().stream().flatMap(entry -> entry.getValue().getAsJsonArray().asList().stream())
                 .map(entry -> trade(entry.getAsJsonObject())).filter(offer -> offer.gate().quest != null).toList();
         var frostfield = gated.stream().filter(offer -> offer.gate() == RaidConfig.TradeGate.SNOW_SUPPLY).toList();
-        require(frostfield.size() == 3 && gated.size() == 25
-                        && gated.stream().map(offer -> offer.gate().quest).distinct().count() == 23,
+        require(frostfield.size() == 3 && gated.size() == 26
+                        && gated.stream().map(offer -> offer.gate().quest).distinct().count() == 24,
                 "The Frostfield supply order must unlock the three new offers together");
         var longLoad = offer("quartermaster", "craftov_weight:long_load_boost");
         var repair = Operations.order(Operations.REPAIR_GUN);

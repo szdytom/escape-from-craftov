@@ -9,6 +9,7 @@ import com.tacz.guns.api.event.common.GunReloadEvent;
 import com.tacz.guns.api.event.common.GunShootEvent;
 import dev.craftovweight.CraftovWeight;
 import earth.terrarium.heracles.common.utils.ModUtils;
+import java.util.List;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
@@ -18,6 +19,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.FishingHook;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -73,6 +75,11 @@ public final class Craftov {
             () -> new RaidRewards.Voucher(new Item.Properties().stacksTo(1), true));
     static final DeferredHolder<Item, Item> CINDER_REQUISITION = ITEMS.register("cinder_requisition",
             () -> new RaidRewards.Voucher(new Item.Properties().stacksTo(1), false));
+    static final DeferredHolder<Item, Item> FISHING_LURE_BOOK = fishingBook("fishing_lure_book");
+    static final DeferredHolder<Item, Item> FISHING_DURABILITY_BOOK = fishingBook("fishing_durability_book");
+    static final DeferredHolder<Item, Item> FISHING_LUCK_BOOK = fishingBook("fishing_luck_book");
+    static final DeferredHolder<Item, Item> FISHING_HEAT_HOOK = ITEMS.register("fishing_heat_hook",
+            () -> new Item(new Item.Properties().fireResistant()));
     static final DeferredHolder<Item, StorageDisk> SMALL_STORAGE_DISK = ITEMS.register("27_slot_storage_disk",
             () -> new StorageDisk(StorageDisk.SMALL_SLOTS, Rarity.UNCOMMON));
     static final DeferredHolder<Item, StorageDisk> LARGE_STORAGE_DISK = ITEMS.register("54_slot_storage_disk",
@@ -147,7 +154,8 @@ public final class Craftov {
         bus.addListener(game::entityJoin);
         bus.addListener(game::tickWildlife);
         bus.addListener(game::repairEquipment);
-        bus.addListener(game::repairedGun);
+        bus.addListener(game::finishedAnvilWork);
+        bus.addListener(EventPriority.LOWEST, game::fished);
         bus.addListener((GunShootEvent event) -> game.gunShot(event));
         bus.addListener((GunFireEvent event) -> game.gunFire(event));
         bus.addListener((GunFirePostEvent event) -> game.gunFired(event));
@@ -215,7 +223,23 @@ public final class Craftov {
     }
 
     public static boolean isAnvilRepairResult(ItemStack input, ItemStack material, ItemStack output) {
-        return AnvilRepair.isResult(input, material, output);
+        return AnvilRepair.isResult(input, material, output) || FishingEquipment.isUpgrade(input, material, output);
+    }
+
+    public static boolean lavaFishing(FishingHook hook) {
+        var level = hook.level();
+        return level.dimension().equals(RaidDestination.CINDER.dimension)
+                && FishingEquipment.holdingHeatproofRod(hook.getPlayerOwner())
+                && (level.isClientSide() || GAME.lavaFishing(hook));
+    }
+
+    public static List<ItemStack> fishingDrops(FishingHook hook, float luck) {
+        return GAME.fishingDrops(hook, luck);
+    }
+
+    private static DeferredHolder<Item, Item> fishingBook(String id) {
+        return ITEMS.register(id, () -> new Item(new Item.Properties().stacksTo(1)
+                .component(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true)));
     }
 
     public static boolean managesManufacturing(MinecraftServer server) {

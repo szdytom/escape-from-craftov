@@ -178,7 +178,10 @@ final class CraftovClient {
 
     @SubscribeEvent
     public static void previewEquipmentRepair(AnvilUpdateEvent event) {
-        if (tradePrices != null && event.getPlayer().level().isClientSide()) AnvilRepair.update(event, tradePrices);
+        var level = event.getPlayer().level();
+        if (tradePrices == null || !level.isClientSide()) return;
+        AnvilRepair.update(event, tradePrices);
+        if (level.dimension().equals(net.minecraft.world.level.Level.OVERWORLD)) FishingEquipment.updateAnvil(event);
     }
 
     @SubscribeEvent

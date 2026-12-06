@@ -22,6 +22,7 @@ import net.minecraft.world.item.alchemy.Potions;
 
 final class Operations {
     static final String OPEN = "first_shift";
+    static final String LINE_PLAN = "line_plan";
     static final String WEST = "west_line";
     static final String BONDED = "inspection";
     static final String ARMORY = "armory_audit";
@@ -49,10 +50,21 @@ final class Operations {
     static final String MAIN = "主线";
     static final String SIDE_YARD = "支线 · 货运园区";
     static final String SIDE_CINDER = "支线 · 烬火裂谷";
+    static final String FISHING = "钓鱼";
+    static final String FISH_TRIAL = "fishing_trial";
+    static final String FISH_FOOT = "fishing_footbridge";
+    static final String FISH_SPOOL = "fishing_spool";
+    static final String FISH_SERVICE = "fishing_service_bridge";
+    static final String FISH_TACKLE = "fishing_tackle_box";
+    static final String FISH_HEAT = "fishing_heat_hook";
+    static final String FISH_LAVA_UP = "fishing_lava_upstream";
+    static final String FISH_LAVA_DOWN = "fishing_lava_downstream";
+    static final String FISH_SHED = "fishing_ice_shed";
+    static final String FISH_RESCUE = "fishing_ice_rescue";
     static final String RECIPES = "配方";
     static final String TRAINING = "个人训练";
     static final String QUEST_PREFIX = "craftov_";
-    static final List<String> GROUPS = List.of(MAIN, SIDE_YARD, SIDE_CINDER, RECIPES, TRAINING);
+    static final List<String> GROUPS = List.of(MAIN, SIDE_YARD, SIDE_CINDER, FISHING, RECIPES, TRAINING);
     static final List<String> VENDOR_MILESTONES = List.of(WEST, BONDED, ARMORY, FINAL);
 
     private static final List<Order> ORDERS = new ArrayList<>();
@@ -76,8 +88,8 @@ final class Operations {
 
     static {
         main(OPEN, 0, 0, Items.COMPASS, null, 2500, field(RaidDestination.YARD, "yard_extract", Items.COMPASS));
-        main("line_plan", 48, 0, Items.PAPER, OPEN, 0, field(RaidDestination.YARD, "line_plan", Items.PAPER));
-        main(WEST, 96, 0, Items.REDSTONE, "line_plan", 3000, field(RaidDestination.YARD, "bridge_repair", Items.REDSTONE));
+        main(LINE_PLAN, 48, 0, Items.PAPER, OPEN, 0, field(RaidDestination.YARD, LINE_PLAN, Items.PAPER));
+        main(WEST, 96, 0, Items.REDSTONE, LINE_PLAN, 3000, field(RaidDestination.YARD, "bridge_repair", Items.REDSTONE));
         main("rail_survey", 144, 0, Items.RAIL, WEST, 0, field(RaidDestination.YARD, "rail_survey", Items.RAIL));
         main(BONDED, 192, 0, Items.IRON_CHESTPLATE, "rail_survey", 4500, field(RaidDestination.YARD, "inspection_record", Items.PAPER));
         main("first_manifest", 96, 56, Items.ECHO_SHARD, BONDED, 4000,
@@ -189,6 +201,18 @@ final class Operations {
                 cost("submit_50ae", 60, Items.GUNPOWDER, ammo("50ae", 1)::matches));
         sideBranch(DESERT_EAGLE_REPLICATION, SIDE_CINDER, 112, -56, Items.CROSSBOW, AMMO_REPLICATION,
                 inRaid(RECOVER_DESERT_EAGLE, 2, Items.CROSSBOW));
+
+        fishing(FISH_TRIAL, 0, 56, 0, RaidDestination.YARD, 1, LINE_PLAN);
+        fishing(FISH_FOOT, 48, 0, 250, RaidDestination.YARD, 2, FISH_TRIAL);
+        fishing(FISH_SPOOL, 96, 0, 0, RaidDestination.YARD, 1, FISH_FOOT);
+        fishing(FISH_SERVICE, 48, 112, 250, RaidDestination.YARD, 2, FISH_TRIAL);
+        fishing(FISH_TACKLE, 96, 112, 0, RaidDestination.YARD, 1, FISH_SERVICE);
+        add(FISH_HEAT, FISHING, 144, 56, Items.TRIPWIRE_HOOK, List.of(FISH_SPOOL, FISH_TACKLE, CINDER),
+                0, List.of(), field(FISH_HEAT, Items.TRIPWIRE_HOOK));
+        fishing(FISH_LAVA_UP, 192, 0, 0, RaidDestination.CINDER, 2, FISH_HEAT);
+        fishing(FISH_LAVA_DOWN, 192, 112, 0, RaidDestination.CINDER, 2, FISH_HEAT);
+        fishing(FISH_SHED, 240, 0, 0, RaidDestination.SNOW, 2, FISH_LAVA_UP, FINAL);
+        fishing(FISH_RESCUE, 240, 112, 0, RaidDestination.SNOW, 2, FISH_LAVA_DOWN, FINAL);
 
         add(FIRST_PERSONAL, TRAINING, 0, 120, Items.COMPASS, List.of(OPEN), 0, List.of(),
                 inRaid("personal_extract", 1, Items.COMPASS));
@@ -308,6 +332,11 @@ final class Operations {
 
     private static void main(String id, int x, int y, Item icon, String before, int funds, Objective... objectives) {
         add(id, MAIN, x, y, icon, before == null ? List.of() : List.of(before), funds, List.of(), objectives);
+    }
+
+    private static void fishing(String id, int x, int y, int funds, RaidDestination map, int target, String... before) {
+        add(id, FISHING, x, y, Items.FISHING_ROD, List.of(before), funds, List.of(),
+                field(map, id, target, Items.FISHING_ROD));
     }
 
     private static void side(String id, int x, int y, Item icon, List<String> before, int funds,
