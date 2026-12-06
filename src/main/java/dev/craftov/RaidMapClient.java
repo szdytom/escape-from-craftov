@@ -218,7 +218,7 @@ final class RaidMapClient {
 
     private static void renderHud(GuiGraphics graphics, DeltaTracker delta) {
         var client = Minecraft.getInstance();
-        if (!available(client) || client.screen != null || client.getDebugOverlay().showDebugScreen()) return;
+        if (!available(client) || client.options.hideGui || client.screen != null || client.getDebugOverlay().showDebugScreen()) return;
         int size = Math.min(104, Math.min(graphics.guiWidth() / 4, graphics.guiHeight() / 3));
         if (size < 48) return;
         float partialTick = delta.getGameTimeDeltaPartialTick(false);

@@ -24,6 +24,8 @@ public final class SnowLayoutCheck {
             sites.addAll(snow.service);
             sites.add(snow.deployment);
             sites.addAll(snow.extractions);
+            require(sites.size() == 35 && sites.stream().map(Module::model).distinct().count() == 35,
+                    seed, "Expected 35 distinct exterior modules and the laboratory shell");
             var connected = connectedRoads(snow, null);
             checkRings(snow, sites, seed, i < 0);
             for (int index = 0; index < sites.size(); index++) {
@@ -37,9 +39,17 @@ public final class SnowLayoutCheck {
                     require(!bounds.overlaps(other.bounds()), seed, "Site collision " + site + " with " + other);
                 }
             }
-            require(snow.crateCount() >= 500 && snow.crateCount() <= 550, seed, "Incorrect number of container markers");
+            require(snow.crateCount() >= 530 && snow.crateCount() <= 570, seed, "Incorrect number of container markers");
+            var outside = snow.outposts.stream().filter(module -> snow.region(module.door().x(), module.door().z()) == 0).toList();
+            require(outside.size() == 14 && outside.stream().mapToInt(Module::crates).sum()
+                    + snow.stations.getFirst().headhouse().crates() == 162, seed, "Incomplete outer supply routes");
             require(snow.traps.size() >= 14 && snow.traps.size() <= 20, seed, "Incorrect number of traps");
-            require(snow.rooms.size() >= 12 && snow.rooms.size() <= 16, seed, "Incorrect number of rooms");
+            require(snow.rooms.size() == 24 && snow.rooms.stream().map(Module::model).distinct().count() == 24,
+                    seed, "Incomplete laboratory room catalogue");
+            require(snow.rooms.stream().filter(room -> room.floor() == FLOOR).count() == 10
+                    && snow.rooms.stream().filter(room -> room.floor() == FLOOR + 8).count() == 9
+                    && snow.rooms.stream().filter(room -> room.floor() == FLOOR - 8).count() == 5,
+                    seed, "Incorrect research storeys");
             require(snow.rooms.getFirst().model() == Model.CONTAINMENT, seed, "Missing Boss room");
             for (int index = 0; index < snow.rooms.size(); index++) {
                 var room = snow.rooms.get(index);
@@ -52,14 +62,6 @@ public final class SnowLayoutCheck {
                 for (var other : snow.rooms.subList(index + 1, snow.rooms.size())) {
                     require(room.floor() != other.floor() || !bounds.overlaps(other.bounds()), seed, "Room collision " + room);
                 }
-            }
-            for (var link : snow.sideLinks) {
-                require(link.first().z() == link.second().z() && link.second().x() - link.first().x() == 3
-                        && snow.rooms.stream().anyMatch(room -> room.floor() == link.floor()
-                                && room.bounds().contains(link.first().x(), link.first().z()))
-                        && snow.rooms.stream().anyMatch(room -> room.floor() == link.floor()
-                                && room.bounds().contains(link.second().x(), link.second().z())), seed,
-                        "Side corridor misses adjacent rooms " + link);
             }
             require(snow.peak(snow.peaks.getFirst().center().x(), snow.peaks.getFirst().center().z()), seed, "Missing peak");
             require(snow.lake(232, 342), seed, "Missing lake");

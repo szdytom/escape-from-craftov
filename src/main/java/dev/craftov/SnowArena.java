@@ -1,5 +1,6 @@
 package dev.craftov;
 
+import com.google.gson.JsonObject;
 import dev.craftov.SnowLayout.Module;
 import dev.searchablecrates.LootCrate;
 import dev.searchablecrates.SearchableCrates;
@@ -12,6 +13,10 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -29,6 +34,8 @@ import static dev.craftov.SnowLayout.*;
 import static dev.craftov.RaidEncounters.Duty;
 
 final class SnowArena {
+    private enum Supplies { RANDOM, FOOD, AMMO, MEDICINE }
+
     enum Guard {
         PATROL("MK18", "mk18", "556x45", RaidConfig.Threat.PATROL, RaidConfig.WeaponStyle.STANDARD, 24, 1),
         FACILITY("HK MK23", "hk_mk23", "45acp", RaidConfig.Threat.LOOKOUT, RaidConfig.WeaponStyle.STANDARD, 20, 1),
@@ -70,28 +77,55 @@ final class SnowArena {
         }
     }
 
-    record Catalog(Map<Model, List<BlockPos>> crates) {
+    private record ExtractionControls(BlockPos lever, BlockPos lamp, BlockPos approach) {}
+
+    record Catalog(Map<Model, List<BlockPos>> crates, Map<Model, List<BlockPos>> posts,
+                   List<BlockPos> spawns, Map<Model, ExtractionControls> controls) {
         static Catalog load(MinecraftServer server) throws IOException {
             var json = RaidConfig.read(server, "snow_layout");
             var sites = new EnumMap<Model, List<BlockPos>>(Model.class);
+            var posts = new EnumMap<Model, List<BlockPos>>(Model.class);
+            var controls = new EnumMap<Model, ExtractionControls>(Model.class);
             for (var model : Model.values()) {
                 var name = id(model);
-                if (server.getStructureManager().get(Craftov.id("snow/" + name)).isEmpty()) {
+                var template = server.getStructureManager().get(Craftov.id("snow/" + name));
+                if (template.isEmpty()) {
                     throw new IOException("Missing Snowfield template " + name);
                 }
-                var positions = new ArrayList<BlockPos>();
-                var points = json.getAsJsonObject(name).getAsJsonArray("crates");
-                for (var element : points) {
-                    var point = element.getAsJsonArray();
-                    positions.add(new BlockPos(point.get(0).getAsInt(), point.get(1).getAsInt(), point.get(2).getAsInt()));
+                var size = template.get().getSize();
+                if (size.getX() != model.size.width() || size.getZ() != model.size.depth()) {
+                    throw new IOException("Incorrect Snowfield template footprint " + name + ": " + size);
                 }
-                sites.put(model, List.copyOf(positions));
+                var building = json.getAsJsonObject(name);
+                if (building == null) throw new IOException("Missing Snowfield template markers " + name);
+                int grade = building.has("floor") ? building.get("floor").getAsInt() : 0;
+                if (grade != model.belowGrade) throw new IOException("Incorrect Snowfield floor offset " + name);
+                sites.put(model, points(building, "crates"));
+                if (building.has("posts")) posts.put(model, points(building, "posts"));
+                if (model == Model.NORTHWEST_EXIT || model == Model.SOUTHEAST_EXIT) {
+                    var locations = points(building, "controls");
+                    if (locations.size() != 3) throw new IOException("Incorrect Snowfield extraction markers " + name);
+                    controls.put(model, new ExtractionControls(locations.get(0), locations.get(1), locations.get(2)));
+                }
             }
             for (var guard : Guard.values()) {
                 guard.gun.validate();
                 guard.ammo.validate();
             }
-            return new Catalog(Map.copyOf(sites));
+            var spawns = points(json.getAsJsonObject("deployment"), "spawns");
+            if (spawns.size() != 4 || new HashSet<>(spawns).size() != 4) {
+                throw new IOException("Incorrect Snowfield deployment markers");
+            }
+            return new Catalog(Map.copyOf(sites), Map.copyOf(posts), spawns, Map.copyOf(controls));
+        }
+
+        static List<BlockPos> points(JsonObject building, String key) {
+            var positions = new ArrayList<BlockPos>();
+            for (var element : building.getAsJsonArray(key)) {
+                var point = element.getAsJsonArray();
+                positions.add(new BlockPos(point.get(0).getAsInt(), point.get(1).getAsInt(), point.get(2).getAsInt()));
+            }
+            return List.copyOf(positions);
         }
     }
 
@@ -110,26 +144,23 @@ final class SnowArena {
         this.catalog = catalog;
         this.rules = rules;
         metros = layout.stations.stream().map(SnowMetro::new).toList();
-        gates = List.of(checkpointGate(layout, 420), checkpointGate(layout, 579));
+        gates = List.of(checkpointGate(layout, 466), checkpointGate(layout, 528));
     }
 
     private static SnowGate checkpointGate(SnowLayout layout, int x) {
-        var point = layout.labPoint(x, 500);
+        var point = layout.labPoint(x, 476);
         return new SnowGate(point.x(), point.z());
     }
 
     ArenaWorld.Site assemble(ServerLevel level, RaidLayout.Layout raidLayout, int squad) {
         var random = new Random(layout.seed ^ 0xaf88e4e66f1e1df7L);
         var placement = RandomSource.create(layout.seed);
-        var spawns = new ArrayList<BlockPos>();
         var exits = new ArrayList<ArenaWorld.Exit>();
-        SnowArchitecture.mainHalls(level, layout);
+        SnowArchitecture.laboratory(level, layout);
         for (var gate : gates) gate.build(level);
         // The sliding panels guard the central lab, independently of the eight ring portals.
         place(level, layout.deployment, placement);
-        for (int dx = 0; dx <= 1; dx++) {
-            for (int dz = 6; dz <= 7; dz++) spawns.add(world(layout.deployment, 8 + dx, 1, dz));
-        }
+        var spawns = catalog.spawns.stream().map(offset -> world(layout.deployment, offset)).toList();
         for (var module : layout.extractions) exits.add(extraction(level, module, placement));
 
         for (var module : layout.outposts) {
@@ -145,11 +176,35 @@ final class SnowArena {
             place(level, module, placement);
             stock(level, module, random, 2, module.equals(coldRoom));
         }
-        SnowArchitecture.completeRooms(level, layout);
+        // Plant after the surrounding rooms are in place so their block updates
+        // cannot uproot the beds while the covered laboratory is still lighting.
+        var growth = layout.rooms.stream().filter(room -> room.model() == Model.GROWTH).findFirst().orElseThrow();
+        for (int x : new int[]{7, 8, 12, 13}) {
+            var crop = x < 10 ? Blocks.CARROTS : Blocks.WHEAT;
+            var mature = crop.defaultBlockState().setValue(net.minecraft.world.level.block.CropBlock.AGE, 7);
+            for (int z = 5; z <= 10; z++) {
+                level.setBlock(world(growth, x, 2, z), mature, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+            }
+        }
+        var gallery = layout.labPoint(469, 483);
+        SnowArchitecture.place(level, "gallery_display", new BlockPos(gallery.x(), FLOOR + 8, gallery.z()),
+                new StructurePlaceSettings());
         for (int index = 0; index < metros.size(); index++) {
-            place(level, layout.stations.get(index).headhouse(), placement);
+            var station = layout.stations.get(index).headhouse();
+            place(level, station, placement);
+            if (station.model() == Model.FIELD_STATION) {
+                var axis = station.front().dx == 0
+                        ? net.minecraft.world.level.block.state.properties.RailShape.EAST_WEST
+                        : net.minecraft.world.level.block.state.properties.RailShape.NORTH_SOUTH;
+                var rail = Blocks.RAIL.defaultBlockState().setValue(net.minecraft.world.level.block.RailBlock.SHAPE, axis);
+                for (int x = 1; x < station.model().size.width() - 1; x++) {
+                    var bed = world(station, x, 0, -4);
+                    level.setBlock(bed, Blocks.GRAVEL.defaultBlockState(), Block.UPDATE_CLIENTS);
+                    level.setBlock(bed.above(), rail, Block.UPDATE_CLIENTS);
+                }
+            }
             for (var position : metros.get(index).build(level)) {
-                crate(level, position, random, 0, Guard.FACILITY, false, false);
+                crate(level, position, random, 0, Guard.FACILITY, false, false, Supplies.RANDOM);
             }
         }
 
@@ -163,9 +218,72 @@ final class SnowArena {
     }
 
     private void place(ServerLevel level, Module module, RandomSource random) {
-        var origin = world(module, 0, 0, 0);
+        var origin = world(module, 0, -module.model().belowGrade, 0);
         var id = Craftov.id("snow/" + id(module.model()));
         ArenaWorld.place(level, id, origin, ArenaWorld.rotation(module.front()), random);
+    }
+
+    void furnishDisplays(ServerLevel level) {
+        // Decorations enter the same active raid as other persistent entities.
+        // Before RaidServer assigns its site, the arena rejects new entities.
+        for (var module : layout.outposts) {
+            switch (module.model()) {
+                case FISHING_SHED -> {
+                    for (int z : new int[]{8, 9, 10}) {
+                        wallDisplay(level, module, 6, 3, z, Direction.EAST, new ItemStack(Items.FISHING_ROD));
+                    }
+                }
+                case FORESTRY -> {
+                    var maps = SnowSurveyMaps.get(level);
+                    for (int row = 0; row < 2; row++) {
+                        for (int column = 0; column < 3; column++) {
+                            wallDisplay(level, module, 6, 4 - row, 12 - 2 * column, Direction.EAST,
+                                    maps.sheet(level, layout, column, row));
+                        }
+                    }
+                }
+                case GRIT_SHELTER -> {
+                    wallDisplay(level, module, 3, 3, 3, Direction.EAST, new ItemStack(Items.IRON_SHOVEL));
+                    wallDisplay(level, module, 3, 3, 4, Direction.EAST, new ItemStack(Items.IRON_PICKAXE));
+                    wallDisplay(level, module, 3, 3, 5, Direction.EAST, new ItemStack(Items.STONE_SHOVEL));
+                }
+                default -> { }
+            }
+        }
+        for (var module : layout.rooms) {
+            if (module.model() == Model.WORKSHOP) {
+                var tools = List.of(Items.IRON_PICKAXE, Items.COPPER_INGOT, Items.SHEARS,
+                        Items.IRON_AXE, Items.BRUSH, Items.IRON_SHOVEL);
+                for (int i = 0; i < tools.size(); i++) {
+                    wallDisplay(level, module, 14, 4 - i / 3, 4 + 2 * (i % 3), Direction.WEST,
+                            new ItemStack(tools.get(i)));
+                }
+            } else if (module.model() == Model.SEALED_STORAGE) {
+                for (int x : new int[]{5, 11}) {
+                    var face = x == 5 ? Direction.EAST : Direction.WEST;
+                    for (int z : new int[]{3, 7, 11}) {
+                        wallDisplay(level, module, x, 3, z, face,
+                                new ItemStack(x == 5 ? Blocks.COPPER_GRATE : Items.LANTERN));
+                        wallDisplay(level, module, x, 2, z, face,
+                                new ItemStack(x == 5 ? Items.IRON_INGOT : Items.HOPPER));
+                    }
+                }
+            }
+        }
+    }
+
+    private static void wallDisplay(ServerLevel level, Module module, int x, int y, int z, Direction facing,
+                                    ItemStack item) {
+        var direction = ArenaWorld.rotation(module.front()).rotate(facing);
+        var pos = world(module, x, y, z);
+        var frame = new ItemFrame(level, pos, direction);
+        if (!level.getEntitiesOfClass(ItemFrame.class, frame.getBoundingBox()).isEmpty()) return;
+        frame.setItem(item, false);
+        var data = new CompoundTag();
+        frame.addAdditionalSaveData(data);
+        data.putBoolean("Fixed", true);
+        frame.readAdditionalSaveData(data);
+        if (!level.addFreshEntity(frame)) throw new IllegalStateException("Could not place wall display at " + pos);
     }
 
     private static String id(Model model) { return model.name().toLowerCase(Locale.ROOT); }
@@ -174,34 +292,62 @@ final class SnowArena {
         var positions = catalog.crates.get(module.model());
         if (positions.size() < module.crates()) throw new IllegalStateException("Insufficient loot markers: " + module.model());
         var gun = switch (module.model()) {
-            case CABIN, CLEAN, ARCHIVE, STATION, ENTRY -> Guard.FACILITY;
-            case WEATHER, DEPOT, WORKSHOP -> Guard.PATROL;
-            case PUMP, OBSERVATION -> Guard.OBSERVER;
-            case GRID, POWER, ARMORY -> Guard.INNER;
+            case LAKE_PATROL, SOUTH_PATROL, NORTH_PATROL, RECEPTION, CHANGING, TRIAGE, ARCHIVE, OFFICE,
+                 DEPLOYMENT, NORTHWEST_EXIT,
+                 SOUTHEAST_EXIT, LAKE_STATION, FIELD_STATION, RESEARCH_STATION,
+                 FISHING_SHED, FORESTRY, DORMITORY, GRIT_SHELTER, AVALANCHE, FIELD_INFIRMARY -> Guard.FACILITY;
+            case SOUTH_WEATHER, EAST_SUPPLY, NORTH_WAREHOUSE, LOADING_SHED, SERVICE_STATION, STORAGE_YARD,
+                 WORKSHOP, LAKE_RESCUE, SNOWPLOW, RADIO_RELAY,
+                 HEATING_PLANT, CRAWLER_SHOP, FUEL_FARM, SORTING, AIRLOCK, PRETREATMENT, EXCHANGER,
+                 REFRIGERATION, EFFLUENT -> Guard.PATROL;
+            case EAST_PUMP, OBSERVATION -> Guard.OBSERVER;
+            case GRID_STATION, COLD_TRIAL, HILL_OBSERVATORY, QUARANTINE_SHOP, SAMPLE_YARD, POWER,
+                 CROP_GREENHOUSE, ICE_DRILL, DATA, MICROSCOPY, CHEMISTRY, THERMAL, MATERIALS,
+                 GROWTH, SEALED_STORAGE, SECURITY -> Guard.INNER;
             case COLD, CONTAINMENT -> Guard.BREACHER;
         };
         for (int i = 0; i < module.crates(); i++) {
             var local = positions.get(i);
             var position = world(module, local.getX(), local.getY(), local.getZ());
             boolean cache = module.model() == Model.CONTAINMENT && i == 0;
-            crate(level, position, random, tier, gun, cache, trainingColdRoom && i == 0);
+            var supplies = i != 0 ? Supplies.RANDOM : switch (module.model()) {
+                case LAKE_RESCUE -> Supplies.FOOD;
+                case SNOWPLOW -> Supplies.AMMO;
+                case FIELD_INFIRMARY -> Supplies.MEDICINE;
+                default -> Supplies.RANDOM;
+            };
+            crate(level, position, random, tier, gun, cache, trainingColdRoom && i == 0, supplies);
             if (cache) bossCache = position;
         }
     }
 
     private void crate(ServerLevel level, BlockPos at, Random random, int tier, Guard gun, boolean cache,
-                       boolean coldCache) {
+                       boolean coldCache, Supplies supplies) {
         if (!placedCrates.add(at)) throw new IllegalStateException("Duplicate Snowfield container at " + at);
-        var block = cache ? SearchableCrates.TACTICAL_CRATE.get() : switch (random.nextInt(10)) {
-            case 0, 1 -> SearchableCrates.AMMO_CRATE.get();
-            case 2 -> coldCache ? SearchableCrates.LOOT_BARREL.get() : SearchableCrates.FOOD_CRATE.get();
-            default -> SearchableCrates.LOOT_BARREL.get();
+        var block = cache ? SearchableCrates.TACTICAL_CRATE.get() : switch (supplies) {
+            case FOOD -> SearchableCrates.FOOD_CRATE.get();
+            case AMMO -> SearchableCrates.AMMO_CRATE.get();
+            case MEDICINE -> SearchableCrates.LOOT_CRATE.get();
+            case RANDOM -> switch (random.nextInt(10)) {
+                case 0, 1 -> SearchableCrates.AMMO_CRATE.get();
+                case 2 -> coldCache ? SearchableCrates.LOOT_BARREL.get() : SearchableCrates.FOOD_CRATE.get();
+                default -> SearchableCrates.LOOT_BARREL.get();
+            };
         };
         level.setBlock(at, block.defaultBlockState(), Block.UPDATE_CLIENTS);
         if (!(level.getBlockEntity(at) instanceof LootCrate crate)) throw new IllegalStateException("Missing crate at " + at);
         if (block == SearchableCrates.FOOD_CRATE.get()) {
             var food = ArenaWorld.rollCrateLoot(level, RaidConfig.LATE_FOOD_CRATE_TABLE, at, random.nextLong());
             crate.setLoot(food.stream().limit(LootCrate.CAPACITY).toList(), null);
+            return;
+        }
+        if (supplies == Supplies.AMMO) {
+            crate.setLoot(List.of(gun.ammo(24)), null);
+            return;
+        }
+        if (supplies == Supplies.MEDICINE) {
+            var treatment = stack(RaidConfig.Kind.POTION, "minecraft", "healing", 1).create();
+            crate.setLoot(List.of(treatment, treatment.copy()), Component.translatable("container.craftov.snow_medical"));
             return;
         }
         var loot = new ArrayList<ItemStack>();
@@ -237,45 +383,63 @@ final class SnowArena {
         return new RaidConfig.Stack(kind, ResourceLocation.fromNamespaceAndPath(namespace, path), count);
     }
 
-    private static ArenaWorld.Exit extraction(ServerLevel level, Module module, RandomSource random) {
-        ArenaWorld.place(level, Craftov.id("snow/entry"), world(module, 0, 0, 0), ArenaWorld.rotation(module.front()), random);
-        var let = world(module, 5, 2, 6);
-        level.setBlock(let.below(), Blocks.POLISHED_DEEPSLATE.defaultBlockState(), Block.UPDATE_CLIENTS);
-        level.setBlock(let, Blocks.LEVER.defaultBlockState().setValue(LeverBlock.FACE, AttachFace.FLOOR), Block.UPDATE_ALL);
-        var lamp = world(module, 4, 1, 6);
+    private ArenaWorld.Exit extraction(ServerLevel level, Module module, RandomSource random) {
+        place(level, module, random);
+        var controls = catalog.controls.get(module.model());
+        var lever = world(module, controls.lever);
+        var lamp = world(module, controls.lamp);
+        var standing = world(module, controls.approach);
+        validate(level, List.of(standing), "extraction console approach");
+        level.setBlock(lever.below(), Blocks.POLISHED_DEEPSLATE.defaultBlockState(), Block.UPDATE_CLIENTS);
+        level.setBlock(lever, Blocks.LEVER.defaultBlockState().setValue(LeverBlock.FACE, AttachFace.FLOOR), Block.UPDATE_ALL);
         level.setBlock(lamp, Blocks.REDSTONE_LAMP.defaultBlockState(), Block.UPDATE_CLIENTS);
         var rect = module.bounds();
-        return new ArenaWorld.Exit(let, lamp, new AABB(rect.minX() + 2, FLOOR + 1, rect.minZ() + 3,
-                rect.maxX() - 2, FLOOR + 5, rect.maxZ() - 3));
+        return new ArenaWorld.Exit(lever, lamp, new AABB(rect.minX() + 2, standing.getY(), rect.minZ() + 3,
+                rect.maxX() - 2, standing.getY() + 4, rect.maxZ() - 3));
     }
 
     private List<RaidEncounters.Encounter> encounters(ServerLevel level, BlockPos spawn, int squad) {
         var encounters = new ArrayList<RaidEncounters.Encounter>();
         var hall = layout.rooms.getFirst();
-        var initial = world(hall, 12, 1, 7);
-        var retreat = world(hall, 12, 1, 17);
-        alarmLights = List.of(world(hall, 10, 4, 6), world(hall, 14, 4, 16));
+        var initial = world(hall, 8, 1, 4);
+        var retreat = world(hall, 8, 1, 12);
+        alarmLights = List.of(world(hall, 5, 5, 6), world(hall, 11, 5, 12));
         for (var alarm : alarmLights) level.setBlock(alarm, Blocks.SEA_LANTERN.defaultBlockState(), Block.UPDATE_CLIENTS);
         add(level, encounters, Guard.COMMANDER.profile(squad), Duty.SNOW_COMMANDER,
                 List.of(initial), retreat, hall.bounds(), spawn);
-        var post = layout.labPoint(572, 501);
+        var post = layout.labPoint(521, 477);
         var checkpoint = new BlockPos(post.x(), FLOOR + 1, post.z());
         add(level, encounters, Guard.BREACHER.profile(squad), Duty.SNOW_BREACHER,
                 List.of(checkpoint, checkpoint.west(3)), null, layout.labBounds, spawn);
-        var lookout = layout.outposts.get(7);
+        var lookout = layout.outposts.stream().filter(module -> module.model() == Model.EAST_PUMP).findFirst().orElseThrow();
         add(level, encounters, Guard.OBSERVER.profile(squad), Duty.SNOW_OBSERVER, posts(lookout), null,
                 lookout.bounds().expand(6), spawn);
 
         for (int index = 0; index < layout.outposts.size(); index++) {
-            if (index == 7) continue;
             var module = layout.outposts.get(index);
-            var type = index % 3 == 0 ? Guard.FACILITY : Guard.PATROL;
+            if (module.equals(lookout)) continue;
+            var route = posts(module);
+            if (route.isEmpty()) continue;
+            var type = switch (module.model()) {
+                case FORESTRY, DORMITORY, FIELD_INFIRMARY -> Guard.FACILITY;
+                case LAKE_RESCUE, SNOWPLOW, RADIO_RELAY -> Guard.PATROL;
+                default -> index % 3 == 0 ? Guard.FACILITY : Guard.PATROL;
+            };
             var duty = type == Guard.FACILITY ? Duty.SNOW_FACILITY : Duty.SNOW_PATROL;
             var loadout = type == Guard.FACILITY ? RaidConfig.Loadout.PISTOL_SENTRY
-                    : module.model() == Model.CABIN ? RaidConfig.Loadout.SMG_ROAD_PATROL : RaidConfig.Loadout.OUTDOOR_PATROL;
+                    : switch (module.model()) {
+                        case LAKE_PATROL, SOUTH_PATROL, NORTH_PATROL -> RaidConfig.Loadout.SMG_ROAD_PATROL;
+                        default -> RaidConfig.Loadout.OUTDOOR_PATROL;
+                    };
             var profile = type.profile(squad);
             add(level, encounters, profile.withWeapons(rules.loadout(loadout, profile)), duty,
-                    posts(module), null, module.bounds().expand(6), spawn);
+                    route, null, module.bounds().expand(6), spawn);
+            if (module.model() == Model.LAKE_RESCUE || module.model() == Model.SNOWPLOW
+                    || module.model() == Model.FIELD_INFIRMARY) {
+                var sentry = Guard.FACILITY.profile(squad);
+                add(level, encounters, sentry.withWeapons(rules.loadout(RaidConfig.Loadout.PISTOL_SENTRY, sentry)),
+                        Duty.SNOW_FACILITY, List.of(route.getLast()), null, module.bounds().expand(6), spawn);
+            }
         }
         for (var module : layout.service) {
             add(level, encounters, Guard.INNER.profile(squad), Duty.SNOW_INNER,
@@ -283,13 +447,19 @@ final class SnowArena {
         }
         for (int index = 1; index < layout.rooms.size(); index++) {
             var module = layout.rooms.get(index);
+            var route = posts(module);
+            if (route.isEmpty()) continue;
             add(level, encounters, Guard.INNER.profile(squad), Duty.SNOW_INNER,
-                    posts(module), null, module.bounds().expand(3), spawn);
+                    route, null, module.bounds().expand(3), spawn);
         }
         return List.copyOf(encounters);
     }
 
-    private static List<BlockPos> posts(Module module) {
+    private List<BlockPos> posts(Module module) {
+        var markers = catalog.posts.get(module.model());
+        if (markers != null) {
+            return markers.stream().map(pos -> world(module, pos)).toList();
+        }
         int center = module.model().size.width() / 2;
         return List.of(world(module, center, 1, 5), world(module, center, 1, 8),
                 world(module, center, 1, 2));
@@ -334,5 +504,9 @@ final class SnowArena {
     static BlockPos world(Module module, int x, int y, int z) {
         var point = module.at(x, z);
         return new BlockPos(point.x(), module.floor() + y, point.z());
+    }
+
+    private static BlockPos world(Module module, BlockPos offset) {
+        return world(module, offset.getX(), offset.getY(), offset.getZ());
     }
 }

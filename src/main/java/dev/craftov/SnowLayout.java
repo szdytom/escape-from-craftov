@@ -1,7 +1,6 @@
 package dev.craftov;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Random;
 
@@ -15,15 +14,33 @@ final class SnowLayout {
     static final int RAIL = 37;
     static final int LAKE_HEIGHT = 72;
     enum Model {
-        CABIN(17, 13), WEATHER(25, 17), PUMP(25, 17), DEPOT(39, 25), GRID(39, 25),
-        STATION(35, 27), ENTRY(17, 13),
-        COLD(25, 22), ARCHIVE(25, 22), CLEAN(25, 22), POWER(25, 22), WORKSHOP(25, 22),
-        OBSERVATION(25, 22), ARMORY(25, 22), CONTAINMENT(25, 22);
+        LAKE_PATROL(19, 17), SOUTH_PATROL(19, 17), SOUTH_WEATHER(25, 19), NORTH_PATROL(19, 17),
+        EAST_SUPPLY(23, 19), GRID_STATION(39, 27), NORTH_WAREHOUSE(37, 27), EAST_PUMP(27, 21),
+        LOADING_SHED(37, 27), SERVICE_STATION(25, 19), STORAGE_YARD(39, 29),
+        COLD_TRIAL(37, 27), HILL_OBSERVATORY(31, 23), QUARANTINE_SHOP(29, 23), SAMPLE_YARD(37, 27),
+        LAKE_RESCUE(33, 23), FISHING_SHED(17, 13), FORESTRY(23, 19), DORMITORY(33, 24),
+        GRIT_SHELTER(23, 15), SNOWPLOW(37, 27), AVALANCHE(19, 16), RADIO_RELAY(27, 21),
+        FIELD_INFIRMARY(31, 23),
+        HEATING_PLANT(41, 31), CRAWLER_SHOP(39, 31, 2), FUEL_FARM(43, 32),
+        CROP_GREENHOUSE(41, 27), ICE_DRILL(35, 27, 6),
+        DEPLOYMENT(25, 21), NORTHWEST_EXIT(23, 19), SOUTHEAST_EXIT(25, 23),
+        LAKE_STATION(35, 27), FIELD_STATION(35, 27), RESEARCH_STATION(35, 27),
+        RECEPTION(17, 15), SORTING(17, 15), AIRLOCK(17, 15), CHANGING(17, 15), TRIAGE(17, 15),
+        PRETREATMENT(17, 15), COLD(17, 15), WORKSHOP(17, 15), SECURITY(17, 15), CONTAINMENT(17, 15),
+        OBSERVATION(17, 7), ARCHIVE(17, 15), DATA(17, 15), MICROSCOPY(17, 15), CHEMISTRY(17, 15),
+        THERMAL(17, 15), MATERIALS(17, 15), GROWTH(17, 15), OFFICE(17, 15), POWER(17, 15),
+        EXCHANGER(17, 15), REFRIGERATION(17, 15), EFFLUENT(17, 15), SEALED_STORAGE(17, 15);
 
         final Footprint size;
+        final int belowGrade;
 
         Model(int width, int depth) {
+            this(width, depth, 0);
+        }
+
+        Model(int width, int depth, int belowGrade) {
             size = new Footprint(width, depth);
+            this.belowGrade = belowGrade;
         }
     }
 
@@ -42,17 +59,41 @@ final class SnowLayout {
     record Feature(Point center, int height, boolean tree) {}
 
     private record Site(String code, int region, Model model, int crates) {}
+    private record Room(Model model, int column, boolean north, int storey, int crates) {}
 
     private static final List<Site> OUTPOSTS = List.of(
-            new Site("P01", 0, Model.CABIN, 8), new Site("P02", 0, Model.CABIN, 8),
-            new Site("P03", 0, Model.WEATHER, 16), new Site("P04", 0, Model.CABIN, 8),
-            new Site("P05", 0, Model.WEATHER, 16),
-            new Site("S01", 1, Model.GRID, 34), new Site("S02", 1, Model.DEPOT, 34),
-            new Site("S03", 1, Model.PUMP, 14), new Site("S04", 1, Model.DEPOT, 34),
-            new Site("S05", 1, Model.WEATHER, 14), new Site("S06", 1, Model.DEPOT, 34));
+            new Site("P01", 0, Model.LAKE_PATROL, 7), new Site("P02", 0, Model.SOUTH_PATROL, 7),
+            new Site("P03", 0, Model.SOUTH_WEATHER, 12), new Site("P04", 0, Model.NORTH_PATROL, 7),
+            new Site("P05", 0, Model.EAST_SUPPLY, 12),
+            new Site("S01", 1, Model.GRID_STATION, 17), new Site("S02", 1, Model.NORTH_WAREHOUSE, 18),
+            new Site("S03", 1, Model.EAST_PUMP, 12), new Site("S04", 1, Model.LOADING_SHED, 16),
+            new Site("S05", 1, Model.SERVICE_STATION, 12), new Site("S06", 1, Model.STORAGE_YARD, 17),
+            new Site("P06", 0, Model.LAKE_RESCUE, 16), new Site("P07", 0, Model.FISHING_SHED, 7),
+            new Site("P08", 0, Model.FORESTRY, 12), new Site("P09", 0, Model.DORMITORY, 12),
+            new Site("P10", 0, Model.GRIT_SHELTER, 7), new Site("P11", 0, Model.SNOWPLOW, 16),
+            new Site("P12", 0, Model.AVALANCHE, 7), new Site("P13", 0, Model.RADIO_RELAY, 12),
+            new Site("P14", 0, Model.FIELD_INFIRMARY, 16),
+            new Site("S07", 1, Model.HEATING_PLANT, 18), new Site("S08", 1, Model.CRAWLER_SHOP, 16),
+            new Site("S09", 1, Model.FUEL_FARM, 13));
     private static final List<Site> RESEARCH = List.of(
-            new Site("L02", 2, Model.DEPOT, 34), new Site("L03", 2, Model.GRID, 34),
-            new Site("L04", 2, Model.GRID, 34), new Site("L05", 2, Model.DEPOT, 34));
+            new Site("L02", 2, Model.COLD_TRIAL, 16), new Site("L03", 2, Model.HILL_OBSERVATORY, 15),
+            new Site("L04", 2, Model.QUARANTINE_SHOP, 15), new Site("L05", 2, Model.SAMPLE_YARD, 16),
+            new Site("L06", 2, Model.CROP_GREENHOUSE, 14), new Site("L07", 2, Model.ICE_DRILL, 14));
+    private static final List<Room> LAB = List.of(
+            new Room(Model.CONTAINMENT, 4, true, 0, 8),
+            new Room(Model.RECEPTION, 0, true, 0, 5), new Room(Model.CHANGING, 1, true, 0, 5),
+            new Room(Model.PRETREATMENT, 0, false, 0, 6), new Room(Model.COLD, 3, true, 0, 10),
+            new Room(Model.SORTING, 2, true, 0, 6), new Room(Model.AIRLOCK, 1, false, 0, 4),
+            new Room(Model.TRIAGE, 2, false, 0, 5), new Room(Model.WORKSHOP, 3, false, 0, 6),
+            new Room(Model.SECURITY, 4, false, 0, 6),
+            new Room(Model.ARCHIVE, 0, true, 1, 5), new Room(Model.DATA, 1, true, 1, 5),
+            new Room(Model.MICROSCOPY, 2, true, 1, 5), new Room(Model.CHEMISTRY, 3, true, 1, 6),
+            new Room(Model.OBSERVATION, 4, true, 1, 4), new Room(Model.THERMAL, 0, false, 1, 4),
+            new Room(Model.MATERIALS, 1, false, 1, 5), new Room(Model.GROWTH, 2, false, 1, 5),
+            new Room(Model.OFFICE, 3, false, 1, 5),
+            new Room(Model.POWER, 0, true, -1, 4), new Room(Model.EXCHANGER, 1, true, -1, 4),
+            new Room(Model.REFRIGERATION, 2, true, -1, 5), new Room(Model.EFFLUENT, 3, true, -1, 5),
+            new Room(Model.SEALED_STORAGE, 4, true, -1, 6));
 
     final long seed;
     final SnowRings rings;
@@ -65,13 +106,17 @@ final class SnowLayout {
     final List<Module> rooms;
     final List<Station> stations;
     final List<Link> links;
-    final List<Link> sideLinks;
     final List<Peak> peaks;
     final List<Point> traps;
     final List<Point> lakeOpenings;
     final List<Feature> features;
     final Rect track;
     private final byte[] road = new byte[EDGE * EDGE];
+    private final byte[] waterfront = new byte[EDGE * EDGE];
+    private final byte[] aprons = new byte[EDGE * EDGE];
+    private final byte[] foothills = new byte[EDGE * EDGE];
+    private final byte[] shoreDepth = new byte[EDGE * EDGE];
+    private final byte[] shoulderDistance = new byte[EDGE * EDGE];
     private final byte[] pads = new byte[EDGE * EDGE];
     private final int lakeX;
     private final int lakeZ;
@@ -107,13 +152,13 @@ final class SnowLayout {
         reserve(labBounds);
         drives.add(new SnowRoads.Drive(labPoint(420, 500), Facing.WEST, 2));
         drives.add(new SnowRoads.Drive(labPoint(579, 500), Facing.EAST, 2));
-        deployment = site(new Site("D", 0, Model.ENTRY, 0), drives);
-        extractions = List.of(site(new Site("E1", 0, Model.ENTRY, 0), drives),
-                site(new Site("E2", 2, Model.ENTRY, 0), drives));
+        deployment = site(new Site("D", 0, Model.DEPLOYMENT, 0), drives);
+        extractions = List.of(site(new Site("E1", 0, Model.NORTHWEST_EXIT, 0), drives),
+                site(new Site("E2", 2, Model.SOUTHEAST_EXIT, 0), drives));
 
-        var lake = site(new Site("T1", 0, Model.STATION, 12), drives, Facing.WEST);
-        var supply = site(new Site("T2", 1, Model.STATION, 12), drives, Facing.SOUTH);
-        var research = site(new Site("T3", 2, Model.STATION, 12), drives, Facing.WEST);
+        var lake = site(new Site("T1", 0, Model.LAKE_STATION, 12), drives, Facing.WEST);
+        var supply = site(new Site("T2", 1, Model.FIELD_STATION, 12), drives, Facing.SOUTH);
+        var research = site(new Site("T3", 2, Model.RESEARCH_STATION, 12), drives, Facing.WEST);
         var lakeTrack = station(lake, Facing.NORTH);
         var supplyTrack = station(supply, Facing.EAST);
         var researchTrack = station(research, Facing.SOUTH);
@@ -132,48 +177,22 @@ final class SnowLayout {
 
         var roomPlans = new ArrayList<Module>();
         var connectors = new ArrayList<Link>();
-        int lower = random.nextInt(6, 9);
-        int upper = random.nextInt(6, 9);
-        int insideCount = random.nextInt(120, 141);
-        var models = new ArrayList<>(List.of(Model.COLD, Model.ARCHIVE, Model.CLEAN, Model.POWER,
-                Model.WORKSHOP, Model.OBSERVATION, Model.ARMORY));
-        Collections.shuffle(models, random);
-        for (int floor = 0; floor < 2; floor++) {
-            var slots = new ArrayList<Integer>();
-            for (int index = 0; index < 10; index++) slots.add(index);
-            Collections.shuffle(slots, random);
-            for (int slot : slots.subList(0, floor == 0 ? lower : upper)) {
-                int x = 446 + (slot % 5) * 27;
-                boolean north = slot < 5;
-                int z = north ? 482 - random.nextInt(0, 13) : 518 + random.nextInt(0, 13);
-                int y = FLOOR + floor * 8;
-                int index = roomPlans.size();
-                Model model = index == 0 ? Model.CONTAINMENT : models.get((index - 1) % models.size());
-                var module = new Module(model, labPoint(x, z), north ? Facing.SOUTH : Facing.NORTH, y,
-                        insideCount / (lower + upper) + (index < insideCount % (lower + upper) ? 1 : 0));
-                roomPlans.add(module);
-                connectors.add(new Link(labPoint(x, north ? z + 1 : z - 1),
-                        labPoint(x, north ? 496 : 504), y));
-            }
+        for (var room : LAB) {
+            int x = 480 + room.column % 3 * 17;
+            int spine = room.column < 3 ? 476 : 526;
+            int z = switch (room.model) {
+                case CONTAINMENT -> spine - 5;
+                case OBSERVATION -> spine - 3;
+                default -> spine + (room.north ? -5 : 5) + random.nextInt(-1, 2);
+            };
+            int y = FLOOR + room.storey * 8;
+            var front = room.north ? Facing.SOUTH : Facing.NORTH;
+            var module = new Module(room.model, labPoint(x, z), front, y, room.crates);
+            roomPlans.add(module);
+            connectors.add(new Link(module.door.step(front, 1), labPoint(x, spine + (room.north ? -2 : 2)), y));
         }
         rooms = List.copyOf(roomPlans);
         links = List.copyOf(connectors);
-        var sidePassages = new ArrayList<Link>();
-        for (var west : rooms) {
-            for (var east : rooms) {
-                if (west.floor != east.floor || west.front != east.front
-                        || east.door.x() - west.door.x() != 27) continue;
-                if (random.nextInt(4) == 0) continue;
-                var a = west.bounds();
-                var b = east.bounds();
-                int minZ = Math.max(a.minZ(), b.minZ()) + 4;
-                int maxZ = Math.min(a.maxZ(), b.maxZ()) - 5;
-                if (minZ > maxZ) continue;
-                int z = random.nextInt(minZ, maxZ + 1);
-                sidePassages.add(new Link(new Point(a.maxX() - 1, z), new Point(b.minX(), z), west.floor));
-            }
-        }
-        sideLinks = List.copyOf(sidePassages);
         for (var path : new SnowRoads(this).connect(drives)) {
             for (var point : RaidRoutes.raster(path.points())) {
                 stripe(point, path.width() / 2, (byte) (path.width() == 7 ? 2 : 1));
@@ -184,6 +203,34 @@ final class SnowLayout {
             var tangent = gate.outward().dx == 0 ? Facing.EAST : Facing.SOUTH;
             reserve(Rect.between(gate.center().step(gate.outward(), -4).step(tangent, -gate.width() / 2),
                     gate.center().step(gate.outward(), 4).step(tangent, gate.width() / 2)));
+        }
+
+        for (var waterfront : outposts) {
+            if (waterfront.model == Model.LAKE_RESCUE) cutInlet(waterfront.at(21, -9), 12);
+            if (waterfront.model == Model.FISHING_SHED) cutInlet(waterfront.at(9, 21), 11);
+        }
+        cutInlet(lake.at(42, 14), 12);
+        for (int z = 1; z <= 25; z++) {
+            for (int x = 34; x <= 51; x++) {
+                var p = lake.at(x, z);
+                if (!inBounds(p.x(), p.z()) || road(p.x(), p.z()) || wall(p.x(), p.z()) != 0) continue;
+                if (x <= 35) waterfront[index(p.x(), p.z())] = 1;
+                if (x > 35 && lake(p.x(), p.z()) && (x - 42) * (x - 42) + (z - 14) * (z - 14) / 2 < 59) {
+                    waterfront[index(p.x(), p.z())] = 2;
+                }
+            }
+        }
+        for (var module : outposts) {
+            if (module.model != Model.LAKE_RESCUE) continue;
+            for (int x = 5; x <= 25; x++) {
+                for (int z = -6; z < 0; z++) {
+                    var p = module.at(x, z);
+                    if (!inBounds(p.x(), p.z()) || road(p.x(), p.z()) || pad(p.x(), p.z()) || wall(p.x(), p.z()) != 0) continue;
+                    int i = index(p.x(), p.z());
+                    shoreDepth[i] = (byte) Math.min(4, (-z + 1) / 2);
+                    if (z >= -4) waterfront[i] = 3;
+                }
+            }
         }
 
         var patches = new ArrayList<Point>();
@@ -200,6 +247,39 @@ final class SnowLayout {
                 details.add(new Feature(p, tree ? random.nextInt(5, 10) : random.nextInt(4, 12), tree));
             }
         }
+        // Snow-covered spruce stands frame the timber outposts along the outer shoreline.
+        var plantedSites = new ArrayList<>(outposts);
+        plantedSites.addAll(service);
+        plantedSites.add(deployment);
+        plantedSites.addAll(extractions);
+        stations.forEach(station -> plantedSites.add(station.headhouse));
+        for (var module : plantedSites) {
+            finishGround(module);
+            for (int i = 0; i < 70; i++) {
+                int x = random.nextInt(-26, module.model.size.width() + 27);
+                int z = random.nextInt(4, module.model.size.depth() + 35);
+                // Leave operating space on the freight apron, along the fuel pumps and on the waterfront.
+                if (module.model == Model.HEATING_PLANT && x < 26 && z > 17
+                        || module.model == Model.FUEL_FARM && z > 21
+                        || module.model == Model.LAKE_STATION && x > 25
+                        || module.model == Model.RESEARCH_STATION && x > 27
+                        || module.model == Model.FISHING_SHED && x >= 2 && x <= 16 && z > 9) continue;
+                var p = module.at(x, z);
+                if (!inBounds(p.x() - 4, p.z() - 4) || !inBounds(p.x() + 4, p.z() + 4)
+                        || !clear(p, 4) || details.stream().anyMatch(f -> p.distanceSquared(f.center) < 49)
+                        || patches.stream().anyMatch(t -> p.distanceSquared(t) < 49)) continue;
+                details.add(new Feature(p, random.nextInt(7, 13), true));
+            }
+        }
+        // Keep the research forecourt clear and plant the quieter perimeter of its parcel.
+        for (int ix = 0; ix < 60; ix++) {
+            var p = labPoint(random.nextInt(424, 576), random.nextInt(450, 552));
+            int u = p.x() - lab.x() + 500, v = p.z() - lab.z() + 500;
+            if ((u <= 539 && v < 554) || Math.abs(v - 500) <= 7 || Math.abs(v - 476) <= 8
+                    || details.stream().anyMatch(f -> p.distanceSquared(f.center) < 49)) continue;
+            details.add(new Feature(p, random.nextInt(8,14), true));
+        }
+        gradeShoulders();
         traps = List.copyOf(patches);
         features = List.copyOf(details);
     }
@@ -219,7 +299,7 @@ final class SnowLayout {
     Point lakeCenter() { return new Point(lakeX, lakeZ); }
 
     private Module site(Site site, List<SnowRoads.Drive> drives) {
-        return site(site, drives, rings.frontage(site.code));
+        return site(site, drives, site.model == Model.LAKE_RESCUE ? Facing.EAST : rings.frontage(site.code));
     }
 
     private Module site(Site site, List<SnowRoads.Drive> drives, Facing preferred) {
@@ -284,10 +364,55 @@ final class SnowLayout {
         }
     }
 
+    private void finishGround(Module module) {
+        int width = module.model.size.width();
+        int depth = module.model.size.depth();
+        boolean workYard = switch (module.model) {
+            case GRIT_SHELTER, SNOWPLOW, HEATING_PLANT, CRAWLER_SHOP, FIELD_STATION,
+                    FIELD_INFIRMARY, DEPLOYMENT, NORTHWEST_EXIT, SOUTHEAST_EXIT,
+                    FUEL_FARM, ICE_DRILL, CROP_GREENHOUSE -> true;
+            default -> false;
+        };
+        boolean rearYard = module.model == Model.HEATING_PLANT || module.model == Model.FUEL_FARM;
+        if (workYard) {
+            for (int x = 1; x < width - 1; x++) {
+                for (int z = -16; z <= 4; z++) {
+                    if (z < -6 && (x < 3 || x > width - 5)) continue;
+                    var p = module.at(x, rearYard ? depth - 1 - z : z);
+                    if (!inBounds(p.x(), p.z()) || wall(p.x(), p.z()) != 0 || lake(p.x(), p.z())
+                            || terrainPeak(p.x(), p.z()) || pad(p.x(), p.z()) && !module.bounds().expand(1).contains(p.x(), p.z())) continue;
+                    aprons[index(p.x(), p.z())] = (byte) (module.model == Model.FIELD_STATION ? 2 : 1);
+                }
+            }
+        }
+        // Low wooded shoulders behind the buildings give the lakeside station,
+        // forestry cabin and service entrances a natural slope within the snowfield.
+        boolean crosswise = module.model == Model.LAKE_STATION || module.model == Model.RESEARCH_STATION;
+        for (int i = 0; i < 3; i++) {
+            int side = -12 + i * 25;
+            var center = crosswise ? module.at(-21 - i * 4, side) : module.at(side, rearYard ? -22 - 4 * i : depth + 22 + 4 * i);
+            int radius = 15 + i * 2;
+            for (int dz = -radius; dz <= radius; dz++) {
+                for (int dx = -radius; dx <= radius; dx++) {
+                    int x = center.x() + dx, z = center.z() + dz;
+                    if (!inBounds(x, z) || wall(x, z) != 0 || pad(x, z) || road(x, z) || lake(x, z)) continue;
+                    double profile = 1.0 - (dx * dx + dz * dz) / (double) (radius * radius);
+                    int rise = (int) Math.round(Math.max(0, profile) * (9 + 3 * i));
+                    int index = index(x, z);
+                    foothills[index] = (byte) Math.max(foothills[index], rise);
+                }
+            }
+        }
+    }
+
+    int waterfront(int x, int z) { return waterfront[index(x, z)]; }
+
+    int apron(int x, int z) { return aprons[index(x, z)]; }
+
     private boolean clear(Point p, int margin) {
         for (int z = p.z() - margin; z <= p.z() + margin; z++) {
             for (int x = p.x() - margin; x <= p.x() + margin; x++) {
-                if (road(x, z) || pad(x, z) || wall(x, z) != 0 || lake(x, z) || peak(x, z)) return false;
+                if (road(x, z) || pad(x, z) || apron(x, z) != 0 || wall(x, z) != 0 || lake(x, z) || peak(x, z)) return false;
             }
         }
         return true;
@@ -303,7 +428,30 @@ final class SnowLayout {
         return dx * dx + dz * dz + Math.sin(z * 0.071) * 0.07 + Math.sin(x * 0.042) * 0.06;
     }
 
-    boolean lake(int x, int z) { return !road(x, z) && !pad(x, z) && terrainLake(x, z); }
+    private void cutInlet(Point mouth, int width) {
+        // Clip the shallow estuary to terrain outside parcels and roads. A
+        // four-step snowy bank drops from road grade to the existing lake level.
+        int dx = lakeX - mouth.x(), dz = lakeZ - mouth.z();
+        int length = Math.max(Math.abs(dx), Math.abs(dz));
+        for (int i = 0; i <= length; i++) {
+            int cx = mouth.x() + dx * i / length, cz = mouth.z() + dz * i / length;
+            if (terrainLake(cx, cz)) break;
+            for (int z = cz - width; z <= cz + width; z++) {
+                for (int x = cx - width; x <= cx + width; x++) {
+                    int radiusSquared = (x - cx) * (x - cx) + (z - cz) * (z - cz);
+                    if (radiusSquared >= width * width || !inBounds(x,z) || pad(x,z) || road(x,z)
+                            || wall(x,z) != 0 || terrainPeak(x,z)) continue;
+                    int depth = Math.min(4,width - (int)Math.sqrt(radiusSquared));
+                    int index = index(x,z);
+                    shoreDepth[index] = (byte)Math.max(shoreDepth[index], depth);
+                }
+            }
+        }
+    }
+
+    boolean lake(int x, int z) {
+        return !road(x,z) && !pad(x,z) && (terrainLake(x,z) || shoreDepth[index(x,z)] == 4);
+    }
 
     boolean terrainLake(int x, int z) { return lakeRadius(x, z) < 1.0; }
 
@@ -332,10 +480,37 @@ final class SnowLayout {
         return false;
     }
 
+    private void gradeShoulders() {
+        // Manhattan distance to the nearest finished pad or carriageway, capped at twelve blocks.
+        for (int z = 0; z < EDGE; z++) {
+            for (int x = 0; x < EDGE; x++) {
+                int i = index(x, z);
+                int distance = 12;
+                if (x > 0) distance = Math.min(distance, shoulderDistance[i - 1] + 1);
+                if (z > 0) distance = Math.min(distance, shoulderDistance[i - EDGE] + 1);
+                shoulderDistance[i] = (byte) (pads[i] != 0 || road[i] != 0 || aprons[i] != 0 ? 0 : distance);
+            }
+        }
+        for (int z = EDGE - 1; z >= 0; z--) {
+            for (int x = EDGE - 1; x >= 0; x--) {
+                int i = index(x, z);
+                int distance = shoulderDistance[i];
+                if (x + 1 < EDGE) distance = Math.min(distance, shoulderDistance[i + 1] + 1);
+                if (z + 1 < EDGE) distance = Math.min(distance, shoulderDistance[i + EDGE] + 1);
+                shoulderDistance[i] = (byte) distance;
+            }
+        }
+    }
+
     int ground(int x, int z) {
         if (!inBounds(x, z)) return FLOOR;
-        if (road(x, z) || pad(x, z) || wall(x, z) == SnowRings.PORTAL) return FLOOR;
-        return terrainHeight(x, z);
+        if (road(x, z) || pad(x, z) || apron(x, z) != 0 || wall(x, z) == SnowRings.PORTAL) return FLOOR;
+        int bank = shoreDepth[index(x,z)];
+        if (bank > 0 && !terrainLake(x,z)) return FLOOR - bank;
+        int natural = terrainHeight(x, z) + foothills[index(x, z)];
+        int distance = shoulderDistance[index(x, z)];
+        if (distance >= 12 || terrainLake(x, z) || terrainPeak(x, z)) return natural;
+        return Math.clamp(natural, FLOOR - distance / 2, FLOOR + distance / 2);
     }
 
     int terrainHeight(int x, int z) {

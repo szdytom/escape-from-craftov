@@ -73,7 +73,8 @@ final class SnowSurface {
     void column(LevelChunk chunk, int x, int z) {
         int top = layout.ground(x, z);
         boolean lake = layout.lake(x, z);
-        boolean opening = lake && layout.lakeOpening(x, z);
+        int waterfront = layout.waterfront(x, z);
+        boolean opening = lake && (waterfront == 2 || layout.lakeOpening(x, z));
         boolean road = layout.road(x, z);
         boolean peak = layout.peak(x, z);
         double grain = layout.grain(x, z);
@@ -81,20 +82,26 @@ final class SnowSurface {
         for (int y = BOTTOM + 1; y < top; y++) {
             BlockState material = lake && y >= top - 7 && (opening || y <= top - 2) ? Blocks.WATER.defaultBlockState()
                     : lake && y == top - 1 ? Blocks.PACKED_ICE.defaultBlockState() : STONE;
+            if (waterfront == 1 && y >= LAKE_HEIGHT) material = Blocks.STONE_BRICKS.defaultBlockState();
             set(chunk, x, y, z, material);
         }
         BlockState crust = lake ? (grain < 0.11 ? Blocks.BLUE_ICE.defaultBlockState() : Blocks.PACKED_ICE.defaultBlockState())
-                : road ? (grain < 0.22 ? Blocks.SMOOTH_BASALT.defaultBlockState() : Blocks.GRAY_CONCRETE.defaultBlockState())
+                : road ? roadSurface(x, z, grain)
+                : layout.apron(x, z) != 0 ? (layout.apron(x, z) == 2 ? Blocks.STONE_BRICKS
+                        : grain < 0.18 ? Blocks.ANDESITE : Blocks.GRAVEL).defaultBlockState()
                 : layout.pad(x, z) ? padSurface(x, z, grain)
                 : peak && grain < 0.25 ? Blocks.ANDESITE.defaultBlockState() : SNOW;
+        if (waterfront == 1) crust = Blocks.POLISHED_ANDESITE.defaultBlockState();
+        if (waterfront == 3) crust = Blocks.PACKED_ICE.defaultBlockState();
         set(chunk, x, top, z, opening ? Blocks.WATER.defaultBlockState() : crust);
-        if (opening && layout.lakeOpenings.contains(new RaidLayout.Point(x, z))) {
+        if (opening && (waterfront == 2 && x % 3 == 0 && z % 3 == 0
+                || layout.lakeOpenings.contains(new RaidLayout.Point(x, z)))) {
             // A submerged light source keeps the small opening from freezing over during snowfall.
             set(chunk, x, top - 1, z, Blocks.LIGHT.defaultBlockState().setValue(LightBlock.WATERLOGGED, true));
         }
         if (road && layout.mainRoad(x, z) && stripe(x, z)) set(chunk, x, top, z, Blocks.LIGHT_GRAY_CONCRETE.defaultBlockState());
-        if (!road && !layout.pad(x, z) && !opening && (!lake || grain < 0.07)) {
-            set(chunk, x, top + 1, z, SNOW_LAYER.setValue(SnowLayerBlock.LAYERS, lake ? 1 : 1 + (int) (grain * 4)));
+        if (waterfront == 0 && !road && !layout.pad(x, z) && layout.apron(x, z) == 0 && !opening && (!lake || grain < 0.07)) {
+            set(chunk, x, top + 1, z, SNOW_LAYER.setValue(SnowLayerBlock.LAYERS, lake ? 1 : 1 + (int) ((1 + Math.sin(0.105 * x + 0.06 * z)) * 1.45)));
         }
 
         var chunkKey = chunk.getPos().toLong();
@@ -130,11 +137,27 @@ final class SnowSurface {
         set(chunk, x, top + height + 1, z, SNOW_LAYER);
     }
 
+    private BlockState roadSurface(int x, int z, double grain) {
+        if (layout.mainRoad(x, z)) return (grain < 0.22 ? Blocks.SMOOTH_BASALT : Blocks.GRAY_CONCRETE).defaultBlockState();
+        if (layout.region(x, z) == 0) return (grain < 0.4 ? Blocks.COARSE_DIRT : Blocks.GRAVEL).defaultBlockState();
+        return (grain < 0.26 ? Blocks.ANDESITE : Blocks.GRAVEL).defaultBlockState();
+    }
+
     private BlockState padSurface(int x, int z, double grain) {
-        if (!layout.labBounds.contains(x, z)) return FLOORING;
-        double drift = Math.sin(x * 0.12) * Math.cos(z * 0.083) + Math.cos((x + z) * 0.057) * 0.34;
-        if (drift + grain * 0.22 > 0.06) return SNOW;
-        return grain < 0.14 ? Blocks.POLISHED_ANDESITE.defaultBlockState() : FLOORING;
+        if (!layout.labBounds.contains(x, z)) return SNOW;
+        int u = x - layout.lab.x() + 500;
+        int v = z - layout.lab.z() + 500;
+        boolean northApron = u >= 430 && u <= 535 && v >= 447 && v <= 481;
+        boolean westDrive = u <= 470 && (Math.abs(v - 476) <= 4 || Math.abs(v - 500) <= 4
+                || u >= 437 && u <= 445 && v >= 476 && v <= 500);
+        boolean eastDrive = u >= 526 && (Math.abs(v - 476) <= 4 || Math.abs(v - 500) <= 4
+                || u >= 551 && u <= 559 && v >= 476 && v <= 500);
+        if (northApron || westDrive || eastDrive) {
+            boolean line = northApron && v <= 452 && u >= 463 && u <= 526 && u % 10 == 0;
+            return (line ? Blocks.LIGHT_GRAY_CONCRETE : grain < 0.19 ? Blocks.DEEPSLATE_TILES
+                    : Blocks.POLISHED_DEEPSLATE).defaultBlockState();
+        }
+        return SNOW;
     }
 
     private boolean stripe(int x, int z) {
@@ -153,7 +176,8 @@ final class SnowSurface {
         int base = layout.ground(p.x(), p.z());
         if (feature.tree()) {
             for (int h = 1; h <= feature.height() + 1; h++) {
-                int radius = Math.max(0, (feature.height() + 1 - h) / 2);
+                int radius = Math.min(3, Math.max(0, (feature.height() + 2 - h) / 2));
+                if (h > 3 && h % 3 == 0) radius = Math.max(1, radius - 1);
                 if (h <= feature.height() && dx + dz == 0) set(chunk, x, base + h, z, WOOD);
                 else if (h >= 3 && Math.max(dx, dz) <= radius && dx + dz <= radius + 1) {
                     set(chunk, x, base + h, z, LEAVES);
