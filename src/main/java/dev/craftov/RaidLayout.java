@@ -133,6 +133,14 @@ final class RaidLayout {
         return x < BONDED_START ? Role.FREIGHT : Role.BONDED;
     }
 
+    static int region(RaidDestination destination, Layout layout, int x, int z) {
+        return switch (destination) {
+            case YARD -> x < FREIGHT_START ? 0 : x < BONDED_START ? 1 : 2;
+            case CINDER -> x < layout.terrain().river(z) ? 0 : x < layout.terrain().ridge(z) ? 1 : 2;
+            case SNOW -> layout.snow().region(x, z);
+        };
+    }
+
     static Layout generate(long seed, Map<Role, List<Footprint>> pool) {
         var rerolls = new Random(seed);
         long candidate = seed;

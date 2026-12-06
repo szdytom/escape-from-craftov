@@ -38,7 +38,7 @@
     {
       "priority": -100,
       "rarity": "epic",
-      "targets": ["minecraft:heart_of_the_sea", "minecraft:echo_shard", "craftov:warden_key", "craftov:field_document",
+      "targets": ["minecraft:heart_of_the_sea", "minecraft:echo_shard", "minecraft:jukebox", "craftov:warden_key", "craftov:field_document",
                   "refinedstorage:1k_storage_disk"]
     },
     {

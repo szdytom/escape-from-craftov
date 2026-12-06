@@ -1071,7 +1071,9 @@ def cinder_biomes(world):
 
 def build(destination, world_preset=None):
     world = {}
-    gameplay = {}
+    gameplay = {
+        "data/minecraft/recipe/jukebox.json": {"neoforge:conditions": [{"type": "neoforge:false"}]},
+    }
     sentry_loot(gameplay)
     gameplay["data/craftov/sentry_loadouts/elite.json"] = {
         "types": ["tactical"], "hostile": True, "guns": [{"gun": "tacz:m4a1"}],
@@ -1373,6 +1375,15 @@ def build(destination, world_preset=None):
             "craftov:refined_alloy": 500, "craftov:heat_catalyst": 650,
             "minecraft:emerald": 4700, "minecraft:echo_shard": 1800, "minecraft:diamond": 8100,
             "minecraft:clock": 1800,
+            "minecraft:jukebox": 243000,
+            "minecraft:music_disc_13": 10800, "minecraft:music_disc_cat": 8100,
+            "minecraft:music_disc_blocks": 12000, "minecraft:music_disc_chirp": 12000,
+            "minecraft:music_disc_far": 13500, "minecraft:music_disc_mall": 13500,
+            "minecraft:music_disc_mellohi": 16200, "minecraft:music_disc_stal": 10800,
+            "minecraft:music_disc_strad": 16200, "minecraft:music_disc_ward": 16200,
+            "minecraft:music_disc_11": 16200, "minecraft:music_disc_wait": 18000,
+            "minecraft:music_disc_otherside": 19800, "minecraft:music_disc_pigstep": 24300,
+            "minecraft:music_disc_precipice": 20000, "minecraft:music_disc_creator": 32400,
             "minecraft:netherite_scrap": 14000, "minecraft:heart_of_the_sea": 24300,
             "minecraft:paper": 280, "minecraft:coal": 180, "minecraft:charcoal": 180,
             "minecraft:glass_bottle": 80, "minecraft:glass": 120, "minecraft:feather": 110,

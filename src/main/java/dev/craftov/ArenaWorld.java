@@ -115,6 +115,7 @@ final class ArenaWorld {
         var exits = new ArrayList<Exit>();
         var posts = new ArrayList<RaidEncounters.Post>();
         var archives = new ArrayList<RaidArchives.Candidate>();
+        var crates = new ArrayList<BlockPos>();
         BlockPos wardenCache = null;
 
         for (var building : layout.buildings()) {
@@ -147,6 +148,7 @@ final class ArenaWorld {
                 }
                 fill(level, config.rules(), district.loot().get(lootRole), prize, destination, armoryPrize, guaranteed,
                         pos, random, manufacturing, source, lootRole);
+                crates.add(pos);
                 if (wardenSupplies) wardenCache = pos;
             }
             int center = building.size().width() / 2;
@@ -174,6 +176,7 @@ final class ArenaWorld {
         var parcelPosts = new HashMap<RaidDevelopments.Parcel, List<BlockPos>>();
         for (var parcel : layout.parcels()) {
             var structures = ArenaDevelopments.place(level, parcel, seed);
+            crates.addAll(structures.loot());
             for (int i = 0; i < structures.loot().size(); i++) {
                 fill(level, config.rules(), district.loot().get(parcel.district()), false, destination, ArmoryPrize.NONE,
                         List.of(), structures.loot().get(i), random, manufacturing,
@@ -192,15 +195,16 @@ final class ArenaWorld {
                 archives.add(new RaidArchives.Candidate(pos, RaidLayout.district(pos.getX()), facing));
             }
             var point = fortress.cache();
-            var crates = new ArrayList<>(furnishings.crates());
-            crates.addFirst(deckPosition(layout, point.x(), point.z()));
-            for (var cache : crates) {
+            var bridgeCrates = new ArrayList<>(furnishings.crates());
+            bridgeCrates.addFirst(deckPosition(layout, point.x(), point.z()));
+            for (var cache : bridgeCrates) {
                 if (!level.isEmptyBlock(cache)) throw new IllegalStateException("Blocked bridge cache at " + cache);
                 level.setBlock(cache, SearchableCrates.LOOT_CRATE.get().defaultBlockState(), Block.UPDATE_CLIENTS);
                 var role = RaidLayout.district(cache.getX());
                 fill(level, config.rules(), district.loot().get(role), false, destination, ArmoryPrize.NONE, List.of(), cache,
                         furnishingsRandom, manufacturing, null, role);
             }
+            crates.addAll(bridgeCrates);
         }
         var start = layout.start();
         int center = start.size().width() / 2;
@@ -220,7 +224,8 @@ final class ArenaWorld {
                         random, manufacturing, null, role);
             }
         }
-        RaidArchives.place(level, destination, archives, seed, manufacturing.archiveRecipes());
+        crates.addAll(RaidArchives.place(level, destination, archives, seed, manufacturing.archiveRecipes()));
+        RaidMusic.stock(level, destination, layout, seed, crates);
         var encounters = RaidEncounters.plan(level, config, destination, layout, posts, parcelPosts,
                 spawns.getFirst(), exits, squadSize, random);
         var traps = RaidTraps.place(level, layout, seed, encounters);

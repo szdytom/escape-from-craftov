@@ -161,7 +161,7 @@ final class BaseShop implements TradeShop {
 
     static boolean canSell(ItemStack stack) {
         return !FieldOperations.isDocument(stack) && !stack.is(Craftov.CINDER_KEY.get()) && !stack.is(Craftov.WARDEN_KEY.get())
-                && !StorageDisk.isDisk(stack) && !BaseSouvenirs.contains(stack);
+                && !StorageDisk.isDisk(stack) && (!BaseSouvenirs.contains(stack) || stack.is(Items.JUKEBOX));
     }
 
     private static Component text(String suffix) {

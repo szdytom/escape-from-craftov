@@ -105,6 +105,8 @@
   "map.craftov.utilities": "公用设施",
   "tooltip.craftov.sell": "回收价 · %s / 件",
   "tooltip.craftov.sell_stack": "回收价 · %s / 件（整组 %s）",
+  "tooltip.craftov.disc_crate_source": "箱装产地 · %s",
+  "tooltip.craftov.disc_shared_source": "NPC 与陶罐 · 三张地图",
   "tooltip.craftov.recycle": "可无偿回收",
   "tooltip.craftov.gun_durability": "枪械耐久 %s / %s",
   "tooltip.craftov.gun_worn": "散布增加 · 腰射 %s%% · 开镜 %s%%",

@@ -178,6 +178,7 @@ public final class Craftov {
 
     private static void setStackSizes(ModifyDefaultComponentsEvent event) {
         event.modify(Items.CLOCK, patch -> patch.set(DataComponents.MAX_STACK_SIZE, 8));
+        event.modify(Items.JUKEBOX, patch -> patch.set(DataComponents.MAX_STACK_SIZE, 1));
         event.modifyMatching(item -> item == Items.POTION || item == Items.SPLASH_POTION || item == Items.LINGERING_POTION,
                 patch -> patch.set(DataComponents.MAX_STACK_SIZE, 4));
 

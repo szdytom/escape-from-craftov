@@ -80,7 +80,7 @@ final class SearchContents {
         ContainerHelper.saveAllItems(tag, items.getItems(), registries);
     }
 
-    private int lootSlotCount() {
+    int lootSlotCount() {
         for (int i = items.getContainerSize() - 1; i >= 0; i--) {
             if (!items.getItem(i).isEmpty()) return i + 1;
         }

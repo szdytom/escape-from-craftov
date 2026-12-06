@@ -45,6 +45,20 @@ public final class LootCrate extends BlockEntity {
         setChanged();
     }
 
+    /** Whether generated loot can be extended by one stack. Call before the crate is opened. */
+    public boolean hasRoomForLoot() {
+        return lootTable == null && search.lootSlotCount() < CAPACITY;
+    }
+
+    /** Appends an unrevealed stack without replacing the existing loot or custom title. */
+    public void appendLoot(ItemStack stack) {
+        if (!hasRoomForLoot() || stack.isEmpty()) throw new IllegalArgumentException("Cannot append crate loot");
+        int slot = search.lootSlotCount();
+        search.searchable = slot + 1;
+        search.revision++;
+        search.items.setItem(slot, stack.copy());
+    }
+
     void open(ServerPlayer player) {
         if (!(level instanceof ServerLevel serverLevel) || !canOpen(player)) return;
         if (lootTable != null) {

@@ -116,7 +116,7 @@ final class RaidPots {
         var roadAnchors = List.of(new ArrayList<Point>(), new ArrayList<Point>(), new ArrayList<Point>());
         for (int z = 12; z < destination.edge - 12; z += 3) {
             for (int x = 12; x < destination.edge - 12; x += 3) {
-                if (road(layout, x, z)) roadAnchors.get(zone(destination, layout, x, z)).add(new Point(x, z));
+                if (road(layout, x, z)) roadAnchors.get(region(destination, layout, x, z)).add(new Point(x, z));
             }
         }
         var reserved = reserved(layout);
@@ -126,7 +126,7 @@ final class RaidPots {
             var anchors = roadAnchors.get(zone);
             int remaining = destination == RaidDestination.SNOW ? random.nextInt(61, 73) : random.nextInt(45, 56);
             int district = zone;
-            var indoor = priority.stream().filter(pos -> zone(destination, layout, pos.getX(), pos.getZ()) == district)
+            var indoor = priority.stream().filter(pos -> region(destination, layout, pos.getX(), pos.getZ()) == district)
                     .limit(remaining).toList();
             if (!indoor.isEmpty()) preferred.add(new Group(zone, indoor));
             remaining -= indoor.size();
@@ -164,7 +164,7 @@ final class RaidPots {
             int x = point.x();
             int z = point.z();
             if (x < 8 || x >= destination.edge - 8 || z < 8 || z >= destination.edge - 8
-                    || zone(destination, layout, x, z) != zone || road(layout, x, z)
+                    || region(destination, layout, x, z) != zone || road(layout, x, z)
                     || reserved.stream().anyMatch(area -> area.contains(x, z)) || !dryGround(layout, x, z)) return List.of();
             var pos = ArenaWorld.deckPosition(layout, x, z);
             low = Math.min(low, pos.getY());
@@ -208,14 +208,6 @@ final class RaidPots {
 
     private static boolean road(Layout layout, int x, int z) {
         return layout.snow() == null ? layout.terrain().road(x, z) : layout.snow().road(x, z);
-    }
-
-    private static int zone(RaidDestination destination, Layout layout, int x, int z) {
-        return switch (destination) {
-            case YARD -> x < FREIGHT_START ? 0 : x < BONDED_START ? 1 : 2;
-            case CINDER -> x < layout.terrain().river(z) ? 0 : x < layout.terrain().ridge(z) ? 1 : 2;
-            case SNOW -> layout.snow().region(x, z);
-        };
     }
 
     static void dropContentsOnly(BlockDropsEvent event) {

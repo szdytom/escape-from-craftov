@@ -105,6 +105,8 @@
   "map.craftov.utilities": "Utilities",
   "tooltip.craftov.sell": "Sell price · %s each",
   "tooltip.craftov.sell_stack": "Sell price · %s each (%s for this stack)",
+  "tooltip.craftov.disc_crate_source": "Crates · %s",
+  "tooltip.craftov.disc_shared_source": "NPCs and pots · All raid maps",
   "tooltip.craftov.recycle": "Recycled for free",
   "tooltip.craftov.gun_durability": "Gun durability %s / %s",
   "tooltip.craftov.gun_worn": "Increased spread · Hip fire %s%% · Aimed %s%%",

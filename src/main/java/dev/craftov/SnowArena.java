@@ -271,7 +271,8 @@ final class SnowArena {
         for (var module : layout.outposts) placeExtraSupplies(level, module, region(module), supplyRandom);
         for (var module : layout.service) placeExtraSupplies(level, module, 2, supplyRandom);
         for (var module : layout.rooms) placeExtraSupplies(level, module, 2, supplyRandom);
-        placeArchives(level, archiveRecipes);
+        placedCrates.addAll(placeArchives(level, archiveRecipes));
+        RaidMusic.stock(level, RaidDestination.SNOW, raidLayout, layout.seed, placedCrates);
 
         if (metroRepair) metros.getFirst().damageStairs(level);
         if (objectives.contains(Operations.METRO_REPAIR)) {
@@ -523,7 +524,7 @@ final class SnowArena {
         }
     }
 
-    private void placeArchives(ServerLevel level, List<Manufacturing.Recipe> recipes) {
+    private List<BlockPos> placeArchives(ServerLevel level, List<Manufacturing.Recipe> recipes) {
         var candidates = new ArrayList<RaidArchives.Candidate>();
         for (var group : List.of(layout.outposts, layout.service, layout.rooms)) {
             for (var module : group) {
@@ -538,7 +539,7 @@ final class SnowArena {
                 }
             }
         }
-        RaidArchives.place(level, RaidDestination.SNOW, candidates, layout.seed, recipes);
+        return RaidArchives.place(level, RaidDestination.SNOW, candidates, layout.seed, recipes);
     }
 
     private static void stockSupplyCrate(ServerLevel level, BlockPos pos, SupplyKind kind, int tier, Random random) {

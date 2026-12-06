@@ -100,7 +100,19 @@
       {"kind": "ITEM", "id": "minecraft:diamond", "count": 1, "weight": 8},
       {"kind": "ITEM", "id": "minecraft:diamond", "count": 2, "weight": 2},
       {"kind": "ITEM", "id": "minecraft:gold_block", "count": 1, "weight": 2},
-      {"kind": "ITEM", "id": "minecraft:heart_of_the_sea", "count": 1, "weight": 2}
+      {"kind": "ITEM", "id": "minecraft:heart_of_the_sea", "count": 1, "weight": 2},
+      {"kind": "ITEM", "id": "minecraft:music_disc_13", "count": 1, "weight": 8},
+      {"kind": "ITEM", "id": "minecraft:music_disc_cat", "count": 1, "weight": 8},
+      {"kind": "ITEM", "id": "minecraft:music_disc_blocks", "count": 1, "weight": 8},
+      {"kind": "ITEM", "id": "minecraft:music_disc_chirp", "count": 1, "weight": 8},
+      {"kind": "ITEM", "id": "minecraft:music_disc_far", "count": 1, "weight": 8},
+      {"kind": "ITEM", "id": "minecraft:music_disc_mall", "count": 1, "weight": 8},
+      {"kind": "ITEM", "id": "minecraft:music_disc_mellohi", "count": 1, "weight": 8},
+      {"kind": "ITEM", "id": "minecraft:music_disc_stal", "count": 1, "weight": 8},
+      {"kind": "ITEM", "id": "minecraft:music_disc_strad", "count": 1, "weight": 8},
+      {"kind": "ITEM", "id": "minecraft:music_disc_ward", "count": 1, "weight": 8},
+      {"kind": "ITEM", "id": "minecraft:music_disc_11", "count": 1, "weight": 8},
+      {"kind": "ITEM", "id": "minecraft:music_disc_wait", "count": 1, "weight": 8}
     ]
   }
 }

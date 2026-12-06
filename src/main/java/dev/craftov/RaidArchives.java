@@ -116,8 +116,8 @@ final class RaidArchives {
         return new RecipePlacement(slot, recipe);
     }
 
-    static void place(ServerLevel level, RaidDestination destination, List<Candidate> candidates, long seed,
-                      List<Manufacturing.Recipe> archiveRecipes) {
+    static List<BlockPos> place(ServerLevel level, RaidDestination destination, List<Candidate> candidates, long seed,
+                                List<Manufacturing.Recipe> archiveRecipes) {
         var random = new Random(seed ^ 0x4152434849564553L);
         var recipeRandom = new Random(seed ^ 0x2614cbcc5a8d4a79L);
         var placements = switch (destination) {
@@ -160,6 +160,7 @@ final class RaidArchives {
             }
             crate.setLoot(loot, null);
         }
+        return placements.stream().map(placement -> placement.candidate().pos()).toList();
     }
 
     static boolean hasRoof(ServerLevel level, BlockPos pos) {

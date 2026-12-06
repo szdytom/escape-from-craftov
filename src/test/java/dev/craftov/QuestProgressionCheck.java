@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -19,6 +20,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.neoforged.fml.loading.LoadingModList;
@@ -45,6 +47,7 @@ public final class QuestProgressionCheck {
         checkBulletResistance();
         checkChorusFruitDrops();
         checkPotLoot();
+        checkMusicLoot();
         checkHoneyDrops();
         checkAdvancedLoadTraining();
         checkLoadTrainingCostMigration();
@@ -666,6 +669,47 @@ public final class QuestProgressionCheck {
         }
         require(empty >= 3800 && empty <= 4200, "Incorrect empty-pot rate: " + empty);
         require(items.size() >= 40, "Too little variety in ornate pots: " + items.size());
+    }
+
+    private static void checkMusicLoot() throws IOException {
+        var rules = readResource("craftov/district_rules.json");
+        var loot = vanillaValueLoot(rules.getAsJsonObject("npc_value_loot"));
+        var prices = rules.getAsJsonObject("sell");
+        require(prices.get("minecraft:jukebox").getAsInt() == 243_000, "Incorrect jukebox price");
+        var expectedCrates = Map.of(
+                RaidDestination.YARD, Map.of(Items.MUSIC_DISC_CAT, 60, Items.MUSIC_DISC_BLOCKS, 30,
+                        Items.MUSIC_DISC_WAIT, 10),
+                RaidDestination.CINDER, Map.of(Items.MUSIC_DISC_STAL, 45, Items.MUSIC_DISC_WARD, 25,
+                        Items.MUSIC_DISC_OTHERSIDE, 20, Items.MUSIC_DISC_PIGSTEP, 10),
+                RaidDestination.SNOW, Map.of(Items.MUSIC_DISC_FAR, 60, Items.MUSIC_DISC_PRECIPICE, 30,
+                        Items.MUSIC_DISC_CREATOR, 10));
+        int jukeboxRolls = 0;
+        int[] discCounts = new int[3];
+        for (int roll = 0; roll < 100; roll++) {
+            if (RaidMusic.rollsJukebox(roll)) jukeboxRolls++;
+            discCounts[RaidMusic.discCount(roll)]++;
+        }
+        require(jukeboxRolls == 4 && discCounts[0] == 30 && discCounts[1] == 55 && discCounts[2] == 15,
+                "Incorrect per-raid music rolls");
+        for (var destination : RaidDestination.values()) {
+            var counts = new HashMap<Item, Integer>();
+            for (int roll = 0; roll < 100; roll++) counts.merge(RaidMusic.disc(destination, roll), 1, Integer::sum);
+            require(counts.equals(expectedCrates.get(destination)), "Incorrect crate discs in " + destination);
+            for (var item : counts.keySet()) {
+                require(prices.get(BuiltInRegistries.ITEM.getKey(item).toString()).getAsInt() > 0, "Unpriced crate disc");
+            }
+            var npc = loot.pools().get(NpcValueLoot.Tier.JACKPOT).get(destination).unwrap();
+            var pots = loot.potPools().get(NpcValueLoot.Tier.JACKPOT).get(destination).unwrap();
+            require(npc.equals(pots) && npc.stream().mapToInt(entry -> entry.weight().asInt()).sum() == 196,
+                    "Incorrect shared jackpot weights in " + destination);
+            var discs = npc.stream().filter(entry -> entry.data().stack().id().getPath().startsWith("music_disc_")).toList();
+            require(discs.size() == 12 && discs.stream().map(entry -> entry.data().stack().id()).distinct().count() == 12
+                    && discs.stream().allMatch(entry -> entry.weight().asInt() == 8
+                            && entry.data().stack().count() == 1 && entry.data().max() == 1
+                            && RaidMusic.isC418(BuiltInRegistries.ITEM.get(entry.data().stack().id()))
+                            && prices.get(entry.data().stack().id().toString()).getAsInt() > 0),
+                    "Incorrect shared disc entries in " + destination);
+        }
     }
 
     private static void checkAdvancedLoadTraining() {

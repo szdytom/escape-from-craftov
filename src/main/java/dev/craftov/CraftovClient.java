@@ -216,6 +216,7 @@ final class CraftovClient {
             }
         }
         if (tradePrices == null || stack.isEmpty() || player != null && TradeUi.isOpen(player)) return;
+        RaidMusic.addSourceTooltip(stack, event.getToolTip());
         if (BaseShop.canSell(stack)) {
             event.getToolTip().add(tradePrices.saleTooltip(stack).copy().withStyle(ChatFormatting.GRAY));
         }
