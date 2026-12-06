@@ -59,6 +59,8 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BellBlock;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -1496,10 +1498,15 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
     }
 
     private final class CombatGoal extends Goal {
+        private static final int STRAFE_TICKS = 20;
         private int nextShot;
         private int shotsInBurst;
         private int nextMove;
         private LivingEntity burstTarget;
+        private Path strafePath;
+        private int strafeUntil;
+        private int nextStrafe;
+        private int strafeSide;
         private int nextLob;
         private int lobAt;
         private Vec3 lobTarget;
@@ -1524,6 +1531,8 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
             nextMove = tickCount;
             shotsInBurst = 0;
             burstTarget = null;
+            nextStrafe = tickCount;
+            strafeSide = 0;
         }
 
         @Override
@@ -1534,6 +1543,7 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
             reaction.resetAim();
             if (automaticFire != null) automaticFire.interruptBurst();
             readyPrimaryWeapon();
+            strafePath = null;
             getNavigation().stop();
         }
 
@@ -1541,7 +1551,74 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
             return isUsingItem() && getUsedItemHand() == InteractionHand.MAIN_HAND && getUseItem().is(Items.CROSSBOW);
         }
 
+        private boolean canStrafeAgainst(LivingEntity target) {
+            return target instanceof Player && weapon instanceof RaidConfig.Gun && switch (duty) {
+                case MERCENARY, WARDEN_ESCORT, SNOW_INNER, SNOW_BREACHER -> true;
+                default -> false;
+            };
+        }
+
+        private void delayStrafe() {
+            nextStrafe = tickCount + getRandom().nextIntBetweenInclusive(18, 32);
+        }
+
+        private void endStrafe() {
+            if (strafePath == null) return;
+            getNavigation().stop();
+            strafePath = null;
+            delayStrafe();
+        }
+
+        private void tryStrafe(ServerLevel server, LivingEntity target, Vec3 aim) {
+            Vec3 toward = target.position().subtract(position());
+            Vec3 side = new Vec3(-toward.z, 0, toward.x).normalize();
+            if (strafeSide == 0) strafeSide = getRandom().nextBoolean() ? 1 : -1;
+            if (tryStrafeSide(server, aim, side.scale(strafeSide))) {
+                strafeSide = -strafeSide;
+            } else if (!tryStrafeSide(server, aim, side.scale(-strafeSide))) {
+                delayStrafe();
+            }
+        }
+
+        private boolean tryStrafeSide(ServerLevel server, Vec3 aim, Vec3 side) {
+            for (int stride = 3; stride >= 2; stride--) {
+                BlockPos destination = BlockPos.containing(position().add(side.scale(stride)));
+                Vec3 feet = Vec3.atBottomCenterOf(destination);
+                if (destination.equals(blockPosition()) || !canMove(feet, true)
+                        || !RaidEncounters.isWalkable(server, destination)
+                        || !clearSight(feet.add(0, getEyeHeight(), 0), aim)) continue;
+
+                var path = getNavigation().createPath(destination, 0);
+                if (isLateralPath(server, path, side) && getNavigation().moveTo(path, 1.25)) {
+                    strafePath = path;
+                    strafeUntil = tickCount + STRAFE_TICKS;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private boolean isLateralPath(ServerLevel server, Path path, Vec3 side) {
+            if (path == null || !path.canReach() || path.getNodeCount() < 2 || path.getNodeCount() > 5) return false;
+            double lastProgress = Double.NEGATIVE_INFINITY;
+            for (int index = 0; index < path.getNodeCount(); index++) {
+                var node = path.getNode(index);
+                var pos = node.asBlockPos();
+                var center = Vec3.atBottomCenterOf(pos);
+                var offset = center.subtract(position());
+                double progress = offset.dot(side);
+                double drift = Math.abs(offset.x * side.z - offset.z * side.x);
+                // Allow for the block grid, but reject routes that detour or change elevation.
+                if (pos.getY() != getBlockY() || drift > 1.0 || progress + 0.01 < lastProgress
+                        || node.type != PathType.WALKABLE || !canMove(center, true)
+                        || !RaidEncounters.isWalkable(server, pos)) return false;
+                lastProgress = progress;
+            }
+            return true;
+        }
+
         private void repositionForShot(LivingEntity target) {
+            endStrafe();
             if (tickCount >= nextMove) {
                 nextMove = tickCount + 15;
                 moveAround(target, false);
@@ -1592,6 +1669,7 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
             if (operator != null) operator.aim(firingRange && reloadUntil == 0);
 
             if (!visible) {
+                endStrafe();
                 if (noticed) {
                     getLookControl().setLookAt(candidate, 32, 35);
                 } else if (trackingContact()) {
@@ -1606,15 +1684,23 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
 
             getLookControl().setLookAt(target, 32, 35);
             if (burstTarget != target) {
+                endStrafe();
                 burstTarget = target;
                 shotsInBurst = 0;
                 if (automaticFire != null) automaticFire.interruptBurst();
             }
             boolean aimed = reaction.aim(target, tickCount, tactics.warmup, tactics.reactionSpeed);
+            int approachRange = tactics.preferredRange + 3;
+            boolean shouldApproach = distance > approachRange * approachRange;
+            boolean strafeInRange = firingRange && !tooClose && !shouldApproach && canStrafeAgainst(target);
+            boolean canStrafe = strafeInRange && aimed && onGround() && reloadUntil == 0
+                    && canMove(position(), true);
+            if (strafePath != null && (!canStrafe || tickCount >= strafeUntil
+                    || getNavigation().getPath() != strafePath || strafePath.isDone()
+                    || !RaidEncounters.isWalkable((ServerLevel) level(), strafePath.getNextNodePos()))) endStrafe();
             if (reloadUntil != 0) return;
 
-            if (tickCount >= nextMove && (distance > (tactics.preferredRange + 3) * (tactics.preferredRange + 3)
-                    || tooClose)) {
+            if (tickCount >= nextMove && (shouldApproach || tooClose)) {
                 nextMove = tickCount + 17 + getRandom().nextInt(7);
                 Vec3 offset = target.position().subtract(position());
                 Vec3 toward = new Vec3(offset.x, 0, offset.z).normalize();
@@ -1627,15 +1713,22 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
                     investigate(new Vec3(point.x, target.getY(), point.z), 1.13);
                 }
             }
-            if (!aimed || !firingRange || tickCount < nextShot || (isBomber() && tooClose)) return;
+            boolean readyToShoot = aimed && firingRange && tickCount >= nextShot && !(isBomber() && tooClose);
+            boolean startStrafe = canStrafe && strafePath == null && tickCount >= nextStrafe
+                    && getNavigation().isDone();
+            if (!readyToShoot && !startStrafe && strafePath == null) return;
 
             Vec3 eye = getEyePosition();
             Vec3 aim = target.getBoundingBox().getCenter().add(0, 0.27, 0);
             if (!clearSight(eye, aim)) aim = target.getEyePosition();
             if (!clearSight(eye, aim) || !clearOfAllies(eye, aim)) {
-                repositionForShot(target);
+                if (readyToShoot) repositionForShot(target);
+                else endStrafe();
+                if (startStrafe) delayStrafe();
                 return;
             }
+            if (startStrafe && level() instanceof ServerLevel server) tryStrafe(server, target, aim);
+            if (!readyToShoot) return;
 
             if (held.getItem() instanceof CrossbowItem crossbow) {
                 if (!CrossbowItem.isCharged(held)) {
@@ -1669,7 +1762,7 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
                 if (++shotsInBurst == tactics.burst) {
                     shotsInBurst = 0;
                     nextShot = tickCount + tactics.shotInterval + 12 + getRandom().nextInt(6);
-                    if (distance >= 16) {
+                    if (distance >= 16 && !strafeInRange) {
                         moveAround(target, false);
                         nextMove = tickCount + 13;
                     }
@@ -1699,13 +1792,14 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
                     plan.directLimit());
             if (result == ShootResult.NO_AMMO) {
                 startReload(target, plan.reloadTicks());
-            } else if (result == null && tickCount >= nextMove) {
+            } else if (result == null && strafePath == null && tickCount >= nextMove) {
                 nextMove = tickCount + 15;
                 moveAround(target, false);
             }
         }
 
         private void startReload(LivingEntity target, int ticks) {
+            endStrafe();
             reloadUntil = tickCount + ticks;
             nextShot = reloadUntil + 3;
             shotsInBurst = 0;
