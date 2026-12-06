@@ -884,7 +884,7 @@ def archive_loot(gameplay):
         ("glow_ink_sac", 5, 1), ("leather", 25, 2), ("oak_sign", 15, 2),
     ], 1, [])
     table["pools"].insert(0, loot_table([("paper", 1, (2, 4))], 1, [])["pools"][0])
-    for district in ("yard", "cinder"):
+    for district in ("yard", "cinder", "snow"):
         gameplay[f"data/craftov/loot_table/{district}/archive_crate.json"] = table
 
 

@@ -101,14 +101,16 @@ final class SnowArena {
     private record ExtractionControls(BlockPos lever, BlockPos lamp, BlockPos approach) {}
 
     record Catalog(Map<Model, List<BlockPos>> crates, Map<Model, List<SupplyPoint>> extraCrates,
-                   Map<Model, List<BlockPos>> posts,
+                   Map<Model, List<BlockPos>> archives, Map<Model, List<BlockPos>> posts,
                    List<BlockPos> spawns, Map<Model, ExtractionControls> controls,
                    Map<Model, List<CinderSentries.Mount>> sentryMounts) {
         static Catalog load(MinecraftServer server) throws IOException {
             var json = RaidConfig.read(server, "snow_layout");
+            var archiveJson = RaidConfig.read(server, "snow_archives");
             var sentryJson = RaidConfig.read(server, "snow_sentry_mounts");
             var sites = new EnumMap<Model, List<BlockPos>>(Model.class);
             var extraCrates = new EnumMap<Model, List<SupplyPoint>>(Model.class);
+            var archives = new EnumMap<Model, List<BlockPos>>(Model.class);
             var posts = new EnumMap<Model, List<BlockPos>>(Model.class);
             var controls = new EnumMap<Model, ExtractionControls>(Model.class);
             var sentryMounts = new EnumMap<Model, List<CinderSentries.Mount>>(Model.class);
@@ -136,6 +138,7 @@ final class SnowArena {
                     }
                 }
                 extraCrates.put(model, List.copyOf(supplies));
+                if (archiveJson.has(name)) archives.put(model, points(archiveJson, name));
                 if (building.has("posts")) posts.put(model, points(building, "posts"));
                 var mounts = RaidConfig.sentryMounts(sentryJson.getAsJsonArray(name), size, structure);
                 boolean hasMounts = !mounts.isEmpty();
@@ -157,7 +160,7 @@ final class SnowArena {
             if (spawns.size() != 4 || new HashSet<>(spawns).size() != 4) {
                 throw new IOException("Incorrect Snowfield deployment markers");
             }
-            return new Catalog(Map.copyOf(sites), Map.copyOf(extraCrates), Map.copyOf(posts), spawns,
+            return new Catalog(Map.copyOf(sites), Map.copyOf(extraCrates), Map.copyOf(archives), Map.copyOf(posts), spawns,
                     Map.copyOf(controls), Map.copyOf(sentryMounts));
         }
 
@@ -198,7 +201,7 @@ final class SnowArena {
     }
 
     ArenaWorld.Site assemble(ServerLevel level, RaidLayout.Layout raidLayout, int squad, boolean metroRepair,
-                             java.util.Set<String> objectives) {
+                             List<Manufacturing.Recipe> archiveRecipes, java.util.Set<String> objectives) {
         var random = new Random(layout.seed ^ 0xaf88e4e66f1e1df7L);
         var placement = RandomSource.create(layout.seed);
         var exits = new ArrayList<ArenaWorld.Exit>();
@@ -268,6 +271,7 @@ final class SnowArena {
         for (var module : layout.outposts) placeExtraSupplies(level, module, region(module), supplyRandom);
         for (var module : layout.service) placeExtraSupplies(level, module, 2, supplyRandom);
         for (var module : layout.rooms) placeExtraSupplies(level, module, 2, supplyRandom);
+        placeArchives(level, archiveRecipes);
 
         if (metroRepair) metros.getFirst().damageStairs(level);
         if (objectives.contains(Operations.METRO_REPAIR)) {
@@ -516,6 +520,24 @@ final class SnowArena {
             }
             stockSupplyCrate(level, pos, supply.kind(), tier, random);
         }
+    }
+
+    private void placeArchives(ServerLevel level, List<Manufacturing.Recipe> recipes) {
+        var candidates = new ArrayList<RaidArchives.Candidate>();
+        for (var group : List.of(layout.outposts, layout.service, layout.rooms)) {
+            for (var module : group) {
+                var role = switch (region(module)) {
+                    case 0 -> RaidLayout.Role.SERVICE;
+                    case 1 -> RaidLayout.Role.FREIGHT;
+                    default -> RaidLayout.Role.BONDED;
+                };
+                var rotation = ArenaWorld.rotation(module.front());
+                for (var offset : catalog.archives.getOrDefault(module.model(), List.of())) {
+                    candidates.add(new RaidArchives.Candidate(world(module, offset), role, rotation));
+                }
+            }
+        }
+        RaidArchives.place(level, RaidDestination.SNOW, candidates, layout.seed, recipes);
     }
 
     private static void stockSupplyCrate(ServerLevel level, BlockPos pos, SupplyKind kind, int tier, Random random) {

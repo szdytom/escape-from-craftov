@@ -19,10 +19,13 @@ import net.minecraft.world.level.storage.loot.LootTable;
 
 final class RaidArchives {
     private static final int CINDER_EXPECTED_CRATES = 15;
+    private static final int SNOW_CRATES = 15;
     private static final ResourceKey<LootTable> YARD_TABLE = ResourceKey.create(Registries.LOOT_TABLE,
             Craftov.id("yard/archive_crate"));
     private static final ResourceKey<LootTable> CINDER_TABLE = ResourceKey.create(Registries.LOOT_TABLE,
             Craftov.id("cinder/archive_crate"));
+    private static final ResourceKey<LootTable> SNOW_TABLE = ResourceKey.create(Registries.LOOT_TABLE,
+            Craftov.id("snow/archive_crate"));
 
     record Candidate(BlockPos pos, RaidLayout.Role role, Rotation rotation) {}
     enum Disk { NONE, SMALL, LARGE, NATIVE }
@@ -64,6 +67,12 @@ final class RaidArchives {
         return List.copyOf(placements);
     }
 
+    static List<Placement> rollSnow(List<Candidate> candidates, Random random) {
+        var shuffled = new ArrayList<>(candidates);
+        Collections.shuffle(shuffled, random);
+        return shuffled.stream().limit(SNOW_CRATES).map(candidate -> new Placement(candidate, Disk.NONE)).toList();
+    }
+
     static List<Placement> stockCinderDisks(List<Placement> placements, Random random) {
         if (placements.isEmpty()) return placements;
         int count = Math.min(random.nextInt(1, 4), placements.size());
@@ -99,9 +108,9 @@ final class RaidArchives {
         int chance = switch (destination) {
             case YARD -> 15;
             case CINDER -> 50;
-            case SNOW -> 0;
+            case SNOW -> 70;
         };
-        if (chance == 0 || crateCount == 0 || recipes.isEmpty() || random.nextInt(100) >= chance) return null;
+        if (crateCount == 0 || recipes.isEmpty() || random.nextInt(100) >= chance) return null;
         int slot = random.nextInt(crateCount);
         var recipe = recipes.get(recipes.size() == 1 ? 0 : random.nextInt(recipes.size()));
         return new RecipePlacement(slot, recipe);
@@ -111,10 +120,16 @@ final class RaidArchives {
                       List<Manufacturing.Recipe> archiveRecipes) {
         var random = new Random(seed ^ 0x4152434849564553L);
         var recipeRandom = new Random(seed ^ 0x2614cbcc5a8d4a79L);
-        boolean yard = destination == RaidDestination.YARD;
-        var placements = yard ? rollYard(candidates, random)
-                : stockCinderDisks(rollCinder(candidates, random), new Random(seed ^ 0x6c1922c454ae69b9L));
-        var table = yard ? YARD_TABLE : CINDER_TABLE;
+        var placements = switch (destination) {
+            case YARD -> rollYard(candidates, random);
+            case CINDER -> stockCinderDisks(rollCinder(candidates, random), new Random(seed ^ 0x6c1922c454ae69b9L));
+            case SNOW -> rollSnow(candidates, random);
+        };
+        var table = switch (destination) {
+            case YARD -> YARD_TABLE;
+            case CINDER -> CINDER_TABLE;
+            case SNOW -> SNOW_TABLE;
+        };
         var recipe = rollRecipe(destination, placements.size(), archiveRecipes, recipeRandom);
         for (int index = 0; index < placements.size(); index++) {
             var placement = placements.get(index);
@@ -123,7 +138,9 @@ final class RaidArchives {
             if (!level.isEmptyBlock(pos) || !level.isEmptyBlock(pos.above()) || level.isEmptyBlock(pos.below())) {
                 throw new IllegalStateException("Obstructed archives position at " + pos + " in " + destination);
             }
-            if (!yard && !hasRoof(level, pos)) throw new IllegalStateException("Uncovered Cinder archives position at " + pos);
+            if (destination != RaidDestination.YARD && !hasRoof(level, pos)) {
+                throw new IllegalStateException("Uncovered archives position at " + pos + " in " + destination);
+            }
             var state = SearchableCrates.ARCHIVE_CRATE.get().defaultBlockState().rotate(candidate.rotation());
             level.setBlock(pos, state, Block.UPDATE_CLIENTS);
             if (!(level.getBlockEntity(pos) instanceof LootCrate crate)) {

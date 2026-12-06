@@ -57,12 +57,12 @@ public final class DeploymentPreviewGenerator {
             }
             return;
         }
+        var supplies = new ManufacturingLoot(manufacturing, TeamData.get(server.overworld()), destination, layout, SEED, Set.of());
         if (destination == RaidDestination.SNOW) {
             var snow = new SnowArena(layout.snow(), SnowArena.Catalog.load(server), config.rules());
-            snow.assemble(level, layout, 1, false, Set.of());
+            snow.assemble(level, layout, 1, false, supplies.archiveRecipes(), Set.of());
             // mcmap renders blocks, so interior item frames are unnecessary.
         } else {
-            var supplies = new ManufacturingLoot(manufacturing, TeamData.get(server.overworld()), destination, layout, SEED, Set.of());
             ArenaWorld.placeSites(level, config, destination, layout, SEED, 1, ArenaWorld.ArmoryPrize.NONE,
                     List.of(), supplies, Set.of());
         }

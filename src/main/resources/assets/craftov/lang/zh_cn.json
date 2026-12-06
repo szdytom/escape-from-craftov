@@ -496,7 +496,7 @@
   "objective.craftov.recover_gunsmith": "从货运园区军械库主箱取得枪械工作台并成功撤离。",
   "objective.craftov.recipe_registered": "登记配方",
   "manufacturing.craftov.source.base": "来源 · 基地商店",
-  "manufacturing.craftov.source.archives": "来源 · 货运园区和烬火裂谷的随机资料箱",
+  "manufacturing.craftov.source.archives": "来源 · 货运园区、烬火裂谷和寒原实验区的随机资料箱",
   "manufacturing.craftov.register_hint": "放在随身背包里成功撤离可自动登记，也可在基地手持配方书对空右键补登。",
   "manufacturing.craftov.workbench_sign": "右键打开合成",
   "manufacturing.craftov.team_registered": "队伍已登记配方：%s",

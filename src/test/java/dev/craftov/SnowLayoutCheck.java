@@ -21,6 +21,11 @@ public final class SnowLayoutCheck {
              var reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
             lootMarkers = JsonParser.parseReader(reader).getAsJsonObject();
         }
+        JsonObject archiveMarkers;
+        try (var stream = SnowLayoutCheck.class.getResourceAsStream("/data/craftov/craftov/snow_archives.json");
+             var reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
+            archiveMarkers = JsonParser.parseReader(reader).getAsJsonObject();
+        }
         var stationPositions = List.of(new HashSet<RaidLayout.Point>(), new HashSet<RaidLayout.Point>(),
                 new HashSet<RaidLayout.Point>());
         var compositions = new HashSet<List<Module>>();
@@ -59,7 +64,7 @@ public final class SnowLayoutCheck {
             var supply = snow.outposts.stream().filter(module -> snow.region(module.door().x(), module.door().z()) == 1).toList();
             require(outside.size() == 14 && outside.stream().mapToInt(Module::crates).sum()
                     + snow.stations.getFirst().headhouse().crates() == 162, seed, "Incomplete outer supply routes");
-            checkSupplyCrates(lootMarkers, List.of(outside, supply, snow.service, snow.rooms), seed);
+            checkCrates(lootMarkers, archiveMarkers, List.of(outside, supply, snow.service, snow.rooms), seed);
             require(snow.traps.size() >= 14 && snow.traps.size() <= 20, seed, "Incorrect number of traps");
             require(snow.rooms.size() == 24 && snow.rooms.stream().map(Module::model).distinct().count() == 24,
                     seed, "Incomplete laboratory room catalogue");
@@ -127,21 +132,25 @@ public final class SnowLayoutCheck {
         System.out.println("Validated 131 Frostfield layouts, ring portals, sentry lanes and building probabilities, roads, laboratory corridors, metro, wildlife and loot.");
     }
 
-    private static void checkSupplyCrates(JsonObject markers, List<List<Module>> areas, long seed) {
+    private static void checkCrates(JsonObject markers, JsonObject archiveMarkers, List<List<Module>> areas, long seed) {
         var positions = new HashSet<BlockPos>();
         int[] expectedGeneral = {4, 3, 4, 5};
         int[] expectedMaterial = {1, 6, 3, 3};
         for (int area = 0; area < areas.size(); area++) {
             int general = 0;
             int material = 0;
+            int archives = 0;
             for (var module : areas.get(area)) {
-                var model = markers.getAsJsonObject(module.model().name().toLowerCase(Locale.ROOT));
+                var name = module.model().name().toLowerCase(Locale.ROOT);
+                var model = markers.getAsJsonObject(name);
                 var original = SnowArena.Catalog.points(model, "crates").subList(0, module.crates());
                 var generalCrates = SnowArena.Catalog.points(model, "general_crates");
                 var materialCrates = SnowArena.Catalog.points(model, "material_crates");
+                var archiveCrates = archiveMarkers.has(name) ? SnowArena.Catalog.points(archiveMarkers, name) : List.<BlockPos>of();
                 general += generalCrates.size();
                 material += materialCrates.size();
-                for (var group : List.of(original, generalCrates, materialCrates)) {
+                archives += archiveCrates.size();
+                for (var group : List.of(original, generalCrates, materialCrates, archiveCrates)) {
                     for (var point : group) {
                         var world = SnowArena.world(module, point.getX(), point.getY(), point.getZ());
                         require(positions.add(world), seed, "Overlapping loot containers at " + world);
@@ -150,6 +159,7 @@ public final class SnowLayoutCheck {
             }
             require(general == expectedGeneral[area] && material == expectedMaterial[area],
                     seed, "Incorrect additional crate quota for area " + area);
+            require(archives == 6, seed, "Incorrect archive candidate count for area " + area);
         }
     }
 

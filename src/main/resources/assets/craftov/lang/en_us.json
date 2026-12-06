@@ -496,7 +496,7 @@
   "objective.craftov.recover_gunsmith": "Take the gunsmith bench from the Cargo Yard armory cache and extract.",
   "objective.craftov.recipe_registered": "Learn the recipe",
   "manufacturing.craftov.source.base": "Source · Base shop",
-  "manufacturing.craftov.source.archives": "Source · Random archive crates in Cargo Yard and Cinder Reach",
+  "manufacturing.craftov.source.archives": "Source · Random archive crates in Cargo Yard, Cinder Reach, and Frostfield",
   "manufacturing.craftov.register_hint": "Extract with this recipe in your inventory, or hold it and right-click in the air at base.",
   "manufacturing.craftov.workbench_sign": "Right-click to craft",
   "manufacturing.craftov.team_registered": "Squad recipes learned: %s",

@@ -33,6 +33,7 @@ public final class WarehouseCheck {
         archiveBalance();
         cinderArchiveBalance();
         cinderArchiveDisks();
+        snowArchiveBalance();
         archiveRecipeRolls();
         System.out.println("Validated slot accounting, migration capacity, archive layouts and recipe rolls.");
     }
@@ -157,6 +158,18 @@ public final class WarehouseCheck {
                 "Cinder can stock a lone archive without duplicating its disk");
     }
 
+    private static void snowArchiveBalance() {
+        var candidates = new ArrayList<RaidArchives.Candidate>();
+        for (int index = 0; index < 24; index++) {
+            candidates.add(new RaidArchives.Candidate(new BlockPos(index, 0, 0), RaidLayout.Role.SERVICE, Rotation.NONE));
+        }
+        var first = RaidArchives.rollSnow(candidates, new Random(42));
+        check(first.size() == 15 && first.stream().map(RaidArchives.Placement::candidate).distinct().count() == 15,
+                "Snow stocks 15 distinct archives per raid");
+        check(!new HashSet<>(first).equals(new HashSet<>(RaidArchives.rollSnow(candidates, new Random(43)))),
+                "Snow archive positions vary by raid seed");
+    }
+
     private static void archiveRecipeRolls() {
         var basic = recipe("potion_swiftness", Manufacturing.Source.ALLOTMENTS, null);
         var iron = recipe("iron_ammo_box", Manufacturing.Source.ARCHIVES, null);
@@ -170,8 +183,12 @@ public final class WarehouseCheck {
         check(pool.equals(List.of(iron, extended, strong)), "Both Swiftness upgrades join the pool after registration");
 
         var random = new Random(498201);
-        for (var destination : List.of(RaidDestination.YARD, RaidDestination.CINDER)) {
-            int[] slots = new int[destination == RaidDestination.YARD ? 17 : 20];
+        for (var destination : RaidDestination.values()) {
+            int[] slots = new int[switch (destination) {
+                case YARD -> 17;
+                case CINDER -> 20;
+                case SNOW -> 15;
+            }];
             var hits = new LinkedHashMap<Manufacturing.Recipe, Integer>();
             for (int i = 0; i < 100_000; i++) {
                 var placement = RaidArchives.rollRecipe(destination, slots.length, pool, random);
@@ -179,7 +196,11 @@ public final class WarehouseCheck {
                 slots[placement.slot()]++;
                 hits.merge(placement.recipe(), 1, Integer::sum);
             }
-            int expected = destination == RaidDestination.YARD ? 15_000 : 50_000;
+            int expected = switch (destination) {
+                case YARD -> 15_000;
+                case CINDER -> 50_000;
+                case SNOW -> 70_000;
+            };
             int total = 0;
             for (int count : slots) {
                 check(Math.abs(count - expected / slots.length) < 150, "Uniform archive recipe allocation in " + destination);
@@ -191,15 +212,14 @@ public final class WarehouseCheck {
                         "Equal archive recipe weights in " + destination + " for " + recipe.id());
             }
         }
-        check(RaidArchives.rollRecipe(RaidDestination.SNOW, 20, pool, random) == null
-                && RaidArchives.rollRecipe(RaidDestination.CINDER, 0, pool, random) == null,
+        check(RaidArchives.rollRecipe(RaidDestination.SNOW, 0, pool, random) == null,
                 "Recipe roll requires an eligible archive");
         team.learnedRecipes.add(iron.id());
         check(ManufacturingLoot.archiveRecipes(recipes, team).equals(List.of(extended, strong)), "Learned iron ammo box leaves the pool");
         team.learnedRecipes.add(extended.id());
         check(ManufacturingLoot.archiveRecipes(recipes, team).equals(List.of(strong)), "Learned Swiftness upgrade leaves the pool");
         team.learnedRecipes.add(strong.id());
-        check(RaidArchives.rollRecipe(RaidDestination.YARD, 20, ManufacturingLoot.archiveRecipes(recipes, team), random) == null,
+        check(RaidArchives.rollRecipe(RaidDestination.SNOW, 15, ManufacturingLoot.archiveRecipes(recipes, team), random) == null,
                 "No book spawns after every archive recipe has been learned");
     }
 

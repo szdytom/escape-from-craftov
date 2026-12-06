@@ -6,7 +6,7 @@ from frostfield_buildings import BUILDERS, DIMENSIONS, validate_interior
 from frostfield_industrial import INDUSTRIAL
 from frostfield_lab import FACILITIES, ROOMS
 from frostfield_research import RESEARCH
-from frostfield_sentries import SENTRY_MOUNTS, sentry_mounts
+from frostfield_sentries import CEILINGS, SENTRY_MOUNTS, sentry_mounts
 from frostfield_sites import INNER_SITES, OUTER_SITES, SUPPLY_SITES
 from frostfield_transport import EXTRACTIONS, SPAWNS, TRANSPORT
 
@@ -32,6 +32,18 @@ EXTRA_MATERIAL = {
     "crawler_shop": ((22, 3, 3), (16, 3, 28)),
     "cold_trial": ((16, 1, 24),), "sample_yard": ((21, 1, 3),), "ice_drill": ((12, 7, 8),),
     "workshop": ((10, 2, 4),), "materials": ((1, 1, 12),), "power": ((13, 1, 6),),
+}
+
+# One indoor archive candidate per selected building, in template coordinates.
+ARCHIVE_POINTS = {
+    "lake_patrol": (3, 1, 13), "south_weather": (21, 1, 15), "north_patrol": (4, 1, 13),
+    "east_supply": (3, 1, 13), "dormitory": (3, 1, 6), "field_infirmary": (4, 1, 18),
+    "grid_station": (4, 1, 22), "north_warehouse": (32, 1, 23), "east_pump": (23, 1, 17),
+    "loading_shed": (3, 1, 23), "service_station": (21, 1, 15), "heating_plant": (12, 1, 6),
+    "cold_trial": (4, 1, 23), "hill_observatory": (26, 1, 19), "quarantine_shop": (4, 1, 19),
+    "sample_yard": (24, 1, 23), "crop_greenhouse": (12, 1, 23), "ice_drill": (24, 7, 12),
+    "archive": (15, 1, 8), "data": (1, 1, 12), "office": (15, 1, 12),
+    "materials": (15, 1, 12), "reception": (1, 1, 12), "workshop": (1, 1, 12),
 }
 
 def perimeter(s, height, gate_z, gate_width, service_opening=None):
@@ -205,6 +217,7 @@ def build_facilities(world, structure):
 def build_snow(world, structure, encode_json):
     build_facilities(world, structure)
     models = {}
+    archives = {}
     mounts_by_model = {}
     ground = BUILDERS | INDUSTRIAL | RESEARCH | TRANSPORT | OUTER_SITES | SUPPLY_SITES | INNER_SITES
     if ground.keys() != DIMENSIONS["ground"].keys() or ROOMS.keys() != DIMENSIONS["laboratory"]["rooms"].keys():
@@ -218,11 +231,21 @@ def build_snow(world, structure, encode_json):
         interior = builder(model)
         general = EXTRA_GENERAL.get(name, ())
         material = EXTRA_MATERIAL.get(name, ())
-        validate_interior(model, name, replace(interior, crates=interior.crates + general + material))
+        grade = 0 if is_room else spec["floor"]
+        crates = interior.crates + general + material
+        if name in ARCHIVE_POINTS:
+            x, y, z = point = ARCHIVE_POINTS[name]
+            floor = model.blocks.get((x, y - 1, z), ("air",))[0]
+            above = model.blocks.get((x, y + 1, z), ("air",))[0]
+            roof = any(model.blocks.get((x, h, z), ("air",))[0] in CEILINGS for h in range(y + 2, y + 11))
+            if floor == "air" or above != "air" or not roof:
+                raise ValueError((name, "invalid indoor archive position", point))
+            archives[name] = [(x, y - grade, z)]
+            crates += (point,)
+        validate_interior(model, name, replace(interior, crates=crates))
         if is_room:
             model.block(6, 4, 1, PANEL)
             model.sign(6, 4, 0, {"translate": "room.craftov." + name}, facing="north")
-        grade = 0 if is_room else spec["floor"]
         world[f"data/craftov/structure/snow/{name}.nbt"] = model.encode()
         markers = {"crates": interior.crates, "general_crates": general, "material_crates": material,
                    "posts": interior.posts,
@@ -238,6 +261,7 @@ def build_snow(world, structure, encode_json):
         if mounts:
             mounts_by_model[name] = mounts
     world["data/craftov/craftov/snow_layout.json"] = encode_json(models)
+    world["data/craftov/craftov/snow_archives.json"] = encode_json(archives)
     world["data/craftov/craftov/snow_sentry_mounts.json"] = encode_json(mounts_by_model)
     dimension = {
         "type": "minecraft:overworld",

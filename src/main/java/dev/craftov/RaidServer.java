@@ -1850,7 +1850,7 @@ final class RaidServer {
             if (next.destination == RaidDestination.SNOW) {
                 next.snow = new SnowArena(layout.snow(), snowCatalog, rules());
                 site = next.snow.assemble(arena, layout, squad.size(),
-                        !Operations.complete(team, Operations.METRO_REPAIR), pendingObjectives);
+                        !Operations.complete(team, Operations.METRO_REPAIR), supplies.archiveRecipes(), pendingObjectives);
             } else {
                 List<RaidConfig.Stack> starterKit = List.of();
                 if (next.destination == RaidDestination.YARD) {
