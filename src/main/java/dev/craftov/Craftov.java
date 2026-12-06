@@ -2,6 +2,7 @@ package dev.craftov;
 
 import com.mojang.logging.LogUtils;
 import com.refinedmods.refinedstorage.common.api.RefinedStorageApi;
+import com.tacz.guns.api.event.common.GunDrawEvent;
 import com.tacz.guns.api.event.common.GunFireEvent;
 import com.tacz.guns.api.event.common.GunFirePostEvent;
 import com.tacz.guns.api.event.common.GunMeleeEvent;
@@ -148,6 +149,7 @@ public final class Craftov {
         bus.addListener(game::mobExperience);
         bus.addListener(game::pickupExperience);
         bus.addListener(game::eat);
+        bus.addListener(EventPriority.LOWEST, game::consumeNoise);
         bus.addListener(game::crossbowShot);
         bus.addListener(game::startExplosion);
         bus.addListener(game::detonate);
@@ -159,11 +161,13 @@ public final class Craftov {
         bus.addListener((GunShootEvent event) -> game.gunShot(event));
         bus.addListener((GunFireEvent event) -> game.gunFire(event));
         bus.addListener((GunFirePostEvent event) -> game.gunFired(event));
+        bus.addListener((GunDrawEvent event) -> game.gunDrawn(event));
         bus.addListener((GunMeleeEvent event) -> game.gunMelee(event));
         bus.addListener((GunReloadEvent event) -> {
             if (event.getLogicalSide() == LogicalSide.SERVER && event.getEntity() instanceof ServerPlayer player
                     && isDowned(player)) event.setCanceled(true);
         });
+        bus.addListener(EventPriority.LOWEST, game::gunReloading);
         bus.addListener(OrnamentGuns::changed);
         bus.addListener(OrnamentGuns::gunProperties);
         bus.addListener(OrnamentGuns::headshot);

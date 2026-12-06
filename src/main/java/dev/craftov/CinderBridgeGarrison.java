@@ -140,6 +140,14 @@ final class CinderBridgeGarrison {
         if (responder != null) responder.watchFortressDoor(contactRoom);
     }
 
+    static Vec3 noiseDestination(RaidLayout.Layout layout, Post post, Vec3 point) {
+        int room = roomAt(layout, post.bridge(), BlockPos.containing(point));
+        if (room == post.room()) return point;
+        if (room < 0 || !post.responder() || Math.abs(room - post.room()) != 1) return null;
+        var watch = post.watchToward(room);
+        return watch == null ? null : Vec3.atBottomCenterOf(watch);
+    }
+
     private static int roomAt(RaidLayout.Layout layout, CinderBridge bridge, BlockPos pos) {
         int x = pos.getX();
         int z = pos.getZ();

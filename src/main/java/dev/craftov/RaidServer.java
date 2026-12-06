@@ -5,9 +5,11 @@ import com.refinedmods.refinedstorage.api.storage.Storage;
 import com.refinedmods.refinedstorage.common.grid.GridBlockEntity;
 import com.refinedmods.refinedstorage.common.grid.GridContainerMenu;
 import com.tacz.guns.api.entity.IGunOperator;
+import com.tacz.guns.api.event.common.GunDrawEvent;
 import com.tacz.guns.api.event.common.GunFireEvent;
 import com.tacz.guns.api.event.common.GunFirePostEvent;
 import com.tacz.guns.api.event.common.GunMeleeEvent;
+import com.tacz.guns.api.event.common.GunReloadEvent;
 import com.tacz.guns.api.event.common.GunShootEvent;
 import com.tacz.guns.config.common.GunConfig;
 import com.tacz.guns.entity.EntityKineticBullet;
@@ -128,6 +130,7 @@ final class RaidServer {
 
     private static final class Member {
         final String name;
+        final GunnerHearing.Footsteps footsteps = new GunnerHearing.Footsteps();
         Status status = Status.ALIVE;
         Vec3 lastSafe;
         Vec3 deathPosition;
@@ -139,6 +142,7 @@ final class RaidServer {
         Vec3 downedPosition;
         ItemStack downedCursor = ItemStack.EMPTY;
         int recoveryAt;
+        int nextDrawNoise;
 
         Member(String name, Vec3 spawn) {
             this.name = name;
@@ -149,6 +153,8 @@ final class RaidServer {
     private record Carried(int slot, ItemStack stack, boolean ornament) {}
 
     private record ManualPickup(ServerPlayer player, ItemEntity item) {}
+
+    private record NoiseListener(YardGunner gunner, Vec3 point, double strength, boolean following) {}
 
     private ManualPickup manualPickup;
 
@@ -396,6 +402,9 @@ final class RaidServer {
                     if (passiveExhaustion > 0 && !player.isSpectator()) player.causeFoodExhaustion(passiveExhaustion);
                     if (player.onGround() && !player.isInLava()) member.lastSafe = player.position();
                     recover(player, member);
+                    var footstep = member.footsteps.sample(player.position(), server.getTickCount(),
+                            player.onGround() && !player.isPassenger(), player.isCrouching(), player.isSprinting());
+                    if (footstep != null) playerNoise(player, footstep, 0.5);
                 }
             }
             if (tickDowned() || raid.members.values().stream().allMatch(member -> member.status == Status.DEAD)) {
@@ -893,6 +902,72 @@ final class RaidServer {
 
     private void noteCombat(ServerPlayer player) {
         raid.members.get(player.getUUID()).recoveryAt = server.getTickCount() + RECOVERY_DELAY;
+    }
+
+    void gunDrawn(GunDrawEvent event) {
+        if (event.getLogicalSide() != LogicalSide.SERVER || event.getCurrentGunItem().isEmpty()
+                || !(event.getEntity() instanceof ServerPlayer player) || !isActive(player)) return;
+        var member = raid.members.get(player.getUUID());
+        int now = server.getTickCount();
+        if (now < member.nextDrawNoise) return;
+        member.nextDrawNoise = now + 10;
+        playerNoise(player, GunnerHearing.Sound.DRAW, 1.2);
+    }
+
+    void gunReloading(GunReloadEvent event) {
+        if (event.getLogicalSide() == LogicalSide.SERVER && event.getEntity() instanceof ServerPlayer player) {
+            playerNoise(player, GunnerHearing.Sound.RELOAD, 1.2);
+        }
+    }
+
+    void consumeNoise(LivingEntityUseItemEvent.Tick event) {
+        if (!(event.getEntity() instanceof ServerPlayer player) || !isActive(player)) return;
+        var sound = switch (event.getItem().getUseAnimation()) {
+            case EAT -> GunnerHearing.Sound.EAT;
+            case DRINK -> GunnerHearing.Sound.DRINK;
+            default -> null;
+        };
+        if (sound == null) return;
+        int duration = event.getItem().getUseDuration(player);
+        // Match the first vanilla use effect, or the finish tick for an unusually short use.
+        int firstSound = Math.max(1, (duration - duration * 7 / 32 - 1) / 4 * 4);
+        if (event.getDuration() == firstSound) playerNoise(player, sound, player.getEyeHeight());
+    }
+
+    private void playerNoise(ServerPlayer player, GunnerHearing.Sound sound, double height) {
+        if (!isActive(player) || raid.site == null || !player.isAlive() || player.isCreative() || player.isSpectator()
+                || !ArenaWorld.inside(raid.destination, player.position())) return;
+        Vec3 point = player.position();
+        Vec3 origin = point.add(0, height, 0);
+        UUID source = player.getUUID();
+        var candidates = arena.getEntitiesOfClass(YardGunner.class,
+                player.getBoundingBox().inflate(sound.rangeFor(YardGunner.MAX_HEARING)),
+                gunner -> gunner.isAlive() && gunner.canHearPlayer(point)
+                        && arena.isPositionEntityTicking(gunner.blockPosition()));
+        var listeners = new ArrayList<NoiseListener>();
+        for (YardGunner gunner : candidates) {
+            Vec3 response = point;
+            if (gunner.fortressPost() != null) {
+                response = CinderBridgeGarrison.noiseDestination(raid.site.layout(), gunner.fortressPost(), point);
+                if (response == null) continue;
+            }
+            double strength = gunner.noiseStrength(sound, origin);
+            if (strength < 0 || !gunner.acceptsNoise(source, strength)) continue;
+            listeners.add(new NoiseListener(gunner, response, strength, gunner.isInvestigatingNoise(source)));
+        }
+        listeners.sort(Comparator.comparing(NoiseListener::following)
+                .thenComparingDouble(NoiseListener::strength).reversed());
+        var groups = new HashSet<Integer>();
+        var investigators = new HashSet<Integer>();
+        for (var listener : listeners) {
+            var gunner = listener.gunner();
+            int group = gunner.group();
+            if (!gunner.isBridgeSentry() && !groups.contains(group) && groups.size() >= 2) continue;
+            if (!gunner.isBridgeSentry()) groups.add(group);
+            boolean investigate = !gunner.isBridgeSentry() && sound.investigates(listener.strength())
+                    && investigators.add(group);
+            gunner.hearPlayer(source, listener.point(), sound, listener.strength(), investigate);
+        }
     }
 
     void combatDamage(LivingDamageEvent.Post event) {

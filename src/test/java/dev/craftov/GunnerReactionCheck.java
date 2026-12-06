@@ -2,9 +2,19 @@ package dev.craftov;
 
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import net.minecraft.SharedConstants;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.EmptyBlockGetter;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.fml.loading.LoadingModList;
@@ -21,6 +31,9 @@ public final class GunnerReactionCheck {
         LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
         Bootstrap.bootStrap();
         checkShotHearing();
+        checkPlayerHearing();
+        checkFootsteps();
+        checkNoiseMemory();
         CrossbowAimCheck.checkAim();
         CrossbowLoadoutCheck.check();
         checkAlert();
@@ -38,7 +51,7 @@ public final class GunnerReactionCheck {
         checkBridgeSuppression();
         checkAutomaticSuppression();
         checkAutomaticFire();
-        System.out.println("Validated gunner hearing, reaction, ammunition loot budgets, suppression aim, automatic fire and sentry DPS.");
+        System.out.println("Validated gunner hearing, footsteps, contact priority, reaction, ammunition loot budgets, suppression aim, automatic fire and sentry DPS.");
     }
 
     private static void checkShotHearing() {
@@ -46,6 +59,104 @@ public final class GunnerReactionCheck {
         require(YardGunner.shotHearingRange(49, 22) == 27, "SOCOM suppression should cut patrol hearing by 22 blocks");
         require(YardGunner.shotHearingRange(66, 22) == 44, "A marksman should hear the same shot from farther away");
         require(YardGunner.shotHearingRange(36, 40) == 0, "Suppression beyond a gunner's hearing range should mute the shot");
+    }
+
+    private static void checkPlayerHearing() {
+        Vec3 source = new Vec3(0.5, 1.5, 0.5);
+        var firstWall = new BlockPos(8, 1, 0);
+        var secondWall = new BlockPos(16, 1, 0);
+        var stone = Blocks.STONE.defaultBlockState();
+        var wall = new AcousticRoom(Map.of(firstWall, stone));
+        var twoWalls = new AcousticRoom(Map.of(firstWall, stone, secondWall, stone));
+        var sprint = GunnerHearing.Sound.SPRINT;
+        var reload = GunnerHearing.Sound.RELOAD;
+        double reloadRange = reload.rangeFor(49);
+        Vec3 listener = source.add(24, 0, 0);
+        require(sprint.investigates(GunnerHearing.strength(wall, source, source.add(36, 0, 0), sprint.rangeFor(49))),
+                "A patrol should investigate a sprint from 36 blocks behind one wall");
+        require(reload.investigates(GunnerHearing.strength(wall, source, listener, reloadRange)),
+                "A patrol should investigate a reload from 24 blocks behind one wall");
+        require(GunnerHearing.strength(twoWalls, source, listener, reloadRange) < 0,
+                "A second solid wall should conceal that same reload");
+        require(GunnerHearing.strength(EmptyBlockGetter.INSTANCE, source, source.add(0, 20, 0), reloadRange)
+                        < GunnerHearing.strength(EmptyBlockGetter.INSTANCE, source, source.add(20, 0, 0), reloadRange),
+                "Sound should carry less far between floors");
+        var door = Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.FACING, Direction.EAST);
+        var closed = new AcousticRoom(Map.of(firstWall, door));
+        var open = new AcousticRoom(Map.of(firstWall, door.setValue(DoorBlock.OPEN, true)));
+        require(GunnerHearing.strength(closed, source, listener, reloadRange)
+                        < GunnerHearing.strength(open, source, listener, reloadRange),
+                "Closing a door should muffle the sound through its opening");
+        require(reload.rangeFor(36) < reloadRange && reloadRange < reload.rangeFor(66),
+                "Listener type should affect player sound range");
+        require(firstShot(1.0, reload.alert) < firstShot(1.0, 0),
+                "Hearing a reload should prepare the gunner to confirm and aim after sight is established");
+    }
+
+    private static void checkFootsteps() {
+        var feet = new GunnerHearing.Footsteps();
+        for (int tick = 0; tick < 8; tick++) {
+            require(feet.sample(new Vec3(tick * 0.25, 0, 0), tick, true, false, false)
+                            == (tick == 7 ? GunnerHearing.Sound.WALK : null),
+                    "Walking steps should be paced by actual ground distance");
+        }
+        require(feet.sample(new Vec3(60, 0, 0), 8, true, false, true) == null, "Teleport should not produce a step");
+        for (int tick = 9; tick <= 14; tick++) {
+            require(feet.sample(new Vec3(60 + (tick - 8) * 0.4, 0, 0), tick, true, false, true)
+                            == (tick == 14 ? GunnerHearing.Sound.SPRINT : null),
+                    "Sprinting should produce its own step sound");
+        }
+        require(feet.sample(new Vec3(62.5, 1.5, 0), 15, false, false, false) == null,
+                "Airborne travel should not produce footsteps");
+        require(feet.sample(new Vec3(62.6, 0, 0), 16, true, false, false) == GunnerHearing.Sound.LAND,
+                "A drop should produce a sound on landing");
+        require(feet.sample(new Vec3(62.8, 0, 0), 19, true, true, false) == null,
+                "A gap in raid ticks should reset step sampling");
+        for (int tick = 20; tick <= 37; tick++) {
+            require(feet.sample(new Vec3(62.8 + (tick - 19) * 0.095, 0, 0), tick, true, true, false)
+                            == (tick == 37 ? GunnerHearing.Sound.CROUCH : null),
+                    "Crouched movement should produce quieter footsteps");
+        }
+    }
+
+    private static void checkNoiseMemory() {
+        var source = new UUID(0, 1);
+        var other = new UUID(0, 2);
+        var cue = new GunnerHearing.Contact(source, CORNER, true, 12, 101, 200);
+        require(cue.replaceableBy(source, 4, 102), "More footsteps should update the same sound source");
+        require(!cue.replaceableBy(other, 4, 102), "A weak second source should not redirect a fresh investigation");
+        require(cue.replaceableBy(other, 18, 102), "A stronger second source can redirect the gunner");
+        require(!cue.canFollow(123, true, 100) && cue.canFollow(124, true, 100),
+                "A fresh combat contact should briefly take priority over later noises");
+        require(!cue.canFollow(140, true, 102), "An old sound should not override a more recent combat contact");
+        require(cue.canFollow(199, false, 0) && !cue.canFollow(200, false, 0), "A noise cue should expire");
+    }
+
+    private record AcousticRoom(Map<BlockPos, BlockState> blocks) implements BlockGetter {
+        @Override
+        public BlockState getBlockState(BlockPos pos) {
+            return blocks.getOrDefault(pos, Blocks.AIR.defaultBlockState());
+        }
+
+        @Override
+        public FluidState getFluidState(BlockPos pos) {
+            return getBlockState(pos).getFluidState();
+        }
+
+        @Override
+        public BlockEntity getBlockEntity(BlockPos pos) {
+            return null;
+        }
+
+        @Override
+        public int getHeight() {
+            return 384;
+        }
+
+        @Override
+        public int getMinBuildHeight() {
+            return -64;
+        }
     }
 
     private static void checkBridgeDirectShotChance() {

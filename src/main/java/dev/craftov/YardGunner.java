@@ -180,7 +180,9 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
     private int reloadUntil;
     private Vec3 lastContact;
     private boolean rivalContact;
+    private int lastCombatContactAt;
     private int contactUntil;
+    private GunnerHearing.Contact noiseContact;
     private int nextRadio;
     private int nextNoise;
     private int nextRivalScan;
@@ -403,6 +405,36 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
         if (!hasVisibleContact()) remember(point, false);
     }
 
+    boolean canHearPlayer(Vec3 point) {
+        return tactics != null && !isNoAi() && outsideShelter(point, 19);
+    }
+
+    double noiseStrength(GunnerHearing.Sound sound, Vec3 origin) {
+        return GunnerHearing.strength(level(), origin, getEyePosition(), sound.rangeFor(tactics.hearing));
+    }
+
+    boolean acceptsNoise(UUID source, double strength) {
+        return noiseContact == null || noiseContact.replaceableBy(source, strength, tickCount);
+    }
+
+    boolean isInvestigatingNoise(UUID source) {
+        return noiseContact != null && noiseContact.active(tickCount)
+                && noiseContact.investigate() && noiseContact.source().equals(source);
+    }
+
+    void hearPlayer(UUID source, Vec3 point, GunnerHearing.Sound sound, double strength, boolean investigate) {
+        noiseContact = new GunnerHearing.Contact(source, point, investigate, strength, tickCount, tickCount + sound.memory);
+        reaction.raiseAlert(sound.investigates(strength) ? sound.alert : Math.min(35, sound.alert), tickCount);
+        if (isBridgeSentry() && !bridgeSector(point)) {
+            bridgeFlankAlertUntil = Math.max(bridgeFlankAlertUntil, noiseContact.expiresAt());
+        }
+    }
+
+    private GunnerHearing.Contact acousticContact() {
+        return noiseContact != null && noiseContact.canFollow(tickCount, trackingContact(), lastCombatContactAt)
+                ? noiseContact : null;
+    }
+
     CinderBridgeGarrison.Post fortressPost() {
         return fortressPost;
     }
@@ -492,6 +524,7 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
     private void remember(Vec3 point, boolean rival) {
         lastContact = point;
         rivalContact = rival;
+        lastCombatContactAt = tickCount;
         contactUntil = tickCount + (rival ? 100 : CONTACT_MEMORY);
     }
 
@@ -551,7 +584,9 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
             if (score >= bestScore || !canNotice(player)) continue;
             if (player != current && !isBridgeSentry() && !trackingContact() && distance > 12 * 12) {
                 Vec3 direction = player.position().subtract(position()).normalize();
-                if (getViewVector(1).dot(direction) < -0.25) continue;
+                var noise = acousticContact();
+                Vec3 facing = noise == null ? getViewVector(1) : noise.point().subtract(position()).normalize();
+                if (facing.dot(direction) < -0.25) continue;
             }
             best = player;
             bestScore = score;
@@ -609,7 +644,8 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
                 range = player.isCrouching() ? 50 : 70;
             } else {
                 if (tickCount >= bridgeFlankAlertUntil) return false;
-                range = 12;
+                var noise = acousticContact();
+                range = noise != null && !bridgeSector(noise.point()) ? 24 : 12;
             }
             return distanceToSqr(target) <= range * range && getSensing().hasLineOfSight(target);
         }
@@ -1281,6 +1317,7 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
     }
 
     private final class BridgeWatchGoal extends Goal {
+        private static final int POST_VOLLEY_MIN_COVER = 80;
         private enum Phase { RETURN, COVER, PEEK, WATCH, FIRING, PAUSE }
 
         private Phase phase = Phase.RETURN;
@@ -1341,7 +1378,10 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
                     if (reloadUntil != 0) return;
                     operator.aim(true);
                     lookTowardBridge();
-                    if (tickCount < deadline) return;
+                    var noise = acousticContact();
+                    boolean heardCrossing = coverTicks < POST_VOLLEY_MIN_COVER && noise != null
+                            && noise.strength() >= 8 && bridgeSector(noise.point());
+                    if (tickCount < (heardCrossing ? deadline - coverTicks + 12 : deadline)) return;
                     phase = Phase.PEEK;
                     nextMove = tickCount;
                     deadline = tickCount + 40;
@@ -1376,8 +1416,11 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
         private void lookTowardBridge() {
             var target = getTarget();
             if (bridgePlayer(target)) getLookControl().setLookAt(target, 32, 35);
-            else getLookControl().setLookAt(objective.getX() + 0.5, objective.getY() + 1.2,
-                    objective.getZ() + 0.5, 32, 35);
+            else {
+                var noise = acousticContact();
+                Vec3 look = noise == null ? Vec3.atBottomCenterOf(objective) : noise.point();
+                getLookControl().setLookAt(look.x, look.y + 1.2, look.z, 32, 35);
+            }
         }
 
         private boolean approach(BlockPos destination, double speed) {
@@ -1514,7 +1557,7 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
             operator.aim(false);
             phase = Phase.RETURN;
             nextMove = tickCount;
-            coverTicks = afterVolley ? getRandom().nextIntBetweenInclusive(80, 120)
+            coverTicks = afterVolley ? getRandom().nextIntBetweenInclusive(POST_VOLLEY_MIN_COVER, 120)
                     : getRandom().nextIntBetweenInclusive(40, 60);
         }
     }
@@ -1540,7 +1583,8 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
         @Override
         public boolean canUse() {
             if (isBridgeSentry()) return getTarget() != null && !bridgePlayer(getTarget());
-            return tactics != null && (getTarget() != null || trackingContact() || reloadUntil != 0);
+            return tactics != null && (getTarget() != null || trackingContact()
+                    || acousticContact() != null || reloadUntil != 0);
         }
 
         @Override
@@ -1688,12 +1732,15 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
             boolean firingRange = distance <= tactics.fireRange * tactics.fireRange;
             int minimumRange = isBomber() ? 7 : 4;
             boolean tooClose = distance < minimumRange * minimumRange;
-            if (operator != null) operator.aim(firingRange && reloadUntil == 0);
+            var noise = acousticContact();
+            if (operator != null) operator.aim(reloadUntil == 0 && (firingRange || !noticed && noise != null));
 
             if (!visible) {
                 endStrafe();
                 if (noticed) {
                     getLookControl().setLookAt(candidate, 32, 35);
+                } else if (noise != null) {
+                    investigateNoise(noise);
                 } else if (trackingContact()) {
                     getLookControl().setLookAt(lastContact.x, lastContact.y + 1.2, lastContact.z);
                     if (tickCount >= nextMove) {
@@ -1799,6 +1846,17 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
             }
         }
 
+        private void investigateNoise(GunnerHearing.Contact noise) {
+            Vec3 point = noise.point();
+            getLookControl().setLookAt(point.x, point.y + 1.2, point.z, 40, 35);
+            if (!noise.investigate() || distanceToSqr(point) <= 5) {
+                getNavigation().stop();
+            } else if (tickCount >= nextMove) {
+                nextMove = tickCount + 12;
+                investigate(point, 1.26);
+            }
+        }
+
         private void fireAutomaticMagazine(IGunOperator operator, RaidConfig.Gun gun, LivingEntity target, Vec3 aim) {
             long now = GunTime.nowMillis();
             if (!automaticFire.ready(now)) return;
@@ -1856,7 +1914,8 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
                 nextShot = Math.max(nextShot, tickCount + tactics.warmup);
                 return true;
             }
-            if (visible || tickCount < nextLob || !trackingContact() || !inventory.getItem(BOMBER_WEAPON_SLOT).is(Items.CROSSBOW)
+            if (visible || tickCount < nextLob || !trackingContact() || acousticContact() != null
+                    || !inventory.getItem(BOMBER_WEAPON_SLOT).is(Items.CROSSBOW)
                     || clearSight(getEyePosition(), lastContact.add(0, 1, 0))) return false;
             nextLob = tickCount + 20;
             if (RaidExplosives.lob(YardGunner.this, lastContact) == null) return false;
