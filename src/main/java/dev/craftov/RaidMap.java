@@ -50,10 +50,13 @@ record RaidMap(byte[] terrain, List<RaidMap.Site> sites, RaidDestination destina
 
     record Site(Kind kind, RaidLayout.Rect bounds, RaidLayout.Point anchor, String name) {}
 
-    static void register(RegisterPayloadHandlersEvent event) {
+    static void register(RegisterPayloadHandlersEvent event, RaidServer game) {
         event.registrar("4").optional()
                 .playToClient(TYPE, CODEC, (map, context) -> RaidMapClient.receive(map))
-                .playToClient(RaidMapPlayers.TYPE, RaidMapPlayers.CODEC, (players, context) -> RaidMapClient.receive(players));
+                .playToClient(RaidMapPlayers.TYPE, RaidMapPlayers.CODEC, (players, context) -> RaidMapClient.receive(players))
+                .playToServer(RaidTotem.Hold.TYPE, RaidTotem.Hold.CODEC, (hold, context) -> {
+                    if (context.player() instanceof ServerPlayer player) game.holdTotem(player, hold.held());
+                });
     }
 
     void sendTo(ServerPlayer player) {

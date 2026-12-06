@@ -10,10 +10,11 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.PacketDistributor;
 
-record RaidMapPlayers(List<Marker> markers, Rescue rescue) implements CustomPacketPayload {
-    static final Type<RaidMapPlayers> TYPE = new Type<>(Craftov.id("raid_map_players_v4"));
+record RaidMapPlayers(List<Marker> markers, Rescue rescue, int totemTicks) implements CustomPacketPayload {
+    static final Type<RaidMapPlayers> TYPE = new Type<>(Craftov.id("raid_map_players_v5"));
     static final StreamCodec<FriendlyByteBuf, RaidMapPlayers> CODEC =
             StreamCodec.ofMember(RaidMapPlayers::write, RaidMapPlayers::read);
+    static final int NO_TOTEM = -1;
 
     record Marker(UUID player, String name, double x, double z, boolean dead, boolean downed, int downedTicks) {}
 
@@ -44,6 +45,7 @@ record RaidMapPlayers(List<Marker> markers, Rescue rescue) implements CustomPack
             out.writeVarInt(progress.remainingTicks);
             out.writeVarInt(progress.durationTicks);
         });
+        buffer.writeByte(totemTicks);
     }
 
     private static RaidMapPlayers read(FriendlyByteBuf buffer) {
@@ -55,6 +57,6 @@ record RaidMapPlayers(List<Marker> markers, Rescue rescue) implements CustomPack
                     buffer.readDouble(), buffer.readDouble(), buffer.readBoolean(), buffer.readBoolean(), buffer.readVarInt()));
         }
         Rescue rescue = buffer.readNullable(in -> new Rescue(in.readUUID(), in.readVarInt(), in.readVarInt()));
-        return new RaidMapPlayers(List.copyOf(markers), rescue);
+        return new RaidMapPlayers(List.copyOf(markers), rescue, buffer.readByte());
     }
 }

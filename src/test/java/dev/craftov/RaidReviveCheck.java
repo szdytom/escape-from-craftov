@@ -7,6 +7,9 @@ import java.util.UUID;
 import net.minecraft.SharedConstants;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.Bootstrap;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.neoforged.fml.loading.LoadingModList;
 
 public final class RaidReviveCheck {
@@ -53,16 +56,59 @@ public final class RaidReviveCheck {
                 "Interruption at expiry eliminates the casualty and prevents a new rescue");
 
         checkRepeatedDowns();
+        checkTotemTiming();
 
         SharedConstants.tryDetectVersion();
         LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
         Bootstrap.bootStrap();
+        checkTotemSlots();
         var casualty = new RaidMapPlayers.Marker(new UUID(0, 3), "Casualty", 10.5, 11.5, false, true, 1700);
         var graceCasualty = new RaidMapPlayers.Marker(casualty.player(), casualty.name(), 10.5, 11.5, false, true, 0);
         var dead = new RaidMapPlayers.Marker(new UUID(0, 4), "Eliminated", 12, 13, true, false, 0);
-        checkPacket(new RaidMapPlayers(List.of(casualty, dead), null));
-        checkPacket(new RaidMapPlayers(List.of(graceCasualty, dead), new RaidMapPlayers.Rescue(casualty.player(), 45, 180)));
-        System.out.println("Validated raid revival timing, interruption, concurrency and HUD packets.");
+        checkPacket(new RaidMapPlayers(List.of(casualty, dead), null, RaidMapPlayers.NO_TOTEM));
+        checkPacket(new RaidMapPlayers(List.of(casualty), null, 0));
+        checkPacket(new RaidMapPlayers(List.of(graceCasualty, dead),
+                new RaidMapPlayers.Rescue(casualty.player(), 45, 180), 12));
+        System.out.println("Validated raid revival and totem timing, interruption, eligible slots and HUD packets.");
+    }
+
+    private static void checkTotemTiming() {
+        var revive = new RaidRevive(100, 0);
+        require(revive.setTotemHeld(true, 110) && revive.totemTicks(110) == 30, "Totem starts with a 30-tick hold");
+        require(!revive.setTotemHeld(true, 120) && revive.totemTicks(120) == 20, "Duplicate starts preserve progress");
+        require(!revive.canCompleteTotem(139) && revive.canCompleteTotem(140), "Totem requires a full 1.5-second hold");
+        require(revive.setTotemHeld(false, 139) && !revive.canCompleteTotem(140), "Release cancels the hold");
+        require(revive.setTotemHeld(true, 141) && revive.totemTicks(141) == 30, "A new hold starts at zero progress");
+
+        var atDeadline = new RaidRevive(100, 0);
+        require(atDeadline.setTotemHeld(true, 1899) && !atDeadline.shouldEliminate(1900),
+                "A hold begun before expiry can finish after the window");
+        require(atDeadline.canCompleteTotem(1929), "An ongoing hold keeps its original duration after expiry");
+        require(atDeadline.setTotemHeld(false, 1901) && atDeadline.shouldEliminate(1901)
+                && !atDeadline.setTotemHeld(true, 1901), "Release after expiry prevents another hold");
+
+        var concurrent = new RaidRevive(100, 0);
+        require(concurrent.start(RESCUER, 110) && concurrent.setTotemHeld(true, 150),
+                "A teammate rescue and totem hold can proceed concurrently");
+        require(concurrent.canCompleteTotem(180) && !concurrent.canComplete(180),
+                "Totem can complete first while a teammate is still rescuing");
+        concurrent.setTotemHeld(false, 181);
+        require(concurrent.canComplete(200), "Canceling the hold preserves teammate rescue progress");
+    }
+
+    private static void checkTotemSlots() {
+        var inventory = new Inventory(null);
+        var backpack = new ItemStack(Items.TOTEM_OF_UNDYING);
+        var offhand = new ItemStack(Items.TOTEM_OF_UNDYING);
+        inventory.armor.set(0, new ItemStack(Items.TOTEM_OF_UNDYING));
+        require(RaidTotem.find(inventory).isEmpty(), "Armor slots are ineligible");
+        inventory.setItem(Inventory.INVENTORY_SIZE - 1, backpack);
+        require(RaidTotem.find(inventory) == backpack, "Totem in the last backpack slot is eligible");
+        inventory.setItem(Inventory.SLOT_OFFHAND, offhand);
+        require(RaidTotem.find(inventory) == offhand, "Offhand takes priority over backpack");
+        inventory.setItem(Inventory.SLOT_OFFHAND, ItemStack.EMPTY);
+        inventory.setItem(1, offhand);
+        require(RaidTotem.find(inventory) == offhand, "An unselected hotbar slot is eligible");
     }
 
     private static void checkRepeatedDowns() {

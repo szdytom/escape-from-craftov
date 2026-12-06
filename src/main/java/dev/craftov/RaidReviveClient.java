@@ -22,12 +22,15 @@ import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.LogicalSide;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.MovementInputUpdateEvent;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
+import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.network.registration.NetworkRegistry;
 import org.lwjgl.glfw.GLFW;
 
 @EventBusSubscriber(modid = Craftov.ID, value = Dist.CLIENT)
@@ -38,6 +41,8 @@ final class RaidReviveClient {
     private static List<RaidMapPlayers.Marker> markers = List.of();
     private static RaidMapPlayers.Marker self;
     private static RaidMapPlayers.Rescue rescue;
+    private static int totemTicks = RaidMapPlayers.NO_TOTEM;
+    private static boolean totemHeld;
     private static int receivedAt;
 
     static void receive(RaidMapPlayers packet) {
@@ -47,13 +52,17 @@ final class RaidReviveClient {
         markers = packet.markers();
         self = marker(player.getUUID());
         rescue = packet.rescue();
+        totemTicks = packet.totemTicks();
         receivedAt = player.tickCount;
         if (downed() && !wasDowned) {
             player.setForcedPose(Pose.FALL_FLYING);
             player.setPose(Pose.FALL_FLYING);
             IClientPlayerGunOperator guns = IClientPlayerGunOperator.fromLocalPlayer(player);
             if (guns.isAim()) guns.aim(false);
-        } else if (wasDowned && !downed()) clearPose(player);
+        } else if (wasDowned && !downed()) {
+            clearPose(player);
+            totemHeld = false;
+        }
     }
 
     static void reset() {
@@ -61,6 +70,8 @@ final class RaidReviveClient {
         markers = List.of();
         self = null;
         rescue = null;
+        totemTicks = RaidMapPlayers.NO_TOTEM;
+        totemHeld = false;
     }
 
     private static void clearPose(LocalPlayer player) {
@@ -72,6 +83,28 @@ final class RaidReviveClient {
 
     static boolean downed() {
         return self != null && self.downed();
+    }
+
+    @SubscribeEvent
+    static void tick(ClientTickEvent.Pre event) {
+        var client = Minecraft.getInstance();
+        setTotemHeld(downed() && totemTicks != RaidMapPlayers.NO_TOTEM && client.screen == null
+                && client.isWindowActive() && InputConstants.isKeyDown(client.getWindow().getWindow(), GLFW.GLFW_KEY_SPACE));
+    }
+
+    @SubscribeEvent
+    static void key(InputEvent.Key event) {
+        if (event.getKey() == GLFW.GLFW_KEY_SPACE && event.getAction() == GLFW.GLFW_RELEASE) setTotemHeld(false);
+    }
+
+    private static void setTotemHeld(boolean held) {
+        if (totemHeld == held) return;
+        totemHeld = held;
+        if (!held && totemTicks > 0) totemTicks = 0;
+        var connection = Minecraft.getInstance().getConnection();
+        if (connection != null && NetworkRegistry.hasChannel(connection, RaidTotem.Hold.TYPE.id())) {
+            PacketDistributor.sendToServer(new RaidTotem.Hold(held));
+        }
     }
 
     private static RaidMapPlayers.Marker marker(UUID id) {
@@ -167,27 +200,43 @@ final class RaidReviveClient {
         int y = graphics.guiHeight() / 2 + 19;
         float age = Math.max(0, client.player.tickCount - receivedAt) + delta.getGameTimeDeltaPartialTick(false);
 
-        if (downed() && (rescue == null || self.downedTicks() > age)) {
+        if (downed() && ((rescue == null && totemTicks <= 0) || self.downedTicks() > age)) {
             int seconds = Math.max(0, (int) Math.ceil((self.downedTicks() - age) / 20));
             String time = seconds / 60 + ":" + (seconds % 60 < 10 ? "0" : "") + seconds % 60;
             drawPanel(graphics, client, x, y, Component.translatable("revive.craftov.downed", time), AMBER);
             y += 16;
+        }
+        if (downed() && totemTicks != RaidMapPlayers.NO_TOTEM) {
+            if (totemHeld) {
+                float progress = totemTicks == 0 ? 0
+                        : 1 - Math.max(0, totemTicks - age) / RaidRevive.TOTEM_DURATION_TICKS;
+                drawProgress(graphics, client, x, y, Component.translatable("revive.craftov.totem_using"), progress);
+                y += 20;
+            } else {
+                Component space = InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_SPACE).getDisplayName();
+                drawPanel(graphics, client, x, y, Component.translatable("revive.craftov.totem_hint", space), TEXT);
+                y += 16;
+            }
         }
         if (rescue != null) {
             var casualty = marker(rescue.target());
             if (casualty == null) return;
             Component label = downed() ? Component.translatable("revive.craftov.being_rescued")
                     : Component.translatable("revive.craftov.rescuing", casualty.name());
-            int width = Math.max(102, drawPanel(graphics, client, x, y, label, TEXT));
             float progress = 1 - Math.max(0, rescue.remainingTicks() - age) / rescue.durationTicks();
-            int start = x - width / 2;
-            graphics.fill(start, y + 11, start + width, y + 14, PANEL);
-            graphics.fill(start, y + 11, start + Math.round(width * Math.min(1, progress)), y + 14, AMBER);
+            drawProgress(graphics, client, x, y, label, progress);
         } else {
             Player teammate = target(client);
             if (teammate != null) drawPanel(graphics, client, x, y, Component.translatable("revive.craftov.hint",
                     client.options.keyUse.getTranslatedKeyMessage(), teammate.getDisplayName()), TEXT);
         }
+    }
+
+    private static void drawProgress(GuiGraphics graphics, Minecraft client, int x, int y, Component label, float progress) {
+        int width = Math.max(102, drawPanel(graphics, client, x, y, label, TEXT));
+        int start = x - width / 2;
+        graphics.fill(start, y + 11, start + width, y + 14, PANEL);
+        graphics.fill(start, y + 11, start + Math.round(width * Math.min(1, progress)), y + 14, AMBER);
     }
 
     private static int drawPanel(GuiGraphics graphics, Minecraft client, int x, int y, Component text, int color) {

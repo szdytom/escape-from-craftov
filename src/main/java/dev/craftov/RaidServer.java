@@ -96,6 +96,7 @@ import net.neoforged.neoforge.event.entity.living.LivingExperienceDropEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingHealEvent;
 import net.neoforged.neoforge.event.entity.living.LivingSwapItemsEvent;
+import net.neoforged.neoforge.event.entity.living.LivingUseTotemEvent;
 import net.neoforged.neoforge.event.entity.living.LivingEntityUseItemEvent;
 import net.neoforged.neoforge.event.entity.player.ArrowLooseEvent;
 import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
@@ -459,7 +460,9 @@ final class RaidServer {
         }
         for (var player : arena.players()) {
             if (raid.members.containsKey(player.getUUID()) || raid.spectators.contains(player.getUUID())) {
-                new RaidMapPlayers(markers, rescueProgress(player.getUUID(), now)).sendTo(player);
+                var totem = availableTotemRescue(player, now);
+                int totemTicks = totem == null ? RaidMapPlayers.NO_TOTEM : totem.totemTicks(now);
+                new RaidMapPlayers(markers, rescueProgress(player.getUUID(), now), totemTicks).sendTo(player);
             }
         }
     }
@@ -1031,6 +1034,12 @@ final class RaidServer {
         if (source instanceof PolarBear bear && RaidWildlife.isWildlife(bear)) enemy.respondToHit(bear);
     }
 
+    void preventAutomaticTotem(LivingUseTotemEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player && (isActive(player) || isDowned(player))) {
+            event.setCanceled(true);
+        }
+    }
+
     void death(LivingDeathEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         if (isDowned(player)) {
@@ -1041,8 +1050,14 @@ final class RaidServer {
         if (!isActive(player)) return;
         event.setCanceled(true);
         Member member = raid.members.get(player.getUUID());
-        if (ArenaWorld.inside(raid.destination, player.position()) && arena.players().stream()
-                .anyMatch(other -> other != player && canRescueInRaid(other))) down(player, member);
+        if (!ArenaWorld.inside(raid.destination, player.position())) {
+            eliminate(player, member, member.lastSafe);
+            return;
+        }
+        int now = server.getTickCount();
+        boolean canRecover = !RaidTotem.find(player.getInventory()).isEmpty() || arena.players().stream()
+                .anyMatch(other -> other != player && (canRescueInRaid(other) || availableTotemRescue(other, now) != null));
+        if (canRecover) down(player, member);
         else eliminate(player, member, member.lastSafe);
     }
 
@@ -1099,24 +1114,58 @@ final class RaidServer {
 
     private boolean tickDowned() {
         if (raid.members.values().stream().noneMatch(member -> member.status == Status.DOWNED)) return false;
-        boolean noRescuers = arena.players().stream().noneMatch(this::canRescueInRaid);
         int now = server.getTickCount();
         for (var entry : raid.members.entrySet()) {
             Member member = entry.getValue();
             if (member.status != Status.DOWNED) continue;
             ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
             if (player == null) continue; // The logout handler eliminates the player before removal.
-            if (noRescuers || member.revive.shouldEliminate(now)) {
-                eliminate(player, member, member.downedPosition);
-                if (!noRescuers) reviveNotice(player, "expired");
-            } else if (player.serverLevel() != arena || !ArenaWorld.inside(raid.destination, player.position())) {
+            if (player.serverLevel() != arena || !ArenaWorld.inside(raid.destination, player.position())) {
                 eliminate(player, member, member.lastSafe);
-            } else {
-                keepDownedInPlace(player, member);
-                tickRescue(player, member, now);
+                continue;
+            }
+            var revive = member.revive;
+            ItemStack totem = revive.usingTotem() ? RaidTotem.find(player.getInventory()) : ItemStack.EMPTY;
+            if (revive.usingTotem() && totem.isEmpty()) revive.setTotemHeld(false, now);
+            if (revive.shouldEliminate(now)) {
+                eliminate(player, member, member.downedPosition);
+                reviveNotice(player, "expired");
+                continue;
+            }
+            keepDownedInPlace(player, member);
+            tickRescue(player, member, now);
+            if (member.status == Status.DOWNED && revive.canCompleteTotem(now)) {
+                ServerPlayer rescuer = revive.rescuer() == null ? null : server.getPlayerList().getPlayer(revive.rescuer());
+                recoverDowned(player, member, 1);
+                RaidTotem.consume(player, totem);
+                if (rescuer != null) reviveNotice(rescuer, "self_rescued", member.name);
+                updateMapPlayers();
             }
         }
-        return noRescuers;
+        if (arena.players().stream().anyMatch(player -> canRescueInRaid(player)
+                || availableTotemRescue(player, now) != null)) return false;
+        for (var entry : raid.members.entrySet()) {
+            Member member = entry.getValue();
+            if (member.status != Status.DOWNED) continue;
+            ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
+            if (player != null) eliminate(player, member, member.downedPosition);
+        }
+        return true;
+    }
+
+    void holdTotem(ServerPlayer player, boolean held) {
+        if (!isDowned(player) || player.serverLevel() != arena) return;
+        if (held && RaidTotem.find(player.getInventory()).isEmpty()) return;
+        if (raid.members.get(player.getUUID()).revive.setTotemHeld(held, server.getTickCount())) updateMapPlayers();
+    }
+
+    private RaidRevive availableTotemRescue(ServerPlayer player, int now) {
+        if (!isDowned(player) || !ArenaWorld.inside(raid.destination, player.position())) return null;
+        var revive = raid.members.get(player.getUUID()).revive;
+        if ((!revive.usingTotem() && revive.downedTicks(now) == 0) || RaidTotem.find(player.getInventory()).isEmpty()) {
+            return null;
+        }
+        return revive;
     }
 
     void rescueAt(PlayerInteractEvent.EntityInteractSpecific event) {
@@ -1163,27 +1212,31 @@ final class RaidServer {
         if (obstruction != null) {
             interruptRescue(player, member, obstruction);
         } else if (member.revive.canComplete(now)) {
-            member.status = Status.ALIVE;
-            member.revive = null;
-            member.downedPosition = null;
-            clearDownedPose(player);
-            player.setAbsorptionAmount(0);
-            player.setHealth(RaidRevive.REVIVED_HEALTH);
-            int halfAirSupply = Math.ceilDiv(player.getMaxAirSupply(), 2);
-            if (player.getAirSupply() < halfAirSupply) player.setAirSupply(halfAirSupply);
-            noteCombat(player);
-            ItemStack cursor = member.downedCursor;
-            member.downedCursor = ItemStack.EMPTY;
-            if (!cursor.isEmpty()) {
-                player.getInventory().add(cursor);
-                player.inventoryMenu.setCarried(cursor);
-                player.inventoryMenu.broadcastChanges();
-            }
+            recoverDowned(player, member, RaidRevive.REVIVED_HEALTH);
             reviveNotice(player, "revived", rescuer.getGameProfile().getName());
             reviveNotice(rescuer, "rescued", member.name);
             player.playNotifySound(SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.6F, 1.1F);
             rescuer.playNotifySound(SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.6F, 1.1F);
             updateMapPlayers();
+        }
+    }
+
+    private void recoverDowned(ServerPlayer player, Member member, float health) {
+        member.status = Status.ALIVE;
+        member.revive = null;
+        member.downedPosition = null;
+        clearDownedPose(player);
+        player.setAbsorptionAmount(0);
+        player.setHealth(health);
+        int halfAirSupply = Math.ceilDiv(player.getMaxAirSupply(), 2);
+        if (player.getAirSupply() < halfAirSupply) player.setAirSupply(halfAirSupply);
+        noteCombat(player);
+        ItemStack cursor = member.downedCursor;
+        member.downedCursor = ItemStack.EMPTY;
+        if (!cursor.isEmpty()) {
+            player.getInventory().add(cursor);
+            player.inventoryMenu.setCarried(cursor);
+            player.inventoryMenu.broadcastChanges();
         }
     }
 

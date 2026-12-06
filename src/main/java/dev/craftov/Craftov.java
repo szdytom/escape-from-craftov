@@ -105,12 +105,12 @@ public final class Craftov {
         FieldTrader.register(modBus);
         CraftMenu.register(modBus);
         DeploymentMenu.register(modBus);
-        modBus.addListener(RaidMap::register);
         modBus.addListener(TradePrices::register);
         modBus.addListener(InventoryUnload::register);
         var game = GAME;
         QuestBook.registerTypes();
         modBus.addListener((RegisterPayloadHandlersEvent event) -> {
+            RaidMap.register(event, game);
             QuestBook.registerPayloads(event, game);
             InventorySort.register(event, game);
             RaidUnstuck.register(event, game);
@@ -146,6 +146,7 @@ public final class Craftov {
         bus.addListener(game::enemyHit);
         bus.addListener(game::combatDamage);
         bus.addListener(game::death);
+        bus.addListener(game::preventAutomaticTotem);
         bus.addListener(EventPriority.LOWEST, game::entityDrops);
         bus.addListener(game::mobExperience);
         bus.addListener(game::pickupExperience);
