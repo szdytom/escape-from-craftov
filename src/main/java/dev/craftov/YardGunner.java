@@ -5,6 +5,7 @@ import com.tacz.guns.api.TimelessAPI;
 import com.tacz.guns.api.entity.IGunOperator;
 import com.tacz.guns.api.entity.ShootResult;
 import com.tacz.guns.api.item.IGun;
+import com.tacz.guns.api.item.attachment.AttachmentType;
 import com.tacz.guns.config.common.AmmoConfig;
 import com.tacz.guns.resource.index.CommonGunIndex;
 import com.tacz.guns.resource.pojo.data.gun.GunFireModeAdjustData;
@@ -30,6 +31,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -77,6 +79,10 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
     private static final String FIRING_STYLE_TAG = "CraftovFiringStyle";
     private static final String LEGACY_EMPTY_POTION_BOTTLES = "craftov_empty_potion_bottles";
     private static final int BOMBER_WEAPON_SLOT = 0;
+    private static final RaidConfig.Stack INCENDIARY_MAGAZINE = new RaidConfig.Stack(RaidConfig.Kind.ATTACHMENT,
+            ResourceLocation.fromNamespaceAndPath("tacz", "ammo_mod_i"), 1);
+    private static final int INCENDIARY_EQUIP_PERCENT = 15;
+    private static final int INCENDIARY_DROP_PERCENT = 30;
     static final int MAX_HEARING = 66;
     private static final int CONTACT_MEMORY = 180;
     private static final int RADIO_RANGE = 22;
@@ -300,7 +306,15 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
         }
         setDropChance(EquipmentSlot.OFFHAND, 0);
         equipArmor(profile.armor(), profile.health());
-        if (weapon instanceof RaidConfig.Gun) IGunOperator.fromLivingEntity(this).draw(this::getMainHandItem);
+        if (weapon instanceof RaidConfig.Gun) {
+            if (RaidDestination.CINDER.dimension.equals(level().dimension())
+                    && getRandom().nextInt(100) < INCENDIARY_EQUIP_PERCENT) {
+                ItemStack held = getMainHandItem();
+                var gunItem = IGun.getIGunOrNull(held);
+                if (gunItem != null) gunItem.installAttachment(registryAccess(), held, INCENDIARY_MAGAZINE.create());
+            }
+            IGunOperator.fromLivingEntity(this).draw(this::getMainHandItem);
+        }
     }
 
     private void equipArmor(int armor, int health) {
@@ -1062,6 +1076,13 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
     }
 
     void collectCarriedLoot(List<ItemStack> loot) {
+        ItemStack weapon = primaryWeapon();
+        var gunItem = IGun.getIGunOrNull(weapon);
+        if (RaidDestination.CINDER.dimension.equals(level().dimension()) && gunItem != null
+                && INCENDIARY_MAGAZINE.id().equals(gunItem.getAttachmentId(weapon, AttachmentType.EXTENDED_MAG))
+                && getRandom().nextInt(100) >= INCENDIARY_DROP_PERCENT) {
+            gunItem.unloadAttachment(registryAccess(), weapon, AttachmentType.EXTENDED_MAG);
+        }
         loot.add(getMainHandItem());
         loot.add(getOffhandItem());
         loot.addAll(inventory.getItems());
