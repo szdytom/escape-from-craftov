@@ -55,6 +55,9 @@ final class ArenaWorld {
     static StructureTemplate place(ServerLevel level, ResourceLocation structure,
                                    BlockPos anchor, StructurePlaceSettings placement, RandomSource random) {
         var template = level.getServer().getStructureManager().get(structure).orElseThrow();
+        if (RaidDestination.isArena(level.dimension())) {
+            placement = placement.copy().addProcessor(DecorativeSigns.PROCESSOR);
+        }
         if (!template.placeInWorld(level, anchor, anchor, placement, random, Block.UPDATE_CLIENTS)) {
             throw new IllegalStateException("Could not place " + structure + " at " + anchor);
         }

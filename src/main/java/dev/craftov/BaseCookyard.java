@@ -50,7 +50,7 @@ final class BaseCookyard {
 
             @Override
             protected StructureProcessorType<?> getType() { return StructureProcessorType.NOP; }
-        });
+        }).addProcessor(DecorativeSigns.PROCESSOR);
         return after.get().placeInWorld(level, base.origin(), base.origin(), settings, level.random, Block.UPDATE_CLIENTS);
     }
 }

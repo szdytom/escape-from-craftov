@@ -10,7 +10,7 @@ Minecraft Java 1.21.1 的 NeoForge PvE 搜打撤整合项目。单人或与朋�
 
 1. 准备 **Minecraft Java 1.21.1、NeoForge 21.1.268 和 Java 21**，按[安装与联机指南](docs/installation.md)安装全部模组。
 2. 创建新世界，在「世界类型」中选择 **Escape from Craftov**。单人和局域网无需手动安装数据包。
-3. 进入基地后，从安全屋领取补给，右键 **Deployment** 的磁石部署到货运园区。
+3. 进入基地后，从安全屋领取补给，右键柜台上的磁石部署到货运园区。
 
 第一次行动前建议阅读[新手指南](docs/getting-started.md)。完整模组版本和下载入口见[模组清单](docs/mods.md)。
 

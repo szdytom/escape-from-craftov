@@ -34,6 +34,7 @@ final class TeamData extends SavedData {
     boolean baseBookshelvesUpdated;
     boolean baseRepairsApplied;
     boolean baseStorageUpdated;
+    boolean baseSignsMigrated;
     int storageGalleryColumns;
     BlockPos repairAnvil;
     boolean arenaDirty;
@@ -123,6 +124,7 @@ final class TeamData extends SavedData {
         state.baseBookshelvesUpdated = root.getBoolean("baseBookshelvesUpdated");
         state.baseRepairsApplied = root.getBoolean("baseRepairsApplied");
         state.baseStorageUpdated = root.getBoolean("baseStorageUpdated");
+        state.baseSignsMigrated = root.getBoolean("baseSignsMigrated");
         state.storageGalleryColumns = Math.max(0, root.getInt("storageGalleryColumns"));
         if (root.contains("repairAnvil", Tag.TAG_LONG)) state.repairAnvil = BlockPos.of(root.getLong("repairAnvil"));
         state.arenaDirty = root.getBoolean("arenaDirty");
@@ -212,6 +214,7 @@ final class TeamData extends SavedData {
         root.putBoolean("baseBookshelvesUpdated", baseBookshelvesUpdated);
         root.putBoolean("baseRepairsApplied", baseRepairsApplied);
         root.putBoolean("baseStorageUpdated", baseStorageUpdated);
+        root.putBoolean("baseSignsMigrated", baseSignsMigrated);
         root.putInt("storageGalleryColumns", storageGalleryColumns);
         if (repairAnvil != null) root.putLong("repairAnvil", repairAnvil.asLong());
         root.putBoolean("arenaDirty", arenaDirty);

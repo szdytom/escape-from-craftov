@@ -247,6 +247,7 @@ final class RaidServer {
         if (team.baseCookyardUpdated && !team.baseRepairsApplied) team.baseRepairsApplied = BaseRepairs.apply(base, config.base());
         manufacturing.prepareBase(base, team);
         placeRepairAnvil();
+        DecorativeSigns.migrateBase(base, config.base(), team);
         boolean interrupted = team.arenaDirty || !team.inFlight.isEmpty();
         if (interrupted) {
             team.clearOnLogin.addAll(team.inFlight);

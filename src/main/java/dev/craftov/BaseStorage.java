@@ -15,6 +15,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.LadderBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.phys.Vec3;
 
 final class BaseStorage {
@@ -42,9 +43,15 @@ final class BaseStorage {
 
     static boolean insideGallery(RaidConfig.Base base, int columns, Vec3 position) {
         if (columns == 0) return false;
-        Vec3 local = position.subtract(Vec3.atLowerCornerOf(base.origin()));
-        return local.x >= 3 && local.x < 5 && local.y >= -4 && local.y <= 1
-                && local.z >= SHAFT_Z && local.z < FIRST_RACK_Z + columns;
+        var bounds = galleryBounds(base, columns);
+        return position.x >= bounds.minX() && position.x < bounds.maxX() + 1
+                && position.y >= bounds.minY() && position.y <= bounds.maxY()
+                && position.z >= bounds.minZ() && position.z < bounds.maxZ() + 1;
+    }
+
+    static BoundingBox galleryBounds(RaidConfig.Base base, int columns) {
+        var origin = base.origin();
+        return BoundingBox.fromCorners(origin.offset(3, -4, SHAFT_Z), origin.offset(4, 1, FIRST_RACK_Z + columns - 1));
     }
 
     record Rack(List<BlockPos> drives, Map<BlockPos, BlockState> blocks) {
