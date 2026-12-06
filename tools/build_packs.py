@@ -288,6 +288,13 @@ YARD_EXTRA_CRATES = {
     "archive": ((15, 7), (12, 13), (6, 13), (4, 5), (3, 18)),
 }
 
+# The front and rear lintels cover the approaches; a crossbeam covers the interior aisle.
+ARMORY_SENTRY_MOUNTS = {
+    "vault": ((11, 5, 3, "north"), (11, 5, 22, "south"), (8, 7, 11, "east")),
+    "sealed": ((11, 5, 3, "north"), (11, 5, 23, "south"), (14, 7, 16, "west")),
+    "archive": ((9, 5, 3, "north"), (9, 5, 23, "south"), (6, 7, 16, "east")),
+}
+
 CINDER_EXTRA_CRATES = {
     "nursery": ((3, 5), (12, 5)),
     "shrine": ((13, 8), (4, 15)),
@@ -569,6 +576,18 @@ def module(role, name, w, d, design):
         ):
             raise ValueError((name, "invalid enemy posts", posts))
     return s, loot + searchable_barrels(s), posts
+
+
+def armory_sentry_mounts(template, design):
+    anchors = {"polished_andesite", "polished_deepslate", "red_nether_bricks"}
+    mounts = []
+    for x, y, z, facing in ARMORY_SENTRY_MOUNTS[design]:
+        pos = (x, y, z)
+        support = template.blocks.get((x, y + 1, z), ("air",))[0]
+        if template.blocks.get(pos, ("air",))[0] != "air" or support not in anchors:
+            raise ValueError((design, pos, "blocked or unsupported armory sentry mount"))
+        mounts.append({"pos": pos, "facing": facing})
+    return mounts
 
 
 CINDER_MODULES = {
@@ -1075,6 +1094,8 @@ def build(destination, world_preset=None):
             if role == "EXIT":
                 modules[-1]["control_floor"] = control_floor(design)
                 modules[-1]["control_depth"] = control_depth(design, depth)
+            if role == "HIGH":
+                modules[-1]["sentry_mounts"] = armory_sentry_mounts(template, design)
     world["data/craftov/craftov/settlement_layout.json"] = {
         "base": {"structure": "craftov:base", "origin": [-16, 180, -12], "spawn": [16, 1, 17],
                  "trader": [16, 1, 4], "stations": stations},

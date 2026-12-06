@@ -1812,6 +1812,9 @@ final class RaidServer {
                 next.snow.sentries(arena);
                 next.snow.furnishDisplays(arena);
             }
+            if (next.destination == RaidDestination.YARD && team.cinderUnlocked) {
+                RaidSentries.placeArmory(arena, district, layout.high());
+            }
             if (next.destination == RaidDestination.CINDER) {
                 for (var bridge : CinderBridge.in(layout)) RaidSentries.placeBridge(arena, layout, bridge);
                 CinderSentries.place(arena, district, layout, next.seed);

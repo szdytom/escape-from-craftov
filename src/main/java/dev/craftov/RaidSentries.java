@@ -32,6 +32,20 @@ final class RaidSentries {
     private static final ResourceKey<LootTable> BLAST_SALVAGE = lootTable("sentry/blast_salvage");
     private static final ResourceKey<LootTable> WALL_SALVAGE = lootTable("sentry/snow_wall");
 
+    static void placeArmory(ServerLevel level, RaidConfig.District district, RaidLayout.Building armory) {
+        var module = district.modules().get(armory.role()).get(armory.variant());
+        var rotation = ArenaWorld.rotation(armory.front());
+        var bounds = armory.bounds();
+        var loadout = Craftov.id("building_uzi");
+        for (var mount : module.sentryMounts()) {
+            var offset = mount.offset();
+            var pos = ArenaWorld.at(armory, offset.getX(), offset.getY(), offset.getZ());
+            var facing = rotation.rotate(mount.facing());
+            place(level, pos, Direction.UP, facing.toYRot(), loadout,
+                    turret -> CinderSentries.configure(turret, CinderSentries.Tier.FREIGHT, facing, bounds));
+        }
+    }
+
     static void placeBridge(ServerLevel level, RaidLayout.Layout layout, CinderBridge bridge) {
         var loadout = Craftov.id(bridge.deep(layout) ? "bridge_vector" : "bridge_uzi");
         for (var mount : bridge.mounts(layout)) {
