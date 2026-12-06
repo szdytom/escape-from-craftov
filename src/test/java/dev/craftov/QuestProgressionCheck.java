@@ -32,6 +32,7 @@ public final class QuestProgressionCheck {
         checkFishingQuests();
         checkCinderSideQuests();
         checkFrostfieldMainline();
+        checkSentryQuests();
         checkAmmoReplicationBranch();
         checkOldSave();
         checkOrnamentTutorial();
@@ -120,7 +121,8 @@ public final class QuestProgressionCheck {
         var team = new TeamData();
         require(activeSideIds(team, Operations.SIDE_CINDER, true).isEmpty(), "Cinder jobs opened before deployment");
         team.cinderUnlocked = true;
-        require(activeSideIds(team, Operations.SIDE_CINDER, true).equals(Set.of("hot_return", "kiln_supplies")),
+        require(activeSideIds(team, Operations.SIDE_CINDER, true).equals(Set.of("hot_return", "kiln_supplies",
+                        Operations.SENTRY_SALVAGE, Operations.SENTRY_BLAST)),
                 "Both Cinder roots must open on deployment access alone");
         var upper = List.of("hot_return", "dock_manifest", "display_samples", "citadel_supplier");
         var lower = List.of("kiln_supplies", "river_watch", "slow_clock", "catalyst_manual");
@@ -159,7 +161,8 @@ public final class QuestProgressionCheck {
                 "Replication and its offers must start locked");
         team.cinderUnlocked = true;
         finishWithPrerequisites(team, Operations.order("hot_return"));
-        require(activeSideIds(team, Operations.SIDE_CINDER, true).equals(Set.of("dock_manifest", "kiln_supplies", ammo.id())),
+        require(activeSideIds(team, Operations.SIDE_CINDER, true).equals(Set.of("dock_manifest", "kiln_supplies", ammo.id(),
+                        Operations.SENTRY_SALVAGE, Operations.SENTRY_BLAST)),
                 "The optional branch must open alongside both backbone jobs");
         team.objective(null, ammoTask.id(), 59);
         require(!Operations.ready(team, firearm, null) && !TradePrices.Availability.from(team).unlocked(ammoOffer),
@@ -176,7 +179,8 @@ public final class QuestProgressionCheck {
         var reloaded = TeamData.load(team.save(new CompoundTag(), RegistryAccess.EMPTY), RegistryAccess.EMPTY);
         require(TradePrices.Availability.from(reloaded).unlocked(ammoOffer)
                         && TradePrices.Availability.from(reloaded).unlocked(weaponOffer)
-                        && activeSideIds(reloaded, Operations.SIDE_CINDER, true).equals(Set.of("dock_manifest", "kiln_supplies")),
+                        && activeSideIds(reloaded, Operations.SIDE_CINDER, true).equals(Set.of("dock_manifest", "kiln_supplies",
+                                Operations.SENTRY_SALVAGE, Operations.SENTRY_BLAST)),
                 "Both unlocks must persist and the two backbone jobs must still be playable");
     }
 
@@ -351,6 +355,36 @@ public final class QuestProgressionCheck {
                         && Operations.complete(migrated, Operations.METRO_REPAIR)
                         && Operations.ready(migrated, Operations.order(Operations.SNOW_SUPPLY), null),
                 "Existing Frostfield teams retain travel access and can continue the new mainline");
+    }
+
+    private static void checkSentryQuests() {
+        var team = new TeamData();
+        var salvage = Operations.order(Operations.SENTRY_SALVAGE);
+        var blast = Operations.order(Operations.SENTRY_BLAST);
+        var bypass = Operations.order(Operations.SENTRY_BYPASS);
+        var enthusiast = Operations.order(Operations.SENTRY_ENTHUSIAST);
+        require(salvage.funds() == 6_000 && salvage.objectives().getFirst().target() == 3
+                        && salvage.objectives().getFirst().cost().test(new ItemStack(Items.CLOCK)),
+                "The Cinder salvage job must pay for three ordinary clocks");
+        require(blast.funds() == 4_000 && blast.objectives().getFirst().destinations().equals(Set.of(RaidDestination.values())),
+                "The blast exercise must be payable for a sentry on any map");
+        require(!Operations.ready(team, bypass, null), "The bypass exercise must wait for Frostfield supplies");
+        finishWithPrerequisites(team, Operations.order(Operations.SNOW_SUPPLY));
+        require(Operations.ready(team, bypass, null) && bypass.funds() == 4_000
+                        && !Operations.ready(team, enthusiast, null), "The bypass exercise must open before the collection branch");
+        finish(team, bypass);
+        require(Operations.ready(team, enthusiast, null) && enthusiast.sideBranch()
+                        && Operations.orders().stream().noneMatch(order -> order.dependencies().contains(enthusiast.id())),
+                "The collection must be an optional side branch with no dependents");
+        var clocks = enthusiast.objectives().getFirst();
+        var souvenir = enthusiast.supplies().getFirst();
+        require(clocks.target() == 128 && clocks.cost().test(new ItemStack(Items.CLOCK))
+                        && enthusiast.funds() == 230_400 && souvenir.id().equals(Operations.STATUE) && souvenir.count() == 1,
+                "The collection must reward exactly one TaCZ statue and the full value of 128 clocks");
+        team.objective(null, clocks.id(), 120);
+        var reloaded = TeamData.load(team.save(new CompoundTag(), RegistryAccess.EMPTY), RegistryAccess.EMPTY);
+        require(Operations.progress(reloaded, enthusiast, clocks, null) == 120
+                        && !Operations.complete(reloaded, enthusiast, null), "Partial clock turn-ins must survive reloads");
     }
 
     private static void checkShopUnlocksAndMigration() throws IOException {

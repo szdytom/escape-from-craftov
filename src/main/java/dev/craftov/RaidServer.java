@@ -497,7 +497,10 @@ final class RaidServer {
                     return;
                 }
             }
-            if (!player.isCreative() && !event.getItemStack().is(Items.CHEST)) event.setUseItem(TriState.FALSE);
+            var held = event.getItemStack();
+            if (!player.isCreative() && !held.is(Items.CHEST) && !BaseSouvenirs.contains(held)) {
+                event.setUseItem(TriState.FALSE);
+            }
         }
         if (!isActive(player)) return;
         if (raid.snow != null) {
@@ -668,10 +671,25 @@ final class RaidServer {
             return;
         }
         if (config == null || event.getLevel() != base || event.getPlayer().isCreative()) return;
-        if (!(event.getPlayer() instanceof ServerPlayer player && atBase(player)
-                && insideBaseWalls(event.getPos()) && event.getState().is(Blocks.CHEST))) {
+        if (!(event.getPlayer() instanceof ServerPlayer player) || !atBase(player)) {
             event.setCanceled(true);
+            return;
         }
+        var pos = event.getPos();
+        var state = event.getState();
+        if (state.is(Blocks.CHEST) && insideBaseWalls(pos)) return;
+        if (BaseSouvenirs.contains(state) && insideBaseDisplayArea(pos)) {
+            var dropPosition = BaseSouvenirs.dropPosition(state, pos);
+            if (dropPosition.equals(pos)) return;
+            // Two-block displays drop their item from the lower half.
+            event.setCanceled(true);
+            var lowerState = base.getBlockState(dropPosition);
+            if (lowerState.is(state.getBlock()) && BaseSouvenirs.dropPosition(lowerState, dropPosition).equals(dropPosition)) {
+                player.gameMode.destroyBlock(dropPosition);
+            }
+            return;
+        }
+        event.setCanceled(true);
     }
 
     boolean canMineTrap(ServerPlayer player, BlockPos pos, Block trapBlock) {
@@ -692,11 +710,25 @@ final class RaidServer {
     void placeBlock(BlockEvent.EntityPlaceEvent event) {
         if (config == null || event.getLevel() != base || !(event.getEntity() instanceof ServerPlayer player)
                 || player.isCreative()) return;
-        BlockPos trader = config.base().trader();
-        if (!atBase(player) || !insideBaseWalls(event.getPos()) || !event.getPlacedBlock().is(Blocks.CHEST)
-                || event.getPos().equals(trader) || event.getPos().equals(trader.above())) {
-            event.setCanceled(true);
+        var pos = event.getPos();
+        if (atBase(player)) {
+            if (event.getPlacedBlock().is(Blocks.CHEST) && insideBaseWalls(pos) && !isTraderPosition(pos)) return;
+            if (BaseSouvenirs.contains(event.getPlacedBlock()) && canPlaceBaseSouvenir(pos)
+                    && (!(event instanceof BlockEvent.EntityMultiPlaceEvent multi)
+                        || multi.getReplacedBlockSnapshots().stream().allMatch(snapshot -> canPlaceBaseSouvenir(snapshot.getPos())))) {
+                return;
+            }
         }
+        event.setCanceled(true);
+    }
+
+    private boolean canPlaceBaseSouvenir(BlockPos pos) {
+        return insideBaseDisplayArea(pos) && !isTraderPosition(pos);
+    }
+
+    private boolean isTraderPosition(BlockPos pos) {
+        var trader = config.base().trader();
+        return pos.equals(trader) || pos.equals(trader.above());
     }
 
     private static void consume(PlayerInteractEvent.RightClickBlock event) {
@@ -1166,9 +1198,10 @@ final class RaidServer {
         }
     }
 
-    private static boolean bypassSentry(ServerPlayer player, ItemStack stack, Entity target) {
+    private boolean bypassSentry(ServerPlayer player, ItemStack stack, Entity target) {
         if (!(target instanceof TurretEntity turret) || !CinderSentries.pause(turret)) return false;
         stack.shrink(1);
+        raid.operations.useSentryBypass();
         player.displayClientMessage(Component.translatable("message.craftov.sentry_bypassed"), true);
         return true;
     }
@@ -1363,15 +1396,18 @@ final class RaidServer {
         }
         var affectedBlocks = List.copyOf(event.getAffectedBlocks());
         event.getAffectedBlocks().clear();
+        boolean fromSquad = event.getExplosion().getIndirectSourceEntity() instanceof ServerPlayer player && isActive(player);
         var entities = event.getAffectedEntities().iterator();
         while (entities.hasNext()) {
             if (entities.next() instanceof TurretEntity turret && turret.isSentry()) {
                 entities.remove();
                 if (turret.isAlive() && !protectedFromExplosive(turret.position())
-                        && affectedBlocks.contains(turret.blockPosition())) RaidSentries.breach(turret);
+                        && affectedBlocks.contains(turret.blockPosition())) {
+                    RaidSentries.breach(turret);
+                    if (fromSquad && !turret.isAlive()) raid.operations.blastSentry();
+                }
             }
         }
-        boolean fromSquad = event.getExplosion().getIndirectSourceEntity() instanceof ServerPlayer player && isActive(player);
         for (BlockPos pos : affectedBlocks) {
             if (protectedFromExplosive(Vec3.atCenterOf(pos)) || raid.operations.isTarget(pos)) continue;
             var state = arena.getBlockState(pos);
@@ -1637,6 +1673,11 @@ final class RaidServer {
         return local.getX() > 0 && local.getX() < BASE_WIDTH - 1
                 && local.getY() > 0 && local.getY() < BASE_HEIGHT - 1
                 && local.getZ() > 0 && local.getZ() < BASE_DEPTH - 1;
+    }
+
+    private boolean insideBaseDisplayArea(BlockPos pos) {
+        return insideBaseWalls(pos) || team.storageGalleryColumns > 0
+                && BaseStorage.galleryBounds(config.base(), team.storageGalleryColumns).isInside(pos);
     }
 
     private void placeRepairAnvil() {

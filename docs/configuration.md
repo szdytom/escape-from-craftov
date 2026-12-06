@@ -6,6 +6,8 @@
 
 场景包的 `settlement_layout.json` 用 `base.trader` 指定基地补给村民的位置，坐标相对基地原点。
 
+方块标签 `craftov:base_souvenirs` 定义允许玩家在基地摆放和挖回的纪念品。新增纪念品时，把对应方块加入 `data/craftov/tags/block/base_souvenirs.json`，并为其提供方块物品和回收掉落。双格高纪念品按下半部分的掉落表回收。
+
 玩法包的 `vendors.armorer` 和 `vendors.quartermaster` 接受现有货单格式，两个货单合并显示在同一个交易页。货单的 `gate` 可另要求 `CINDER_UNLOCKED` 或 `SNOW_EXTRACTED`。货单内容和解锁的玩家说明见[经济与商店](economy.md)。
 
 货运园区的 `data/craftov/craftov/yard_archives.json` 按建筑模板列出资料箱候选点。三个区域当局生成的候选点须等量。资料箱的普通物资由 `data/craftov/loot_table/yard/archive_crate.json` 控制，存储盘概率由 Core 控制。

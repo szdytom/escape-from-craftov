@@ -41,6 +41,11 @@ final class Operations {
     static final String CROSSBOW_TNT = "crossbow_tnt";
     static final String CINDER_SUPPLY_ORDER = "side_room_order";
     static final String CINDER_BRIDGE_SENTRIES = "west_river_sentries";
+    static final String SENTRY_SALVAGE = "sentry_salvage";
+    static final String SENTRY_BLAST = "sentry_blast";
+    static final String SENTRY_BYPASS = "sentry_bypass_trial";
+    static final String SENTRY_ENTHUSIAST = "sentry_enthusiast";
+    static final ResourceLocation STATUE = ResourceLocation.fromNamespaceAndPath("tacz", "statue");
     static final String BONDED_GUARDS = "bonded_guards";
     static final RaidConfig.Stack DESERT_EAGLE = new RaidConfig.Stack(RaidConfig.Kind.GUN,
             ResourceLocation.fromNamespaceAndPath("tacz", "deagle"), 1);
@@ -50,6 +55,7 @@ final class Operations {
     static final String MAIN = "主线";
     static final String SIDE_YARD = "支线 · 货运园区";
     static final String SIDE_CINDER = "支线 · 烬火裂谷";
+    static final String SIDE_SNOW = "支线 · 寒原实验区";
     static final String FISHING = "钓鱼";
     static final String FISH_TRIAL = "fishing_trial";
     static final String FISH_FOOT = "fishing_footbridge";
@@ -64,7 +70,7 @@ final class Operations {
     static final String RECIPES = "配方";
     static final String TRAINING = "个人训练";
     static final String QUEST_PREFIX = "craftov_";
-    static final List<String> GROUPS = List.of(MAIN, SIDE_YARD, SIDE_CINDER, FISHING, RECIPES, TRAINING);
+    static final List<String> GROUPS = List.of(MAIN, SIDE_YARD, SIDE_CINDER, SIDE_SNOW, FISHING, RECIPES, TRAINING);
     static final List<String> VENDOR_MILESTONES = List.of(WEST, BONDED, ARMORY, FINAL);
 
     private static final List<Order> ORDERS = new ArrayList<>();
@@ -81,7 +87,7 @@ final class Operations {
     record Order(String id, String group, int x, int y, Item icon, List<String> dependencies,
                  List<Objective> objectives, int funds, List<RaidConfig.Stack> supplies, boolean sideBranch) {
         boolean personal() { return group.equals(TRAINING); }
-        boolean side() { return group.equals(SIDE_YARD) || group.equals(SIDE_CINDER); }
+        boolean side() { return group.equals(SIDE_YARD) || group.equals(SIDE_CINDER) || group.equals(SIDE_SNOW); }
         String questId() { return questId(id); }
         static String questId(String id) { return QUEST_PREFIX + id; }
     }
@@ -201,6 +207,16 @@ final class Operations {
                 cost("submit_50ae", 60, Items.GUNPOWDER, ammo("50ae", 1)::matches));
         sideBranch(DESERT_EAGLE_REPLICATION, SIDE_CINDER, 112, -56, Items.CROSSBOW, AMMO_REPLICATION,
                 inRaid(RECOVER_DESERT_EAGLE, 2, Items.CROSSBOW));
+        add(SENTRY_SALVAGE, SIDE_CINDER, 0, 148, Items.CLOCK, List.of(), 6000, List.of(), true,
+                cost(SENTRY_SALVAGE, 3, Items.CLOCK));
+        add(SENTRY_BLAST, SIDE_CINDER, 56, 148, Items.TNT, List.of(), 4000, List.of(), true,
+                inRaid(SENTRY_BLAST, 1, Items.TNT));
+
+        add(SENTRY_BYPASS, SIDE_SNOW, 0, 0, Items.REDSTONE, List.of(SNOW_SUPPLY), 4000, List.of(),
+                field(RaidDestination.SNOW, SENTRY_BYPASS, Items.REDSTONE));
+        add(SENTRY_ENTHUSIAST, SIDE_SNOW, 56, 0, Items.CLOCK, List.of(SENTRY_BYPASS), 230_400,
+                supplies(new RaidConfig.Stack(RaidConfig.Kind.ITEM, STATUE, 1)), true,
+                cost(SENTRY_ENTHUSIAST, 128, Items.CLOCK));
 
         fishing(FISH_TRIAL, 0, 56, 0, RaidDestination.YARD, 1, LINE_PLAN);
         fishing(FISH_FOOT, 48, 0, 250, RaidDestination.YARD, 2, FISH_TRIAL);

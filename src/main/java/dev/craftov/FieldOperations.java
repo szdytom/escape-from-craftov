@@ -158,6 +158,14 @@ final class FieldOperations {
         return pending.contains(objective);
     }
 
+    void blastSentry() {
+        if (pending(Operations.SENTRY_BLAST)) completed.add(Operations.SENTRY_BLAST);
+    }
+
+    void useSentryBypass() {
+        if (pending(Operations.SENTRY_BYPASS)) completed.add(Operations.SENTRY_BYPASS);
+    }
+
     private void take(String objective, Point point) {
         take(objective, objective, point, objective);
     }
