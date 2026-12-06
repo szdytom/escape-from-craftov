@@ -183,6 +183,12 @@ def checkGunDurability = tasks.register('checkGunDurability', JavaExec) {
     mainClass = 'dev.craftov.GunDurabilityCheck'
 }
 
+def checkIronArmorRepair = tasks.register('checkIronArmorRepair', JavaExec) {
+    group = 'verification'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.craftov.IronArmorRepairCheck'
+}
+
 def checkInventorySort = tasks.register('checkInventorySort', JavaExec) {
     group = 'verification'
     dependsOn testClasses
@@ -213,7 +219,8 @@ def checkDocs = tasks.register('checkDocs', Exec) {
 
 tasks.named('check') {
     dependsOn checkDocs, checkRaidLayouts, checkSnowLayouts, checkRaidCover, checkGunnerReaction, checkQuestProgression,
-            checkCinderAttachments, checkOrnaments, checkRaidRevive, checkGunDurability, checkInventorySort, checkWarehouse, checkCraft
+            checkCinderAttachments, checkOrnaments, checkRaidRevive, checkGunDurability, checkIronArmorRepair,
+            checkInventorySort, checkWarehouse, checkCraft
     dependsOn project(':tacz-craftov-suppression').tasks.named('check')
 }
 

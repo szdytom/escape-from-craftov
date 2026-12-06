@@ -177,8 +177,8 @@ final class CraftovClient {
     }
 
     @SubscribeEvent
-    public static void previewGunRepair(AnvilUpdateEvent event) {
-        if (tradePrices != null && event.getPlayer().level().isClientSide()) GunRepair.update(event, tradePrices);
+    public static void previewEquipmentRepair(AnvilUpdateEvent event) {
+        if (tradePrices != null && event.getPlayer().level().isClientSide()) AnvilRepair.update(event, tradePrices);
     }
 
     @SubscribeEvent

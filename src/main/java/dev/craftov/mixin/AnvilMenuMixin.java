@@ -27,7 +27,7 @@ abstract class AnvilMenuMixin extends ItemCombinerMenu {
 
     @Inject(method = "mayPickup", at = @At("HEAD"), cancellable = true)
     private void craftov$allowIronOnlyRepair(Player player, boolean hasResult, CallbackInfoReturnable<Boolean> result) {
-        if (hasResult && getCost() == 0 && Craftov.isGunRepairResult(inputSlots.getItem(AnvilMenu.INPUT_SLOT),
+        if (hasResult && getCost() == 0 && Craftov.isAnvilRepairResult(inputSlots.getItem(AnvilMenu.INPUT_SLOT),
                 inputSlots.getItem(AnvilMenu.ADDITIONAL_SLOT), resultSlots.getItem(0))) {
             result.setReturnValue(true);
         }

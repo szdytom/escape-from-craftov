@@ -1571,15 +1571,15 @@ final class RaidServer {
         return level == base && team != null && pos.equals(team.repairAnvil);
     }
 
-    void repairGun(AnvilUpdateEvent event) {
+    void repairEquipment(AnvilUpdateEvent event) {
         if (prices != null && event.getPlayer() instanceof ServerPlayer player && player.getServer() == server) {
-            GunRepair.update(event, prices);
+            AnvilRepair.update(event, prices);
         }
     }
 
     void repairedGun(AnvilRepairEvent event) {
         if (team == null || !(event.getEntity() instanceof ServerPlayer player) || player.getServer() != server
-                || !GunRepair.isResult(event.getLeft(), event.getRight(), event.getOutput())) return;
+                || !AnvilRepair.isGunResult(event.getLeft(), event.getRight(), event.getOutput())) return;
         if (advance(player, Operations.REPAIR_GUN, 1)) syncQuests(player);
     }
 

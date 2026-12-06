@@ -137,7 +137,7 @@ public final class Craftov {
         bus.addListener(game::detonate);
         bus.addListener(game::entityJoin);
         bus.addListener(game::tickWildlife);
-        bus.addListener(game::repairGun);
+        bus.addListener(game::repairEquipment);
         bus.addListener(game::repairedGun);
         bus.addListener((GunShootEvent event) -> game.gunShot(event));
         bus.addListener((GunFireEvent event) -> game.gunFire(event));
@@ -205,8 +205,8 @@ public final class Craftov {
         return GAME.permanentAnvil(level, pos);
     }
 
-    public static boolean isGunRepairResult(ItemStack input, ItemStack material, ItemStack output) {
-        return GunRepair.isResult(input, material, output);
+    public static boolean isAnvilRepairResult(ItemStack input, ItemStack material, ItemStack output) {
+        return AnvilRepair.isResult(input, material, output);
     }
 
     public static boolean managesManufacturing(MinecraftServer server) {

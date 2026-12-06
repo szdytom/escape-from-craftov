@@ -15,13 +15,13 @@ final class GunDurabilityCheck {
         require(stopped.resalePrice(1_200) == 240 && stopped.resalePrice(1) == 1, "resale floor");
         require(half.resalePrice(Integer.MAX_VALUE) == 1_288_490_188, "wide resale arithmetic");
 
-        require(GunRepair.quote(half, 1_200, 100, 64).equals(new GunRepair.Quote(12, 500)), "exact fill");
-        require(GunRepair.quote(half, 1_200, 100, 9).equals(new GunRepair.Quote(9, 375)), "partial fill");
-        require(GunRepair.quote(half, 1_200, 900, 1).equals(new GunRepair.Quote(1, 375)), "ingot equivalence");
-        require(GunRepair.quote(half, 1_200, 8_100, 64).equals(new GunRepair.Quote(1, 500)), "block capped at full");
-        require(GunRepair.quote(full, 1_200, 100, 1).equals(GunRepair.Quote.EMPTY), "full gun cannot be repaired");
-        require(GunRepair.quote(stopped, 200_000, 100, 3).equals(GunRepair.Quote.EMPTY), "underfunded repair");
-        require(GunRepair.quote(stopped, 200_000, 100, 4).equals(new GunRepair.Quote(4, 1)), "exactly one point");
+        require(AnvilRepair.quoteGun(half, 1_200, 100, 64).equals(new AnvilRepair.Quote(12, 500)), "exact fill");
+        require(AnvilRepair.quoteGun(half, 1_200, 100, 9).equals(new AnvilRepair.Quote(9, 375)), "partial fill");
+        require(AnvilRepair.quoteGun(half, 1_200, 900, 1).equals(new AnvilRepair.Quote(1, 375)), "ingot equivalence");
+        require(AnvilRepair.quoteGun(half, 1_200, 8_100, 64).equals(new AnvilRepair.Quote(1, 500)), "block capped at full");
+        require(AnvilRepair.quoteGun(full, 1_200, 100, 1).equals(AnvilRepair.Quote.EMPTY), "full gun cannot be repaired");
+        require(AnvilRepair.quoteGun(stopped, 200_000, 100, 3).equals(AnvilRepair.Quote.EMPTY), "underfunded repair");
+        require(AnvilRepair.quoteGun(stopped, 200_000, 100, 4).equals(new AnvilRepair.Quote(4, 1)), "exactly one point");
 
         var capped = loadLegacy(1_000, 900);
         require(capped.equals(new GunDurability.Condition(666, 666)), "legacy durability capped at new maximum");
