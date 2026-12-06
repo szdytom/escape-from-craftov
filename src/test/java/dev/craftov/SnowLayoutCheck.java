@@ -1,15 +1,26 @@
 package dev.craftov;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import dev.craftov.SnowLayout.Module;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import net.minecraft.core.BlockPos;
 
 import static dev.craftov.SnowLayout.*;
 
 public final class SnowLayoutCheck {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
+        JsonObject lootMarkers;
+        try (var stream = SnowLayoutCheck.class.getResourceAsStream("/data/craftov/craftov/snow_layout.json");
+             var reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
+            lootMarkers = JsonParser.parseReader(reader).getAsJsonObject();
+        }
         var stationPositions = List.of(new HashSet<RaidLayout.Point>(), new HashSet<RaidLayout.Point>(),
                 new HashSet<RaidLayout.Point>());
         var compositions = new HashSet<List<Module>>();
@@ -43,10 +54,12 @@ public final class SnowLayoutCheck {
                     require(!bounds.overlaps(other.bounds()), seed, "Site collision " + site + " with " + other);
                 }
             }
-            require(snow.crateCount() >= 530 && snow.crateCount() <= 570, seed, "Incorrect number of container markers");
+            require(snow.crateCount() == 544, seed, "Incorrect original container quota");
             var outside = snow.outposts.stream().filter(module -> snow.region(module.door().x(), module.door().z()) == 0).toList();
+            var supply = snow.outposts.stream().filter(module -> snow.region(module.door().x(), module.door().z()) == 1).toList();
             require(outside.size() == 14 && outside.stream().mapToInt(Module::crates).sum()
                     + snow.stations.getFirst().headhouse().crates() == 162, seed, "Incomplete outer supply routes");
+            checkSupplyCrates(lootMarkers, List.of(outside, supply, snow.service, snow.rooms), seed);
             require(snow.traps.size() >= 14 && snow.traps.size() <= 20, seed, "Incorrect number of traps");
             require(snow.rooms.size() == 24 && snow.rooms.stream().map(Module::model).distinct().count() == 24,
                     seed, "Incomplete laboratory room catalogue");
@@ -112,6 +125,32 @@ public final class SnowLayoutCheck {
                     "Unexpected building sentry rate in region " + (region + 1) + ": " + observed);
         }
         System.out.println("Validated 131 Frostfield layouts, ring portals, sentry lanes and building probabilities, roads, laboratory corridors, metro, wildlife and loot.");
+    }
+
+    private static void checkSupplyCrates(JsonObject markers, List<List<Module>> areas, long seed) {
+        var positions = new HashSet<BlockPos>();
+        int[] expectedGeneral = {4, 3, 4, 5};
+        int[] expectedMaterial = {1, 6, 3, 3};
+        for (int area = 0; area < areas.size(); area++) {
+            int general = 0;
+            int material = 0;
+            for (var module : areas.get(area)) {
+                var model = markers.getAsJsonObject(module.model().name().toLowerCase(Locale.ROOT));
+                var original = SnowArena.Catalog.points(model, "crates").subList(0, module.crates());
+                var generalCrates = SnowArena.Catalog.points(model, "general_crates");
+                var materialCrates = SnowArena.Catalog.points(model, "material_crates");
+                general += generalCrates.size();
+                material += materialCrates.size();
+                for (var group : List.of(original, generalCrates, materialCrates)) {
+                    for (var point : group) {
+                        var world = SnowArena.world(module, point.getX(), point.getY(), point.getZ());
+                        require(positions.add(world), seed, "Overlapping loot containers at " + world);
+                    }
+                }
+            }
+            require(general == expectedGeneral[area] && material == expectedMaterial[area],
+                    seed, "Incorrect additional crate quota for area " + area);
+        }
     }
 
     private static void checkBuildingSentries(SnowLayout snow, List<Module> sites, int[] eligible, int[] selected) {

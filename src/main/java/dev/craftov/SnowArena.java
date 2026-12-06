@@ -7,6 +7,8 @@ import dev.searchablecrates.LootCrate;
 import dev.searchablecrates.SearchableCrates;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.List;
@@ -14,22 +16,24 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
 import net.minecraft.core.BlockPos;
-import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeverBlock;
 import net.minecraft.world.level.block.state.properties.AttachFace;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
 import net.minecraft.world.phys.AABB;
 
 import static dev.craftov.SnowLayout.*;
@@ -37,6 +41,15 @@ import static dev.craftov.RaidEncounters.Duty;
 
 final class SnowArena {
     private enum Supplies { RANDOM, FOOD, AMMO, MEDICINE, TACTICAL }
+    private enum SupplyKind { GENERAL, MATERIAL }
+    private record SupplyPoint(BlockPos pos, SupplyKind kind) {}
+    private record Replacement(BlockPos pos, boolean food, boolean surplus) {}
+    private record SwapQuota(int ammo, int food, int general) {}
+
+    // The last quota covers rooms inside the laboratory, separately from the research grounds.
+    private static final List<SwapQuota> SWAP_QUOTAS = List.of(
+            new SwapQuota(6, 3, 6), new SwapQuota(7, 3, 4), new SwapQuota(5, 2, 4), new SwapQuota(6, 4, 6));
+    private static final List<String> SUPPLY_TIERS = List.of("outer", "supply", "research");
 
     enum Guard {
         PATROL("MK18", "mk18", "556x45", RaidConfig.Threat.PATROL, RaidConfig.WeaponStyle.STANDARD, 24, 1),
@@ -87,13 +100,15 @@ final class SnowArena {
 
     private record ExtractionControls(BlockPos lever, BlockPos lamp, BlockPos approach) {}
 
-    record Catalog(Map<Model, List<BlockPos>> crates, Map<Model, List<BlockPos>> posts,
+    record Catalog(Map<Model, List<BlockPos>> crates, Map<Model, List<SupplyPoint>> extraCrates,
+                   Map<Model, List<BlockPos>> posts,
                    List<BlockPos> spawns, Map<Model, ExtractionControls> controls,
                    Map<Model, List<CinderSentries.Mount>> sentryMounts) {
         static Catalog load(MinecraftServer server) throws IOException {
             var json = RaidConfig.read(server, "snow_layout");
             var sentryJson = RaidConfig.read(server, "snow_sentry_mounts");
             var sites = new EnumMap<Model, List<BlockPos>>(Model.class);
+            var extraCrates = new EnumMap<Model, List<SupplyPoint>>(Model.class);
             var posts = new EnumMap<Model, List<BlockPos>>(Model.class);
             var controls = new EnumMap<Model, ExtractionControls>(Model.class);
             var sentryMounts = new EnumMap<Model, List<CinderSentries.Mount>>(Model.class);
@@ -113,6 +128,14 @@ final class SnowArena {
                 int grade = building.has("floor") ? building.get("floor").getAsInt() : 0;
                 if (grade != model.belowGrade) throw new IOException("Incorrect Snowfield floor offset " + name);
                 sites.put(model, points(building, "crates"));
+                var supplies = new ArrayList<SupplyPoint>();
+                for (var kind : SupplyKind.values()) {
+                    String key = kind.name().toLowerCase(Locale.ROOT) + "_crates";
+                    if (building.has(key)) {
+                        for (var position : points(building, key)) supplies.add(new SupplyPoint(position, kind));
+                    }
+                }
+                extraCrates.put(model, List.copyOf(supplies));
                 if (building.has("posts")) posts.put(model, points(building, "posts"));
                 var mounts = RaidConfig.sentryMounts(sentryJson.getAsJsonArray(name), size, structure);
                 boolean hasMounts = !mounts.isEmpty();
@@ -134,7 +157,8 @@ final class SnowArena {
             if (spawns.size() != 4 || new HashSet<>(spawns).size() != 4) {
                 throw new IOException("Incorrect Snowfield deployment markers");
             }
-            return new Catalog(Map.copyOf(sites), Map.copyOf(posts), spawns, Map.copyOf(controls), Map.copyOf(sentryMounts));
+            return new Catalog(Map.copyOf(sites), Map.copyOf(extraCrates), Map.copyOf(posts), spawns,
+                    Map.copyOf(controls), Map.copyOf(sentryMounts));
         }
 
         static List<BlockPos> points(JsonObject building, String key) {
@@ -178,6 +202,8 @@ final class SnowArena {
         var random = new Random(layout.seed ^ 0xaf88e4e66f1e1df7L);
         var placement = RandomSource.create(layout.seed);
         var exits = new ArrayList<ArenaWorld.Exit>();
+        var replacements = new ArrayList<List<Replacement>>();
+        for (var quota : SWAP_QUOTAS) replacements.add(new ArrayList<>(quota.ammo() + quota.food()));
         SnowArchitecture.laboratory(level, layout);
         for (var gate : gates) gate.build(level);
         // The sliding panels guard the central lab, independently of the eight ring portals.
@@ -187,16 +213,17 @@ final class SnowArena {
 
         for (var module : layout.outposts) {
             place(level, module, placement);
-            stock(level, module, random, layout.region(module.door().x(), module.door().z()), false);
+            int tier = region(module);
+            stock(level, module, random, tier, false, replacements.get(tier));
         }
         for (var module : layout.service) {
             place(level, module, placement);
-            stock(level, module, random, 2, false);
+            stock(level, module, random, 2, false, replacements.get(2));
         }
         var coldRoom = layout.rooms.stream().filter(module -> module.model() == Model.COLD).findFirst().orElseThrow();
         for (var module : layout.rooms) {
             place(level, module, placement);
-            stock(level, module, random, 2, module.equals(coldRoom));
+            stock(level, module, random, 2, module.equals(coldRoom), replacements.get(3));
         }
         // Plant after the surrounding rooms are in place so their block updates
         // cannot uproot the beds while the covered laboratory is still lighting.
@@ -229,6 +256,19 @@ final class SnowArena {
                 crate(level, position, random, index, Guard.FACILITY, false, false, Supplies.RANDOM);
             }
         }
+        if (placedCrates.size() != layout.crateCount()) {
+            throw new IllegalStateException("Incorrect Snowfield crate count: " + placedCrates.size());
+        }
+        // The original crate types and loot share a random stream. Rebalance after those rolls
+        // with a separate stream so the same seed keeps its barrels and fixed supplies.
+        var supplyRandom = new Random(layout.seed ^ 0x80efa5b16438929dL);
+        for (int area = 0; area < replacements.size(); area++) {
+            replaceSupplies(level, replacements.get(area), SWAP_QUOTAS.get(area), Math.min(area, 2), supplyRandom);
+        }
+        for (var module : layout.outposts) placeExtraSupplies(level, module, region(module), supplyRandom);
+        for (var module : layout.service) placeExtraSupplies(level, module, 2, supplyRandom);
+        for (var module : layout.rooms) placeExtraSupplies(level, module, 2, supplyRandom);
+
         if (metroRepair) metros.getFirst().damageStairs(level);
         if (objectives.contains(Operations.METRO_REPAIR)) {
             questPoint(level, layout.stations.getFirst().headhouse());
@@ -240,9 +280,6 @@ final class SnowArena {
         questPoint(level, site(Model.GRIT_SHELTER));
 
         validate(level, spawns, "deployment");
-        if (placedCrates.size() != layout.crateCount()) {
-            throw new IllegalStateException("Incorrect Snowfield crate count: " + placedCrates.size());
-        }
         var encounters = encounters(level, spawns.getFirst(), exits, squad);
         return new ArenaWorld.Site(List.copyOf(spawns), List.copyOf(exits), raidLayout, encounters, null,
                 java.util.Set.of(), List.of());
@@ -403,7 +440,8 @@ final class SnowArena {
 
     private static String id(Model model) { return model.name().toLowerCase(Locale.ROOT); }
 
-    private void stock(ServerLevel level, Module module, Random random, int tier, boolean trainingColdRoom) {
+    private void stock(ServerLevel level, Module module, Random random, int tier, boolean trainingColdRoom,
+                       List<Replacement> replacements) {
         var positions = catalog.crates.get(module.model());
         if (positions.size() < module.crates()) throw new IllegalStateException("Insufficient loot markers: " + module.model());
         var gun = switch (module.model()) {
@@ -421,6 +459,8 @@ final class SnowArena {
                  GROWTH, SEALED_STORAGE, SECURITY -> Guard.INNER;
             case COLD, CONTAINMENT -> Guard.BREACHER;
         };
+        int ammo = 0;
+        int food = 0;
         for (int i = 0; i < module.crates(); i++) {
             var local = positions.get(i);
             var position = world(module, local.getX(), local.getY(), local.getZ());
@@ -433,9 +473,59 @@ final class SnowArena {
                      SAMPLE_YARD, HILL_OBSERVATORY, SEALED_STORAGE -> Supplies.TACTICAL;
                 default -> Supplies.RANDOM;
             };
-            crate(level, position, random, tier, gun, cache, trainingColdRoom && i == 0, supplies);
+            boolean coldCache = trainingColdRoom && i == 0;
+            crate(level, position, random, tier, gun, cache, coldCache, supplies);
             if (cache) bossCache = position;
+            if (supplies == Supplies.RANDOM && !cache && !coldCache) {
+                var state = level.getBlockState(position);
+                if (state.is(SearchableCrates.AMMO_CRATE.get())) {
+                    replacements.add(new Replacement(position, false, ammo++ > 0));
+                } else if (state.is(SearchableCrates.FOOD_CRATE.get())) {
+                    replacements.add(new Replacement(position, true, food++ > 0));
+                }
+            }
         }
+    }
+
+    private static void replaceSupplies(ServerLevel level, List<Replacement> candidates, SwapQuota quota, int tier,
+                                        Random random) {
+        Collections.shuffle(candidates, random);
+        candidates.sort(Comparator.comparing(Replacement::surplus).reversed());
+        int ammo = quota.ammo();
+        int food = quota.food();
+        int swapped = 0;
+        for (var candidate : candidates) {
+            if (ammo == 0 && food == 0) break;
+            if (candidate.food()) {
+                if (food == 0) continue;
+                food--;
+            } else {
+                if (ammo == 0) continue;
+                ammo--;
+            }
+            var kind = swapped++ < quota.general() ? SupplyKind.GENERAL : SupplyKind.MATERIAL;
+            stockSupplyCrate(level, candidate.pos(), kind, tier, random);
+        }
+    }
+
+    private void placeExtraSupplies(ServerLevel level, Module module, int tier, Random random) {
+        for (var supply : catalog.extraCrates().get(module.model())) {
+            var pos = world(module, supply.pos());
+            if (!level.isEmptyBlock(pos) || !placedCrates.add(pos)) {
+                throw new IllegalStateException("Blocked Snowfield supply crate at " + pos + " in " + module.model());
+            }
+            stockSupplyCrate(level, pos, supply.kind(), tier, random);
+        }
+    }
+
+    private static void stockSupplyCrate(ServerLevel level, BlockPos pos, SupplyKind kind, int tier, Random random) {
+        var block = kind == SupplyKind.GENERAL ? SearchableCrates.LOOT_CRATE.get() : SearchableCrates.MATERIAL_CRATE.get();
+        level.setBlock(pos, block.defaultBlockState(), Block.UPDATE_CLIENTS);
+        if (!(level.getBlockEntity(pos) instanceof LootCrate crate)) throw new IllegalStateException("Missing crate at " + pos);
+        var path = "snow/" + SUPPLY_TIERS.get(tier) + "_" + kind.name().toLowerCase(Locale.ROOT);
+        var table = ResourceKey.create(Registries.LOOT_TABLE, Craftov.id(path));
+        var loot = ArenaWorld.rollCrateLoot(level, table, pos, random.nextLong());
+        crate.setLoot(loot.stream().limit(LootCrate.CAPACITY).toList(), null);
     }
 
     private void crate(ServerLevel level, BlockPos at, Random random, int tier, Guard gun, boolean cache,

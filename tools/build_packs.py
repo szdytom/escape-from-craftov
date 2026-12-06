@@ -795,6 +795,30 @@ def sentry_loadouts(gameplay):
         }
 
 
+def snow_supply_loot(gameplay):
+    common = [("paper", 3, (2, 4)), ("leather", 3, (2, 3)), ("glass_bottle", 2, (2, 4)),
+              ("coal", 2, (2, 5)), ("iron_nugget", 2, (3, 8))]
+    valuables = [(), ((0.35, ("quartz", "amethyst_shard", "gold_ingot")),),
+                 ((0.65, ("amethyst_shard", "gold_ingot", "emerald")),)]
+    for tier, name in enumerate(("outer", "supply", "research")):
+        general = loot_table(common, 2, valuables[tier])
+        if tier == 0:
+            general["pools"].append({
+                "rolls": 1,
+                "conditions": [{"condition": "minecraft:random_chance", "chance": 0.25}],
+                "entries": [{"type": "minecraft:item", "name": "minecraft:potion", "functions": [
+                    {"function": "minecraft:set_components",
+                     "components": {"minecraft:potion_contents": {"potion": "minecraft:healing"}}},
+                ]}],
+            })
+        materials = [("iron_ingot", 4, (1 + tier, 2 + tier)), ("copper_ingot", 4, (2, 4 + tier)),
+                     ("redstone", 3, (2, 4 + tier)), ("gunpowder", 3, (2, 4 + tier))]
+        if tier == 2:
+            materials.extend([("quartz", 2, (2, 4)), ("amethyst_shard", 2, (1, 2))])
+        gameplay[f"data/craftov/loot_table/snow/{name}_general.json"] = general
+        gameplay[f"data/craftov/loot_table/snow/{name}_material.json"] = loot_table(materials, 2, ())
+
+
 def barrel_loot(gameplay, district):
     profiles = {
         "yard": [
@@ -1256,6 +1280,7 @@ def build(destination, world_preset=None):
     gameplay["data/craftov/loot_table/food_crate.json"] = loot_table(food_entries, 2, ())
     gameplay["data/craftov/loot_table/late_food_crate.json"] = loot_table(
         [*food_entries, ("chorus_fruit", 3, 1), ("honey_bottle", 6, (2, 2))], 2, ())
+    snow_supply_loot(gameplay)
     for district, loot in (("yard", yard_loot), ("cinder", cinder_loot)):
         barrels = barrel_loot(gameplay, district)
         food_table = "craftov:food_crate" if district == "yard" else "craftov:late_food_crate"

@@ -1,5 +1,7 @@
 """Frostfield templates and their local gameplay markers."""
 
+from dataclasses import replace
+
 from frostfield_buildings import BUILDERS, DIMENSIONS, validate_interior
 from frostfield_industrial import INDUSTRIAL
 from frostfield_lab import FACILITIES, ROOMS
@@ -13,6 +15,24 @@ FRAME = "polished_deepslate"
 PANEL = "light_gray_concrete"
 TRIM = "smooth_stone"
 LAMP = "sea_lantern"
+
+# General and material crate markers use template coordinates, before the floor offset.
+EXTRA_GENERAL = {
+    "south_weather": ((11, 1, 3),), "lake_rescue": ((23, 1, 10),),
+    "dormitory": ((16, 1, 10),), "field_infirmary": ((15, 1, 3),),
+    "north_warehouse": ((16, 1, 3),), "loading_shed": ((3, 1, 3),), "crawler_shop": ((16, 3, 3),),
+    "cold_trial": ((16, 1, 3),), "quarantine_shop": ((12, 1, 3),),
+    "sample_yard": ((15, 1, 3),), "ice_drill": ((23, 7, 4),),
+    "reception": ((10, 2, 4),), "sorting": ((1, 1, 10),), "triage": ((11, 2, 4),),
+    "data": ((1, 1, 8),), "office": ((1, 1, 9),),
+}
+EXTRA_MATERIAL = {
+    "snowplow": ((5, 1, 3),),
+    "north_warehouse": ((7, 1, 3), (25, 1, 3)), "loading_shed": ((33, 1, 9), (3, 1, 21)),
+    "crawler_shop": ((22, 3, 3), (16, 3, 28)),
+    "cold_trial": ((16, 1, 24),), "sample_yard": ((21, 1, 3),), "ice_drill": ((12, 7, 8),),
+    "workshop": ((10, 2, 4),), "materials": ((1, 1, 12),), "power": ((13, 1, 6),),
+}
 
 def perimeter(s, height, gate_z, gate_width, service_opening=None):
     left, front = 2, 2
@@ -196,13 +216,16 @@ def build_snow(world, structure, encode_json):
         spec = DIMENSIONS["laboratory"]["rooms"][name] if is_room else DIMENSIONS["ground"][name]
         model = structure(*spec["size"])
         interior = builder(model)
-        validate_interior(model, name, interior)
+        general = EXTRA_GENERAL.get(name, ())
+        material = EXTRA_MATERIAL.get(name, ())
+        validate_interior(model, name, replace(interior, crates=interior.crates + general + material))
         if is_room:
             model.block(6, 4, 1, PANEL)
             model.sign(6, 4, 0, {"translate": "room.craftov." + name}, facing="north")
         grade = 0 if is_room else spec["floor"]
         world[f"data/craftov/structure/snow/{name}.nbt"] = model.encode()
-        markers = {"crates": interior.crates, "posts": interior.posts,
+        markers = {"crates": interior.crates, "general_crates": general, "material_crates": material,
+                   "posts": interior.posts,
                    "light_samples": interior.lights, "route": interior.route}
         if name == "deployment":
             markers["spawns"] = SPAWNS
