@@ -61,6 +61,14 @@ final class FieldTrader extends WanderingTrader {
         return trader;
     }
 
+    static FieldTrader snow(ServerLevel level, BlockPos pos, TeamData team, long seed, int squad) {
+        var trader = TYPE.get().create(level);
+        if (trader == null) throw new IllegalStateException("Could not create the Frostfield trader");
+        trader.moveTo(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5, 0, 0);
+        trader.offers = TraderStock.snow(team, seed, squad);
+        return trader;
+    }
+
     @Override
     protected void registerGoals() {
         goalSelector.addGoal(0, new TradeWithPlayerGoal(this));

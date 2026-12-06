@@ -42,6 +42,13 @@ final class SnowLayout {
             size = new Footprint(width, depth);
             this.belowGrade = belowGrade;
         }
+
+        boolean supportsSentries() {
+            return switch (this) {
+                case DEPLOYMENT, NORTHWEST_EXIT, SOUTHEAST_EXIT, LAKE_STATION, FIELD_STATION, RESEARCH_STATION -> false;
+                default -> true;
+            };
+        }
     }
 
     record Module(Model model, Point door, Facing front, int floor, int crates) {

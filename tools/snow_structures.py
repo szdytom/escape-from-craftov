@@ -4,6 +4,7 @@ from frostfield_buildings import BUILDERS, DIMENSIONS, validate_interior
 from frostfield_industrial import INDUSTRIAL
 from frostfield_lab import FACILITIES, ROOMS
 from frostfield_research import RESEARCH
+from frostfield_sentries import SENTRY_MOUNTS, sentry_mounts
 from frostfield_sites import INNER_SITES, OUTER_SITES, SUPPLY_SITES
 from frostfield_transport import EXTRACTIONS, SPAWNS, TRANSPORT
 
@@ -184,9 +185,12 @@ def build_facilities(world, structure):
 def build_snow(world, structure, encode_json):
     build_facilities(world, structure)
     models = {}
+    mounts_by_model = {}
     ground = BUILDERS | INDUSTRIAL | RESEARCH | TRANSPORT | OUTER_SITES | SUPPLY_SITES | INNER_SITES
     if ground.keys() != DIMENSIONS["ground"].keys() or ROOMS.keys() != DIMENSIONS["laboratory"]["rooms"].keys():
         raise ValueError("Frostfield blueprint catalogue and templates have different entries")
+    if SENTRY_MOUNTS.keys() != (ground.keys() - TRANSPORT.keys()) | ROOMS.keys():
+        raise ValueError("Frostfield sentry catalogue must cover all buildings except deployment, exits and stations")
     for name, builder in (ground | ROOMS).items():
         is_room = name in ROOMS
         spec = DIMENSIONS["laboratory"]["rooms"][name] if is_room else DIMENSIONS["ground"][name]
@@ -207,7 +211,11 @@ def build_snow(world, structure, encode_json):
         models[name] = {"floor": grade, **{
             key: [(x, y - grade, z) for x, y, z in points] for key, points in markers.items()
         }}
+        mounts = sentry_mounts(model, name)
+        if mounts:
+            mounts_by_model[name] = mounts
     world["data/craftov/craftov/snow_layout.json"] = encode_json(models)
+    world["data/craftov/craftov/snow_sentry_mounts.json"] = encode_json(mounts_by_model)
     dimension = {
         "type": "minecraft:overworld",
         "generator": {"type": "minecraft:flat", "settings": {

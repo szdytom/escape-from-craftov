@@ -28,6 +28,10 @@ final class Operations {
     static final String GUNSMITH = "recover_gunsmith";
     static final String CINDER = "cinder_permit";
     static final String FINAL = "cinder_reopened";
+    static final String CINDER_DISPATCH = "cinder_dispatch";
+    static final String METRO_REPAIR = "snow_metro_repair";
+    static final String SNOW_SUPPLY = "snow_supply_order";
+    static final String SNOW_SAMPLES = "snow_samples";
     static final String AMMO_REPLICATION = "ammo_replication_1";
     static final String DESERT_EAGLE_REPLICATION = "desert_eagle_replication";
     static final String RECOVER_DESERT_EAGLE = "recover_desert_eagle";
@@ -84,8 +88,13 @@ final class Operations {
         main(CINDER, 192, 112, Items.TRIPWIRE_HOOK, GUNSMITH, 0,
                 onMap(RaidDestination.YARD, cost("cinder_key", 1, Items.TRIPWIRE_HOOK, stack -> stack.is(Craftov.CINDER_KEY.get()))));
         main("cinder_survey", 192, 168, Items.BASALT, CINDER, 3000, field(RaidDestination.CINDER, "survey_notes", Items.PAPER));
-        add(FINAL, MAIN, 144, 224, Items.OBSIDIAN, List.of(ARMORY, "cinder_survey"), 8000, List.of(),
+        main(CINDER_DISPATCH, 192, 224, Items.WRITABLE_BOOK, "cinder_survey", 4500,
+                field(RaidDestination.CINDER, "cinder_dispatch_record", Items.COMPASS), field(RaidDestination.CINDER, CINDER_DISPATCH, Items.PAPER));
+        add(FINAL, MAIN, 144, 280, Items.OBSIDIAN, List.of(ARMORY, CINDER_DISPATCH), 8000, List.of(),
                 field(RaidDestination.CINDER, "cinder_freight", Items.OBSIDIAN));
+        main(METRO_REPAIR, 192, 336, Items.RAIL, FINAL, 0, field(RaidDestination.SNOW, METRO_REPAIR, Items.RAIL));
+        main(SNOW_SUPPLY, 192, 392, Items.PAPER, METRO_REPAIR, 0, field(RaidDestination.SNOW, SNOW_SUPPLY, Items.PAPER));
+        main(SNOW_SAMPLES, 192, 448, Items.ECHO_SHARD, SNOW_SUPPLY, 0, field(RaidDestination.SNOW, SNOW_SAMPLES, Items.ECHO_SHARD));
 
         side(DRAW_ORNAMENT, -56, 40, Items.AMETHYST_SHARD, List.of(OPEN), 0, List.of(),
                 field(DRAW_ORNAMENT, Items.AMETHYST_SHARD));

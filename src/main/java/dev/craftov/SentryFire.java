@@ -1,6 +1,13 @@
 package dev.craftov;
 
 import com.entropy.tacz_turrets.turret.TurretEntity;
+import java.util.UUID;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import com.tacz.guns.api.TimelessAPI;
 import com.tacz.guns.api.entity.IGunOperator;
 import com.tacz.guns.api.entity.ShootResult;
@@ -18,6 +25,9 @@ public final class SentryFire {
     private static final ResourceLocation BRIDGE_VECTOR = Craftov.id("bridge_vector");
     private double directCredit;
     private int nextDecisionTick;
+    private UUID rocketTarget;
+    private int rocketWarningUntil;
+    private int lastRocketAim;
 
     public SentryFire(double initialCredit) {
         directCredit = initialCredit;
@@ -38,7 +48,10 @@ public final class SentryFire {
         var gunId = gun.getGunId(stack);
         var index = TimelessAPI.getCommonGunIndex(gunId).orElse(null);
         if (index == null) return ShootResult.ID_NOT_EXIST;
-        if (turret.usesMagazine() && !turret.gunHasAmmo()) return ShootResult.NO_AMMO;
+        if (turret.usesMagazine() && !turret.gunHasAmmo()) {
+            rocketTarget = null;
+            return ShootResult.NO_AMMO;
+        }
         if (turret.tickCount < nextDecisionTick) return ShootResult.COOL_DOWN;
 
         var aim = SuppressionAim.forGun(operator, index);
@@ -51,6 +64,8 @@ public final class SentryFire {
         if (movement.lengthSqr() > 0.55 * 0.55) movement = movement.normalize().scale(0.55);
 
         var torso = target.getBoundingBox().getCenter();
+        var path = new ShotPath(turret, target, aim, muzzle, inherited, movement);
+        if (CinderSentries.rocket(turret)) return fireRocket(turret, operator, target, path.direction(torso, 0, 0));
         double distance = muzzle.distanceTo(torso);
         var data = index.getGunData();
         long interval = data.getShootInterval(turret, gun.getFireMode(stack), stack);
@@ -78,7 +93,6 @@ public final class SentryFire {
 
         double credit = directCredit + directShare;
         boolean direct = credit >= 1;
-        var path = new ShotPath(turret, target, aim, muzzle, inherited, movement);
         Vec3 direction = direct ? path.direction(torso, 0, 0) : null;
         if (direction == null) direction = path.suppressionDirection();
         double remainingCredit = direct ? credit - 1 : credit;
@@ -94,6 +108,42 @@ public final class SentryFire {
         float yaw = (float) Math.toDegrees(Math.atan2(direction.z, direction.x)) - 90;
         ShootResult result = operator.shoot(() -> pitch, () -> yaw);
         if (result == ShootResult.SUCCESS) directCredit = remainingCredit;
+        return result;
+    }
+
+    public void cancelRocketWarning() {
+        rocketTarget = null;
+    }
+
+    private ShootResult fireRocket(TurretEntity turret, IGunOperator operator, Player target, Vec3 direction) {
+        if (direction == null || CinderSentries.rockets(turret) == 0) {
+            cancelRocketWarning();
+            return ShootResult.UNKNOWN_FAIL;
+        }
+        int now = turret.tickCount;
+        boolean newWarning = !target.getUUID().equals(rocketTarget) || now - lastRocketAim > 12;
+        lastRocketAim = now;
+        if (newWarning) {
+            rocketTarget = target.getUUID();
+            rocketWarningUntil = now + 24;
+            if (target instanceof ServerPlayer player) {
+                player.displayClientMessage(Component.translatable("message.craftov.rocket_sentry_warning"), true);
+            }
+            if (turret.level() instanceof ServerLevel level) {
+                level.playSound(null, turret.blockPosition(), SoundEvents.TNT_PRIMED, SoundSource.HOSTILE, 1.5F, 0.8F);
+                level.sendParticles(ParticleTypes.FLAME, turret.getX(), turret.getEyeY(), turret.getZ(),
+                        14, 0.25, 0.2, 0.25, 0.025);
+            }
+        }
+        if (now < rocketWarningUntil) return ShootResult.COOL_DOWN;
+        float pitch = (float) -Math.toDegrees(Math.atan2(direction.y, direction.horizontalDistance()));
+        float yaw = (float) Math.toDegrees(Math.atan2(direction.z, direction.x)) - 90;
+        var result = operator.shoot(() -> pitch, () -> yaw);
+        if (result == ShootResult.SUCCESS) {
+            CinderSentries.spendRocket(turret);
+            cancelRocketWarning();
+            nextDecisionTick = now + 60;
+        }
         return result;
     }
 

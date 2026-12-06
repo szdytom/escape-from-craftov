@@ -402,6 +402,7 @@ final class RaidServer {
                     var active = arena.players().stream().filter(this::isActive).toList();
                     raid.wildlife.activate(arena, raid.destination, active);
                     if (raid.blazes != null) raid.blazes.activate(arena, active);
+                    if (raid.snow != null) raid.snow.activateWallSentries(arena, active);
                 }
                 if (raid.snow != null) tickSnow();
                 tickExtraction();
@@ -545,6 +546,14 @@ final class RaidServer {
     }
 
     void interactTrader(PlayerInteractEvent.EntityInteract event) {
+        if (event.getEntity() instanceof ServerPlayer player
+                && event.getTarget() instanceof TurretEntity turret && event.getHand() == InteractionHand.MAIN_HAND
+                && event.getItemStack().is(Craftov.SENTRY_BYPASS.get()) && isActive(player) && raid.snow != null) {
+            if (player.hasLineOfSight(turret)) bypassSentry(player, event.getItemStack(), turret);
+            event.setCancellationResult(InteractionResult.SUCCESS);
+            event.setCanceled(true);
+            return;
+        }
         if (RaidWildlife.isWildlife(event.getTarget())) {
             event.setCanceled(true);
             return;
@@ -738,6 +747,15 @@ final class RaidServer {
         if (event.getEntity() instanceof ServerPlayer player && !isActive(player)) {
             event.setCanceled(true);
             return;
+        }
+        if (RaidExplosives.isSentryRocket(event.getSource().getDirectEntity())) {
+            if (!(event.getEntity() instanceof ServerPlayer)
+                    || !event.getSource().is(DamageTypeTags.IS_EXPLOSION)
+                    || protectedFromExplosive(event.getEntity().position())) {
+                event.setCanceled(true);
+                return;
+            }
+            event.setAmount(Math.min(event.getAmount(), RaidExplosives.SENTRY_ROCKET_DAMAGE));
         }
         var bomber = RaidExplosives.bomberOwner(event.getSource().getDirectEntity());
         if (bomber != null) {
@@ -1117,7 +1135,47 @@ final class RaidServer {
     }
 
     void useItem(PlayerInteractEvent.RightClickItem event) {
-        if (event.getEntity() instanceof ServerPlayer player && isDowned(player)) event.setCanceled(true);
+        if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        if (isDowned(player)) {
+            event.setCanceled(true);
+            return;
+        }
+        var stack = event.getItemStack();
+        if (stack.getItem() instanceof RaidRewards.Voucher voucher && atBase(player)) {
+            voucher.redeem(player, stack);
+            event.setCancellationResult(InteractionResult.SUCCESS);
+            event.setCanceled(true);
+        } else if (stack.is(Craftov.SENTRY_BYPASS.get()) && isActive(player) && raid.snow != null) {
+            var eye = player.getEyePosition();
+            var end = player.pick(16, 1, false).getLocation();
+            var hit = net.minecraft.world.entity.projectile.ProjectileUtil.getEntityHitResult(player, eye, end,
+                    player.getBoundingBox().expandTowards(end.subtract(eye)).inflate(1),
+                    entity -> entity instanceof TurretEntity turret && turret.isSentry() && turret.isAlive(),
+                    eye.distanceToSqr(end));
+            if (hit != null && bypassSentry(player, stack, hit.getEntity())) {
+                event.setCancellationResult(InteractionResult.SUCCESS);
+            } else {
+                player.displayClientMessage(Component.translatable("message.craftov.sentry_bypass_target"), true);
+            }
+            event.setCanceled(true);
+        }
+    }
+
+    private static boolean bypassSentry(ServerPlayer player, ItemStack stack, Entity target) {
+        if (!(target instanceof TurretEntity turret) || !CinderSentries.pause(turret)) return false;
+        stack.shrink(1);
+        player.displayClientMessage(Component.translatable("message.craftov.sentry_bypassed"), true);
+        return true;
+    }
+
+    void ballisticLiner(LivingDamageEvent.Pre event) {
+        if (event.getEntity() instanceof ServerPlayer player && isActive(player)
+                && event.getSource().is(com.tacz.guns.init.ModDamageTypes.BULLETS_TAG)
+                && player.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST)
+                        .getItem() instanceof net.minecraft.world.item.ArmorItem
+                && Ornaments.equipped(player).stream().anyMatch(stack -> stack.is(Craftov.BALLISTIC_LINER.get()))) {
+            event.setNewDamage(event.getNewDamage() * 0.88F);
+        }
     }
 
     void useItemStart(LivingEntityUseItemEvent.Start event) {
@@ -1283,6 +1341,12 @@ final class RaidServer {
             return;
         }
         var explosive = event.getExplosion().getDirectSourceEntity();
+        if (RaidExplosives.isSentryRocket(explosive)) {
+            event.getAffectedBlocks().clear();
+            event.getAffectedEntities().removeIf(entity -> !(entity instanceof ServerPlayer player)
+                    || !isActive(player) || protectedFromExplosive(entity.position()));
+            return;
+        }
         if (raid.destination != RaidDestination.CINDER) {
             RaidWildlife.gunfire(arena, event.getExplosion().center());
             RaidWildlife.waterImpact(arena, event.getExplosion().center());
@@ -1314,7 +1378,7 @@ final class RaidServer {
     }
 
     private static boolean raidExplosive(Entity entity) {
-        return RaidExplosives.bomberOwner(entity) != null || (entity instanceof PrimedTnt tnt
+        return RaidExplosives.isSentryRocket(entity) || RaidExplosives.bomberOwner(entity) != null || (entity instanceof PrimedTnt tnt
                 && tnt.getPersistentData().getBoolean(RaidExplosives.LAUNCHED_TNT));
     }
 
@@ -1348,9 +1412,12 @@ final class RaidServer {
             }
         } else {
             entity.getPersistentData().putLong(RAID_SEED, raid.seed);
-            if (entity instanceof EntityKineticBullet projectile
-                    && projectile.getOwner() instanceof YardGunner gunner && gunner.isBomber()) {
-                RaidExplosives.markBomberExplosive(projectile, gunner);
+            if (entity instanceof EntityKineticBullet projectile) {
+                if (projectile.getOwner() instanceof TurretEntity turret && CinderSentries.rocket(turret)) {
+                    RaidExplosives.configureSentryRocket(projectile);
+                } else if (projectile.getOwner() instanceof YardGunner gunner && gunner.isBomber()) {
+                    RaidExplosives.markBomberExplosive(projectile, gunner);
+                }
             }
         }
         if (entity instanceof Mob mob && RaidWildlife.isWildlife(mob)) RaidWildlife.configure(mob);
@@ -1709,7 +1776,8 @@ final class RaidServer {
                     pendingObjectives);
             if (next.destination == RaidDestination.SNOW) {
                 next.snow = new SnowArena(layout.snow(), snowCatalog, rules());
-                site = next.snow.assemble(arena, layout, squad.size());
+                site = next.snow.assemble(arena, layout, squad.size(),
+                        !Operations.complete(team, Operations.METRO_REPAIR), pendingObjectives);
             } else {
                 List<RaidConfig.Stack> starterKit = List.of();
                 if (next.destination == RaidDestination.YARD) {
@@ -1720,10 +1788,16 @@ final class RaidServer {
             }
             var district = config.district(next.destination);
             next.operations = new FieldOperations(arena, site, district, pendingObjectives, next.destination,
-                    next.seed, next.serviceBridge);
+                    next.seed, next.serviceBridge, next.snow);
             RaidPots.place(arena, next.destination, site, next.seed, rules().npcValueLoot(), next.operations);
             next.map = RaidMap.create(layout, site.exits(), next.destination, district)
                     .withObjectives(next.operations.markers()).withObjectives(supplies.markers());
+            if (next.snow != null) {
+                var pos = next.snow.traderPosition();
+                var point = new RaidLayout.Point(pos.getX(), pos.getZ());
+                next.map = next.map.withObjectives(List.of(new RaidMap.Site(RaidMap.Kind.FIELD_TRADER,
+                        RaidLayout.Rect.between(point, point), point, "")));
+            }
             next.wildlife = new RaidWildlife(next.destination, layout, next.seed);
             if (next.serviceBridge != null) next.map = next.map.withServiceBridge(layout.terrain(), next.serviceBridge);
             for (var encounter : site.encounters()) {
@@ -1734,7 +1808,10 @@ final class RaidServer {
                 }
             }
             next.site = site;
-            if (next.snow != null) next.snow.furnishDisplays(arena);
+            if (next.snow != null) {
+                next.snow.sentries(arena);
+                next.snow.furnishDisplays(arena);
+            }
             if (next.destination == RaidDestination.CINDER) {
                 for (var bridge : CinderBridge.in(layout)) RaidSentries.placeBridge(arena, layout, bridge);
                 CinderSentries.place(arena, district, layout, next.seed);
@@ -1833,8 +1910,16 @@ final class RaidServer {
     }
 
     private void activateTrader() {
+        if (raid.traderSpawned) return;
+        if (raid.snow != null) {
+            var pos = raid.snow.traderPosition();
+            if (arena.isPositionEntityTicking(pos)) {
+                raid.traderSpawned = arena.addFreshEntity(FieldTrader.snow(arena, pos, team, raid.seed, raid.squad.size()));
+            }
+            return;
+        }
         var camp = raid.site.layout().traderCamp();
-        if (camp != null && !raid.traderSpawned && arena.isPositionEntityTicking(camp.traderPosition())) {
+        if (camp != null && arena.isPositionEntityTicking(camp.traderPosition())) {
             raid.traderSpawned = arena.addFreshEntity(FieldTrader.create(arena, camp, manufacturing, team, raid.seed));
         }
     }
@@ -1867,7 +1952,9 @@ final class RaidServer {
             var settlementItems = new ArrayList<ItemStack>();
             for (var entry : exits.entrySet()) {
                 ServerPlayer player = entry.getKey();
-                boolean east = entry.getValue().lever().getX() >= completed.destination.edge / 2;
+                boolean east = completed.destination == RaidDestination.SNOW
+                        ? entry.getValue().equals(completed.site.exits().getLast())
+                        : entry.getValue().lever().getX() >= completed.destination.edge / 2;
                 var recovered = new ArrayList<ItemStack>();
                 ItemStack cursor = player.containerMenu.getCarried();
                 if (!cursor.isEmpty()) {
@@ -1947,6 +2034,13 @@ final class RaidServer {
                 for (Operations.Objective objective : order.objectives()) {
                     int amount = objectives.getOrDefault(objective.id(), 0);
                     if (amount > 0) advance(recipient, objective.id(), amount);
+                }
+            }
+            if (completed.destination == RaidDestination.SNOW && Operations.complete(team, Operations.METRO_REPAIR)) {
+                for (var player : extracted) {
+                    if (team.objective(player.getUUID(), RaidRewards.SNOW_CLAIM) > 0) continue;
+                    team.objective(player.getUUID(), RaidRewards.SNOW_CLAIM, 1);
+                    player.getInventory().placeItemBackInInventory(new ItemStack(Craftov.SNOW_REQUISITION.get()));
                 }
             }
             if (trainingReady) extracted.forEach(player -> advance(player, "personal_extract", 1));
@@ -2067,6 +2161,13 @@ final class RaidServer {
             if (order.id().equals(Operations.FINAL)) {
                 server.getPlayerList().getPlayers().forEach(member -> member.sendSystemMessage(
                         Component.translatable("deployment.craftov.snow_unlocked", RaidDestination.SNOW.title())));
+            }
+            if (order.id().equals(Operations.CINDER_DISPATCH)) {
+                player.getInventory().placeItemBackInInventory(new ItemStack(Craftov.CINDER_REQUISITION.get()));
+            }
+            if (order.id().equals(Operations.SNOW_SUPPLY)) {
+                var recipe = manufacturing.recipe(RaidRewards.BYPASS_RECIPE);
+                if (recipe != null && registerRecipe(recipe)) notifyRecipes(player, List.of(recipe));
             }
             if (order.id().equals(Operations.CINDER)) {
                 team.cinderUnlocked = true;

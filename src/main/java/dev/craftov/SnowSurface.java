@@ -123,16 +123,8 @@ final class SnowSurface {
         int ring = layout.rings.wallRing(x, z);
         boolean opening = style == SnowRings.PORTAL;
         boolean pier = style == SnowRings.PIER || style == SnowRings.JAMB;
-        int top = opening ? FLOOR : Math.max(FLOOR, ground);
-        // Fill the face against uphill columns where a modular wall follows a mountain shoulder.
-        for (var side : RaidLayout.Facing.values()) {
-            int xx = x + side.dx;
-            int zz = z + side.dz;
-            if (!opening && style != SnowRings.JAMB && layout.wall(xx, zz) != 0) {
-                top = Math.max(top, layout.ground(xx, zz) - 3);
-            }
-        }
         int height = (ring == 1 ? 7 : 9) + (pier ? 1 : 0);
+        int top = wallTop(layout, x, z) - height;
         for (int y = opening ? FLOOR + 5 : ground; y <= top + height; y++) {
             int course = y - top;
             BlockState block = course <= 2 || course == height || pier ? TUNNEL_RIB
@@ -141,6 +133,22 @@ final class SnowSurface {
             set(chunk, x, y, z, block);
         }
         set(chunk, x, top + height + 1, z, SNOW_LAYER);
+    }
+
+    static int wallTop(SnowLayout layout, int x, int z) {
+        int style = layout.wall(x, z);
+        boolean opening = style == SnowRings.PORTAL;
+        boolean pier = style == SnowRings.PIER || style == SnowRings.JAMB;
+        int top = opening ? FLOOR : Math.max(FLOOR, layout.ground(x, z));
+        // Fill the face against uphill columns where a modular wall follows a mountain shoulder.
+        for (var side : RaidLayout.Facing.values()) {
+            int xx = x + side.dx;
+            int zz = z + side.dz;
+            if (!opening && style != SnowRings.JAMB && layout.wall(xx, zz) != 0) {
+                top = Math.max(top, layout.ground(xx, zz) - 3);
+            }
+        }
+        return top + (layout.rings.wallRing(x, z) == 1 ? 7 : 9) + (pier ? 1 : 0);
     }
 
     private BlockState roadSurface(int x, int z, double grain) {

@@ -1,5 +1,7 @@
 package dev.craftov;
 
+import com.tacz.guns.entity.EntityKineticBullet;
+import dev.craftov.mixin.SentryRocketAccessor;
 import java.util.UUID;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -12,6 +14,8 @@ import net.minecraft.world.phys.Vec3;
 final class RaidExplosives {
     static final String LAUNCHED_TNT = "craftov_launched_tnt";
     private static final String BOMBER_EXPLOSIVE = "craftov_bomber_explosive";
+    private static final String SENTRY_ROCKET = "craftov_sentry_rocket";
+    static final float SENTRY_ROCKET_DAMAGE = 14.0F;
     private static final double GRAVITY = 0.04;
     private static final double DRAG = 0.98;
 
@@ -38,6 +42,18 @@ final class RaidExplosives {
     static UUID bomberOwner(Entity explosive) {
         return explosive != null && explosive.getPersistentData().hasUUID(BOMBER_EXPLOSIVE)
                 ? explosive.getPersistentData().getUUID(BOMBER_EXPLOSIVE) : null;
+    }
+
+    static void configureSentryRocket(EntityKineticBullet bullet) {
+        bullet.getPersistentData().putBoolean(SENTRY_ROCKET, true);
+        bullet.setShotDamageMultiplier(0);
+        var explosion = (SentryRocketAccessor) bullet;
+        explosion.craftov$setExplosionDamage(SENTRY_ROCKET_DAMAGE);
+        explosion.craftov$setExplosionDestroyBlock(false);
+    }
+
+    static boolean isSentryRocket(Entity entity) {
+        return entity != null && entity.getPersistentData().getBoolean(SENTRY_ROCKET);
     }
 
     static Arc lob(LivingEntity shooter, Vec3 target) {

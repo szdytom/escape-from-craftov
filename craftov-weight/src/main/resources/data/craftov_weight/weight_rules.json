@@ -14,6 +14,7 @@
   "items": {
     "default_grams": 250,
     "by_id": {
+      "craftov:ballistic_liner": 1500,
       "craftov:cinder_key": 90,
       "craftov:cold_load_core": 750,
       "craftov:field_document": 30,

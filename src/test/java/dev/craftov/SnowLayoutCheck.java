@@ -14,6 +14,8 @@ public final class SnowLayoutCheck {
                 new HashSet<RaidLayout.Point>());
         var compositions = new HashSet<List<Module>>();
         var potCounts = new HashSet<Integer>();
+        int[] eligibleSentryBuildings = new int[3];
+        int[] selectedSentryBuildings = new int[3];
         for (long i = -3; i < 128; i++) {
             long seed = i < 0 ? new long[]{42, 20261205, -314159265}[(int) i + 3]
                     : (i % 2 == 0 ? i : -i) * 0x9E3779B97F4A7C15L;
@@ -28,6 +30,8 @@ public final class SnowLayoutCheck {
                     seed, "Expected 35 distinct exterior modules and the laboratory shell");
             var connected = connectedRoads(snow, null);
             checkRings(snow, sites, seed, i < 0);
+            checkWallSentries(snow.rings, seed);
+            checkBuildingSentries(snow, sites, eligibleSentryBuildings, selectedSentryBuildings);
             for (int index = 0; index < sites.size(); index++) {
                 var site = sites.get(index);
                 var bounds = site.bounds();
@@ -85,12 +89,71 @@ public final class SnowLayoutCheck {
                         && snow.traps.equals(repeat.traps) && snow.outposts.equals(repeat.outposts)
                         && snow.features.equals(repeat.features)
                         && snow.rings.outer.equals(repeat.rings.outer) && snow.rings.inner.equals(repeat.rings.inner), seed, "Layout is not deterministic");
+                require(SnowArena.sentryBuildings(snow).equals(SnowArena.sentryBuildings(repeat)),
+                        seed, "Building sentry selection is not deterministic");
             }
         }
         require(stationPositions.stream().allMatch(positions -> positions.size() >= 4), 0, "Station location never varied");
         require(compositions.size() == 128, 0, "Laboratory composition did not vary");
         require(potCounts.size() > 10, 0, "Pot counts did not vary enough");
-        System.out.println("Validated 131 Frostfield layouts, region areas, ring portals, roads, laboratory corridors, metro, wildlife and loot.");
+        var sentryRates = new double[]{0.30, 0.50, 0.70};
+        for (int region = 0; region < sentryRates.length; region++) {
+            double observed = (double) selectedSentryBuildings[region] / eligibleSentryBuildings[region];
+            require(Math.abs(observed - sentryRates[region]) < 0.04, 0,
+                    "Unexpected building sentry rate in region " + (region + 1) + ": " + observed);
+        }
+        System.out.println("Validated 131 Frostfield layouts, ring portals, sentry lanes and building probabilities, roads, laboratory corridors, metro, wildlife and loot.");
+    }
+
+    private static void checkBuildingSentries(SnowLayout snow, List<Module> sites, int[] eligible, int[] selected) {
+        var safe = new HashSet<>(snow.extractions);
+        safe.add(snow.deployment);
+        snow.stations.forEach(station -> safe.add(station.headhouse()));
+        var buildings = new ArrayList<>(sites);
+        buildings.addAll(snow.rooms);
+        for (var module : buildings) {
+            if (safe.contains(module)) {
+                require(!module.model().supportsSentries(), snow.seed, "Safe building permits sentries: " + module.model());
+            } else {
+                require(module.model().supportsSentries(), snow.seed, "Building missing sentries: " + module.model());
+                eligible[snow.region(module.door().x(), module.door().z())]++;
+            }
+        }
+        var rolled = SnowArena.sentryBuildings(snow);
+        require(new HashSet<>(rolled).size() == rolled.size(), snow.seed, "Building selected more than once");
+        for (var module : rolled) {
+            require(!safe.contains(module), snow.seed, "Sentry selected at protected site " + module.model());
+            selected[snow.region(module.door().x(), module.door().z())]++;
+        }
+    }
+
+    private static void checkWallSentries(SnowRings rings, long seed) {
+        var plan = SnowWallSentries.plan(rings);
+        var wall = plan.posts().stream().filter(post -> post.tier() == CinderSentries.Tier.SNOW_WALL).toList();
+        var gates = plan.posts().stream().filter(post -> post.tier() == CinderSentries.Tier.SNOW_GATE).toList();
+        require(wall.size() >= 175 && wall.size() <= 190, seed, "Wrong ordinary sentry density: " + wall.size());
+        require(plan.markers().size() >= 350 && plan.markers().size() <= 380, seed, "Wrong parapet post spacing");
+        require(gates.size() == 8, seed, "Each inner gate needs two sentries");
+        require(plan.posts().stream().map(SnowWallSentries.Post::anchor).distinct().count() == plan.posts().size(),
+                seed, "Wall sentries share a mount");
+        for (var post : plan.posts()) {
+            var anchor = post.anchor();
+            var lane = post.lane();
+            require(rings.wallRing(anchor.x(), anchor.z()) == 2 && rings.wall(anchor.x(), anchor.z()) != SnowRings.PORTAL,
+                    seed, "Sentry mount is not on the inner wall " + anchor);
+            require(lane.contains(lane.x() + lane.nx() * 12, lane.z() + lane.nz() * 12)
+                            && !lane.contains(lane.x() - lane.nx() * 2, lane.z() - lane.nz() * 2)
+                            && !lane.contains(lane.x() + lane.nz() * (lane.halfWidth() + 1) + lane.nx() * 12,
+                                    lane.z() - lane.nx() * (lane.halfWidth() + 1) + lane.nz() * 12),
+                    seed, "Sentry acquired a target outside its lane " + anchor);
+        }
+        for (var gate : rings.gates.stream().filter(value -> value.ring() == 2).toList()) {
+            var exterior = gate.approach(true);
+            var interior = gate.approach(false);
+            require(gates.stream().filter(post -> post.lane().contains(exterior.x() + 0.5, exterior.z() + 0.5)).count() == 1
+                            && gates.stream().filter(post -> post.lane().contains(interior.x() + 0.5, interior.z() + 0.5)).count() == 1,
+                    seed, "Gate sentry must cover each approach independently");
+        }
     }
 
     private static void checkLandscape(SnowLayout snow, long seed, boolean checkAllRidgeColumns) {

@@ -65,6 +65,14 @@ public final class Craftov {
             () -> new Item(new Item.Properties().fireResistant()));
     static final DeferredHolder<Item, Item> COLD_LOAD_CORE = ITEMS.register("cold_load_core",
             () -> new Item(new Item.Properties()));
+    static final DeferredHolder<Item, Item> BALLISTIC_LINER = ITEMS.register("ballistic_liner",
+            () -> new RaidRewards.Liner(new Item.Properties().stacksTo(1)));
+    static final DeferredHolder<Item, Item> SENTRY_BYPASS = ITEMS.register("sentry_bypass",
+            () -> new Item(new Item.Properties().stacksTo(4)));
+    static final DeferredHolder<Item, Item> SNOW_REQUISITION = ITEMS.register("snow_requisition",
+            () -> new RaidRewards.Voucher(new Item.Properties().stacksTo(1), true));
+    static final DeferredHolder<Item, Item> CINDER_REQUISITION = ITEMS.register("cinder_requisition",
+            () -> new RaidRewards.Voucher(new Item.Properties().stacksTo(1), false));
     static final DeferredHolder<Item, StorageDisk> SMALL_STORAGE_DISK = ITEMS.register("27_slot_storage_disk",
             () -> new StorageDisk(StorageDisk.SMALL_SLOTS, Rarity.UNCOMMON));
     static final DeferredHolder<Item, StorageDisk> LARGE_STORAGE_DISK = ITEMS.register("54_slot_storage_disk",
@@ -115,6 +123,7 @@ public final class Craftov {
         bus.addListener(game::attack);
         bus.addListener(game::leftClick);
         bus.addListener(game::useItem);
+        bus.addListener(game::ballisticLiner);
         bus.addListener(game::useItemStart);
         bus.addListener(game::swapHands);
         bus.addListener(game::heal);

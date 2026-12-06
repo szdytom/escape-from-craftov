@@ -41,6 +41,7 @@ final class FieldOperations {
     private final RaidConfig.District district;
     private final Set<String> pending;
     private final ServiceBridge serviceBridge;
+    private final SnowArena snow;
     private final Map<BlockPos, Target> targets = new LinkedHashMap<>();
     private final List<RaidMap.Site> objectiveSites = new ArrayList<>();
     private final Set<BlockPos> used = new HashSet<>();
@@ -49,7 +50,7 @@ final class FieldOperations {
     private boolean eastBreach;
 
     FieldOperations(ServerLevel level, ArenaWorld.Site site, RaidConfig.District district, Set<String> pending,
-                    RaidDestination destination, long seed, ServiceBridge serviceBridge) {
+                    RaidDestination destination, long seed, ServiceBridge serviceBridge, SnowArena snow) {
         this.level = level;
         this.layout = site.layout();
         this.district = district;
@@ -57,8 +58,10 @@ final class FieldOperations {
         this.destination = destination;
         this.seed = seed;
         this.serviceBridge = serviceBridge;
+        this.snow = snow;
         if (destination == RaidDestination.YARD) yard();
         else if (destination == RaidDestination.CINDER) cinder(site.wardenCache());
+        else snow();
     }
 
     private void yard() {
@@ -105,6 +108,11 @@ final class FieldOperations {
 
     private void cinder(BlockPos wardenCache) {
         take("survey_notes", near(cinderBuilding("basalt_survey", Role.SERVICE)));
+        if (pending("cinder_freight")) {
+            var keep = layout.high();
+            place(keep.at(keep.size().width() - 4, keep.size().depth() - 4),
+                    new Target("cinder_freight_check", "cinder_freight_check", Action.RECORD, ""));
+        }
         take("cinder_freight", inside(layout.high()));
         take("cold_package", "hot_return", near(layout.start()), "cold_package");
         deliver("hot_return", near(cinderBuilding("ash_kilns", Role.SERVICE)), "cold_package");
@@ -112,6 +120,8 @@ final class FieldOperations {
         take("belfry_clock", belfry.at(belfry.size().width() / 2, 8));
         var dock = cinderBuilding("obsidian_docks", Role.FREIGHT);
         take("dock_log", dock.at(dock.size().width() / 2, 9));
+        record("cinder_dispatch_record", dock.at(4, 5));
+        take(Operations.CINDER_DISPATCH, dock.at(dock.size().width() - 5, 13));
         if (pending(Operations.CINDER_SUPPLY_ORDER) && wardenCache != null) {
             objectiveSites.add(marker(wardenCache.getX(), wardenCache.getZ(), Operations.CINDER_SUPPLY_ORDER));
         }
@@ -119,6 +129,23 @@ final class FieldOperations {
             layout.crossings().stream().filter(this::westRiverSentryBridge).forEach(crossing ->
                     objectiveSites.add(marker((crossing.west().x() + crossing.east().x()) / 2,
                             crossing.west().z(), Operations.CINDER_BRIDGE_SENTRIES)));
+        }
+    }
+
+    private void snow() {
+        if (pending(Operations.METRO_REPAIR)) {
+            setTarget(snow.questPoint(SnowLayout.Model.SNOWPLOW),
+                    new Target("snow_stair_kit", Operations.METRO_REPAIR, Action.TAKE, "snow_stair_kit"));
+            setTarget(snow.metroConsole(), new Target(Operations.METRO_REPAIR, Operations.METRO_REPAIR,
+                    Action.DELIVER, "snow_stair_kit"));
+        }
+        if (pending(Operations.SNOW_SUPPLY)) {
+            setTarget(snow.questPoint(SnowLayout.Model.CRAWLER_SHOP),
+                    new Target(Operations.SNOW_SUPPLY, Operations.SNOW_SUPPLY, Action.TAKE, Operations.SNOW_SUPPLY));
+        }
+        if (pending(Operations.SNOW_SAMPLES)) {
+            setTarget(snow.questPoint(SnowLayout.Model.COLD),
+                    new Target(Operations.SNOW_SAMPLES, Operations.SNOW_SAMPLES, Action.TAKE, Operations.SNOW_SAMPLES));
         }
     }
 
@@ -245,6 +272,10 @@ final class FieldOperations {
         switch (target.action) {
             case RECORD -> completed.add(target.objective);
             case TAKE -> {
+                if (target.document.equals("cinder_freight") && !completed.contains("cinder_freight_check")) {
+                    player.sendSystemMessage(Component.translatable("quest.craftov.cinder_freight_check_needed"));
+                    return true;
+                }
                 if (!player.getInventory().add(document(target.document, seed))) {
                     player.sendSystemMessage(Component.translatable("quest.craftov.inventory_full"));
                     return true;
@@ -260,6 +291,9 @@ final class FieldOperations {
                 if (target.objective.equals("bridge_repair")) {
                     serviceBridge.repair(level);
                     feedback = Component.translatable("quest.craftov.bridge_repaired");
+                } else if (target.objective.equals(Operations.METRO_REPAIR)) {
+                    snow.repairMetro(level);
+                    feedback = Component.translatable("quest.craftov.snow_metro_repaired");
                 }
                 completed.add(target.objective);
             }
@@ -353,7 +387,8 @@ final class FieldOperations {
 
     Map<String, Integer> extract(List<Recovery> recoveries) {
         var earned = new LinkedHashMap<>(countedKills);
-        completed.forEach(id -> earned.put(id, 1));
+        completed.stream().filter(id -> !id.equals("cinder_dispatch_record") && !id.equals("cinder_freight_check"))
+                .forEach(id -> earned.put(id, 1));
         if (destination == RaidDestination.YARD && pending("yard_extract")) earned.put("yard_extract", 1);
         boolean east = recoveries.stream().anyMatch(Recovery::east);
         if (east && eastBreach) earned.put("east_breach", 1);
@@ -365,7 +400,13 @@ final class FieldOperations {
                     CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.remove(DESERT_EAGLE_RAID));
                 } else if (isDocument(stack)) {
                     String id = documentId(stack);
-                    if (pending(id) && (recovery.east() || !id.equals("cinder_freight"))) earned.put(id, 1);
+                    boolean needsEast = id.equals("cinder_freight") || id.equals(Operations.SNOW_SAMPLES);
+                    boolean dispatch = id.equals(Operations.CINDER_DISPATCH);
+                    if (pending(id) && (!needsEast || recovery.east())
+                            && (!dispatch || completed.contains("cinder_dispatch_record"))) {
+                        earned.put(id, 1);
+                        if (dispatch) earned.put("cinder_dispatch_record", 1);
+                    }
                     stack.setCount(0);
                 }
             }

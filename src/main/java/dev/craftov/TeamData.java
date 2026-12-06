@@ -130,6 +130,15 @@ final class TeamData extends SavedData {
         state.arenaDirty = root.getBoolean("arenaDirty");
         state.cinderUnlocked = root.getBoolean("cinderUnlocked");
         state.snowExtracted = root.getBoolean("snowExtracted");
+        if (state.objective(null, "cinder_freight") > 0
+                && !Operations.complete(state, Operations.CINDER_DISPATCH)) {
+            state.objective(null, "cinder_dispatch_record", 1);
+            state.objective(null, Operations.CINDER_DISPATCH, 1);
+        }
+        if (state.snowExtracted && !root.getBoolean("snowMetroProgress")
+                && Operations.complete(state, Operations.FINAL)) {
+            state.objective(null, Operations.METRO_REPAIR, 1);
+        }
         if (root.contains("legacyVendorTier", Tag.TAG_INT)) {
             state.legacyVendorTier = Math.clamp(root.getInt("legacyVendorTier"), 0, Operations.VENDOR_MILESTONES.size());
         } else {
@@ -220,6 +229,7 @@ final class TeamData extends SavedData {
         root.putBoolean("arenaDirty", arenaDirty);
         root.putBoolean("cinderUnlocked", cinderUnlocked);
         root.putBoolean("snowExtracted", snowExtracted);
+        root.putBoolean("snowMetroProgress", true);
         var recipes = new ListTag();
         learnedRecipes.forEach(id -> recipes.add(StringTag.valueOf(id)));
         root.put("learnedRecipes", recipes);

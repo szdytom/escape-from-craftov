@@ -1,5 +1,6 @@
 package dev.craftov;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -62,6 +63,7 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
     enum Kind { ITEM, GUN, AMMO, POTION, ATTACHMENT }
     enum TradeGate {
         NONE, CINDER_UNLOCKED, SNOW_EXTRACTED,
+        SNOW_SUPPLY(Operations.SNOW_SUPPLY, 0),
         AMMO_REPLICATION(Operations.AMMO_REPLICATION, 0),
         DESERT_EAGLE_REPLICATION(Operations.DESERT_EAGLE_REPLICATION, 0),
         UZI("old_guns", 1), MP5A5("bridge_plates", 1), M1897("yard_m1897", 1), M870("yard_m870", 1),
@@ -417,7 +419,7 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
                     && size.getY() > 3 && size.getY() <= maxHeight, "Incorrect dimensions for " + structure);
             var loot = modulePoints(module, "loot", size, structure);
             var posts = modulePoints(module, "posts", size, structure);
-            var sentryMounts = sentryMounts(module, size, structure);
+            var sentryMounts = sentryMounts(module.getAsJsonArray("sentry_mounts"), size, structure);
             require(role == RaidLayout.Role.EXIT || !loot.isEmpty(), "Missing loot positions: " + structure);
             int requiredPosts = switch (role) {
                 case START, EXIT -> 0;
@@ -444,10 +446,10 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
         return Map.copyOf(modules);
     }
 
-    private static List<CinderSentries.Mount> sentryMounts(JsonObject module, Vec3i size, ResourceLocation structure) {
-        if (!module.has("sentry_mounts")) return List.of();
+    static List<CinderSentries.Mount> sentryMounts(JsonArray entries, Vec3i size, ResourceLocation structure) {
+        if (entries == null) return List.of();
         var mounts = new ArrayList<CinderSentries.Mount>();
-        for (var value : module.getAsJsonArray("sentry_mounts")) {
+        for (var value : entries) {
             var mount = value.getAsJsonObject();
             var offset = pos(mount.get("pos"));
             var facing = Direction.byName(str(mount, "facing"));

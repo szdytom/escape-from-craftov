@@ -67,6 +67,31 @@ final class TraderStock {
         return offers;
     }
 
+    static MerchantOffers snow(TeamData team, long seed, int squad) {
+        var offers = new MerchantOffers();
+        int stock = (squad + 2) / 2;
+        offers.add(snowAmmo("45acp", 32, 4, stock));
+        offers.add(snowAmmo("762x39", 24, 5, stock));
+        offers.add(snowAmmo("556x45", 36, 6, stock));
+        offers.add(snowAmmo("30_06", 8, 4, stock));
+        offers.add(ironOffer(new RaidConfig.Stack(RaidConfig.Kind.POTION,
+                ResourceLocation.withDefaultNamespace("strong_healing"), 2).create(), 2));
+        var random = RandomSource.create(seed);
+        if (Operations.complete(team, Operations.SNOW_SUPPLY)) {
+            offers.add(snowAmmo("58x42", 24, 6, stock));
+            List<Offer> rotating = List.of(attachment("muzzle_silencer_knight_qd", 10), attachment("scope_lpvo_1_6", 12));
+            offers.add(rotating.get(random.nextInt(rotating.size())).create());
+        } else {
+            offers.add(ATTACHMENTS.get(random.nextInt(ATTACHMENTS.size())).create());
+        }
+        return offers;
+    }
+
+    private static MerchantOffer snowAmmo(String path, int count, int iron, int stock) {
+        return new Offer(stack(RaidConfig.Kind.AMMO, "tacz:" + path, count),
+                new ItemCost(Items.IRON_INGOT, iron), 0, stock).create();
+    }
+
     static int resalePrice(ItemStack stack, int fallback) {
         for (var offer : FIXED_OFFERS) {
             if (offer.item.matches(stack)) return offer.resale;

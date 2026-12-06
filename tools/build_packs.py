@@ -726,6 +726,7 @@ def loot_table(entries, rolls, extra_pools):
 
 
 def sentry_loot(gameplay):
+    clock = loot_table([("clock", 1, 1)], 1, ())["pools"][0]
     for name, materials in (
         ("salvage", (("iron_ingot", 2), ("redstone", 2), ("copper_ingot", 1))),
         ("blast_salvage", (("iron_ingot", 1), ("redstone", 1))),
@@ -733,8 +734,12 @@ def sentry_loot(gameplay):
         gameplay[f"data/craftov/loot_table/sentry/{name}.json"] = {
             "type": "minecraft:entity",
             "pools": [loot_table([(material, 1, count)], 1, ())["pools"][0]
-                      for material, count in (*materials, ("clock", 1))],
+                      for material, count in materials] + [clock],
         }
+    gameplay["data/craftov/loot_table/sentry/snow_wall.json"] = {
+        "type": "minecraft:entity",
+        "pools": [loot_table([("iron_nugget", 1, 4), ("redstone", 1, 1)], 1, ())["pools"][0], clock],
+    }
 
 
 def sentry_loadouts(gameplay):
@@ -746,6 +751,13 @@ def sentry_loadouts(gameplay):
         "building_vector": ("vector45", 30),
         "building_g36k": ("g36k", 30),
         "building_m4": ("m4a1", 30),
+        "snow_mp5": ("hk_mp5a5", 24),
+        "snow_mk18": ("mk18", 30),
+        "snow_qbz": ("qbz_191", 30),
+        "snow_pkm": ("pkm", 30),
+        "snow_wall": ("hk_mp5a5", 25),
+        "snow_gate": ("mk18", 24),
+        "snow_rpg": ("rpg7", 24),
     }
     for name, (gun_id, distance) in presets.items():
         gameplay[f"data/craftov/sentry_loadouts/{name}.json"] = {
@@ -1254,6 +1266,9 @@ def build(destination, world_preset=None):
                 trade("AMMO", "tacz:308", 18, 6300, 170, gate="SNOW_EXTRACTED"),
                 trade("AMMO", "tacz:762x54", 12, 4800, 160, gate="SNOW_EXTRACTED"),
                 trade("AMMO", "tacz:338", 6, 4800, 260, gate="SNOW_EXTRACTED"),
+                trade("AMMO", "tacz:58x42", 24, 5400, 125, gate="SNOW_SUPPLY"),
+                trade("GUN", "tacz:spr15hb", 1, 34000, 10500, gate="SNOW_SUPPLY"),
+                trade("ITEM", "craftov:ballistic_liner", 1, 8100, 2000, gate="SNOW_SUPPLY"),
             ],
         },
         "sell": {
@@ -1300,6 +1315,7 @@ def build(destination, world_preset=None):
             "tacz:scope_hamr": 3000, "tacz:grip_cobra": 900, "tacz:laser_compact": 1100,
             "tacz:stock_heavy_ctr": 1700, "tacz:extended_mag_2": 3000, "tacz:light_extended_mag_2": 1600,
             "tacz:shotgun_extended_mag_1": 900, "tacz:muzzle_choke_sg": 1100,
+            "tacz:scope_lpvo_1_6": 3400, "tacz:muzzle_silencer_knight_qd": 3200,
         },
         "gun_sell": {"tacz:" + name: price for name, price in {
             "m9a4": 1050, "p320": 1350, "m1911": 1250, "deagle": 2800, "timeless50": 3000,
@@ -1310,7 +1326,7 @@ def build(destination, world_preset=None):
             "kar98": 6300, "svd": 8500, "ai_awp": 10400, "mk14": 9100, "scar_mk20": 9800,
             "rpk": 8800, "m249": 10100, "fn_evolys": 10900,
             "mk18": 12000, "hk_mk23": 2600, "fn_fal": 13000, "aa12": 11000, "mrad": 17000,
-            "pkm": 24300, "rpg7": 18000,
+            "pkm": 24300, "rpg7": 18000, "qbz_191": 11500, "spr15hb": 10500, "hk_g3": 14300, "hcar": 19500,
         }.items()},
         "loot": yard_loot,
         "enemies": [

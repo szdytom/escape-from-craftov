@@ -7,6 +7,18 @@
   },
   "recipes": [
     {
+      "id": "sentry_bypass",
+      "station": "WORKBENCH",
+      "output": {"kind": "ITEM", "id": "craftov:sentry_bypass", "count": 1},
+      "inputs": [
+        {"kind": "ITEM", "id": "minecraft:iron_ingot", "count": 3},
+        {"kind": "ITEM", "id": "minecraft:copper_ingot", "count": 1},
+        {"kind": "ITEM", "id": "minecraft:redstone", "count": 2}
+      ],
+      "source": "REWARD",
+      "requires": "snow_supply_order"
+    },
+    {
       "id": "ammo_9mm",
       "station": "WORKBENCH",
       "output": {"kind": "AMMO", "id": "tacz:9mm", "count": 24},

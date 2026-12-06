@@ -9,6 +9,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 
 public final class CinderSentries {
@@ -21,7 +22,15 @@ public final class CinderSentries {
     enum Tier {
         FREIGHT(10, 12, 24, 1.0, List.of("building_uzi", "building_mp5")),
         BONDED(13, 15, 30, 1.35, List.of("building_vector", "building_g36k")),
-        CITADEL(15, 17, 30, 1.35, List.of("building_m4"));
+        CITADEL(15, 17, 30, 1.35, List.of("building_m4")),
+        SNOW_PATROL(8, 10, 24, 1.0, List.of("snow_mp5")),
+        SNOW_SUPPLY(13, 16, 30, 1.2, List.of("snow_mk18")),
+        SNOW_RESEARCH(15, 19, 30, 1.35, List.of("snow_qbz")),
+        SNOW_ELITE(15, 19, 30, 1.35, List.of("snow_pkm")),
+        SNOW_WALL(6, 9, 25, 1.0, List.of("snow_wall")),
+        SNOW_GATE(9, 12, 24, 1.0, List.of("snow_gate")),
+        SNOW_MACHINE_GUN(14, 18, 30, 0.95, List.of("snow_pkm")),
+        SNOW_ROCKET(0, 0, 24, 1.0, List.of("snow_rpg"));
 
         final double farDps;
         final double nearDps;
@@ -76,13 +85,77 @@ public final class CinderSentries {
                     ? RaidLayout.Rect.between(building.at(0, 0),
                             building.at(building.size().width() - 1, building.size().depth() / 2))
                     : building.bounds();
-            var defense = new CompoundTag();
-            defense.putByte("Tier", (byte) tier.ordinal());
-            defense.putByte("Facing", (byte) mount.facing().get2DDataValue());
-            defense.putIntArray("Bounds", new int[] {bounds.minX(), bounds.minZ(), bounds.maxX(), bounds.maxZ()});
             RaidSentries.place(level, mount.offset(), Direction.UP, mount.facing().toYRot(), loadout,
-                    turret -> turret.getPersistentData().put(DEFENSE, defense));
+                    turret -> configure(turret, tier, mount.facing(), bounds));
         }
+    }
+
+    static void configure(TurretEntity turret, Tier tier, Direction facing, RaidLayout.Rect bounds) {
+        var defense = new CompoundTag();
+        defense.putByte("Tier", (byte) tier.ordinal());
+        defense.putByte("Facing", (byte) facing.get2DDataValue());
+        defense.putIntArray("Bounds", new int[] {bounds.minX(), bounds.minZ(), bounds.maxX(), bounds.maxZ()});
+        turret.getPersistentData().put(DEFENSE, defense);
+        if (tier.ordinal() < Tier.SNOW_PATROL.ordinal()) return;
+        var maximum = turret.getAttribute(Attributes.MAX_HEALTH);
+        maximum.setBaseValue(snowHealth(turret, maximum.getBaseValue()));
+        turret.setHealth(turret.getMaxHealth());
+        if (tier == Tier.SNOW_ROCKET) turret.getPersistentData().putInt("craftov_rockets", 3);
+    }
+
+    public static double snowHealth(TurretEntity turret, double defaultHealth) {
+        var tier = tier(turret);
+        if (tier == null) return defaultHealth;
+        return switch (tier) {
+            case SNOW_PATROL -> 54;
+            case SNOW_SUPPLY -> 88;
+            case SNOW_RESEARCH -> 108;
+            case SNOW_ELITE -> 200;
+            case SNOW_WALL -> 54;
+            case SNOW_GATE -> 76;
+            case SNOW_MACHINE_GUN -> 128;
+            case SNOW_ROCKET -> 84;
+            default -> defaultHealth;
+        };
+    }
+
+    static void configureWall(TurretEntity turret, Tier tier, Direction facing, SnowWallSentries.Lane lane) {
+        configure(turret, tier, facing, RaidLayout.Rect.between(
+                new RaidLayout.Point(turret.getBlockX(), turret.getBlockZ()),
+                new RaidLayout.Point(turret.getBlockX(), turret.getBlockZ())).expand(tier.range));
+        var defense = turret.getPersistentData().getCompound(DEFENSE);
+        defense.put("Lane", lane.save());
+    }
+
+    static boolean wallSalvage(TurretEntity turret) {
+        return tier(turret) == Tier.SNOW_WALL;
+    }
+
+    static boolean lightSnowSalvage(TurretEntity turret) {
+        var tier = tier(turret);
+        return tier == Tier.SNOW_PATROL || tier == Tier.SNOW_SUPPLY || tier == Tier.SNOW_RESEARCH;
+    }
+
+    public static boolean rocket(TurretEntity turret) {
+        return tier(turret) == Tier.SNOW_ROCKET;
+    }
+
+    public static int rockets(TurretEntity turret) {
+        return turret.getPersistentData().getInt("craftov_rockets");
+    }
+
+    static void spendRocket(TurretEntity turret) {
+        turret.getPersistentData().putInt("craftov_rockets", Math.max(0, rockets(turret) - 1));
+    }
+
+    public static boolean paused(TurretEntity turret) {
+        return turret.getPersistentData().getLong("craftov_sentry_paused_until") > turret.level().getGameTime();
+    }
+
+    static boolean pause(TurretEntity turret) {
+        if (!isBuildingSentry(turret) || paused(turret)) return false;
+        turret.getPersistentData().putLong("craftov_sentry_paused_until", turret.level().getGameTime() + 120);
+        return true;
     }
 
     public static boolean isBuildingSentry(TurretEntity turret) {
@@ -105,10 +178,17 @@ public final class CinderSentries {
         if (!(target instanceof Player) || turret.getAttachFace() != Direction.UP) return false;
 
         var defense = turret.getPersistentData().getCompound(DEFENSE);
+        var tier = tier(turret);
+        if (defense.contains("Lane")) {
+            return SnowWallSentries.Lane.contains(defense.getCompound("Lane"), target.getX(), target.getZ())
+                    && target.getY() - turret.getY() >= -13 && target.getY() - turret.getY() <= 4;
+        }
+        if (tier == Tier.SNOW_ROCKET && target.distanceToSqr(turret) < 8 * 8) return false;
         int[] bounds = defense.getIntArray("Bounds");
         double x = target.getX();
         double z = target.getZ();
         if (bounds.length != 4 || x < bounds[0] || z < bounds[1] || x >= bounds[2] || z >= bounds[3]) return false;
+        if (tier.ordinal() >= Tier.SNOW_PATROL.ordinal() && Math.abs(target.getY() - turret.getY()) > 5) return false;
 
         double dx = x - turret.getX();
         double dz = z - turret.getZ();

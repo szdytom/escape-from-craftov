@@ -30,6 +30,7 @@ public final class QuestProgressionCheck {
         Bootstrap.bootStrap();
         int states = checkReachableStates();
         checkCinderSideQuests();
+        checkFrostfieldMainline();
         checkAmmoReplicationBranch();
         checkOldSave();
         checkOrnamentTutorial();
@@ -281,12 +282,50 @@ public final class QuestProgressionCheck {
         require(Operations.complete(reloaded, tutorial, null), "The TNT tutorial must persist after completion");
     }
 
+    private static void checkFrostfieldMainline() {
+        var team = new TeamData();
+        finishWithPrerequisites(team, Operations.order(Operations.ARMORY));
+        finishWithPrerequisites(team, Operations.order("cinder_survey"));
+        require(!Operations.ready(team, Operations.order(Operations.FINAL), null), "The fortress requires dispatch");
+        var dispatch = Operations.order(Operations.CINDER_DISPATCH);
+        team.objective(null, dispatch.objectives().getFirst().id(), 1);
+        require(!Operations.ready(team, Operations.order(Operations.FINAL), null), "The dispatch record must be extracted");
+        finish(team, dispatch);
+        require(Operations.ready(team, Operations.order(Operations.FINAL), null), "Dispatch unlocks the fortress");
+        finish(team, Operations.order(Operations.FINAL));
+        require(Operations.ready(team, Operations.order(Operations.METRO_REPAIR), null)
+                        && !Operations.ready(team, Operations.order(Operations.SNOW_SUPPLY), null),
+                "Frostfield begins with the lakeside repair");
+        finish(team, Operations.order(Operations.METRO_REPAIR));
+        require(Operations.ready(team, Operations.order(Operations.SNOW_SUPPLY), null)
+                        && !Operations.ready(team, Operations.order(Operations.SNOW_SAMPLES), null),
+                "The repair opens the supply run");
+        finish(team, Operations.order(Operations.SNOW_SUPPLY));
+        require(Operations.ready(team, Operations.order(Operations.SNOW_SAMPLES), null),
+                "The supply run opens the core sampling assignment");
+
+        var legacy = new TeamData();
+        finishWithPrerequisites(legacy, Operations.order(Operations.ARMORY));
+        finishWithPrerequisites(legacy, Operations.order("cinder_survey"));
+        finish(legacy, Operations.order(Operations.FINAL));
+        legacy.snowExtracted = true;
+        var tag = legacy.save(new CompoundTag(), RegistryAccess.EMPTY);
+        tag.remove("snowMetroProgress");
+        var migrated = TeamData.load(tag, RegistryAccess.EMPTY);
+        require(Operations.complete(migrated, Operations.CINDER_DISPATCH)
+                        && Operations.complete(migrated, Operations.METRO_REPAIR)
+                        && Operations.ready(migrated, Operations.order(Operations.SNOW_SUPPLY), null),
+                "Existing Frostfield teams retain travel access and can continue the new mainline");
+    }
+
     private static void checkShopUnlocksAndMigration() throws IOException {
         var vendors = readResource("craftov/district_rules.json").getAsJsonObject("vendors");
         var gated = vendors.entrySet().stream().flatMap(entry -> entry.getValue().getAsJsonArray().asList().stream())
                 .map(entry -> trade(entry.getAsJsonObject())).filter(offer -> offer.gate().quest != null).toList();
-        require(gated.size() == 22 && gated.stream().map(offer -> offer.gate().quest).distinct().count() == gated.size(),
-                "Every quest-gated offer must have a distinct quest");
+        var frostfield = gated.stream().filter(offer -> offer.gate() == RaidConfig.TradeGate.SNOW_SUPPLY).toList();
+        require(frostfield.size() == 3 && gated.size() == 25
+                        && gated.stream().map(offer -> offer.gate().quest).distinct().count() == 23,
+                "The Frostfield supply order must unlock the three new offers together");
         var longLoad = offer("quartermaster", "craftov_weight:long_load_boost");
         var repair = Operations.order(Operations.REPAIR_GUN);
         require(repair.sideBranch() && repair.dependencies().equals(List.of("old_guns"))
@@ -305,8 +344,9 @@ public final class QuestProgressionCheck {
         for (var offer : gated) {
             var team = new TeamData();
             finish(team, Operations.order(offer.gate().quest));
-            require(gated.stream().filter(TradePrices.Availability.from(team)::unlocked).toList().equals(List.of(offer)),
-                    "Completing a supply quest must unlock only " + offer.stack().id());
+            var expected = offer.gate() == RaidConfig.TradeGate.SNOW_SUPPLY ? frostfield : List.of(offer);
+            require(gated.stream().filter(TradePrices.Availability.from(team)::unlocked).toList().equals(expected),
+                    "Completing a supply quest must unlock its configured offers for " + offer.stack().id());
         }
 
         var old = new TeamData();
@@ -573,7 +613,8 @@ public final class QuestProgressionCheck {
         finish(team, third, player);
         require(Operations.carryTrainingBonusGrams(team, player) == 25_000, "Load III must grant 25 kg total");
         require(!Operations.ready(team, fourth, player), "Load IV must wait for Frostfield");
-        for (String id : List.of("first_manifest", Operations.ARMORY, "cinder_survey", Operations.FINAL)) {
+        for (String id : List.of("first_manifest", Operations.ARMORY, "cinder_survey", Operations.CINDER_DISPATCH,
+                Operations.FINAL)) {
             finish(team, Operations.order(id));
         }
         require(Operations.ready(team, fourth, player), "Load IV must open after Frostfield unlocks");

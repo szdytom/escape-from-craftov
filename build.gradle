@@ -116,6 +116,8 @@ dependencies {
     implementation 'maven.modrinth:refined-storage:lHHiI26k'
     runtimeOnly 'maven.modrinth:appleskin:uAKA6Laj'
     testImplementation 'com.google.code.gson:gson:2.10.1'
+    testRuntimeOnly 'maven.modrinth:smartbrainlib:O5EpeqI3'
+    testRuntimeOnly 'maven.modrinth:geckolib:nxAPSFAR'
 }
 
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
@@ -244,7 +246,7 @@ def buildDatapacks = tasks.register('buildDatapacks', Exec) {
             'tools/development_structures.py', 'tools/yard_architecture.py', 'tools/snow_structures.py',
             'tools/frostfield_buildings.py', 'tools/frostfield_industrial.py', 'tools/frostfield_research.py',
             'tools/frostfield_dimensions.json', 'tools/frostfield_lab.py', 'tools/frostfield_transport.py',
-            'tools/frostfield_sites.py',
+            'tools/frostfield_sites.py', 'tools/frostfield_sentries.py',
             'tools/manufacturing.json', 'tools/npc_value_loot.json'
     inputs.dir 'tools/cover_templates'
     outputs.files(datapacks.map { it.file('craftov_world.zip') }, datapacks.map { it.file('craftov_gameplay.zip') })

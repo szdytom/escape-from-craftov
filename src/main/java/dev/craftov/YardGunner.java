@@ -299,25 +299,26 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
             inventory.addItem(stack);
         }
         setDropChance(EquipmentSlot.OFFHAND, 0);
-        equipArmor(profile.armor());
+        equipArmor(profile.armor(), profile.health());
         if (weapon instanceof RaidConfig.Gun) IGunOperator.fromLivingEntity(this).draw(this::getMainHandItem);
     }
 
-    private void equipArmor(int armor) {
+    private void equipArmor(int armor, int health) {
         boolean iron = armor == 2;
+        boolean snowHeavy = duty.snow() && iron && health >= 36;
         switch (duty) {
             case BRIDGE_GUARD, FURNACE_WARDEN, WARDEN_ESCORT ->
                     setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.CHAINMAIL_HELMET));
             case BOMBER -> setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.GOLDEN_HELMET));
             default -> {
-                if (armor > 0 && getRandom().nextInt(100) < 50) {
+                if (armor > 0 && (snowHeavy || getRandom().nextInt(100) < 50)) {
                     setItemSlot(EquipmentSlot.HEAD, new ItemStack(iron ? Items.IRON_HELMET : Items.LEATHER_HELMET));
                 }
             }
         }
         if (armor == 0) return;
         setItemSlot(EquipmentSlot.CHEST, new ItemStack(iron ? Items.IRON_CHESTPLATE : Items.LEATHER_CHESTPLATE));
-        if (getRandom().nextInt(100) < 30) {
+        if (snowHeavy || getRandom().nextInt(100) < 30) {
             setItemSlot(EquipmentSlot.LEGS, new ItemStack(iron ? Items.IRON_LEGGINGS : Items.LEATHER_LEGGINGS));
         }
         if (getRandom().nextInt(100) < 30) {
@@ -1786,8 +1787,18 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
             int legacyRpm = data.getRoundsPerMinute(gun.legacyFireMode());
             long legacyInterval = interval * data.getRoundsPerMinute(gun.fireMode()) / legacyRpm;
             var burst = automaticBurst(gun, index);
+            double budget = legacyDamageRatio(index, gun, distanceTo(target));
+            if (duty.snow()) {
+                budget *= switch (gun.item().id().getPath()) {
+                    case "hk_mp5a5" -> 0.83;
+                    case "mk18" -> 0.76;
+                    case "qbz_191" -> 0.94;
+                    case "pkm" -> 0.86;
+                    default -> 1.0;
+                };
+            }
             var plan = GunnerFire.magazinePlan(gun.magazine(), interval, burst, legacyInterval, tactics.shotInterval,
-                    tactics.burst, tactics.reload, legacyDamageRatio(index, gun, distanceTo(target)));
+                    tactics.burst, tactics.reload, budget);
             var result = fireAutomatic(operator, index, target, aim, now, interval, burst, plan.directShare(),
                     plan.directLimit());
             if (result == ShootResult.NO_AMMO) {

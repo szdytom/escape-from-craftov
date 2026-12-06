@@ -30,6 +30,7 @@ final class RaidSentries {
     private static final String BLAST_BREACH = "craftov_sentry_blast_breach";
     private static final ResourceKey<LootTable> SALVAGE = lootTable("sentry/salvage");
     private static final ResourceKey<LootTable> BLAST_SALVAGE = lootTable("sentry/blast_salvage");
+    private static final ResourceKey<LootTable> WALL_SALVAGE = lootTable("sentry/snow_wall");
 
     static void placeBridge(ServerLevel level, RaidLayout.Layout layout, CinderBridge bridge) {
         var loadout = Craftov.id(bridge.deep(layout) ? "bridge_vector" : "bridge_uzi");
@@ -82,7 +83,8 @@ final class RaidSentries {
 
     static List<ItemStack> loot(ServerLevel level, TurretEntity turret, LivingDropsEvent event,
                                 RaidConfig.Rules rules) {
-        var table = turret.getPersistentData().getBoolean(BLAST_BREACH) ? BLAST_SALVAGE : SALVAGE;
+        var table = CinderSentries.wallSalvage(turret) ? WALL_SALVAGE
+                : turret.getPersistentData().getBoolean(BLAST_BREACH) ? BLAST_SALVAGE : SALVAGE;
         var source = event.getSource();
         var context = new LootParams.Builder(level)
                 .withParameter(LootContextParams.THIS_ENTITY, turret)
@@ -93,6 +95,7 @@ final class RaidSentries {
                 .create(LootContextParamSets.ENTITY);
         var loot = new ArrayList<ItemStack>(level.getServer().reloadableRegistries().getLootTable(table)
                 .getRandomItems(context));
+        if (CinderSentries.wallSalvage(turret)) return loot;
 
         var weapon = turret.getGunStack().copy();
         if (weapon.isEmpty()) {
@@ -105,6 +108,16 @@ final class RaidSentries {
         if (gun == null) return loot;
 
         var random = turret.getRandom();
+        if (CinderSentries.lightSnowSalvage(turret)) {
+            TimelessAPI.getCommonGunIndex(gun.getGunId(weapon)).ifPresent(index -> rules.addLoot(loot,
+                    new RaidConfig.Stack(RaidConfig.Kind.AMMO, index.getGunData().getAmmoId(),
+                            random.nextIntBetweenInclusive(6, 12)).create()));
+            return loot;
+        }
+        if (CinderSentries.rocket(turret) && CinderSentries.rockets(turret) == 0) {
+            gun.setCurrentAmmoCount(weapon, 0);
+            gun.setBulletInBarrel(weapon, false);
+        }
         var condition = GunDurability.condition(weapon, rules.gunDurability());
         if (condition != null) {
             int maximum = condition.maximum();
@@ -115,7 +128,8 @@ final class RaidSentries {
         var index = TimelessAPI.getCommonGunIndex(gun.getGunId(weapon));
         if (index.isPresent()) {
             var data = index.get().getGunData();
-            int budget = RaidConfig.sentryAmmoBudget(data.getAmmoAmount(), random);
+            int budget = CinderSentries.rocket(turret) ? CinderSentries.rockets(turret)
+                    : RaidConfig.sentryAmmoBudget(data.getAmmoAmount(), random);
             rules.addLoot(loot, RaidConfig.looseGunAmmo(weapon, data.getAmmoId(), budget));
         }
         return loot;

@@ -18,6 +18,7 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(value = TurretEntity.class, remap = false)
@@ -28,10 +29,16 @@ abstract class SentryFireMixin implements NpcSuppressionShot {
     @Unique private SentryFire craftov$sentryFire;
     @Unique private boolean craftov$ballisticShot;
 
+    @ModifyVariable(method = "syncAttributes", at = @At("STORE"), ordinal = 1)
+    private double craftov$syncSnowHealth(double defaultHealth) {
+        return CinderSentries.snowHealth((TurretEntity) (Object) this, defaultHealth);
+    }
+
     @Inject(method = "isValidTarget", at = @At("HEAD"), cancellable = true)
     private void craftov$restrictTarget(LivingEntity target, CallbackInfoReturnable<Boolean> callback) {
         var turret = (TurretEntity) (Object) this;
-        if (craftov$isDownedTarget(target) || !CinderSentries.permitsTarget(turret, target)) {
+        if (CinderSentries.paused(turret) || craftov$isDownedTarget(target) || !CinderSentries.permitsTarget(turret, target)
+                || (CinderSentries.rocket(turret) && CinderSentries.rockets(turret) == 0)) {
             callback.setReturnValue(false);
         }
     }
@@ -60,13 +67,20 @@ abstract class SentryFireMixin implements NpcSuppressionShot {
     @Inject(method = "shoot", at = @At("HEAD"), cancellable = true)
     private void craftov$fireAtRaidPlayer(CallbackInfoReturnable<ShootResult> callback) {
         var turret = (TurretEntity) (Object) this;
+        if (CinderSentries.paused(turret)) {
+            if (craftov$sentryFire != null) craftov$sentryFire.cancelRocketWarning();
+            callback.setReturnValue(ShootResult.COOL_DOWN);
+            return;
+        }
         var target = BrainUtils.getTargetOfEntity(turret);
         if (craftov$isDownedTarget(target == null ? turret.getTarget() : target)) {
+            if (craftov$sentryFire != null) craftov$sentryFire.cancelRocketWarning();
             callback.setReturnValue(ShootResult.UNKNOWN_FAIL);
             return;
         }
         boolean building = CinderSentries.isBuildingSentry(turret);
         if (building && !CinderSentries.permitsTarget(turret, target)) {
+            if (craftov$sentryFire != null) craftov$sentryFire.cancelRocketWarning();
             callback.setReturnValue(ShootResult.UNKNOWN_FAIL);
             return;
         }
