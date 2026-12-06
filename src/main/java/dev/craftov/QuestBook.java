@@ -35,6 +35,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -163,6 +164,17 @@ public final class QuestBook {
 
     static Component title(String id) {
         return Component.translatable(PREFIX + id);
+    }
+
+    public static MutableComponent groupTitle(String group) {
+        return switch (group) {
+            case Operations.MAIN -> Component.translatable(PREFIX + "group.main");
+            case Operations.SIDE_YARD -> Component.translatable(PREFIX + "group.side_yard");
+            case Operations.SIDE_CINDER -> Component.translatable(PREFIX + "group.side_cinder");
+            case Operations.RECIPES -> Component.translatable(PREFIX + "group.recipes");
+            case Operations.TRAINING -> Component.translatable(PREFIX + "group.training");
+            default -> Component.literal(group);
+        };
     }
 
     static Component objective(String id) {

@@ -1,0 +1,13 @@
+{
+  "Quest Complete": "任务完成",
+  "quest.craftov.tutorial": "<h2>任务指南</h2><p>任务会引导你逐步推进，熟悉游戏机制和周围的世界。</p><p>任务分为多个组，每组都有一系列任务。你可以自行选择完成顺序，部分任务需要先满足前置条件。</p><hr/><hint color=\"gray\" icon=\"heracles:quest_book\" title=\"提示\"><p>你可以编辑 Heracles 配置目录下的 tutorial.html 文件来修改本页。</p></hint><hr/><p>祝你任务顺利！</p>",
+  "gui.heracles.open": "打开",
+  "gui.heracles.quests.show_grid": "显示网格",
+  "gui.heracles.quests.snap_to_grid": "对齐到网格",
+  "gui.heracles.quests.toggle_minimap": "切换小地图显示",
+  "gui.heracles.quests.reposition_minimap": "移动小地图",
+  "gui.heracles.quests.confirm_position": "确认位置",
+  "gui.heracles.quests.hide_minimap": "隐藏小地图",
+  "gui.heracles.quests.dock_minimap": "停靠小地图",
+  "gui.heracles.quests.undock_minimap": "取消停靠小地图"
+}

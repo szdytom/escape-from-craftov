@@ -1,0 +1,12 @@
+{
+  "gui.refinedstorage.grid.cmd_click_to_autocraft": "按住 CMD 点击以自动合成",
+  "gui.refinedstorage.crafting_grid.press_shift_cmd_to_only_show_items_used_in_crafting": "按住 SHIFT + CMD 仅显示配方所需的物品。",
+  "gui.refinedstorage.priority.storage_help.click_to_modify_insert_extract_priority": "点击以调整存入和取出的优先级。",
+  "gui.refinedstorage.priority.storage_help.ctrl_click_to_modify_insert_priority": "按住 CTRL 点击以调整存入优先级。",
+  "gui.refinedstorage.priority.storage_help.cmd_click_to_modify_insert_priority": "按住 CMD 点击以调整存入优先级。",
+  "gui.refinedstorage.priority.storage_help.alt_click_to_modify_extract_priority": "按住 ALT 点击以调整取出优先级。",
+  "item.refinedstorage.controller.not_needed_because_energy_is_not_required": "精致存储已配置为无需供能。此设备无需安装，也不会起作用，仅供参考。",
+  "item.refinedstorage.regulator_upgrade.cleared_configuration": "已清除配置。",
+  "text.autoconfig.refinedstorage.option.requireEnergy": "需要供能",
+  "text.autoconfig.refinedstorage.option.requireEnergy.tooltip": "决定网络和物品是否需要供能。关闭后，网络无需控制器即可运行。"
+}

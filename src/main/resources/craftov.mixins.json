@@ -36,6 +36,9 @@
     "TaczInteractKeyMixin",
     "PinnedQuestDecodeMixin",
     "QuestTabMixin",
+    "QuestGroupEntryMixin",
+    "QuestGroupSidebarMixin",
+    "QuestTutorialMixin",
     "QuestDetailHeaderMixin",
     "QuestOverviewMixin",
     "SideQuestTreeMixin"

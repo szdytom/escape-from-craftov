@@ -272,10 +272,10 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
             }
             return;
         }
-        var name = duty == RaidEncounters.Duty.REGULAR ? Component.literal(profile.name())
-                : Component.translatableWithFallback("entity.craftov." + duty.name().toLowerCase(Locale.ROOT),
-                        profile.name());
-        setCustomName(name.withStyle(faction.color));
+        String nameKey = duty == RaidEncounters.Duty.REGULAR
+                ? "entity.craftov.gunner." + profile.name().toLowerCase(Locale.ROOT).replace(' ', '_')
+                : "entity.craftov." + duty.name().toLowerCase(Locale.ROOT);
+        setCustomName(Component.translatableWithFallback(nameKey, profile.name()).withStyle(faction.color));
         setCanPickUpLoot(false);
         getAttribute(Attributes.MAX_HEALTH).setBaseValue(profile.health());
         getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(tactics.sight);

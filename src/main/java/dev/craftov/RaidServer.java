@@ -329,7 +329,7 @@ final class RaidServer {
                 member.waiting = List.of();
                 member.status = Status.ALIVE;
                 enterRaid(player, member.logoutPosition);
-                message(player, "Back in the raid.");
+                player.sendSystemMessage(Component.translatable("message.craftov.raid_rejoined"));
                 return;
             }
             expire(member);
@@ -362,7 +362,8 @@ final class RaidServer {
         member.reconnectUntil = System.currentTimeMillis() + RECONNECT_MILLIS;
         member.status = Status.DISCONNECTED;
         cancelCountdown();
-        notifyRaid(player.getGameProfile().getName() + " disconnected. Reconnect window: 60 seconds.");
+        notifyRaid(Component.translatable("message.craftov.teammate_disconnected",
+                member.name, RECONNECT_MILLIS / 1000));
     }
 
     void tick() {
@@ -1379,7 +1380,7 @@ final class RaidServer {
         member.waiting = List.of();
         member.status = Status.DEAD;
         cancelCountdown();
-        notifyRaid("A disconnected teammate did not return. Their gear can be recovered.");
+        notifyRaid(Component.translatable("message.craftov.teammate_timed_out"));
     }
 
     private void eliminate(ServerPlayer player, Member member, Vec3 position) {
@@ -1404,7 +1405,7 @@ final class RaidServer {
         player.setRemainingFireTicks(0);
         cancelCountdown();
         spectate(player);
-        notifyRaid(player.getGameProfile().getName() + " is out. Their gear can be recovered.");
+        notifyRaid(Component.translatable("message.craftov.teammate_out", member.name));
         if (wasDowned) updateMapPlayers();
     }
 
@@ -1940,8 +1941,8 @@ final class RaidServer {
                 returnToBase(player);
                 ItemStack cursor = carriedOnCursor.get(id);
                 if (cursor != null && !cursor.isEmpty()) player.getInventory().placeItemBackInInventory(cursor);
-                if (success) player.sendSystemMessage(Component.translatable("message.craftov.extracted_storage"));
-                else message(player, "Squad lost. The raid is closed.");
+                player.sendSystemMessage(Component.translatable(success
+                        ? "message.craftov.extracted_storage" : "message.craftov.squad_lost"));
             }
         }
 
@@ -2228,15 +2229,11 @@ final class RaidServer {
         }
     }
 
-    private void notifyRaid(String text) {
+    private void notifyRaid(Component notice) {
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             if (raid.members.containsKey(player.getUUID()) || raid.spectators.contains(player.getUUID())) {
-                message(player, text);
+                player.sendSystemMessage(notice);
             }
         }
-    }
-
-    static void message(ServerPlayer player, String text) {
-        player.sendSystemMessage(Component.literal(text));
     }
 }
