@@ -1,5 +1,6 @@
 # Gradle, generated artifacts, and local test instances
 /.gradle/
+/.tools/
 /build/
 /searchable-crates/.gradle/
 /searchable-crates/build/

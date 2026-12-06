@@ -50,7 +50,6 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Entity;
@@ -373,7 +372,7 @@ final class RaidServer {
         fieldCrafts.values().forEach(CraftQueue::tick);
         if (server.getTickCount() % 20 == 0) BaseTrader.keepAtCounter(base, config.base().trader());
         if (server.getTickCount() % 5 == 0 && !prices.availability().equals(TradePrices.Availability.from(team))) refreshPrices();
-        if (preparing()) tickPreparation();
+        if (raid != null && raid.preparation != null) tickPreparation();
         long now = System.currentTimeMillis();
         if (raid != null && raid.site != null) {
             float passiveExhaustion = server.getTickCount() % 20 == 0 ? rules().raidExhaustionPerMinute() / 60 : 0;
@@ -488,7 +487,7 @@ final class RaidServer {
                 }
                 if (pos.equals(stations.get(RaidConfig.Station.DEPARTURE))) {
                     consume(event);
-                    openDeployment(player, pos);
+                    DeploymentMenu.open(player, this, pos);
                     return;
                 }
             }
@@ -1584,12 +1583,6 @@ final class RaidServer {
         if (advance(player, Operations.REPAIR_GUN, 1)) syncQuests(player);
     }
 
-    private void openDeployment(ServerPlayer player, BlockPos pos) {
-        if (!validMenu(player, pos)) return;
-        player.openMenu(new SimpleMenuProvider((id, inventory, ignored) ->
-                new BaseMenu(id, inventory, player, this, pos), Component.translatable("deployment.craftov.title")));
-    }
-
     boolean validMenu(ServerPlayer player, BlockPos pos) {
         return atBase(player) && !player.isSpectator() && pos.closerToCenterThan(player.position(), 8);
     }
@@ -1621,58 +1614,45 @@ final class RaidServer {
         return team;
     }
 
-    boolean running() {
-        return raid != null;
+    DeploymentView deploymentView(ServerPlayer viewer) {
+        var squad = server.getPlayerList().getPlayers().stream()
+                .map(player -> new DeploymentView.Member(player.getUUID(), player.getGameProfile().getName(), isReady(player)))
+                .toList();
+        return new DeploymentView(squad, MAX_SQUAD_SIZE, team.cinderUnlocked,
+                Operations.complete(team, Operations.FINAL), snowCatalog != null, raid == null ? null : raid.destination,
+                raid == null || raid.preparation == null ? -1 : raid.preparation.percent(),
+                DeploymentView.tasks(team, manufacturing, viewer.getUUID()));
     }
 
-    boolean preparing() {
-        return raid != null && raid.preparation != null;
-    }
-
-    RaidDestination activeDestination() {
-        return raid == null ? null : raid.destination;
-    }
-
-    boolean isReady(ServerPlayer player) {
+    private boolean isReady(ServerPlayer player) {
         return ready.contains(player.getUUID()) && atBase(player) && !player.isSpectator();
     }
 
-    void toggleReady(ServerPlayer player) {
-        if (!ready.remove(player.getUUID())) ready.add(player.getUUID());
+    Component setDeploymentReady(ServerPlayer player, boolean value) {
+        if (raid != null) return DeploymentView.text("state_changed");
+        if (value) ready.add(player.getUUID());
+        else ready.remove(player.getUUID());
+        return null;
     }
 
-    void observe(ServerPlayer player) {
-        if (raid == null || raid.site == null) return;
+    Component observe(ServerPlayer player) {
+        if (raid == null || raid.site == null) return DeploymentView.text("state_changed");
         player.closeContainer();
         spectate(player);
+        return null;
     }
 
-    void launch(ServerPlayer initiator, RaidDestination destination) {
-        if (raid != null) return;
-        if (destination == RaidDestination.CINDER && !team.cinderUnlocked) {
-            initiator.sendSystemMessage(Component.translatable("deployment.craftov.cinder_hint"));
-            return;
-        }
-        if (destination == RaidDestination.SNOW) {
-            if (!Operations.complete(team, Operations.FINAL)) {
-                initiator.sendSystemMessage(Component.translatable("deployment.craftov.snow_hint"));
-                return;
-            }
-            if (snowCatalog == null) {
-                initiator.sendSystemMessage(Component.translatable("deployment.craftov.snow_missing"));
-                return;
-            }
-        }
+    Component launch(RaidDestination destination) {
+        if (raid != null) return DeploymentView.text("state_changed");
+        var unavailable = DeploymentView.unavailable(destination, team.cinderUnlocked,
+                Operations.complete(team, Operations.FINAL), snowCatalog != null);
+        if (unavailable != null) return unavailable;
         var squad = List.copyOf(server.getPlayerList().getPlayers());
-        var unready = unreadyPlayerNames(squad);
-        if (!unready.isEmpty()) {
-            initiator.sendSystemMessage(Component.translatable("deployment.craftov.unready", String.join(", ", unready)));
-            return;
-        }
         if (squad.isEmpty() || squad.size() > MAX_SQUAD_SIZE) {
-            initiator.sendSystemMessage(Component.translatable("deployment.craftov.squad_size", MAX_SQUAD_SIZE));
-            return;
+            return DeploymentView.text("squad_size", MAX_SQUAD_SIZE);
         }
+        var unready = unreadyPlayerNames(squad);
+        if (!unready.isEmpty()) return DeploymentView.text("unready", String.join(", ", unready));
 
         var next = new Raid(base.getRandom().nextLong(), destination, squad.stream().map(ServerPlayer::getUUID).toList());
         arena = server.getLevel(destination.dimension);
@@ -1683,6 +1663,7 @@ final class RaidServer {
         base.getDataStorage().save();
         squad.forEach(player -> player.sendSystemMessage(Component.translatable("deployment.craftov.preparing_stay",
                 destination.title())));
+        return null;
     }
 
     private List<String> unreadyPlayerNames(List<ServerPlayer> squad) {

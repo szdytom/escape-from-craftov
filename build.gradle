@@ -15,6 +15,15 @@ version = '0.10.1'
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
+sourceSets {
+    deploymentPreview {
+        compileClasspath += sourceSets.main.output
+    }
+}
+configurations.deploymentPreviewImplementation.extendsFrom(configurations.implementation, configurations.compileOnly)
+
+def previewServerDir = layout.buildDirectory.dir('deploymentPreview/server')
+
 repositories {
     mavenCentral()
     exclusiveContent {
@@ -46,15 +55,26 @@ repositories {
 neoForge {
     version = '21.1.268'
     addModdingDependenciesTo(sourceSets.test)
+    addModdingDependenciesTo(sourceSets.deploymentPreview)
     runs {
         server {
             server()
             programArgument '--nogui'
         }
         client { client() }
+        deploymentPreview {
+            server()
+            gameDirectory.set(previewServerDir)
+            programArgument '--nogui'
+            systemProperty 'craftov.generateDeploymentPreviews', 'true'
+            jvmArguments.addAll('-Xmx4G', '-XX:ActiveProcessorCount=4')
+        }
     }
     mods {
-        craftov { sourceSet sourceSets.main }
+        craftov {
+            sourceSet sourceSets.main
+            sourceSet sourceSets.deploymentPreview
+        }
         searchable_crates { sourceSet project(':searchable-crates').sourceSets.main }
         craftov_weight { sourceSet project(':craftov-weight').sourceSets.main }
         trade_ui { sourceSet project(':trade-ui').sourceSets.main }
@@ -64,7 +84,7 @@ neoForge {
     }
 }
 
-neoForge.runs.named('server') {
+neoForge.runs.matching { it.name in ['server', 'deploymentPreview'] }.configureEach {
     loadedMods.set(neoForge.mods.findAll { it.name != 'lootbeams_craftov' })
 }
 
@@ -238,11 +258,63 @@ tasks.named('processResources') {
     from worldPresetDir
 }
 
+def previewWorld = previewServerDir.map { it.dir('world') }
+def previewManifest = previewServerDir.map { it.file('preview-maps.txt') }
+def generatePreviewWorld = tasks.named('runDeploymentPreview') {
+    inputs.files(sourceSets.main.output, sourceSets.deploymentPreview.output)
+    inputs.files(configurations.runtimeClasspath)
+    outputs.dir previewWorld
+    outputs.file previewManifest
+    doFirst {
+        def directory = previewServerDir.get().asFile
+        delete(previewWorld, previewManifest)
+        directory.mkdirs()
+        new File(directory, 'eula.txt').text = 'eula=true\n'
+        new File(directory, 'server.properties').text = '''level-type=craftov:escape_from_craftov
+level-seed=42
+server-ip=127.0.0.1
+server-port=0
+view-distance=3
+simulation-distance=3
+max-tick-time=-1
+'''
+    }
+    doLast {
+        if (!previewManifest.get().asFile.isFile()) {
+            throw new GradleException('Craftov did not finish generating the deployment preview world.')
+        }
+    }
+}
+
+def previewAssets = layout.buildDirectory.dir('generated/deploymentPreviews')
+def renderPreviews = tasks.register('renderDeploymentPreviews', Exec) {
+    group = 'build'
+    dependsOn generatePreviewWorld
+    inputs.files 'tools/install_mcmap.py', 'tools/render_deployment_previews.py'
+    inputs.dir previewWorld
+    inputs.file previewManifest
+    inputs.property 'mcmapOverride', providers.environmentVariable('MCMAP').orElse('')
+    if (System.getenv('MCMAP')) inputs.file System.getenv('MCMAP')
+    outputs.dir previewAssets
+    commandLine 'python3', 'tools/render_deployment_previews.py', previewWorld.get().asFile,
+            previewManifest.get().asFile, previewAssets.get().asFile
+}
+
+def releaseCore = tasks.register('releaseCore', Jar) {
+    group = 'build'
+    dependsOn renderPreviews
+    destinationDirectory = layout.buildDirectory.dir('release')
+    from sourceSets.main.output
+    from previewAssets
+    from('LICENSE')
+    from('third-party/licenses/LGPL-3.0.txt') { into 'META-INF/licenses/BlockOrchestra' }
+}
+
 tasks.register('release', Copy) {
     group = 'build'
     dependsOn buildDatapacks, tasks.named('check')
     from(datapacks)
-    from(tasks.named('jar'))
+    from(releaseCore)
     from(project(':searchable-crates').tasks.named('jar'))
     from(project(':searchable-crates').tasks.named('sourcesJar'))
     from(project(':craftov-weight').tasks.named('jar'))

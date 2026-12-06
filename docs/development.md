@@ -33,6 +33,8 @@
 
 `release` 会运行检查，并在 `dist/` 生成 Core、[附属模组](mods.md)和两个独立数据包。附属模组均提供二进制和源码 JAR。世界类型、场景模板和玩法数据由 `tools/build_packs.py` 生成，打包时一并嵌入 Core。
 
+发布构建也会开启一个临时本地开发服务器，以种子 42 生成三张出击地图，再由 mcmap 渲染预览并嵌入 Core JAR。预览图写入 `build/generated/deploymentPreviews/`。发布构建需要 Pillow、CMake、C++ 编译器以及 PNG、zlib、fmt、spdlog 的开发库。可单独运行 `python3 tools/install_mcmap.py` 将固定版本的 mcmap 编译到 `.tools/`，也可设置 `MCMAP` 指向已有的 mcmap 可执行文件。只生成预览时运行 `./gradlew renderDeploymentPreviews`。
+
 单独构建附属模组：
 
 ```sh

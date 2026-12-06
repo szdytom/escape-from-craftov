@@ -28,6 +28,18 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Cache mcmap
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: .tools
+          key: mcmap-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/install_mcmap.py') }}
+
+      - name: Install map preview dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake g++ libpng-dev zlib1g-dev libfmt-dev libspdlog-dev
+          python3 -m pip install Pillow==12.2.0
+
       - name: Check and build release
         run: ./gradlew --no-daemon check release
 

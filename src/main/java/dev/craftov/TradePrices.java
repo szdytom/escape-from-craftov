@@ -150,10 +150,6 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
         return Component.translatable("tooltip.craftov.buy", offer.stack().count(), buyPrice(offer));
     }
 
-    static void markMenuIcon(ItemStack stack) {
-        CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.putBoolean(MENU_ICON, true));
-    }
-
     static boolean isMenuIcon(ItemStack stack) {
         return hasFlag(stack, MENU_ICON);
     }

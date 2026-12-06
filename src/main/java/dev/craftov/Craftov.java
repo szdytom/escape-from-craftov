@@ -88,6 +88,7 @@ public final class Craftov {
         EnemySupport.register(modBus);
         FieldTrader.register(modBus);
         CraftMenu.register(modBus);
+        DeploymentMenu.register(modBus);
         modBus.addListener(RaidMap::register);
         modBus.addListener(TradePrices::register);
         modBus.addListener(InventoryUnload::register);

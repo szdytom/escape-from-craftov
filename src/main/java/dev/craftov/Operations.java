@@ -57,7 +57,7 @@ final class Operations {
     private static final Map<String, Order> OBJECTIVE_ORDERS = new LinkedHashMap<>();
     private static final Map<String, List<Order>> PREREQUISITES = new LinkedHashMap<>();
 
-    record Objective(String id, int target, ResourceLocation iconId, Predicate<ItemStack> cost) {
+    record Objective(String id, int target, ResourceLocation iconId, Predicate<ItemStack> cost, Set<RaidDestination> destinations) {
         Item icon() { return BuiltInRegistries.ITEM.get(iconId); }
         boolean submits() { return cost != null; }
     }
@@ -71,21 +71,21 @@ final class Operations {
     }
 
     static {
-        main(OPEN, 0, 0, Items.COMPASS, null, 2500, field("yard_extract", Items.COMPASS));
-        main("line_plan", 48, 0, Items.PAPER, OPEN, 0, field("line_plan", Items.PAPER));
-        main(WEST, 96, 0, Items.REDSTONE, "line_plan", 3000, field("bridge_repair", Items.REDSTONE));
-        main("rail_survey", 144, 0, Items.RAIL, WEST, 0, field("rail_survey", Items.RAIL));
-        main(BONDED, 192, 0, Items.IRON_CHESTPLATE, "rail_survey", 4500, field("inspection_record", Items.PAPER));
+        main(OPEN, 0, 0, Items.COMPASS, null, 2500, field(RaidDestination.YARD, "yard_extract", Items.COMPASS));
+        main("line_plan", 48, 0, Items.PAPER, OPEN, 0, field(RaidDestination.YARD, "line_plan", Items.PAPER));
+        main(WEST, 96, 0, Items.REDSTONE, "line_plan", 3000, field(RaidDestination.YARD, "bridge_repair", Items.REDSTONE));
+        main("rail_survey", 144, 0, Items.RAIL, WEST, 0, field(RaidDestination.YARD, "rail_survey", Items.RAIL));
+        main(BONDED, 192, 0, Items.IRON_CHESTPLATE, "rail_survey", 4500, field(RaidDestination.YARD, "inspection_record", Items.PAPER));
         main("first_manifest", 96, 56, Items.ECHO_SHARD, BONDED, 4000,
-                cost("manifest", 1, Items.ECHO_SHARD, stack -> stack.is(Items.ECHO_SHARD)));
-        main(ARMORY, 96, 112, Items.IRON_SWORD, "first_manifest", 6000, field("armory_ledger", Items.BOOK));
+                onMap(RaidDestination.YARD, cost("manifest", 1, Items.ECHO_SHARD)));
+        main(ARMORY, 96, 112, Items.IRON_SWORD, "first_manifest", 6000, field(RaidDestination.YARD, "armory_ledger", Items.BOOK));
         main(GUNSMITH, 192, 56, Items.SMITHING_TABLE, BONDED, 0,
-                field(GUNSMITH, Items.SMITHING_TABLE));
+                field(RaidDestination.YARD, GUNSMITH, Items.SMITHING_TABLE));
         main(CINDER, 192, 112, Items.TRIPWIRE_HOOK, GUNSMITH, 0,
-                cost("cinder_key", 1, Items.TRIPWIRE_HOOK, stack -> stack.is(Craftov.CINDER_KEY.get())));
-        main("cinder_survey", 192, 168, Items.BASALT, CINDER, 3000, field("survey_notes", Items.PAPER));
+                onMap(RaidDestination.YARD, cost("cinder_key", 1, Items.TRIPWIRE_HOOK, stack -> stack.is(Craftov.CINDER_KEY.get()))));
+        main("cinder_survey", 192, 168, Items.BASALT, CINDER, 3000, field(RaidDestination.CINDER, "survey_notes", Items.PAPER));
         add(FINAL, MAIN, 144, 224, Items.OBSIDIAN, List.of(ARMORY, "cinder_survey"), 8000, List.of(),
-                field("cinder_freight", Items.OBSIDIAN));
+                field(RaidDestination.CINDER, "cinder_freight", Items.OBSIDIAN));
 
         side(DRAW_ORNAMENT, -56, 40, Items.AMETHYST_SHARD, List.of(OPEN), 0, List.of(),
                 field(DRAW_ORNAMENT, Items.AMETHYST_SHARD));
@@ -97,13 +97,13 @@ final class Operations {
         sideBranch("disarm_traps", SIDE_YARD, 48, -56, Items.HEAVY_WEIGHTED_PRESSURE_PLATE, "warehouse_labels",
                 cost("trap_plates", 2, Items.HEAVY_WEIGHTED_PRESSURE_PLATE));
         side("bridge_plates", 0, 80, Items.OAK_SIGN, List.of(DRAW_ORNAMENT, WEST), 3600, List.of(),
-                field("bridge_road", Items.OAK_SIGN), field("bridge_service", Items.OAK_SIGN),
-                field("bridge_foot", Items.OAK_SIGN));
+                field(RaidDestination.YARD, "bridge_road", Items.OAK_SIGN), field(RaidDestination.YARD, "bridge_service", Items.OAK_SIGN),
+                field(RaidDestination.YARD, "bridge_foot", Items.OAK_SIGN));
         side("overdue_parcel", 48, 80, Items.BARREL, List.of("bridge_plates", "rail_survey"), 4200, List.of(),
-                field("rail_delivery", Items.BARREL));
+                field(RaidDestination.YARD, "rail_delivery", Items.BARREL));
         side("mismatched_seal", 96, 40, Items.BOOK, List.of("warehouse_labels", "overdue_parcel"), 3500, List.of(),
-                field("seal_a", Items.PAPER), field("seal_b", Items.PAPER), field("seal_c", Items.PAPER),
-                field("wrong_manifest", Items.BOOK));
+                field(RaidDestination.YARD, "seal_a", Items.PAPER), field(RaidDestination.YARD, "seal_b", Items.PAPER), field(RaidDestination.YARD, "seal_c", Items.PAPER),
+                field(RaidDestination.YARD, "wrong_manifest", Items.BOOK));
 
         side("brew_manual", 144, 0, Items.KNOWLEDGE_BOOK, List.of("mismatched_seal"), 0, List.of(),
                 field("learn_healing", Items.KNOWLEDGE_BOOK));
@@ -111,19 +111,19 @@ final class Operations {
                 cost("med_potions", 2, Items.POTION, Operations::healing),
                 cost("med_bottles", 3, Items.GLASS_BOTTLE));
         side("lost_property", 240, 0, Items.LEATHER_HELMET, List.of("med_count"), 1300, List.of(),
-                field("chief_hat", Items.LEATHER_HELMET));
+                field(RaidDestination.YARD, "chief_hat", Items.LEATHER_HELMET));
         side("lost_radio", 288, 0, Items.NOTE_BLOCK, List.of("lost_property"), 2800, List.of(),
-                field("lost_radio", Items.NOTE_BLOCK));
+                field(RaidDestination.YARD, "lost_radio", Items.NOTE_BLOCK));
         side("do_not_sell", 336, 0, Items.WRITABLE_BOOK, List.of("lost_radio", BONDED), 2000,
-                supplies(vanilla("writable_book", 1)), field("discarded_log", Items.WRITABLE_BOOK));
+                supplies(vanilla("writable_book", 1)), field(RaidDestination.YARD, "discarded_log", Items.WRITABLE_BOOK));
         side("old_guns", 144, 80, Items.CROSSBOW, List.of("mismatched_seal"), 1500,
                 supplies(ammo("9mm", 48), vanilla("arrow", 16)),
                 cost("old_pistol", 1, Items.IRON_INGOT, stack -> recoveredWeapon(stack) && pistol(stack)),
                 cost("old_crossbow", 1, Items.CROSSBOW, stack -> recoveredWeapon(stack) && stack.is(Items.CROSSBOW)));
         side("range_test", 192, 80, Items.TARGET, List.of("old_guns"), 2400, supplies(ammo("9mm", 24)),
-                field("pistol_test", Items.TARGET));
+                field(RaidDestination.YARD, "pistol_test", Items.TARGET));
         side("loading_test", 240, 80, Items.TARGET, List.of("range_test"), 3200, supplies(ammo("12g", 10)),
-                field("shotgun_test", Items.TARGET));
+                field(RaidDestination.YARD, "shotgun_test", Items.TARGET));
         side("ammo_manual", 288, 80, Items.KNOWLEDGE_BOOK, List.of("loading_test", "first_manifest"), 0, List.of(),
                 field("learn_762x39", Items.KNOWLEDGE_BOOK));
         side("missing_stock", 336, 80, Items.TRIPWIRE_HOOK, List.of("ammo_manual"), 0, List.of(),
@@ -131,19 +131,19 @@ final class Operations {
                 cost("spare_stock", 1, Items.TRIPWIRE_HOOK, stack -> attachment(stack, AttachmentType.STOCK)),
                 field("stock_choice", Items.TARGET));
         side("knocking_east", 384, 40, Items.TNT, List.of("do_not_sell", "missing_stock"), 3000,
-                supplies(vanilla("tnt", 2)), field("east_breach", Items.TNT));
+                supplies(vanilla("tnt", 2)), field(RaidDestination.YARD, "east_breach", Items.TNT));
 
         side("empty_truck", 432, 0, Items.MINECART, List.of("knocking_east"), 4200, List.of(),
-                field("empty_truck", Items.MINECART));
+                field(RaidDestination.YARD, "empty_truck", Items.MINECART));
 
         sideBranch(REPAIR_GUN, SIDE_YARD, 144, 136, Items.ANVIL, "old_guns", field(REPAIR_GUN, Items.ANVIL));
-        sideBranch(CROSSBOW_TNT, SIDE_YARD, 192, 136, Items.TNT, REPAIR_GUN, field(CROSSBOW_TNT, Items.TNT));
+        sideBranch(CROSSBOW_TNT, SIDE_YARD, 192, 136, Items.TNT, REPAIR_GUN, inRaid(CROSSBOW_TNT, 1, Items.TNT));
         sideBranch("yard_m1897", SIDE_YARD, 48, 136, Items.TRIPWIRE_HOOK, WEST,
-                field("motor_pool_order", Items.PAPER));
+                field(RaidDestination.YARD, "motor_pool_order", Items.PAPER));
         sideBranch("yard_m870", SIDE_YARD, 96, 136, Items.PAPER, "mismatched_seal",
-                field("loading_bay_order", Items.PAPER));
+                field(RaidDestination.YARD, "loading_bay_order", Items.PAPER));
         sideBranch("yard_sks", SIDE_YARD, 48, 200, Items.PAPER, BONDED,
-                field("inspection_supply_order", Items.PAPER));
+                field(RaidDestination.YARD, "inspection_supply_order", Items.PAPER));
         sideBranch("yard_iron_helmet", SIDE_YARD, 96, 200, Items.IRON_HELMET, BONDED,
                 cost("supply_iron_helmet", 1, Items.IRON_HELMET));
         sideBranch("yard_iron_chestplate", SIDE_YARD, 144, 200, Items.IRON_CHESTPLATE, BONDED,
@@ -152,37 +152,37 @@ final class Operations {
                 cost("supply_iron_leggings", 1, Items.IRON_LEGGINGS));
         sideBranch("yard_iron_boots", SIDE_YARD, 240, 200, Items.IRON_BOOTS, BONDED,
                 cost("supply_iron_boots", 1, Items.IRON_BOOTS));
-        sideBranch("yard_ak47", SIDE_YARD, 48, 256, Items.PAPER, ARMORY, field("armory_dispatch", Items.PAPER));
+        sideBranch("yard_ak47", SIDE_YARD, 48, 256, Items.PAPER, ARMORY, field(RaidDestination.YARD, "armory_dispatch", Items.PAPER));
         sideBranch("yard_type81", SIDE_YARD, 96, 256, Items.IRON_SWORD, ARMORY,
-                field(BONDED_GUARDS, 2, Items.IRON_SWORD));
-        sideBranch("yard_m700", SIDE_YARD, 144, 256, Items.BOOK, ARMORY, field("bolt_action_register", Items.BOOK));
+                field(RaidDestination.YARD, BONDED_GUARDS, 2, Items.IRON_SWORD));
+        sideBranch("yard_m700", SIDE_YARD, 144, 256, Items.BOOK, ARMORY, field(RaidDestination.YARD, "bolt_action_register", Items.BOOK));
         sideBranch("yard_30_06", SIDE_YARD, 192, 256, Items.GUNPOWDER, ARMORY,
                 cost("submit_30_06", 8, Items.GUNPOWDER, ammo("30_06", 1)::matches));
 
         cinderSide("hot_return", 0, 0, Items.BLAZE_POWDER, List.of(), 1800,
                 supplies(new RaidConfig.Stack(RaidConfig.Kind.POTION,
-                        ResourceLocation.withDefaultNamespace("fire_resistance"), 2)), field("hot_return", Items.PAPER));
-        cinderSide("dock_manifest", 56, 0, Items.PAPER, List.of("hot_return"), 0, List.of(), field("dock_log", Items.BOOK));
+                        ResourceLocation.withDefaultNamespace("fire_resistance"), 2)), field(RaidDestination.CINDER, "hot_return", Items.PAPER));
+        cinderSide("dock_manifest", 56, 0, Items.PAPER, List.of("hot_return"), 0, List.of(), field(RaidDestination.CINDER, "dock_log", Items.BOOK));
         cinderSide("display_samples", 112, 0, Items.MAGMA_CREAM, List.of("dock_manifest"), 0, List.of(),
                 cost("sample_catalyst", 2, Items.BLAZE_POWDER, stack -> stack.is(Craftov.HEAT_CATALYST.get())),
                 cost("sample_magma", 1, Items.MAGMA_CREAM));
         cinderSide("citadel_supplier", 168, 0, Items.IRON_DOOR, List.of("display_samples"), 0, List.of(),
-                field(CINDER_SUPPLY_ORDER, Items.PAPER));
+                field(RaidDestination.CINDER, CINDER_SUPPLY_ORDER, Items.PAPER));
         cinderSide("kiln_supplies", 0, 76, Items.QUARTZ, List.of(), 3000, List.of(),
                 cost("kiln_quartz", 3, Items.QUARTZ), cost("kiln_glowstone", 2, Items.GLOWSTONE_DUST));
         cinderSide("river_watch", 56, 76, Items.CROSSBOW, List.of("kiln_supplies"), 0, List.of(),
-                field(CINDER_BRIDGE_SENTRIES, 2, Items.CROSSBOW));
+                field(RaidDestination.CINDER, CINDER_BRIDGE_SENTRIES, 2, Items.CROSSBOW));
         cinderSide("slow_clock", 112, 76, Items.CLOCK, List.of("river_watch"), 3000, supplies(vanilla("clock", 1)),
-                field("belfry_clock", Items.CLOCK));
+                field(RaidDestination.CINDER, "belfry_clock", Items.CLOCK));
         cinderSide("catalyst_manual", 168, 76, Items.KNOWLEDGE_BOOK, List.of("slow_clock"), 0, List.of(),
                 field("learn_strong_load", Items.KNOWLEDGE_BOOK));
         sideBranch(AMMO_REPLICATION, SIDE_CINDER, 56, -56, Items.GUNPOWDER, "hot_return",
                 cost("submit_50ae", 60, Items.GUNPOWDER, ammo("50ae", 1)::matches));
         sideBranch(DESERT_EAGLE_REPLICATION, SIDE_CINDER, 112, -56, Items.CROSSBOW, AMMO_REPLICATION,
-                field(RECOVER_DESERT_EAGLE, 2, Items.CROSSBOW));
+                inRaid(RECOVER_DESERT_EAGLE, 2, Items.CROSSBOW));
 
         add(FIRST_PERSONAL, TRAINING, 0, 120, Items.COMPASS, List.of(OPEN), 0, List.of(),
-                field("personal_extract", Items.COMPASS));
+                inRaid("personal_extract", 1, Items.COMPASS));
         training("mobility_1", 48, 0, Items.LEATHER_BOOTS, FIRST_PERSONAL, 30, 4, Items.LEATHER, Items.APPLE);
         training("mobility_2", 96, 0, Items.LEATHER_BOOTS, "mobility_1", 11, 8, Items.LEATHER, Items.PUMPKIN_PIE);
         training("mobility_3", 144, 0, Items.LEATHER_BOOTS, List.of("mobility_2", CINDER),
@@ -359,20 +359,35 @@ final class Operations {
     }
 
     private static Objective field(String id, Item icon) {
-        return field(id, 1, icon);
+        return new Objective(id, 1, BuiltInRegistries.ITEM.getKey(icon), null, Set.of());
     }
 
-    private static Objective field(String id, int target, Item icon) {
-        return new Objective(id, target, BuiltInRegistries.ITEM.getKey(icon), null);
+    private static Objective field(RaidDestination map, String id, Item icon) {
+        return field(map, id, 1, icon);
     }
+
+    private static Objective field(RaidDestination map, String id, int target, Item icon) {
+        return new Objective(id, target, BuiltInRegistries.ITEM.getKey(icon), null, Set.of(map));
+    }
+
+    private static Objective inRaid(String id, int target, Item icon) {
+        return new Objective(id, target, BuiltInRegistries.ITEM.getKey(icon), null, Set.of(RaidDestination.values()));
+    }
+
+    private static Objective onMap(RaidDestination map, Objective objective) {
+        return new Objective(objective.id(), objective.target(), objective.iconId(), objective.cost(), Set.of(map));
+    }
+
     private static Objective cost(String id, int target, Item item) {
         return cost(id, target, item, stack -> stack.is(item));
     }
+
     private static Objective cost(String id, int target, Item icon, Predicate<ItemStack> predicate) {
-        return new Objective(id, target, BuiltInRegistries.ITEM.getKey(icon), predicate);
+        return new Objective(id, target, BuiltInRegistries.ITEM.getKey(icon), predicate, Set.of());
     }
+
     private static Objective diskCost(String id, ResourceLocation disk) {
-        return new Objective(id, 1, disk, stack -> BuiltInRegistries.ITEM.getKey(stack.getItem()).equals(disk));
+        return new Objective(id, 1, disk, stack -> BuiltInRegistries.ITEM.getKey(stack.getItem()).equals(disk), Set.of());
     }
 
     static boolean healing(ItemStack stack) {
