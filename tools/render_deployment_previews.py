@@ -12,6 +12,7 @@ from PIL import Image, ImageOps
 from install_mcmap import install_mcmap
 
 
+COLORS = Path(__file__).resolve().with_name("mcmap-colors.json")
 VIEWS = {"craftov:yard": "-ne", "craftov:cinder": "-se", "craftov:snow": "-ne"}
 TEXTURE_SIZE = (768, 400)
 
@@ -32,7 +33,7 @@ def render(world, manifest, output):
             _, name = dimension.split(":")
             raw.unlink(missing_ok=True)
             subprocess.run([
-                mcmap, "-dim", dimension, "-from", "0", "0", "-to", edge, edge,
+                mcmap, "-colors", COLORS, "-dim", dimension, "-from", "0", "0", "-to", edge, edge,
                 "-min", bottom, "-max", top, VIEWS[dimension], "-shading", "-nobeacons",
                 "-padding", "0", "-mb", "512", "-fragment", "256", "-file", raw, world.resolve(),
             ], cwd=directory, env={**os.environ, "OMP_NUM_THREADS": "4"}, check=True)

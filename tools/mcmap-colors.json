@@ -1,0 +1,9 @@
+{
+  "searchable_crates:loot_crate": {"type": "Slab", "color": "#167889"},
+  "searchable_crates:tactical_crate": {"type": "Slab", "color": "#36393d"},
+  "searchable_crates:material_crate": {"type": "Slab", "color": "#a1814d"},
+  "searchable_crates:ammo_crate": {"type": "Slab", "color": "#4c532a"},
+  "searchable_crates:food_crate": {"type": "Slab", "color": "#a25426"},
+  "searchable_crates:archive_crate": {"type": "Slab", "color": "#56ab8c"},
+  "searchable_crates:loot_barrel": "#8c6739"
+}

@@ -299,7 +299,7 @@ def previewAssets = layout.buildDirectory.dir('generated/deploymentPreviews')
 def renderPreviews = tasks.register('renderDeploymentPreviews', Exec) {
     group = 'build'
     dependsOn generatePreviewWorld
-    inputs.files 'tools/install_mcmap.py', 'tools/render_deployment_previews.py'
+    inputs.files 'tools/install_mcmap.py', 'tools/render_deployment_previews.py', 'tools/mcmap-colors.json'
     inputs.dir previewWorld
     inputs.file previewManifest
     inputs.property 'mcmapOverride', providers.environmentVariable('MCMAP').orElse('')
