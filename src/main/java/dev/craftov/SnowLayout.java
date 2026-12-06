@@ -56,7 +56,10 @@ final class SnowLayout {
     record Station(Module headhouse, Point track, Facing travel, Facing platform) {}
     record Link(Point first, Point second, int floor) {}
     record Peak(Point center, int radius, int height) {}
-    record Feature(Point center, int height, boolean tree) {}
+    enum FeatureKind { SPRUCE, BIRCH, TALL_BIRCH, LAND_ICE, LAKE_ICE }
+    record Feature(Point center, int height, int radius, FeatureKind kind) {
+        boolean tree() { return kind != FeatureKind.LAND_ICE && kind != FeatureKind.LAKE_ICE; }
+    }
 
     private record Site(String code, int region, Model model, int crates) {}
     private record Room(Model model, int column, boolean north, int storey, int crates) {}
@@ -110,6 +113,7 @@ final class SnowLayout {
     final List<Point> traps;
     final List<Point> lakeOpenings;
     final List<Feature> features;
+    private final SnowLandscape landscape;
     final Rect track;
     private final byte[] road = new byte[EDGE * EDGE];
     private final byte[] waterfront = new byte[EDGE * EDGE];
@@ -234,53 +238,35 @@ final class SnowLayout {
         }
 
         var patches = new ArrayList<Point>();
+        var sampled = new ArrayList<Point>();
         var details = new ArrayList<Feature>();
-        for (int tries = 0; tries < 4500 && (details.size() < 147 || patches.size() < 17); tries++) {
+        // Retain the original mixed scatter so the land ice and traps stay in place for each seed.
+        for (int tries = 0; tries < 4500 && (sampled.size() < 147 || patches.size() < 17); tries++) {
             var p = new Point(random.nextInt(18, EDGE - 18), random.nextInt(18, EDGE - 18));
             if (!clear(p, 7)) continue;
             if (patches.size() < 17 && patches.stream().noneMatch(other -> p.distanceSquared(other) < 46 * 46)) {
                 patches.add(p);
                 continue;
             }
-            if (details.size() < 147 && details.stream().noneMatch(other -> p.distanceSquared(other.center) < 11 * 11)) {
-                boolean tree = random.nextInt(3) != 0;
-                details.add(new Feature(p, tree ? random.nextInt(5, 10) : random.nextInt(4, 12), tree));
+            if (sampled.size() < 147 && sampled.stream().noneMatch(other -> p.distanceSquared(other) < 11 * 11)) {
+                sampled.add(p);
+                boolean formerTree = random.nextInt(3) != 0;
+                int height = formerTree ? random.nextInt(5, 10) : random.nextInt(4, 12);
+                if (!formerTree) details.add(new Feature(p, height, 2, FeatureKind.LAND_ICE));
             }
         }
-        // Snow-covered spruce stands frame the timber outposts along the outer shoreline.
-        var plantedSites = new ArrayList<>(outposts);
-        plantedSites.addAll(service);
-        plantedSites.add(deployment);
-        plantedSites.addAll(extractions);
-        stations.forEach(station -> plantedSites.add(station.headhouse));
-        for (var module : plantedSites) {
-            finishGround(module);
-            for (int i = 0; i < 70; i++) {
-                int x = random.nextInt(-26, module.model.size.width() + 27);
-                int z = random.nextInt(4, module.model.size.depth() + 35);
-                // Leave operating space on the freight apron, along the fuel pumps and on the waterfront.
-                if (module.model == Model.HEATING_PLANT && x < 26 && z > 17
-                        || module.model == Model.FUEL_FARM && z > 21
-                        || module.model == Model.LAKE_STATION && x > 25
-                        || module.model == Model.RESEARCH_STATION && x > 27
-                        || module.model == Model.FISHING_SHED && x >= 2 && x <= 16 && z > 9) continue;
-                var p = module.at(x, z);
-                if (!inBounds(p.x() - 4, p.z() - 4) || !inBounds(p.x() + 4, p.z() + 4)
-                        || !clear(p, 4) || details.stream().anyMatch(f -> p.distanceSquared(f.center) < 49)
-                        || patches.stream().anyMatch(t -> p.distanceSquared(t) < 49)) continue;
-                details.add(new Feature(p, random.nextInt(7, 13), true));
-            }
-        }
-        // Keep the research forecourt clear and plant the quieter perimeter of its parcel.
-        for (int ix = 0; ix < 60; ix++) {
-            var p = labPoint(random.nextInt(424, 576), random.nextInt(450, 552));
-            int u = p.x() - lab.x() + 500, v = p.z() - lab.z() + 500;
-            if ((u <= 539 && v < 554) || Math.abs(v - 500) <= 7 || Math.abs(v - 476) <= 8
-                    || details.stream().anyMatch(f -> p.distanceSquared(f.center) < 49)) continue;
-            details.add(new Feature(p, random.nextInt(8,14), true));
-        }
-        gradeShoulders();
         traps = List.copyOf(patches);
+
+        outposts.forEach(this::finishGround);
+        service.forEach(this::finishGround);
+        finishGround(deployment);
+        extractions.forEach(this::finishGround);
+        stations.forEach(station -> finishGround(station.headhouse));
+        gradeShoulders();
+
+        landscape = new SnowLandscape(this, details);
+        landscape.addTrees(details);
+        landscape.addLakeIce(details);
         features = List.copyOf(details);
     }
 
@@ -409,7 +395,10 @@ final class SnowLayout {
 
     int apron(int x, int z) { return aprons[index(x, z)]; }
 
-    private boolean clear(Point p, int margin) {
+    int ridgeHeight(int x, int z) { return landscape.ridgeHeight(x, z); }
+
+    boolean clear(Point p, int margin) {
+        if (!inBounds(p.x() - margin, p.z() - margin) || !inBounds(p.x() + margin, p.z() + margin)) return false;
         for (int z = p.z() - margin; z <= p.z() + margin; z++) {
             for (int x = p.x() - margin; x <= p.x() + margin; x++) {
                 if (road(x, z) || pad(x, z) || apron(x, z) != 0 || wall(x, z) != 0 || lake(x, z) || peak(x, z)) return false;
@@ -507,24 +496,46 @@ final class SnowLayout {
         if (road(x, z) || pad(x, z) || apron(x, z) != 0 || wall(x, z) == SnowRings.PORTAL) return FLOOR;
         int bank = shoreDepth[index(x,z)];
         if (bank > 0 && !terrainLake(x,z)) return FLOOR - bank;
-        int natural = terrainHeight(x, z) + foothills[index(x, z)];
+        double lake = lakeRadius(x, z);
+        int peak = peakRise(x, z);
+        int slope;
+        if (peak == 0 && lake >= 1.50) {
+            slope = (int) Math.round(landscape.relief(x, z));
+        } else {
+            slope = oldSlope(x, z);
+            if (peak == 0 && lake > 1.26) {
+                double blend = (lake - 1.26) / (1.50 - 1.26);
+                slope = (int) Math.round(slope + blend * (landscape.relief(x, z) - slope));
+            }
+        }
+        int natural = terrainHeight(lake, slope, peak) + foothills[index(x, z)] + ridgeHeight(x, z);
         int distance = shoulderDistance[index(x, z)];
-        if (distance >= 12 || terrainLake(x, z) || terrainPeak(x, z)) return natural;
+        if (distance >= 12 || lake < 1 || peak > 0) return natural;
         return Math.clamp(natural, FLOOR - distance / 2, FLOOR + distance / 2);
     }
 
     int terrainHeight(int x, int z) {
-        double lake = lakeRadius(x, z);
-        if (lake < 1) return LAKE_HEIGHT;
-        int slope = (int) ((Math.sin(x * 0.028) * Math.sin(z * 0.017)
+        return terrainHeight(lakeRadius(x, z), oldSlope(x, z), peakRise(x, z));
+    }
+
+    private static int oldSlope(int x, int z) {
+        return (int) ((Math.sin(x * 0.028) * Math.sin(z * 0.017)
                 + Math.sin(x * 0.011 + z * 0.018)) * 2.9);
+    }
+
+    private static int terrainHeight(double lake, int slope, int peak) {
+        if (lake < 1) return LAKE_HEIGHT;
         int base = FLOOR + slope;
         if (lake < 1.26) base = LAKE_HEIGHT + (int) ((base - LAKE_HEIGHT) * (lake - 1) / 0.26);
+        return base + peak;
+    }
+
+    private int peakRise(int x, int z) {
         for (var peak : peaks) {
             double radius = peakRadius(peak, x, z);
-            if (radius < 1) return base + 8 + (int) ((1 - Math.max(0, radius)) * peak.height);
+            if (radius < 1) return 8 + (int) ((1 - Math.max(0, radius)) * peak.height);
         }
-        return base;
+        return 0;
     }
 
     static boolean inBounds(int x, int z) { return x >= 0 && z >= 0 && x < EDGE && z < EDGE; }

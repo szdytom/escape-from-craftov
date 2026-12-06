@@ -60,7 +60,7 @@ final class RaidCover {
         int[] quotas = switch (destination) {
             case YARD -> new int[] {50, 70, 50};
             case CINDER -> new int[] {55, 35, 60};
-            case SNOW -> new int[] {60, 105, 65};
+            case SNOW -> new int[] {95, 120, 80};
         };
         for (int district = 0; district < quotas.length; district++) {
             final int area = district;
@@ -82,7 +82,9 @@ final class RaidCover {
                 if (snow != null) {
                     if (snow.road(x, z)) roads.values[i] = 0;
                     if (snow.lake(x, z)) hazard.values[i] = 0;
-                    reserved[i] = snow.pad(x, z) || snow.wall(x, z) != 0 || snow.peak(x, z) || Math.abs(snow.railDistance(x, z)) <= 4;
+                    reserved[i] = snow.pad(x, z) || snow.apron(x, z) != 0 || snow.wall(x, z) != 0
+                            || snow.peak(x, z) || snow.ridgeHeight(x, z) != 0 || snow.waterfront(x, z) != 0
+                            || Math.abs(snow.railDistance(x, z)) <= 4;
                 } else {
                     if (terrain.road(x, z)) roads.values[i] = 0;
                     if (terrain.ground(x, z) <= RaidTerrain.WATER || terrain.lava(x, z)) hazard.values[i] = 0;
@@ -108,7 +110,9 @@ final class RaidCover {
             for (var module : snow.service) protectSite(module.bounds(), 7);
             for (var module : snow.outposts) protectSite(module.bounds(), 7);
             for (var station : snow.stations) protectSite(station.headhouse().bounds(), 16);
-            for (var detail : snow.features) protectFeature(detail.center(), 4);
+            for (var detail : snow.features) {
+                if (detail.kind() != SnowLayout.FeatureKind.LAKE_ICE) protectFeature(detail.center(), 4);
+            }
             for (var trap : snow.traps) protect(Rect.between(trap, trap).expand(7));
         }
         for (int z = 1; z < edge - 1; z++) {

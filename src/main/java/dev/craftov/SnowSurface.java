@@ -37,6 +37,7 @@ final class SnowSurface {
     private static final BlockState TUNNEL_RIB = Blocks.POLISHED_DEEPSLATE.defaultBlockState();
     private static final BlockState TUNNEL_LIGHT = Blocks.SEA_LANTERN.defaultBlockState();
     private static final BlockState LEAVES = Blocks.SPRUCE_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true);
+    private static final BlockState BIRCH_LEAVES = Blocks.BIRCH_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true);
     private final SnowLayout layout;
     private final Map<Long, List<SnowLayout.Feature>> features = new HashMap<>();
     private final Map<Long, List<RaidLayout.Point>> traps = new HashMap<>();
@@ -44,8 +45,9 @@ final class SnowSurface {
     SnowSurface(SnowLayout layout) {
         this.layout = layout;
         for (var feature : layout.features) {
-            for (int z = (feature.center().z() - 3) >> 4; z <= (feature.center().z() + 3) >> 4; z++) {
-                for (int x = (feature.center().x() - 3) >> 4; x <= (feature.center().x() + 3) >> 4; x++) {
+            int radius = feature.radius();
+            for (int z = (feature.center().z() - radius) >> 4; z <= (feature.center().z() + radius) >> 4; z++) {
+                for (int x = (feature.center().x() - radius) >> 4; x <= (feature.center().x() + radius) >> 4; x++) {
                     features.computeIfAbsent(ChunkPos.asLong(x, z), unused -> new ArrayList<>()).add(feature);
                 }
             }
@@ -78,6 +80,9 @@ final class SnowSurface {
         boolean road = layout.road(x, z);
         boolean peak = layout.peak(x, z);
         double grain = layout.grain(x, z);
+        int ridge = layout.ridgeHeight(x, z);
+        boolean rockyFace = ridge > 0 && grain < 0.70
+                && (ridge > layout.ridgeHeight(x - 1, z) || ridge > layout.ridgeHeight(x, z + 1));
         set(chunk, x, BOTTOM, z, Blocks.BEDROCK.defaultBlockState());
         for (int y = BOTTOM + 1; y < top; y++) {
             BlockState material = lake && y >= top - 7 && (opening || y <= top - 2) ? Blocks.WATER.defaultBlockState()
@@ -90,7 +95,7 @@ final class SnowSurface {
                 : layout.apron(x, z) != 0 ? (layout.apron(x, z) == 2 ? Blocks.STONE_BRICKS
                         : grain < 0.18 ? Blocks.ANDESITE : Blocks.GRAVEL).defaultBlockState()
                 : layout.pad(x, z) ? padSurface(x, z, grain)
-                : peak && grain < 0.25 ? Blocks.ANDESITE.defaultBlockState() : SNOW;
+                : rockyFace || peak && grain < 0.25 ? Blocks.ANDESITE.defaultBlockState() : SNOW;
         if (waterfront == 1) crust = Blocks.POLISHED_ANDESITE.defaultBlockState();
         if (waterfront == 3) crust = Blocks.PACKED_ICE.defaultBlockState();
         set(chunk, x, top, z, opening ? Blocks.WATER.defaultBlockState() : crust);
@@ -100,12 +105,13 @@ final class SnowSurface {
             set(chunk, x, top - 1, z, Blocks.LIGHT.defaultBlockState().setValue(LightBlock.WATERLOGGED, true));
         }
         if (road && layout.mainRoad(x, z) && stripe(x, z)) set(chunk, x, top, z, Blocks.LIGHT_GRAY_CONCRETE.defaultBlockState());
-        if (waterfront == 0 && !road && !layout.pad(x, z) && layout.apron(x, z) == 0 && !opening && (!lake || grain < 0.07)) {
+        if (waterfront == 0 && !road && !layout.pad(x, z) && layout.apron(x, z) == 0 && !opening
+                && (!lake || grain < 0.07) && (!rockyFace || grain < 0.18)) {
             set(chunk, x, top + 1, z, SNOW_LAYER.setValue(SnowLayerBlock.LAYERS, lake ? 1 : 1 + (int) ((1 + Math.sin(0.105 * x + 0.06 * z)) * 1.45)));
         }
 
         var chunkKey = chunk.getPos().toLong();
-        for (var feature : features.getOrDefault(chunkKey, List.of())) decorate(chunk, feature, x, z);
+        for (var feature : features.getOrDefault(chunkKey, List.of())) decorate(chunk, feature, x, z, top);
         for (var trap : traps.getOrDefault(chunkKey, List.of())) trap(chunk, trap, x, z, top);
         perimeter(chunk, x, z, top);
         tunnel(chunk, x, z);
@@ -168,26 +174,46 @@ final class SnowSurface {
                 && layout.mainRoad(x + 3, z) && layout.mainRoad(x - 3, z));
     }
 
-    private void decorate(LevelChunk chunk, SnowLayout.Feature feature, int x, int z) {
+    private void decorate(LevelChunk chunk, Feature feature, int x, int z, int top) {
         var p = feature.center();
         int dx = Math.abs(x - p.x());
         int dz = Math.abs(z - p.z());
-        if (dx > 3 || dz > 3) return;
-        int base = layout.ground(p.x(), p.z());
+        if (dx > feature.radius() || dz > feature.radius()) return;
         if (feature.tree()) {
-            for (int h = 1; h <= feature.height() + 1; h++) {
-                int radius = Math.min(3, Math.max(0, (feature.height() + 2 - h) / 2));
-                if (h > 3 && h % 3 == 0) radius = Math.max(1, radius - 1);
-                if (h <= feature.height() && dx + dz == 0) set(chunk, x, base + h, z, WOOD);
-                else if (h >= 3 && Math.max(dx, dz) <= radius && dx + dz <= radius + 1) {
-                    set(chunk, x, base + h, z, LEAVES);
-                    set(chunk, x, base + h + 1, z, SNOW_LAYER);
-                }
+            tree(chunk, feature, x, z, top, dx, dz);
+            return;
+        }
+
+        boolean lake = feature.kind() == FeatureKind.LAKE_ICE;
+        int height = feature.height() - (dx + dz) * 3;
+        if (lake) {
+            double distance = Math.sqrt(dx * dx + dz * dz);
+            height = (int) Math.round(feature.height() * (1 - distance / (feature.radius() + 0.5)));
+        }
+        for (int h = 1; h <= height; h++) {
+            boolean blue = lake ? h <= 2 && layout.grain(x, z) < 0.32 : h < 3;
+            set(chunk, x, top + h, z, (blue ? Blocks.BLUE_ICE : Blocks.PACKED_ICE).defaultBlockState());
+        }
+    }
+
+    private void tree(LevelChunk chunk, Feature feature, int x, int z, int top, int dx, int dz) {
+        int base = layout.ground(feature.center().x(), feature.center().z());
+        boolean spruce = feature.kind() == FeatureKind.SPRUCE;
+        var log = spruce ? WOOD : Blocks.BIRCH_LOG.defaultBlockState();
+        var leaves = spruce ? LEAVES : BIRCH_LEAVES;
+        int crownBottom = spruce ? 3 : feature.height() - 3;
+        int crownTop = feature.height() + (spruce ? 1 : 2);
+        for (int h = Math.max(1, top - base + 1); h <= crownTop; h++) {
+            if (h <= feature.height() && dx + dz == 0) {
+                set(chunk, x, base + h, z, log);
+                continue;
             }
-        } else if (dx + dz <= 2) {
-            int height = feature.height() - (dx + dz) * 3;
-            for (int h = 1; h <= height; h++) {
-                set(chunk, x, layout.ground(x, z) + h, z, (h < 3 ? Blocks.BLUE_ICE : Blocks.PACKED_ICE).defaultBlockState());
+            if (h < crownBottom) continue;
+            int radius = Math.min(feature.radius(), (crownTop + 1 - h) / 2);
+            if (spruce && h > 3 && h % 3 == 0) radius = Math.max(1, radius - 1);
+            if (Math.max(dx, dz) <= radius && dx + dz <= radius + 1) {
+                set(chunk, x, base + h, z, leaves);
+                set(chunk, x, base + h + 1, z, SNOW_LAYER);
             }
         }
     }

@@ -66,6 +66,7 @@ public final class SnowLayoutCheck {
             require(snow.peak(snow.peaks.getFirst().center().x(), snow.peaks.getFirst().center().z()), seed, "Missing peak");
             require(snow.lake(232, 342), seed, "Missing lake");
             checkWildlife(layout, seed);
+            checkLandscape(snow, seed, i < 0);
             potCounts.add(RaidLayoutCheck.checkPots(RaidDestination.SNOW, layout, seed));
             for (int index = 0; index < snow.stations.size(); index++) {
                 var station = snow.stations.get(index);
@@ -82,6 +83,7 @@ public final class SnowLayoutCheck {
                 var repeat = SnowLayout.generate(seed).snow();
                 require(snow.rooms.equals(repeat.rooms) && snow.stations.equals(repeat.stations)
                         && snow.traps.equals(repeat.traps) && snow.outposts.equals(repeat.outposts)
+                        && snow.features.equals(repeat.features)
                         && snow.rings.outer.equals(repeat.rings.outer) && snow.rings.inner.equals(repeat.rings.inner), seed, "Layout is not deterministic");
             }
         }
@@ -89,6 +91,52 @@ public final class SnowLayoutCheck {
         require(compositions.size() == 128, 0, "Laboratory composition did not vary");
         require(potCounts.size() > 10, 0, "Pot counts did not vary enough");
         System.out.println("Validated 131 Frostfield layouts, region areas, ring portals, roads, laboratory corridors, metro, wildlife and loot.");
+    }
+
+    private static void checkLandscape(SnowLayout snow, long seed, boolean checkAllRidgeColumns) {
+        var researchTrees = new ArrayList<RaidLayout.Point>();
+        var treesByRegion = List.of(new HashSet<FeatureKind>(), new HashSet<FeatureKind>());
+        int iceSpikes = 0;
+        int tallSpikes = 0;
+        for (var feature : snow.features) {
+            var center = feature.center();
+            if (feature.kind() == FeatureKind.LAKE_ICE) {
+                iceSpikes++;
+                if (feature.height() >= 12) tallSpikes++;
+                for (int z = center.z() - feature.radius(); z <= center.z() + feature.radius(); z++) {
+                    for (int x = center.x() - feature.radius(); x <= center.x() + feature.radius(); x++) {
+                        require(snow.lake(x, z) && snow.waterfront(x, z) == 0 && !snow.lakeOpening(x, z),
+                                seed, "Lake ice spike overlaps a shore fixture or open water");
+                    }
+                }
+            } else if (feature.tree()) {
+                int region = snow.region(center.x(), center.z());
+                require(snow.clear(center, 4) && snow.ridgeHeight(center.x(), center.z()) == 0,
+                        seed, "Tree planted on a reserved surface");
+                if (region == 2) {
+                    require(researchTrees.stream().noneMatch(other -> other.distanceSquared(center) < 20 * 20),
+                            seed, "Research trees are clustered");
+                    researchTrees.add(center);
+                } else {
+                    treesByRegion.get(region).add(feature.kind());
+                }
+            }
+        }
+        require(iceSpikes >= 50 && tallSpikes >= 5, seed, "Incomplete lake ice spike field");
+        require(!researchTrees.isEmpty(), seed, "Missing isolated research trees");
+        require(treesByRegion.stream().allMatch(types -> types.size() == 3), seed, "Mixed woodland missing a tree type");
+        if (!checkAllRidgeColumns) return;
+        int[] ridgeArea = new int[3];
+        for (int z = 0; z < EDGE; z++) {
+            for (int x = 0; x < EDGE; x++) {
+                if (snow.ridgeHeight(x, z) == 0) continue;
+                ridgeArea[snow.region(x, z)]++;
+                require(!snow.road(x, z) && !snow.pad(x, z) && snow.apron(x, z) == 0
+                        && snow.wall(x, z) == 0 && !snow.lake(x, z), seed, "Rock ridge obstructs an existing surface");
+            }
+        }
+        require(ridgeArea[0] > ridgeArea[1] && ridgeArea[1] > ridgeArea[2] && ridgeArea[2] > 0,
+                seed, "Missing rock ridges or regional differences");
     }
 
     private static void checkWildlife(RaidLayout.Layout layout, long seed) {

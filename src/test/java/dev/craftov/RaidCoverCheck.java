@@ -49,6 +49,17 @@ public final class RaidCoverCheck {
                     checkPlacement(layout, place);
                     types.add(place.model());
                 }
+                if (destination == RaidDestination.SNOW) {
+                    int[] districts = new int[3];
+                    for (var place : placements) {
+                        var bounds = place.bounds();
+                        int x = (bounds.minX() + bounds.maxX()) / 2;
+                        int z = (bounds.minZ() + bounds.maxZ()) / 2;
+                        districts[layout.snow().region(x, z)]++;
+                    }
+                    require(districts[0] >= 90 && districts[1] >= 115 && districts[2] >= 75,
+                            "Missing Frostfield cover in one or more regions");
+                }
                 var occupied = new HashSet<RaidLayout.Point>();
                 for (var place : placements) {
                     var bounds = place.bounds();
@@ -61,8 +72,8 @@ public final class RaidCoverCheck {
                 min = Math.min(min, placements.size());
                 max = Math.max(max, placements.size());
             }
-            int low = switch (destination) { case YARD -> 150; case CINDER -> 130; case SNOW -> 200; };
-            int high = switch (destination) { case YARD -> 190; case CINDER -> 170; case SNOW -> 260; };
+            int low = switch (destination) { case YARD -> 150; case CINDER -> 130; case SNOW -> 280; };
+            int high = switch (destination) { case YARD -> 190; case CINDER -> 170; case SNOW -> 295; };
             require(min >= low && max <= high, destination + " placement range " + min + "–" + max);
             require(types.size() == 12, destination + " did not use all twelve templates");
             System.out.printf("%s: %d seeds, %d–%d field cover placements per seed, clear road buffers.%n",
@@ -137,6 +148,11 @@ public final class RaidCoverCheck {
                 boolean road = layout.snow() == null ? layout.terrain().road(x, z) : layout.snow().road(x, z);
                 if (road) throw new AssertionError("Cover approaches or blocks a road: " + place);
                 if (!place.bounds().contains(x, z)) continue;
+                var snow = layout.snow();
+                if (snow != null) {
+                    require(snow.ridgeHeight(x, z) == 0 && snow.apron(x, z) == 0 && snow.waterfront(x, z) == 0,
+                            "Cover overlaps a Frostfield ridge or facility ground: " + place);
+                }
                 int ground = layout.walkingFloor(x, z);
                 require(place.y() >= ground && place.y() - ground <= 1, "Unsupported cover foundation: " + place);
             }
