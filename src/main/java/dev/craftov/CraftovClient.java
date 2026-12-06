@@ -216,7 +216,7 @@ final class CraftovClient {
             }
         }
         if (tradePrices == null || stack.isEmpty() || player != null && TradeUi.isOpen(player)) return;
-        if (!StorageDisk.isDisk(stack)) {
+        if (BaseShop.canSell(stack)) {
             event.getToolTip().add(tradePrices.saleTooltip(stack).copy().withStyle(ChatFormatting.GRAY));
         }
         var offer = tradePrices.offerFor(stack);
