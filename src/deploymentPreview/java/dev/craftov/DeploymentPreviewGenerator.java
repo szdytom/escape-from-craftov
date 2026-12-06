@@ -59,7 +59,7 @@ public final class DeploymentPreviewGenerator {
         }
         if (destination == RaidDestination.SNOW) {
             var snow = new SnowArena(layout.snow(), SnowArena.Catalog.load(server), config.rules());
-            snow.assemble(level, layout, 1);
+            snow.assemble(level, layout, 1, false, Set.of());
             // mcmap renders blocks, so interior item frames are unnecessary.
         } else {
             var supplies = new ManufacturingLoot(manufacturing, TeamData.get(server.overworld()), destination, layout, SEED, Set.of());
