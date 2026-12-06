@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import javax.annotation.Nullable;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -18,6 +19,9 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ai.attributes.Attribute;
+import net.minecraft.world.entity.ai.attributes.RangedAttribute;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.phys.AABB;
@@ -28,10 +32,13 @@ import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.EntityAttributeModificationEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import net.neoforged.neoforge.registries.DeferredHolder;
+import net.neoforged.neoforge.registries.DeferredRegister;
 import org.slf4j.Logger;
 
 @Mod(Suppression.ID)
@@ -41,6 +48,10 @@ public final class Suppression {
     static final int MAX_INTENSITY = 255;
     static final Logger LOGGER = LogUtils.getLogger();
     public static final double DEFAULT_RADIUS = 1.5;
+    private static final DeferredRegister<Attribute> ATTRIBUTES = DeferredRegister.create(Registries.ATTRIBUTE, ID);
+    static final DeferredHolder<Attribute, Attribute> VISUAL_REDUCTION =
+            ATTRIBUTES.register("visual_reduction", () -> new RangedAttribute(
+                    "attribute.name.tacz_craftov_suppression.visual_reduction", 0.0, 0.0, 1.0).setSyncable(true));
     private static final Map<ServerPlayer, Float> PENDING = new HashMap<>();
     private static final GameRules.Key<GameRules.IntegerValue> INTENSITY = GameRules.register(
             "craftovSuppressionIntensity", GameRules.Category.PLAYER,
@@ -49,6 +60,8 @@ public final class Suppression {
     public Suppression(IEventBus modBus, ModContainer container) {
         container.registerConfig(ModConfig.Type.SERVER, SuppressionConfig.SERVER);
         container.registerConfig(ModConfig.Type.CLIENT, SuppressionConfig.CLIENT);
+        ATTRIBUTES.register(modBus);
+        modBus.addListener((EntityAttributeModificationEvent event) -> event.add(EntityType.PLAYER, VISUAL_REDUCTION));
         IncomingFire.register(modBus);
         modBus.addListener(Suppression::registerPayload);
         NeoForge.EVENT_BUS.addListener(Suppression::flush);

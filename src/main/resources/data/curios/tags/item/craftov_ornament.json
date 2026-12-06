@@ -17,6 +17,14 @@
     "craftov:ornament_recovery",
     "craftov:ornament_armor",
     "craftov:ornament_blast",
+    "craftov:ornament_gun_care",
+    "craftov:ornament_reload",
+    "craftov:ornament_execution",
+    "craftov:ornament_experience",
+    "craftov:ornament_poison",
+    "craftov:ornament_bullet_speed",
+    "craftov:ornament_quick_medicine",
+    "craftov:ornament_suppression",
     "craftov:ballistic_liner"
   ]
 }

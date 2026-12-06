@@ -55,6 +55,12 @@ final class GunnerHearing {
         }
     }
 
+    static int firstConsumptionSoundTick(int itemDuration, int startingTicks) {
+        // The item plays its first use sound after 7/32 of its base duration, on a multiple of four.
+        int eligible = itemDuration - itemDuration * 7 / 32 - 1;
+        return Math.max(1, Math.min(eligible, startingTicks) / 4 * 4);
+    }
+
     static double strength(BlockGetter level, Vec3 origin, Vec3 listener, double range) {
         double remaining = range - listener.subtract(origin).multiply(1, 1.5, 1).length();
         if (remaining < 0) return remaining;

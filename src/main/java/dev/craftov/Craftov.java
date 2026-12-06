@@ -132,6 +132,7 @@ public final class Craftov {
         bus.addListener(game::leftClick);
         bus.addListener(game::useItem);
         bus.addListener(game::ballisticLiner);
+        bus.addListener(EventPriority.LOWEST, game::executeHit);
         bus.addListener(game::useItemStart);
         bus.addListener(game::swapHands);
         bus.addListener(game::heal);
@@ -168,6 +169,7 @@ public final class Craftov {
                     && isDowned(player)) event.setCanceled(true);
         });
         bus.addListener(EventPriority.LOWEST, game::gunReloading);
+        bus.addListener(EventPriority.LOWEST, TaczReloadTiming::capture);
         bus.addListener(OrnamentGuns::changed);
         bus.addListener(OrnamentGuns::gunProperties);
         bus.addListener(OrnamentGuns::headshot);

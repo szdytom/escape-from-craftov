@@ -68,7 +68,8 @@ final class BaseShop implements TradeShop {
                     Component.empty(), FUNDS, rod.price(), 1, MAX_BUNDLES));
         }
         visible.add(new Offer(DRAW, text("category.exchange"), new ItemStack(Items.AMETHYST_SHARD),
-                Component.translatable("ornament.craftov.draw"), Component.translatable("ornament.craftov.odds"),
+                Component.translatable("ornament.craftov.draw"), Component.translatable("ornament.craftov.odds",
+                        Ornaments.TIER_I_CHANCE, Ornaments.TIER_II_CHANCE, Ornaments.TIER_III_CHANCE),
                 RAID_EXPERIENCE, Ornaments.DRAW_COST, 1, 1));
         var sales = new ArrayList<Sale>();
         var inventory = player.getInventory().items;

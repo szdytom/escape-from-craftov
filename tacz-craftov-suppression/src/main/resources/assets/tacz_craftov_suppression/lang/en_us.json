@@ -1,5 +1,6 @@
 {
   "gamerule.craftovSuppressionIntensity": "TaCZ suppression intensity",
   "gamerule.craftovSuppressionIntensity.description": "Adjusts the overall strength of bullet suppression effects from 0 to 255. Set to 0 to disable. Defaults to 127.",
-  "attribute.name.tacz_craftov_suppression.direction_hint": "Incoming Fire Indicator"
+  "attribute.name.tacz_craftov_suppression.direction_hint": "Incoming Fire Indicator",
+  "attribute.name.tacz_craftov_suppression.visual_reduction": "Suppression Visual Reduction"
 }

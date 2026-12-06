@@ -67,6 +67,7 @@ import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.FishingHook;
+import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.food.FoodConstants;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -143,6 +144,7 @@ final class RaidServer {
         ItemStack downedCursor = ItemStack.EMPTY;
         int recoveryAt;
         int nextDrawNoise;
+        int consumeNoiseAt;
 
         Member(String name, Vec3 spawn) {
             this.name = name;
@@ -865,7 +867,8 @@ final class RaidServer {
         var attachments = IGunOperator.fromLivingEntity(player).getCacheProperty();
         Pair<Integer, Boolean> silence = attachments == null ? null : attachments.getCache(SilenceModifier.ID);
         var condition = GunDurability.condition(gun, rules().gunDurability());
-        if (condition != null && !condition.blocked()) {
+        int care = Ornaments.value(player, Ornaments.Effect.GUN_CARE);
+        if (condition != null && !condition.blocked() && (care == 0 || player.getRandom().nextInt(100) >= care)) {
             var worn = new GunDurability.Condition(condition.maximum(), condition.remaining() - 1);
             GunDurability.set(gun, worn);
             player.getInventory().setChanged();
@@ -922,16 +925,16 @@ final class RaidServer {
 
     void consumeNoise(LivingEntityUseItemEvent.Tick event) {
         if (!(event.getEntity() instanceof ServerPlayer player) || !isActive(player)) return;
+        var member = raid.members.get(player.getUUID());
+        if (member.consumeNoiseAt == 0 || event.getDuration() != member.consumeNoiseAt) return;
         var sound = switch (event.getItem().getUseAnimation()) {
             case EAT -> GunnerHearing.Sound.EAT;
             case DRINK -> GunnerHearing.Sound.DRINK;
             default -> null;
         };
         if (sound == null) return;
-        int duration = event.getItem().getUseDuration(player);
-        // Match the first vanilla use effect, or the finish tick for an unusually short use.
-        int firstSound = Math.max(1, (duration - duration * 7 / 32 - 1) / 4 * 4);
-        if (event.getDuration() == firstSound) playerNoise(player, sound, player.getEyeHeight());
+        member.consumeNoiseAt = 0;
+        playerNoise(player, sound, player.getEyeHeight());
     }
 
     private void playerNoise(ServerPlayer player, GunnerHearing.Sound sound, double height) {
@@ -1291,8 +1294,45 @@ final class RaidServer {
         }
     }
 
+    void executeHit(LivingDamageEvent.Pre event) {
+        var target = event.getEntity();
+        var source = event.getSource();
+        if (!(source.getEntity() instanceof ServerPlayer attacker) || attacker == target || !isActive(attacker)
+                || target.level() != arena || !(event.getNewDamage() > target.getAbsorptionAmount())
+                || source.is(DamageTypeTags.IS_EXPLOSION)) return;
+
+        var direct = source.getDirectEntity();
+        boolean melee = direct == attacker && source.is(DamageTypes.PLAYER_ATTACK);
+        boolean projectile = direct instanceof Projectile
+                && (direct instanceof EntityKineticBullet || source.is(DamageTypeTags.IS_PROJECTILE));
+        if (!melee && !projectile) return;
+        int threshold = Ornaments.value(attacker, Ornaments.Effect.EXECUTION);
+        if (threshold == 0) return;
+
+        float health = target.getHealth();
+        var bulletHit = direct instanceof BulletExecutionHit hit ? hit : null;
+        float beforeHit = bulletHit == null ? health : bulletHit.craftov$healthBeforeHit(health);
+        if (!Ornaments.belowExecutionThreshold(beforeHit, target.getMaxHealth(), threshold)) return;
+
+        if (bulletHit != null) bulletHit.craftov$consumeExecution();
+        event.setNewDamage(Math.max(event.getNewDamage(), Math.nextUp(health + target.getAbsorptionAmount())));
+    }
+
     void useItemStart(LivingEntityUseItemEvent.Start event) {
-        if (event.getEntity() instanceof ServerPlayer player && isDowned(player)) event.setCanceled(true);
+        if (!(event.getEntity() instanceof Player player)) return;
+        if (player instanceof ServerPlayer serverPlayer && isDowned(serverPlayer)) {
+            event.setCanceled(true);
+            return;
+        }
+        if (event.getItem().is(Items.POTION) && event.getDuration() > 0) {
+            int reduction = Ornaments.value(player, Ornaments.Effect.QUICK_MEDICINE);
+            if (reduction > 0) event.setDuration(Ornaments.shortenedDuration(event.getDuration(), reduction));
+        }
+        if (player instanceof ServerPlayer serverPlayer && isActive(serverPlayer)) {
+            int itemDuration = event.getItem().getUseDuration(player);
+            raid.members.get(player.getUUID()).consumeNoiseAt =
+                    GunnerHearing.firstConsumptionSoundTick(itemDuration, event.getDuration());
+        }
     }
 
     void swapHands(LivingSwapItemsEvent.Hands event) {
@@ -1366,7 +1406,7 @@ final class RaidServer {
         var loadout = encounter.profile().weaponFor(weapon);
         if (killer instanceof ServerPlayer player && isActive(player)) {
             raid.operations.markDesertEagleRecovery(weapon);
-            RaidExperience.drop(arena, gunner.position(), RaidExperience.amount(encounter.duty(), encounter.profile().type()));
+            RaidExperience.drop(arena, gunner.position(), RaidExperience.amount(encounter.duty(), encounter.profile().type()), player);
             var profile = NpcValueLoot.profile(encounter.duty(), encounter.profile().type(), loadout);
             rules().addLoot(loot, rules().npcValueLoot().roll(profile, raid.destination, gunner.getRandom()));
             var direct = event.getSource().getDirectEntity();
@@ -1422,7 +1462,7 @@ final class RaidServer {
         if (raid != null && raid.destination == RaidDestination.CINDER && mob.level() == arena
                 && mob.getPersistentData().getLong(RAID_SEED) == raid.seed
                 && event.getAttackingPlayer() instanceof ServerPlayer player && isActive(player)) {
-            RaidExperience.drop(arena, mob.position(), 1);
+            RaidExperience.drop(arena, mob.position(), 1, player);
         }
     }
 

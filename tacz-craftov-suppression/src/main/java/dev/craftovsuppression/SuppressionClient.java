@@ -81,9 +81,10 @@ public final class SuppressionClient {
     public static void render() {
         if (!updatePressure() || pressure <= 0.0f || loadFailed) return;
         float scaledPressure = pressure * intensity.visualMultiplier();
-        float vignette = Math.min(1.0f, scaledPressure * SuppressionConfig.VIGNETTE.get().floatValue());
-        float blur = scaledPressure * SuppressionConfig.BLUR.get().floatValue();
-        float colorShift = scaledPressure * SuppressionConfig.CHROMATIC_ABERRATION.get().floatValue();
+        float remaining = 1.0f - (float) player.getAttributeValue(Suppression.VISUAL_REDUCTION);
+        float vignette = Math.min(1.0f, scaledPressure * SuppressionConfig.VIGNETTE.get().floatValue()) * remaining;
+        float blur = scaledPressure * SuppressionConfig.BLUR.get().floatValue() * remaining;
+        float colorShift = scaledPressure * SuppressionConfig.CHROMATIC_ABERRATION.get().floatValue() * remaining;
         if (vignette == 0.0f && blur == 0.0f && colorShift == 0.0f) return;
 
         var client = Minecraft.getInstance();

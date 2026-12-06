@@ -1,6 +1,8 @@
 package dev.craftov;
 
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.phys.Vec3;
 
@@ -20,8 +22,14 @@ public final class RaidExperience {
         };
     }
 
-    static void drop(ServerLevel level, Vec3 position, int amount) {
-        var orb = new ExperienceOrb(level, position.x, position.y + 0.25, position.z, amount);
+    static int withBonus(int amount, int chance, RandomSource random) {
+        return chance > 0 && random.nextInt(100) < chance ? amount * 2 : amount;
+    }
+
+    static void drop(ServerLevel level, Vec3 position, int amount, ServerPlayer killer) {
+        int chance = Ornaments.value(killer, Ornaments.Effect.EXPERIENCE);
+        int value = withBonus(amount, chance, killer.getRandom());
+        var orb = new ExperienceOrb(level, position.x, position.y + 0.25, position.z, value);
         orb.getPersistentData().putBoolean(RAID_ORB, true);
         level.addFreshEntity(orb);
     }

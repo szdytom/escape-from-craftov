@@ -32,6 +32,12 @@ public final class GunnerReactionCheck {
         Bootstrap.bootStrap();
         checkShotHearing();
         checkPlayerHearing();
+        require(GunnerHearing.firstConsumptionSoundTick(32, 32) == 24
+                        && GunnerHearing.firstConsumptionSoundTick(32, 24) == 24
+                        && GunnerHearing.firstConsumptionSoundTick(32, 16) == 16
+                        && GunnerHearing.firstConsumptionSoundTick(32, 8) == 8
+                        && GunnerHearing.firstConsumptionSoundTick(32, 3) == 1,
+                "Consumption noise must fire once at the first reachable use sound, including for fast medication");
         checkFootsteps();
         checkNoiseMemory();
         CrossbowAimCheck.checkAim();

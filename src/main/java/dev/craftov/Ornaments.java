@@ -3,6 +3,7 @@ package dev.craftov;
 import com.google.common.collect.HashMultimap;
 import com.google.common.collect.Multimap;
 import com.mojang.serialization.Codec;
+import dev.craftov.mixin.MobEffectInstanceAccessor;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
@@ -10,12 +11,15 @@ import java.util.Map;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponentType;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
@@ -35,10 +39,15 @@ import top.theillusivec4.curios.api.type.inventory.IDynamicStackHandler;
 import dev.craftovweight.WeightContent;
 import dev.searchablecrates.SearchableCrates;
 
-final class Ornaments {
+public final class Ornaments {
     static final String SLOT = "craftov_ornament";
     static final int SLOTS = 2;
     static final int DRAW_COST = 10;
+    static final int TIER_I_CHANCE = 50;
+    static final int TIER_II_CHANCE = 35;
+    static final int TIER_III_CHANCE = 100 - TIER_I_CHANCE - TIER_II_CHANCE;
+    private static final ResourceLocation SUPPRESSION_REDUCTION =
+            ResourceLocation.fromNamespaceAndPath("tacz_craftov_suppression", "visual_reduction");
 
     enum Effect {
         CAPACITY("capacity", 4, 8, 12),
@@ -57,7 +66,15 @@ final class Ornaments {
         FOOD("food", 10, 20, 30),
         RECOVERY("recovery", 18, 14, 10),
         ARMOR("armor", 1, 2, 3),
-        BLAST("blast", 20, 30, 50);
+        BLAST("blast", 20, 30, 50),
+        GUN_CARE("gun_care", 15, 25, 35),
+        RELOAD("reload", 10, 20, 35),
+        EXECUTION("execution", 8, 12, 16),
+        EXPERIENCE("experience", 15, 25, 35),
+        POISON("poison", 30, 50, 70),
+        BULLET_SPEED("bullet_speed", 10, 20, 30),
+        QUICK_MEDICINE("quick_medicine", 25, 50, 75),
+        SUPPRESSION("suppression", 25, 45, 65);
 
         final String id;
         private final int[] values;
@@ -97,7 +114,7 @@ final class Ornaments {
     }
 
     static int tierForRoll(int roll) {
-        return roll < 75 ? 1 : roll < 95 ? 2 : 3;
+        return roll < TIER_I_CHANCE ? 1 : roll < TIER_I_CHANCE + TIER_II_CHANCE ? 2 : 3;
     }
 
     static int salePrice(ItemStack stack) {
@@ -135,6 +152,38 @@ final class Ornaments {
             }
         }
         return value;
+    }
+
+    static double reloadTimeMultiplier(LivingEntity shooter) {
+        return 1 - value(shooter, Effect.RELOAD) / 100.0;
+    }
+
+    public static float bulletSpeedMultiplier(LivingEntity shooter) {
+        return shooter instanceof Player ? 1 + value(shooter, Effect.BULLET_SPEED) / 100F : 1;
+    }
+
+    static int shortenedDuration(int duration, int reduction) {
+        return (int) Math.max(1, Math.round((long) duration * (100 - reduction) / 100.0));
+    }
+
+    static boolean belowExecutionThreshold(float health, float maximum, int threshold) {
+        return health > 0 && health * 100 < maximum * threshold;
+    }
+
+    public static MobEffectInstance reducePoison(LivingEntity target, MobEffectInstance effect) {
+        if (!(target instanceof ServerPlayer) || !effect.is(MobEffects.POISON)) return effect;
+        int reduction = value(target, Effect.POISON);
+        return reduction > 0 ? shortenPoison(effect, reduction) : effect;
+    }
+
+    private static MobEffectInstance shortenPoison(MobEffectInstance effect, int reduction) {
+        var hidden = ((MobEffectInstanceAccessor) effect).craftov$getHiddenEffect();
+        var copy = new MobEffectInstance(effect.getEffect(), effect.mapDuration(ticks -> shortenedDuration(ticks, reduction)),
+                effect.getAmplifier(), effect.isAmbient(), effect.isVisible(), effect.showIcon(),
+                hidden == null ? null : shortenPoison(hidden, reduction));
+        copy.getCures().clear();
+        copy.getCures().addAll(effect.getCures());
+        return copy;
     }
 
     static List<ItemStack> equipped(Player player) {
@@ -229,13 +278,14 @@ final class Ornaments {
                 case EXERTION -> WeightContent.LOAD_EXERTION;
                 case FALL -> Attributes.SAFE_FALL_DISTANCE;
                 case ARMOR -> Attributes.ARMOR;
+                case SUPPRESSION -> BuiltInRegistries.ATTRIBUTE.getHolder(SUPPRESSION_REDUCTION).orElse(null);
                 default -> null;
             };
             if (attribute == null) return result;
 
             int value = effect.value(tier(stack));
             double amount = switch (effect) {
-                case CAPACITY, SPEED -> value / 100.0;
+                case CAPACITY, SPEED, SUPPRESSION -> value / 100.0;
                 case SEARCH, EXERTION -> -value / 100.0;
                 case HEALTH -> value * 2;
                 default -> value;
