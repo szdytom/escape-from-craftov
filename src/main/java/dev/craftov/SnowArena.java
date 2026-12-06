@@ -660,14 +660,21 @@ final class SnowArena {
                 List.of(checkpoint, checkpoint.west(3)), null, layout.labBounds, spawn);
         occupied.add(checkpoint);
 
-        var extra = squad - 1;
-        placeSiteGuards(level, plan, occupied, layout.outposts.stream().filter(module -> region(module) == 0).toList(),
-                44 + 3 * extra, 0, spawn, exits);
+        var staffing = RaidStaffing.forSquad(squad);
+        var sites = staffing.snowSites;
+        var reinforcements = staffing.reinforcements(RaidDestination.SNOW);
+        var outer = new ArrayList<>(layout.outposts.stream().filter(module -> region(module) == 0).toList());
+        if (staffing == RaidStaffing.SOLO) {
+            var westExit = RaidEncounters.westExit(exits);
+            outer.sort(Comparator.comparing(module -> RaidEncounters.onWestApproach(module.door(), spawn, westExit)));
+        }
+        placeSiteGuards(level, plan, occupied, outer, sites.outer(), reinforcements.outer(), 0, spawn, exits);
         placeSiteGuards(level, plan, occupied, layout.outposts.stream().filter(module -> region(module) == 1).toList(),
-                32 + 3 * extra, 1, spawn, exits);
-        placeSiteGuards(level, plan, occupied, layout.service, 26 + 2 * extra, 2, spawn, exits);
+                sites.middle(), reinforcements.middle(), 1, spawn, exits);
+        placeSiteGuards(level, plan, occupied, layout.service,
+                sites.deep(), reinforcements.deep(), 2, spawn, exits);
         placeSiteGuards(level, plan, occupied, layout.rooms.subList(1, layout.rooms.size()),
-                34 + 2 * extra, 3, spawn, exits);
+                sites.interior(), reinforcements.interior(), 3, spawn, exits);
 
         var candidates = roadPosts(level, spawn, exits);
         placeRoadGuards(level, plan, occupied, candidates, 0, 32, spawn, false);
@@ -684,7 +691,7 @@ final class SnowArena {
     }
 
     private void placeSiteGuards(ServerLevel level, List<RaidEncounters.Encounter> plan, HashSet<BlockPos> occupied,
-                                 List<Module> modules, int count, int tier, BlockPos spawn,
+                                 List<Module> modules, int count, int reinforcements, int tier, BlockPos spawn,
                                  List<ArenaWorld.Exit> exits) {
         var positions = modules.stream().map(module -> sitePosts(level, module, spawn, exits, tier)).toList();
         int[] next = new int[modules.size()];
@@ -697,33 +704,7 @@ final class SnowArena {
                 while (next[index] < candidates.size()) {
                     var pos = candidates.get(next[index]++);
                     if (occupied.stream().anyMatch(other -> other.distSqr(pos) < 9)) continue;
-                    var guard = switch (tier) {
-                        case 0 -> module.model() == Model.SNOWPLOW || module.model() == Model.RADIO_RELAY
-                                ? placed % 3 == 0 ? Guard.PATROL : Guard.SMG
-                                : placed % 3 == 0 ? Guard.FACILITY : Guard.SMG;
-                        case 1 -> placed % 5 == 0 ? Guard.PRECISION : placed % 3 == 0 ? Guard.INNER : Guard.RIFLE;
-                        case 2 -> module.model() == Model.HILL_OBSERVATORY && placed < modules.size()
-                                ? Guard.OBSERVER : placed % 4 == 0 ? Guard.PRECISION : Guard.INNER;
-                        default -> switch (module.model()) {
-                            case AIRLOCK, RECEPTION, CHANGING, TRIAGE, QUARANTINE_SHOP -> Guard.BREACHER;
-                            case SECURITY, POWER -> placed % 2 == 0 ? Guard.HEAVY : Guard.SUPPORT;
-                            case SEALED_STORAGE, REFRIGERATION, COLD, OBSERVATION -> Guard.HEAVY;
-                            default -> Guard.INNER;
-                        };
-                    };
-                    var duty = guard == Guard.FACILITY ? Duty.SNOW_FACILITY
-                            : tier == 0 ? Duty.SNOW_PATROL : guard == Guard.OBSERVER || guard == Guard.PRECISION
-                            ? Duty.SNOW_OBSERVER : Duty.SNOW_INNER;
-                    var route = new ArrayList<BlockPos>();
-                    route.add(pos);
-                    for (var marker : posts(module)) {
-                        if (marker.distSqr(pos) < 144 && marker.getY() == pos.getY()) route.add(marker);
-                    }
-                    var profile = guard.profile(1);
-                    if (guard == Guard.FACILITY) {
-                        profile = profile.withWeapons(rules.loadout(RaidConfig.Loadout.PISTOL_SENTRY, profile));
-                    }
-                    add(level, plan, profile, duty, route, null, module.bounds().expand(4), spawn);
+                    addSiteGuard(level, plan, module, pos, spawn, tier, placed, modules.size(), false);
                     occupied.add(pos);
                     placed++;
                     progress = true;
@@ -732,6 +713,52 @@ final class SnowArena {
             }
         }
         if (placed < count) Craftov.LOG.warn("Planned {} of {} Frostfield site guards for tier {}", placed, count, tier);
+        int added = 0;
+        for (int pass = 0; pass < 2 && added < reinforcements; pass++) {
+            for (int index = 0; index < modules.size() && added < reinforcements; index++) {
+                var pos = RaidEncounters.reinforcementPost(positions.get(index), occupied);
+                if (pos == null) continue;
+                addSiteGuard(level, plan, modules.get(index), pos, spawn, tier, placed + added, modules.size(), true);
+                occupied.add(pos);
+                added++;
+            }
+        }
+        if (added < reinforcements) {
+            Craftov.LOG.warn("Planned {} of {} requested Frostfield reinforcements for tier {}", added, reinforcements, tier);
+        }
+    }
+
+    private void addSiteGuard(ServerLevel level, List<RaidEncounters.Encounter> plan, Module module, BlockPos pos,
+                              BlockPos spawn, int tier, int placed, int siteCount, boolean reinforcement) {
+        var guard = switch (tier) {
+            case 0 -> module.model() == Model.SNOWPLOW || module.model() == Model.RADIO_RELAY
+                    ? placed % 3 == 0 ? Guard.PATROL : Guard.SMG
+                    : placed % 3 == 0 ? Guard.FACILITY : Guard.SMG;
+            case 1 -> placed % 5 == 0 ? Guard.PRECISION : placed % 3 == 0 ? Guard.INNER : Guard.RIFLE;
+            case 2 -> module.model() == Model.HILL_OBSERVATORY && placed < siteCount
+                    ? Guard.OBSERVER : placed % 4 == 0 ? Guard.PRECISION : Guard.INNER;
+            default -> switch (module.model()) {
+                case AIRLOCK, RECEPTION, CHANGING, TRIAGE, QUARANTINE_SHOP -> Guard.BREACHER;
+                case SECURITY, POWER -> placed % 2 == 0 ? Guard.HEAVY : Guard.SUPPORT;
+                case SEALED_STORAGE, REFRIGERATION, COLD, OBSERVATION -> Guard.HEAVY;
+                default -> Guard.INNER;
+            };
+        };
+        var duty = guard == Guard.FACILITY ? Duty.SNOW_FACILITY
+                : tier == 0 ? Duty.SNOW_PATROL : guard == Guard.OBSERVER || guard == Guard.PRECISION
+                ? Duty.SNOW_OBSERVER : Duty.SNOW_INNER;
+        var route = new ArrayList<BlockPos>();
+        route.add(pos);
+        if (!reinforcement) {
+            for (var marker : posts(module)) {
+                if (marker.distSqr(pos) < 144 && marker.getY() == pos.getY()) route.add(marker);
+            }
+        }
+        var profile = guard.profile(1);
+        if (guard == Guard.FACILITY) {
+            profile = profile.withWeapons(rules.loadout(RaidConfig.Loadout.PISTOL_SENTRY, profile));
+        }
+        add(level, plan, profile, duty, route, null, module.bounds().expand(4), spawn);
     }
 
     private List<BlockPos> sitePosts(ServerLevel level, Module module, BlockPos spawn, List<ArenaWorld.Exit> exits, int tier) {
