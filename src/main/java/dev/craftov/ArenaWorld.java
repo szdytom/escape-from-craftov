@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -279,7 +280,9 @@ final class ArenaWorld {
                 case KEY -> contents.add(new ItemStack(Craftov.CINDER_KEY.get()));
                 case NONE -> { }
             }
-            rules.addLoot(contents, new RaidConfig.Stack(RaidConfig.Kind.ITEM, rules.cargo(), 1).create());
+            var manifest = new RaidConfig.Stack(RaidConfig.Kind.ITEM, rules.cargo(), 1).create();
+            manifest.set(DataComponents.ITEM_NAME, Component.translatable("document.craftov.armory_manifest"));
+            rules.addLoot(contents, manifest);
         }
         int protectedSlots = contents.size();
         long lootSeed = random.nextLong();
