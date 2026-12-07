@@ -539,8 +539,8 @@
       "seconds_per_batch": 5,
       "output": {"kind": "ITEM", "id": "minecraft:tnt", "count": 1},
       "inputs": [
-        {"kind": "ITEM", "id": "minecraft:gunpowder", "count": 4},
-        {"kind": "ITEM", "id": "minecraft:sand", "count": 3}
+        {"kind": "ITEM", "id": "minecraft:sand", "count": 2},
+        {"kind": "ITEM", "id": "minecraft:gunpowder", "count": 1}
       ],
       "source": "TANK_FARM",
       "requires": "inspection"
