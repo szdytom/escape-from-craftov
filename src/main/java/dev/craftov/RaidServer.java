@@ -174,6 +174,7 @@ final class RaidServer {
         final RaidDestination destination;
         final Map<UUID, Member> members = new LinkedHashMap<>();
         final Map<UUID, RaidEncounters.Encounter> enemies = new LinkedHashMap<>();
+        final Set<UUID> disabledSentries = new HashSet<>();
         final Map<UUID, GunnerFireSlots<YardGunner>> fireSlots = new LinkedHashMap<>();
         final List<RaidEncounters.Encounter> pendingEncounters = new ArrayList<>();
         final Map<Integer, List<RaidEncounters.Encounter>> pendingMercenaries = new LinkedHashMap<>();
@@ -600,7 +601,9 @@ final class RaidServer {
         if (event.getEntity() instanceof ServerPlayer player
                 && event.getTarget() instanceof TurretEntity turret && event.getHand() == InteractionHand.MAIN_HAND
                 && event.getItemStack().is(Craftov.SENTRY_BYPASS.get()) && isActive(player) && raid.snow != null) {
-            if (player.hasLineOfSight(turret)) bypassSentry(player, event.getItemStack(), turret);
+            if (!player.hasLineOfSight(turret) || !bypassSentry(player, event.getItemStack(), turret)) {
+                player.displayClientMessage(Component.translatable("message.craftov.sentry_bypass_target"), true);
+            }
             event.setCancellationResult(InteractionResult.SUCCESS);
             event.setCanceled(true);
             return;
@@ -1410,11 +1413,16 @@ final class RaidServer {
     }
 
     private boolean bypassSentry(ServerPlayer player, ItemStack stack, Entity target) {
-        if (!(target instanceof TurretEntity turret) || !CinderSentries.pause(turret)) return false;
+        if (!(target instanceof TurretEntity turret) || !turret.isSentry() || !turret.isAlive()
+                || !CinderSentries.isBuildingSentry(turret) || !raid.disabledSentries.add(turret.getUUID())) return false;
         stack.shrink(1);
         raid.operations.useSentryBypass();
         player.displayClientMessage(Component.translatable("message.craftov.sentry_bypassed"), true);
         return true;
+    }
+
+    boolean isSentryDisabled(TurretEntity turret) {
+        return turret.level() == arena && raid != null && raid.disabledSentries.contains(turret.getUUID());
     }
 
     void ballisticLiner(LivingDamageEvent.Pre event) {

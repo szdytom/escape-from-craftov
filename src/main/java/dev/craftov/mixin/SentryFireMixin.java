@@ -38,7 +38,7 @@ abstract class SentryFireMixin implements NpcSuppressionShot {
     @Inject(method = "isValidTarget", at = @At("HEAD"), cancellable = true)
     private void craftov$restrictTarget(LivingEntity target, CallbackInfoReturnable<Boolean> callback) {
         var turret = (TurretEntity) (Object) this;
-        if (CinderSentries.paused(turret) || craftov$isDownedTarget(target) || !CinderSentries.permitsTarget(turret, target)
+        if (Craftov.isSentryDisabled(turret) || craftov$isDownedTarget(target) || !CinderSentries.permitsTarget(turret, target)
                 || craftov$outsideBridgeLane(turret, target)
                 || (CinderSentries.rocket(turret) && CinderSentries.rockets(turret) == 0)) {
             callback.setReturnValue(false);
@@ -76,7 +76,7 @@ abstract class SentryFireMixin implements NpcSuppressionShot {
     @Inject(method = "shoot", at = @At("HEAD"), cancellable = true)
     private void craftov$fireAtRaidPlayer(CallbackInfoReturnable<ShootResult> callback) {
         var turret = (TurretEntity) (Object) this;
-        if (CinderSentries.paused(turret)) {
+        if (Craftov.isSentryDisabled(turret)) {
             if (craftov$sentryFire != null) craftov$sentryFire.clearTargeting();
             callback.setReturnValue(ShootResult.COOL_DOWN);
             return;

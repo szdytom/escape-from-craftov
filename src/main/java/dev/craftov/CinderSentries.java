@@ -148,16 +148,6 @@ public final class CinderSentries {
         turret.getPersistentData().putInt("craftov_rockets", Math.max(0, rockets(turret) - 1));
     }
 
-    public static boolean paused(TurretEntity turret) {
-        return turret.getPersistentData().getLong("craftov_sentry_paused_until") > turret.level().getGameTime();
-    }
-
-    static boolean pause(TurretEntity turret) {
-        if (!isBuildingSentry(turret) || paused(turret)) return false;
-        turret.getPersistentData().putLong("craftov_sentry_paused_until", turret.level().getGameTime() + 120);
-        return true;
-    }
-
     public static boolean isBuildingSentry(TurretEntity turret) {
         return turret.getPersistentData().contains(DEFENSE);
     }

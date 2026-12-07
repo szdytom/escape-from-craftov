@@ -50,7 +50,7 @@ public final class SentryFire {
     }
 
     public void track(TurretEntity turret, LivingEntity target) {
-        if (CinderSentries.paused(turret)) {
+        if (Craftov.isSentryDisabled(turret)) {
             clearTargeting();
             return;
         }

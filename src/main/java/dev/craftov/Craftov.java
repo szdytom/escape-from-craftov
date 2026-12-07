@@ -1,5 +1,6 @@
 package dev.craftov;
 
+import com.entropy.tacz_turrets.turret.TurretEntity;
 import com.mojang.logging.LogUtils;
 import com.refinedmods.refinedstorage.common.api.RefinedStorageApi;
 import com.tacz.guns.api.event.common.GunDrawEvent;
@@ -217,6 +218,10 @@ public final class Craftov {
 
     public static boolean isDowned(ServerPlayer player) {
         return GAME.isDowned(player);
+    }
+
+    public static boolean isSentryDisabled(TurretEntity turret) {
+        return GAME.isSentryDisabled(turret);
     }
 
     static GunnerFireSlots<YardGunner> fireSlots(ServerPlayer target) {
