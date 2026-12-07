@@ -74,15 +74,24 @@ python3 tools/package_release.py --version 0.12.0 \
 
 完整 ZIP 默认写到 `dist/`。下载的依赖和手动联机测试文件可放在 `local/`，Gradle 开发实例位于 `run/`；两个目录都由 Git 忽略。
 
+要在本地生成 CI 的整套附件，先运行 `./gradlew release`，再执行以下命令，并把版本换成实际构建的 Core 版本。脚本会校验 `local/` 中的上游 JAR，并用 `curl` 下载缺失或校验失败的文件。
+
+```sh
+python3 tools/build_release_assets.py --version 0.12.0 --output-dir dist/release-assets/0.12.0
+```
+
 仓库中的文档统一使用 ASCII 文件名。`tools/package_release.py` 在 ZIP 内将指南重命名为中文，并同步改写文档互链、模组 JAR、数据包、许可证和配置文件链接。新增或移动文档时必须按[文档维护指南](documentation.md)更新映射并运行检查。
 
-GitHub Actions 的 **Build install package** 工作流在每次 push 后运行。工作流进入默认分支后，也可在 Actions 页面手动触发。成功构建后的安装 ZIP 可从该次运行的 Artifacts 下载，保留 3 天。更新依赖版本时，需同步工作流的下载地址和打包脚本的 SHA-256。
+GitHub Actions 的 **Build install package** 可由分支 push、Actions 页面手动运行或推送版本标签触发。每次成功构建后，从该次运行的 Artifacts 下载 `craftov-release-assets`，其中包含完整安装 ZIP、7 个独立模组 JAR 和 `.mrpack`，保留 3 天。调试时可在测试分支运行，再用 Modrinth App 从空实例导入 `.mrpack`，创建一个 Craftov 世界。
+
+更新依赖时，在 `tools/release_dependencies.json` 同步更新固定下载地址、SHA-256 和客户端适用范围。完整安装 ZIP 和 `.mrpack` 共用这份清单。
 
 ### 发布到 GitHub Releases
 
-1. 在要发布的 Git 标签上构建，确认工作树干净、标签和产物版本一致。发布说明同时提供该标签的完整源码，包含 Gradle、数据包生成脚本和打包脚本。GitHub 同一 Release 的 `Source code (zip)` 可作为 Craftov 的源码下载入口。
+1. 确认发布提交和产物版本后，推送与 Core 版本一致的 `vX.Y.Z` 标签。CI 会从该标签构建，并把同一批 Artifacts 上传到同名的 GitHub Release 草稿。上传中途失败时，可以重跑失败的任务补齐草稿附件。GitHub 同一 Release 的 `Source code (zip)` 可作为 Craftov 的完整源码入口。
 2. 用模组清单里的官方原版 JAR 打包。打包器按 SHA-256 检查安装器和各依赖，并带上[第三方许可与源码清单](../THIRD_PARTY_NOTICES.md)及配套许可文本。升级依赖时，同时更新模组清单、源码对应关系和打包器中的校验值。
 3. 在同一 Release 的安装 ZIP 旁提供 GPL、LGPL、AGPL 和 MPL 组件的对应源码。可以上传源码附件，或在发布说明里列出清单中已核对的精确源码入口。需包含生成相应二进制所需的源码和构建脚本，并在该 ZIP 可用期间保持源码可得。NeoForge 安装器的 LGPL-2.1 源码随 Release 一并提供。发布前核对每个入口及源码与实际 JAR 的对应关系。
 4. 以非商业方式提供含原版 TaCZ 的完整 ZIP，保留 TaCZ 的署名和素材许可。在发布页注明维护者、公开联系方式，并沿用[安装指南](installation.md)开头的社区制作声明。Minecraft 游戏文件由官方启动器或 NeoForge 安装流程获取。服主首次开服时按[安装指南](installation.md#专用服务器)确认 Minecraft EULA。
+5. 确认草稿附件和发布说明后，在 GitHub 上公开该版本。Modrinth 版本使用同一个 `.mrpack` 手动提交。
 
 [GPLv3 对应源码条款](https://www.gnu.org/licenses/gpl-3.0.en.html#section6) · [Minecraft EULA](https://www.minecraft.net/en-us/eula) · [Minecraft 使用指南](https://www.minecraft.net/en-us/usage-guidelines)

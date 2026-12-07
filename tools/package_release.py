@@ -3,6 +3,7 @@
 
 import argparse
 from hashlib import sha256
+import json
 from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
@@ -17,49 +18,13 @@ RARITY = "craftov-rarity-overrider-1.1.0"
 LOOT_BEAMS = "lootbeams-craftov-fork-1.0.0"
 TRADE_UI = "trade-ui-1.0.0"
 SUPPRESSION = "tacz-craftov-suppression-1.0.1"
+SUBMODS = (CRATES, WEIGHT, RARITY, LOOT_BEAMS, TRADE_UI, SUPPRESSION)
 WEIGHT_RULES = "src/main/resources/data/craftov_weight/weight_rules.json"
+RELEASE_VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?")
 
-DEPENDENCY_LABELS = {
-    "tacz": "TaCZ",
-    "tacz_turrets": "TACZ Turrets",
-    "refined_storage": "Refined Storage",
-    "odyssey_quests": "Odyssey Quests",
-    "resourceful_lib": "Resourceful Lib",
-    "appleskin": "AppleSkin",
-    "curios": "Curios",
-    "health_bars": "Health Bars",
-    "locked_in_slots": "Locked In Slots",
-    "pick_up_notifier": "Pick Up Notifier",
-    "puzzles_lib": "Puzzles Lib",
-    "ferritecore": "FerriteCore",
-    "lithium": "Lithium",
-    "modernfix": "ModernFix",
-    "sodium": "Sodium",
-    "immediatelyfast": "ImmediatelyFast",
-    "iris": "Iris",
-}
-
-# The redistribution notices cover these exact upstream artifacts.
-UPSTREAM_SHA256 = {
-    "installer": "6e9da1f350ab34b303ebdec2d446389bd176632d84b61f7ba52eb5a80086c8ff",
-    "tacz": "f07dc9cab8c3baa27bbbb740e38c30512cae38972d5d4792a3c0d21bc82ad601",
-    "tacz_turrets": "0cd21317fe12139efa88017194442aefffe88337e01152ab324086c2cbfb02e1",
-    "refined_storage": "e9c758dddcdfa9c02a7370ca3f4f972a285a1e38ca434bd1fc15cb223ffa06ab",
-    "odyssey_quests": "2b720c56b0628caf9de4a094a9b930124700fa9174c3b441c06df9f1eee08c6b",
-    "resourceful_lib": "5e36f2c69de008dc5795f730c84ab767688f15c810944b585485349a0c911261",
-    "appleskin": "38b48dd6231341c9f964ce6e42c57ec866c6cc8f72bec938390a59bafb3922df",
-    "curios": "84188457b9ef22e74113f1856fca7ffeb1195445627bfdf976f2e3006f0f3f5b",
-    "health_bars": "379f00d9f64f7460b8dfd497045a60fb2e30a1c70c6746eca62225a75145130b",
-    "locked_in_slots": "9d4cd9a1672e240208fdb25ca201b9fd40b64920a6eb03977ba2892dbffb861e",
-    "pick_up_notifier": "b49535698de9c7b5a879c8ec99175771d87d5261d5cc4c6152ba1fa51fc5676a",
-    "puzzles_lib": "cb02de7e1d4a133746ec7b43a64eddc2cb621122cdc49e134a15272f456c31f2",
-    "ferritecore": "d87ea28262715ebff45b8a82d493e6b468e7a4521bc021df5d88302196d030a8",
-    "lithium": "488f33216030c1cb0baa33e59de3d657d08d5795a6c2080c8c8bbbc133fc8757",
-    "modernfix": "a2a6c96a5b56a1ab329a6dab1b1ae84eb73942df394201bb53f3904b061d153a",
-    "sodium": "7acd7af2ef75ec883a6872c17494ead65e38025151eb08a1d60e36d34377f403",
-    "immediatelyfast": "7d7b1d7b9f71d5303e42b2fa45f222a5ab06e0ef5982abb6da5dd9cc449b3702",
-    "iris": "3e3f94d2d5cdcb8145c4385d521974aa2d8669b2cc212351f70cf06488182e83",
-}
+RELEASE_LOCK = json.loads(Path(__file__).with_name("release_dependencies.json").read_text(encoding="utf-8"))
+UPSTREAM = RELEASE_LOCK["upstream"]
+DEPENDENCY_LABELS = {key: entry["label"] for key, entry in UPSTREAM.items() if key != "installer"}
 
 # Repository paths stay ASCII. User-facing names are assigned only in the ZIP.
 GUIDE_SOURCES = {
@@ -176,8 +141,8 @@ def install_guides(installer, dependencies):
     return guides
 
 
-def checksum(stream):
-    digest = sha256()
+def checksum(stream, algorithm=sha256):
+    digest = algorithm()
     while chunk := stream.read(1024 * 1024):
         digest.update(chunk)
     return digest.hexdigest()
@@ -205,30 +170,26 @@ def verify(staging, release, binaries, guides):
                     raise ValueError(f"Missing link target in {guide}: {destination}")
 
 
+def built_mod_jars(version):
+    return [ROOT / "dist" / f"{name}.jar" for name in (f"craftov-core-{version}", *SUBMODS)]
+
+
+def verify_upstream(key, source):
+    with source.open("rb") as stream:
+        if checksum(stream) != UPSTREAM[key]["sha256"]:
+            raise ValueError(f"{source.name} does not match the upstream SHA-256 for {key}")
+
+
 def package(version, installer, dependencies, output):
     for key, source in {"installer": installer, **dependencies}.items():
-        with source.open("rb") as stream:
-            if checksum(stream) != UPSTREAM_SHA256[key]:
-                raise ValueError(f"{source.name} does not match the upstream SHA-256 for {key}")
+        verify_upstream(key, source)
 
     release = f"Escape-from-Craftov-{version}"
-    core = f"craftov-core-{version}.jar"
     dist = ROOT / "dist"
     binaries = {
         f"installer/{installer.name}": installer,
-        f"mods/{core}": dist / core,
-        f"mods/{CRATES}.jar": dist / f"{CRATES}.jar",
-        f"mods/{WEIGHT}.jar": dist / f"{WEIGHT}.jar",
-        f"mods/{RARITY}.jar": dist / f"{RARITY}.jar",
-        f"mods/{LOOT_BEAMS}.jar": dist / f"{LOOT_BEAMS}.jar",
-        f"mods/{TRADE_UI}.jar": dist / f"{TRADE_UI}.jar",
-        f"mods/{SUPPRESSION}.jar": dist / f"{SUPPRESSION}.jar",
-        f"extras/{CRATES}-sources.jar": dist / f"{CRATES}-sources.jar",
-        f"extras/{WEIGHT}-sources.jar": dist / f"{WEIGHT}-sources.jar",
-        f"extras/{RARITY}-sources.jar": dist / f"{RARITY}-sources.jar",
-        f"extras/{LOOT_BEAMS}-sources.jar": dist / f"{LOOT_BEAMS}-sources.jar",
-        f"extras/{TRADE_UI}-sources.jar": dist / f"{TRADE_UI}-sources.jar",
-        f"extras/{SUPPRESSION}-sources.jar": dist / f"{SUPPRESSION}-sources.jar",
+        **{f"mods/{jar.name}": jar for jar in built_mod_jars(version)},
+        **{f"extras/{name}-sources.jar": dist / f"{name}-sources.jar" for name in SUBMODS},
         "world/datapacks/craftov_world.zip": dist / "craftov_world.zip",
         "world/datapacks/craftov_gameplay.zip": dist / "craftov_gameplay.zip",
     }
@@ -266,7 +227,7 @@ def main():
         parser.add_argument(f"--{key.replace('_', '-')}", required=True, type=Path, help=f"Local {label} mod JAR")
     parser.add_argument("--output", type=Path, help="Install archive destination (defaults to dist/)")
     args = parser.parse_args()
-    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?", args.version):
+    if not RELEASE_VERSION.fullmatch(args.version):
         parser.error("expected a release version such as 0.7.0")
     dependencies = {key: getattr(args, key) for key in DEPENDENCY_LABELS}
     jars = (args.installer, *dependencies.values())

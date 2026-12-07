@@ -242,6 +242,7 @@ def checkCraft = tasks.register('checkCraft', JavaExec) {
 def checkDocs = tasks.register('checkDocs', Exec) {
     group = 'verification'
     inputs.files 'README.md', 'THIRD_PARTY_NOTICES.md', 'tools/check_docs.py', 'tools/package_release.py'
+    inputs.file 'tools/release_dependencies.json'
     inputs.files fileTree('docs') { include '*.md' }
     inputs.files 'searchable-crates/README.md', 'craftov-weight/README.md', 'trade-ui/README.md',
             'craftov-rarity-overrider/README.md', 'lootbeams-craftov-fork/README.md', 'tacz-craftov-suppression/README.md'
