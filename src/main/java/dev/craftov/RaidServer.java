@@ -12,6 +12,8 @@ import com.tacz.guns.api.event.common.GunFirePostEvent;
 import com.tacz.guns.api.event.common.GunMeleeEvent;
 import com.tacz.guns.api.event.common.GunReloadEvent;
 import com.tacz.guns.api.event.common.GunShootEvent;
+import com.tacz.guns.api.item.IGun;
+import com.tacz.guns.api.item.attachment.AttachmentType;
 import com.tacz.guns.config.common.GunConfig;
 import com.tacz.guns.entity.EntityKineticBullet;
 import com.tacz.guns.init.ModAttributes;
@@ -1557,12 +1559,26 @@ final class RaidServer {
         var drops = event.getDrops();
         var stacks = new ArrayList<ItemStack>(drops.size() + extraLoot.size());
         for (ItemEntity drop : drops) stacks.add(drop.getItem());
+        int existingDrops = stacks.size();
         stacks.addAll(extraLoot);
+        var registries = arena.registryAccess();
+        int originalStackCount = stacks.size();
+        for (int i = 0; i < originalStackCount; i++) {
+            ItemStack weapon = stacks.get(i);
+            var gun = IGun.getIGunOrNull(weapon);
+            if (gun == null) continue;
+            for (var type : AttachmentType.values()) {
+                ItemStack attachment = gun.getAttachment(registries, weapon, type);
+                if (attachment.isEmpty()) continue;
+                gun.unloadAttachment(registries, weapon, type);
+                stacks.add(attachment);
+            }
+        }
         if (SearchableCrates.spawnLootBag(arena, position, title, stacks)) {
             drops.clear();
             return;
         }
-        for (ItemStack stack : extraLoot) {
+        for (ItemStack stack : stacks.subList(existingDrops, stacks.size())) {
             if (!stack.isEmpty()) drops.add(raidDrop(position, stack));
         }
     }
