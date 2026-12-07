@@ -44,7 +44,6 @@
     "OptionsKeyMappingMixin",
     "GuiCrosshairMixin",
     "TaczCrosshairMixin",
-    "TaczInteractKeyMixin",
     "TaczAnimationContextMixin",
     "TaczAnimationRunnerMixin",
     "PinnedQuestDecodeMixin",

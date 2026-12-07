@@ -165,11 +165,7 @@ final class RaidServer {
 
     private record Carried(int slot, ItemStack stack, boolean ornament) {}
 
-    private record ManualPickup(ServerPlayer player, ItemEntity item) {}
-
     private record NoiseListener(YardGunner gunner, Vec3 point, double strength, boolean following) {}
-
-    private ManualPickup manualPickup;
 
     private static final class Raid {
         final long seed;
@@ -1463,31 +1459,13 @@ final class RaidServer {
     }
 
     void pickupItem(ItemEntityPickupEvent.Pre event) {
-        if (!(event.getPlayer() instanceof ServerPlayer player)) return;
-        if (isDowned(player) || RaidDestination.isArena(player.level().dimension())
-                && (manualPickup == null || manualPickup.player != player || manualPickup.item != event.getItemEntity())) {
-            event.setCanPickup(TriState.FALSE);
-        }
+        if (event.getPlayer() instanceof ServerPlayer player && isDowned(player)) event.setCanPickup(TriState.FALSE);
     }
 
     void interactLoot(PlayerInteractEvent.EntityInteract event) {
-        if (!(event.getEntity() instanceof ServerPlayer player) || !RaidDestination.isArena(player.level().dimension())) return;
-        if (!(event.getTarget() instanceof ItemEntity item)) {
-            if (event.getTarget() instanceof LootBag && !isActive(player)) event.setCanceled(true);
-            return;
-        }
-        event.setCancellationResult(InteractionResult.CONSUME);
-        event.setCanceled(true);
-        if (event.getHand() != InteractionHand.MAIN_HAND || !isActive(player) || !player.isAlive() || player.isSpectator() || !item.isAlive()
-                || player.containerMenu != player.inventoryMenu || !player.canInteractWithEntity(item.getBoundingBox(), 0)
-                || !player.hasLineOfSight(item)) return;
-
-        ManualPickup previous = manualPickup;
-        manualPickup = new ManualPickup(player, item);
-        try {
-            item.playerTouch(player);
-        } finally {
-            manualPickup = previous;
+        if (event.getTarget() instanceof LootBag && event.getEntity() instanceof ServerPlayer player
+                && RaidDestination.isArena(player.level().dimension()) && !isActive(player)) {
+            event.setCanceled(true);
         }
     }
 
