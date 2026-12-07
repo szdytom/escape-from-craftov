@@ -1434,7 +1434,7 @@ def build(destination, world_preset=None):
         "ammo_sell": {"tacz:792x57": 145, "tacz:58x42": 125, "tacz:545x39": 80, "tacz:50ae": 80,
                       "tacz:rpg_rocket": 600},
         "potion_sell": {"minecraft:healing": 250, "minecraft:long_fire_resistance": 600,
-                        "minecraft:swiftness": 250, "minecraft:regeneration": 330,
+                        "minecraft:swiftness": 250, "minecraft:long_swiftness": 600, "minecraft:regeneration": 330,
                         "minecraft:long_regeneration": 450, "minecraft:strong_regeneration": 550},
         "attachment_sell": {
             "tacz:sight_t2": 950, "tacz:sight_552": 950, "tacz:sight_okp7": 800,

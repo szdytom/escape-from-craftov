@@ -64,7 +64,6 @@
       {"kind": "ITEM", "id": "minecraft:pumpkin_pie", "count": 2, "max": 3},
       {"kind": "ITEM", "id": "minecraft:wheat", "count": 3, "max": 6},
       {"kind": "ITEM", "id": "minecraft:gunpowder", "count": 10, "max": 16},
-      {"kind": "ITEM", "id": "minecraft:paper", "count": 3, "max": 6},
       {"kind": "ITEM", "id": "craftov:refined_alloy", "count": 2, "max": 4},
       {"kind": "ITEM", "id": "craftov:heat_catalyst", "count": 2},
       {"kind": "ITEM", "id": "minecraft:tnt", "count": 1, "max": 2},
@@ -73,6 +72,7 @@
       {"kind": "ATTACHMENT", "id": "tacz:stock_moe", "count": 1},
       {"kind": "ATTACHMENT", "id": "tacz:extended_mag_1", "count": 1},
       {"kind": "ITEM", "id": "minecraft:gold_nugget", "count": 4, "max": 6},
+      {"kind": "POTION", "id": "minecraft:long_swiftness", "count": 2},
       {"kind": "POTION", "id": "craftov_weight:long_load_boost", "count": 2},
       {"kind": "ITEM", "id": "tacz:ammo_box", "count": 1, "npc_only": true}
     ],
