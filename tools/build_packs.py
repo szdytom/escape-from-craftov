@@ -1306,9 +1306,9 @@ def build(destination, world_preset=None):
         "bullet_resistance": {"YARD": 0.60, "CINDER": 0.50, "SNOW": 0.40},
         "raid_exhaustion_per_minute": 4.0,
         "stack_limits": {
-            "minecraft:echo_shard": 1, "minecraft:heart_of_the_sea": 1,
-            "minecraft:diamond": 2, "minecraft:netherite_scrap": 2,
-            "minecraft:emerald": 3, "minecraft:gold_ingot": 4,
+            "minecraft:echo_shard": 16, "minecraft:heart_of_the_sea": 4,
+            "minecraft:diamond": 16, "minecraft:netherite_scrap": 4,
+            "minecraft:emerald": 16, "minecraft:gold_ingot": 16,
         },
         "vendors": {
             "armorer": [
