@@ -216,6 +216,10 @@ public final class Craftov {
         return GAME.isDowned(player);
     }
 
+    static GunnerFireSlots<YardGunner> fireSlots(ServerPlayer target) {
+        return GAME.fireSlots(target);
+    }
+
     public static boolean canLoadCrossbowTnt(Player player) {
         if (player.isSpectator()) return false;
         if (player instanceof ServerPlayer serverPlayer) return GAME.atBase(serverPlayer) || GAME.isActive(serverPlayer);

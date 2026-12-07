@@ -31,6 +31,8 @@ public final class GunnerReactionCheck {
         LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
         Bootstrap.bootStrap();
         checkShotHearing();
+        checkGarrisonScouts();
+        checkFireSlots();
         checkPlayerHearing();
         require(GunnerHearing.firstConsumptionSoundTick(32, 32) == 24
                         && GunnerHearing.firstConsumptionSoundTick(32, 24) == 24
@@ -66,6 +68,30 @@ public final class GunnerReactionCheck {
         require(YardGunner.shotHearingRange(49, 22) == 27, "SOCOM suppression should cut patrol hearing by 22 blocks");
         require(YardGunner.shotHearingRange(66, 22) == 44, "A marksman should hear the same shot from farther away");
         require(YardGunner.shotHearingRange(36, 40) == 0, "Suppression beyond a gunner's hearing range should mute the shot");
+    }
+
+    private static void checkGarrisonScouts() {
+        int[] expected = {0, 0, 1, 1, 2, 2, 2};
+        for (int guards = 0; guards < expected.length; guards++) {
+            require(RaidServer.gunfireScouts(guards) == expected[guards],
+                    "Wrong gunshot scout count for " + guards + " guards");
+        }
+    }
+
+    private static void checkFireSlots() {
+        var firstPlayer = new GunnerFireSlots<Integer>();
+        var secondPlayer = new GunnerFireSlots<Integer>();
+        require(firstPlayer.claim(11, 100, gunner -> true) && firstPlayer.claim(21, 100, gunner -> true),
+                "Two gunners can engage one player");
+        require(!firstPlayer.claim(31, 100, gunner -> false),
+                "Even an immediate loss of sight cannot admit a third gunner in the same tick");
+        require(secondPlayer.claim(31, 100, gunner -> true), "A second player has their own firing slots");
+        require(firstPlayer.claim(31, 101, gunner -> gunner != 11),
+                "A waiting gunner can replace a gunner that loses sight or reloads");
+        require(firstPlayer.claim(21, 115, gunner -> true) && !firstPlayer.available(41, 119, gunner -> true),
+                "A gunner can renew a slot and keep it across shots");
+        require(firstPlayer.available(41, 121, gunner -> true),
+                "A gunner that stops attempting shots releases their slot");
     }
 
     private static void checkPlayerHearing() {

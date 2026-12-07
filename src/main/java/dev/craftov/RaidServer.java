@@ -170,6 +170,7 @@ final class RaidServer {
         final RaidDestination destination;
         final Map<UUID, Member> members = new LinkedHashMap<>();
         final Map<UUID, RaidEncounters.Encounter> enemies = new LinkedHashMap<>();
+        final Map<UUID, GunnerFireSlots<YardGunner>> fireSlots = new LinkedHashMap<>();
         final List<RaidEncounters.Encounter> pendingEncounters = new ArrayList<>();
         final Map<Integer, List<RaidEncounters.Encounter>> pendingMercenaries = new LinkedHashMap<>();
         final Map<Integer, YardGunner.MercenarySquad> mercenarySquads = new LinkedHashMap<>();
@@ -910,23 +911,55 @@ final class RaidServer {
         if (maxHearing == 0) return;
         Vec3 shot = player.position();
         var listeners = arena.getEntitiesOfClass(YardGunner.class, player.getBoundingBox().inflate(maxHearing),
-                enemy -> enemy.isAlive() && enemy.canHearShot(shot, soundReduction, stealth));
+                enemy -> enemy.isAlive() && enemy.canHearShot(shot, soundReduction, stealth)
+                        && arena.isPositionEntityTicking(enemy.blockPosition()));
         if (raid.destination == RaidDestination.CINDER) {
             CinderBridgeGarrison.hearShot(raid.site.layout(), player.blockPosition(), shot, listeners);
         }
         listeners.sort(Comparator.comparingDouble(enemy -> enemy.distanceToSqr(shot)));
         var groups = new HashSet<Integer>();
+        var garrisons = new LinkedHashMap<RaidEncounters.Garrison, List<YardGunner>>();
         for (YardGunner enemy : listeners) {
             if (enemy.fortressPost() != null) continue;
             if (enemy.isBridgeSentry()) {
                 enemy.hearShot(shot);
                 continue;
             }
-            // The nearest squads investigate. Other squads still react to hits and their own sightlines.
-            if (groups.size() < 3 || groups.contains(enemy.group())) {
+            // At most three squads or garrisons investigate each shot.
+            boolean roomForGroup = groups.size() + garrisons.size() < 3;
+            var garrison = enemy.garrison();
+            if (garrison != null) {
+                if (roomForGroup) garrisons.computeIfAbsent(garrison, unused -> new ArrayList<>());
+            } else if (roomForGroup || groups.contains(enemy.group())) {
                 groups.add(enemy.group());
                 enemy.hearShot(shot);
             }
+        }
+        if (garrisons.isEmpty()) return;
+        for (var entry : raid.enemies.entrySet()) {
+            var roster = garrisons.get(entry.getValue().garrison());
+            if (roster != null && arena.getEntity(entry.getKey()) instanceof YardGunner guard
+                    && guard.isAlive() && !guard.isNoAi() && arena.isPositionEntityTicking(guard.blockPosition())) {
+                roster.add(guard);
+            }
+        }
+        for (var guards : garrisons.values()) respondToGarrisonShot(guards, shot, soundReduction, stealth);
+    }
+
+    static int gunfireScouts(int guards) {
+        return guards >= 4 ? 2 : guards >= 2 ? 1 : 0;
+    }
+
+    private static void respondToGarrisonShot(List<YardGunner> guards, Vec3 shot, int soundReduction, int stealth) {
+        guards.sort(Comparator.comparing(YardGunner::scoutingGunfire).reversed()
+                .thenComparingDouble(guard -> guard.distanceToSqr(shot)));
+        int slots = gunfireScouts(guards.size());
+        for (var guard : guards) {
+            boolean hearing = guard.canHearShot(shot, soundReduction, stealth);
+            boolean scouting = guard.scoutingGunfire();
+            boolean assigned = slots > 0 && (scouting || hearing && guard.canScoutGunfire());
+            if (assigned) slots--;
+            if (hearing || scouting && !assigned) guard.hearGarrisonShot(shot, assigned);
         }
     }
 
@@ -1811,6 +1844,11 @@ final class RaidServer {
         if (raid == null || player.serverLevel() != arena) return false;
         Member member = raid.members.get(player.getUUID());
         return member != null && member.status == Status.ALIVE;
+    }
+
+    GunnerFireSlots<YardGunner> fireSlots(ServerPlayer target) {
+        if (!isActive(target) || raid.squad.size() < 2) return null;
+        return raid.fireSlots.computeIfAbsent(target.getUUID(), unused -> new GunnerFireSlots<>());
     }
 
     boolean lavaFishing(FishingHook hook) {

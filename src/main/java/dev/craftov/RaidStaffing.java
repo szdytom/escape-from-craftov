@@ -6,8 +6,6 @@ enum RaidStaffing {
     TRIO(new Sites(22, 32, 36, 10), new Sites(50, 38, 30, 38), 4),
     FULL(new Sites(23, 34, 37, 10), new Sites(53, 41, 32, 40), 4);
 
-    private static final Sites NO_REINFORCEMENTS = new Sites(0, 0, 0, 0);
-
     record Sites(int outer, int middle, int deep, int interior) {
         int forRole(RaidLayout.Role role) {
             return switch (role) {
@@ -37,15 +35,6 @@ enum RaidStaffing {
             case 3 -> TRIO;
             case 4 -> FULL;
             default -> throw new IllegalArgumentException("Invalid raid squad size: " + size);
-        };
-    }
-
-    Sites reinforcements(RaidDestination destination) {
-        if (this != FULL) return NO_REINFORCEMENTS;
-        return switch (destination) {
-            case YARD -> new Sites(0, 8, 6, 0);
-            case CINDER -> new Sites(0, 4, 4, 0);
-            case SNOW -> new Sites(0, 6, 4, 4);
         };
     }
 }

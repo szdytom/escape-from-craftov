@@ -28,7 +28,8 @@ final class CinderEncounters {
                 var building = post.building();
                 int center = building.size().width() / 2;
                 var bell = ArenaWorld.at(building, center + 1, 1, 7);
-                addSentry(level, config, post.markers(), bell, start, exits, encounters);
+                addSentry(level, config, post.markers(), bell, start, exits, encounters,
+                        new RaidEncounters.Garrison(building.bounds(), building.y()));
             }
         }
         var bridges = CinderBridge.in(layout);
@@ -72,29 +73,32 @@ final class CinderEncounters {
         var front = ArenaWorld.at(fort, center, 1, 4);
         var retreat = ArenaWorld.at(fort, center, 1, fort.size().depth() - 3);
         var bounds = fort.bounds();
+        var garrison = new RaidEncounters.Garrison(bounds, fort.y());
         var frontHall = RaidLayout.Rect.between(fort.at(0, 0), fort.at(fort.size().width() - 1, 8));
         encounters.add(new Encounter(config.cinderEnemies().get(RaidConfig.CinderEnemy.FURNACE_WARDEN),
                 YardGunner.Faction.SECURITY, front, List.of(front), bounds.minX(), bounds.maxX(), WARDEN_GROUP,
-                start, Duty.FURNACE_WARDEN, retreat, bounds));
+                start, Duty.FURNACE_WARDEN, retreat, bounds, null, garrison));
         for (int side : new int[] {-1, 1}) {
             var guard = ArenaWorld.at(fort, center + side * 4, 1, 4);
             var edge = ArenaWorld.at(fort, center + side * 4, 1, 8);
             encounters.add(new Encounter(config.cinderEnemies().get(RaidConfig.CinderEnemy.BRIDGE_GUARD),
                     YardGunner.Faction.SECURITY, guard, List.of(guard, edge), bounds.minX(), bounds.maxX(),
-                    WARDEN_GROUP, start, Duty.WARDEN_ESCORT, null, frontHall));
+                    WARDEN_GROUP, start, Duty.WARDEN_ESCORT, null, frontHall, null, garrison));
         }
     }
 
     private static void addSentry(ServerLevel level, RaidConfig config, List<BlockPos> candidates, BlockPos bell,
-                                  BlockPos start, List<ArenaWorld.Exit> exits, List<Encounter> encounters) {
+                                  BlockPos start, List<ArenaWorld.Exit> exits, List<Encounter> encounters,
+                                  RaidEncounters.Garrison garrison) {
         if (!available(level, bell, start, exits, encounters)) return;
         var spawn = candidates.stream().filter(pos -> pos.distSqr(bell) >= 16 && pos.distSqr(bell) <= 196)
                 .filter(pos -> available(level, pos, start, exits, encounters)).findFirst().orElse(null);
         if (spawn == null) return;
         level.setBlock(bell, Blocks.BELL.defaultBlockState().setValue(BellBlock.ATTACHMENT, BellAttachType.FLOOR),
                 Block.UPDATE_CLIENTS);
-        encounters.add(onPost(config.cinderEnemies().get(RaidConfig.CinderEnemy.BELL_SENTRY), Duty.BELL_SENTRY, spawn,
-                List.of(spawn), start, bell, null, encounters.size()));
+        encounters.add(new Encounter(config.cinderEnemies().get(RaidConfig.CinderEnemy.BELL_SENTRY),
+                RaidEncounters.faction(RaidLayout.district(spawn.getX())), spawn, List.of(spawn), 0, ArenaWorld.EDGE,
+                -2 - encounters.size(), start, Duty.BELL_SENTRY, bell, null, null, garrison));
     }
 
     private static void addBomber(ServerLevel level, RaidConfig config, RaidLayout.Layout layout, BlockPos start,

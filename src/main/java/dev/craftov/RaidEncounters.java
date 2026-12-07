@@ -1,7 +1,6 @@
 package dev.craftov;
 
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -18,7 +17,10 @@ final class RaidEncounters {
     private static final RaidConfig.Enemy CINDER_ARCHER = new RaidConfig.Enemy(RaidConfig.Threat.MARKSMAN,
             "Cinder Crossbowman", 22, 1, List.of(new RaidConfig.Crossbow(1)), 1);
     record Post(RaidLayout.Building building, List<BlockPos> markers, List<BlockPos> route) {}
-    private record Group(List<BlockPos> positions, List<BlockPos> route, int floor, boolean building, RaidLayout.Point entrance) {}
+    record Garrison(RaidLayout.Rect bounds, int floor) {}
+
+    private record Group(List<BlockPos> positions, List<BlockPos> route, int floor, Garrison garrison,
+                         RaidLayout.Point entrance) {}
     enum Duty { REGULAR, BELL_SENTRY, BRIDGE_GUARD, BRIDGE_SENTRY, FURNACE_WARDEN, WARDEN_ESCORT, BOMBER, MERCENARY,
         SNOW_PATROL, SNOW_FACILITY, SNOW_INNER, SNOW_BREACHER, SNOW_OBSERVER, SNOW_COMMANDER;
 
@@ -27,7 +29,15 @@ final class RaidEncounters {
 
     record Encounter(RaidConfig.Enemy profile, YardGunner.Faction faction, BlockPos pos, List<BlockPos> route,
                      int minX, int maxX, int group, BlockPos deployment, Duty duty,
-                     BlockPos objective, RaidLayout.Rect movementArea, CinderBridgeGarrison.Post fortressPost) {
+                     BlockPos objective, RaidLayout.Rect movementArea, CinderBridgeGarrison.Post fortressPost,
+                     Garrison garrison) {
+        Encounter(RaidConfig.Enemy profile, YardGunner.Faction faction, BlockPos pos, List<BlockPos> route,
+                  int minX, int maxX, int group, BlockPos deployment, Duty duty,
+                  BlockPos objective, RaidLayout.Rect movementArea, CinderBridgeGarrison.Post fortressPost) {
+            this(profile, faction, pos, route, minX, maxX, group, deployment, duty, objective, movementArea,
+                    fortressPost, null);
+        }
+
         Encounter(RaidConfig.Enemy profile, YardGunner.Faction faction, BlockPos pos, List<BlockPos> route,
                   int minX, int maxX, int group, BlockPos deployment, Duty duty,
                   BlockPos objective, RaidLayout.Rect movementArea) {
@@ -56,7 +66,6 @@ final class RaidEncounters {
         special.stream().map(Encounter::pos).forEach(occupied::add);
         int extra = squadSize - 1;
         var sites = cinder ? new RaidStaffing.Sites(20 + extra, 28 + 2 * extra, 34 + extra, 10) : staffing.yardSites;
-        var reinforcements = staffing.reinforcements(destination);
         for (var role : List.of(RaidLayout.Role.SERVICE, RaidLayout.Role.FREIGHT, RaidLayout.Role.BONDED, RaidLayout.Role.HIGH)) {
             var groups = new ArrayList<Group>();
             int westBuildings = 0;
@@ -107,8 +116,6 @@ final class RaidEncounters {
                 regularQuota = Math.round((float) regularQuota * groups.size() / (westBuildings + groups.size()));
             }
             allocate(level, config, cinder, role, groups, regularQuota, occupied, deployment, result);
-            int additional = reinforcements.forRole(role);
-            if (additional > 0) reinforce(config, cinder, role, groups, additional, occupied, deployment, result);
         }
         var mercenary = config.rules().loadouts().get(RaidConfig.Loadout.MERCENARY);
         var mercenaryDistricts = mercenary == null ? List.<RaidLayout.Role>of() : RaidPatrols.mercenaryDistricts(cinder, squadSize);
@@ -184,7 +191,8 @@ final class RaidEncounters {
         candidates.addAll(positions);
         if (candidates.isEmpty()) return;
         var route = post.route.stream().filter(point -> allowed(point, start, exits)).toList();
-        groups.add(new Group(candidates, route, post.building.y() + 1, true, post.building.door()));
+        groups.add(new Group(candidates, route, post.building.y() + 1,
+                new Garrison(post.building.bounds(), post.building.y()), post.building.door()));
     }
 
     private static boolean cinderWestBuilding(ServerLevel level, RaidConfig config, RaidTerrain terrain, Post post,
@@ -206,6 +214,7 @@ final class RaidEncounters {
         var closeGuard = config.rules().loadout(RaidConfig.Loadout.CINDER_INDOOR, patrol);
         var roster = List.of(closeGuard, patrol, pistol, pistol);
         var preferred = List.of(inside, outside, candidates, candidates);
+        var garrison = new Garrison(bounds, building.y());
         var defenders = new ArrayList<Encounter>(count);
         for (int slot = 0; slot < count; slot++) {
             var points = preferred.get(slot);
@@ -217,7 +226,7 @@ final class RaidEncounters {
             var route = new ArrayList<>(markedRoute.stream().filter(points::contains).toList());
             if (!route.contains(position)) route.add(position);
             defenders.add(new Encounter(roster.get(slot), faction(building.role()), position, List.copyOf(route),
-                    minX(building.role()), maxX(building.role()), group, start, Duty.REGULAR, null, null));
+                    minX(building.role()), maxX(building.role()), group, start, Duty.REGULAR, null, null, null, garrison));
         }
         result.addAll(defenders);
         defenders.stream().map(Encounter::pos).forEach(occupied::add);
@@ -238,7 +247,7 @@ final class RaidEncounters {
         for (BlockPos post : posts) {
             if (allowed(post, start, exits) && isWalkable(level, post)) positions.addFirst(post);
         }
-        groups.add(new Group(positions, List.copyOf(waypoints), parcel.y() + 1, false, parcel.gate()));
+        groups.add(new Group(positions, List.copyOf(waypoints), parcel.y() + 1, null, parcel.gate()));
     }
 
     private static List<BlockPos> ground(ServerLevel level, RaidLayout.Rect bounds, RaidTerrain terrain,
@@ -283,13 +292,6 @@ final class RaidEncounters {
         return offset.distanceToSqr(path.scale(projection)) < 64 * 64;
     }
 
-    static BlockPos reinforcementPost(List<BlockPos> candidates, Collection<BlockPos> occupied) {
-        for (var pos : candidates) {
-            if (occupied.stream().noneMatch(other -> other.distSqr(pos) < 6 * 6)) return pos;
-        }
-        return null;
-    }
-
     private static void allocate(ServerLevel level, RaidConfig config, boolean cinder, RaidLayout.Role role,
                                  List<Group> groups, int quota, List<BlockPos> occupied, BlockPos start, List<Encounter> result) {
         var faction = faction(role);
@@ -307,7 +309,7 @@ final class RaidEncounters {
                     boolean elevated = pos.getY() > site.floor + 2;
                     var kind = threat(role, elevated, rank, group);
                     var enemy = profile(config, cinder, role, kind);
-                    if (rank == 0 && !elevated && site.building && !level.canSeeSky(pos)) {
+                    if (rank == 0 && !elevated && site.garrison != null && !level.canSeeSky(pos)) {
                         if (role == RaidLayout.Role.SERVICE && group % 3 == 0) {
                             enemy = config.rules().loadout(RaidConfig.Loadout.INDOOR_SCAVENGER, enemy);
                         } else if (role == RaidLayout.Role.FREIGHT && kind == RaidConfig.Threat.PATROL) {
@@ -325,7 +327,7 @@ final class RaidEncounters {
                     if (!waypoints.contains(pos)) waypoints.add(pos);
                     result.add(new Encounter(enemy, faction, pos, List.copyOf(waypoints),
                             minX(role), maxX(role),
-                            role.ordinal() * RaidLayout.EDGE + group, start, Duty.REGULAR, null, null));
+                            role.ordinal() * RaidLayout.EDGE + group, start, Duty.REGULAR, null, null, null, site.garrison));
                     occupied.add(pos);
                     placed++;
                     progress = true;
@@ -334,26 +336,6 @@ final class RaidEncounters {
             }
         }
         if (placed < quota) Craftov.LOG.warn("Planned {} of {} requested {} enemies", placed, quota, role);
-    }
-
-    private static void reinforce(RaidConfig config, boolean cinder, RaidLayout.Role role, List<Group> groups,
-                                  int quota, List<BlockPos> occupied, BlockPos start, List<Encounter> result) {
-        var faction = faction(role);
-        var enemy = profile(config, cinder, role,
-                role == RaidLayout.Role.FREIGHT ? RaidConfig.Threat.PATROL : RaidConfig.Threat.WARDEN);
-        int placed = 0;
-        for (int pass = 0; pass < 2 && placed < quota; pass++) {
-            for (int group = 0; group < groups.size() && placed < quota; group++) {
-                var pos = reinforcementPost(groups.get(group).positions, occupied);
-                if (pos == null) continue;
-                // Keep each guard at its own post while the group shares contact reports.
-                result.add(new Encounter(enemy, faction, pos, List.of(pos), minX(role), maxX(role),
-                        role.ordinal() * RaidLayout.EDGE + group, start, Duty.REGULAR, null, null));
-                occupied.add(pos);
-                placed++;
-            }
-        }
-        if (placed < quota) Craftov.LOG.warn("Planned {} of {} requested {} reinforcements", placed, quota, role);
     }
 
     private static int minX(RaidLayout.Role role) {

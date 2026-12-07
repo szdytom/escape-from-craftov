@@ -663,19 +663,18 @@ final class SnowArena {
 
         var staffing = RaidStaffing.forSquad(squad);
         var sites = staffing.snowSites;
-        var reinforcements = staffing.reinforcements(RaidDestination.SNOW);
         var outer = new ArrayList<>(layout.outposts.stream().filter(module -> region(module) == 0).toList());
         if (staffing == RaidStaffing.SOLO) {
             var westExit = RaidEncounters.westExit(exits);
             outer.sort(Comparator.comparing(module -> RaidEncounters.onWestApproach(module.door(), spawn, westExit)));
         }
-        placeSiteGuards(level, plan, occupied, outer, sites.outer(), reinforcements.outer(), 0, spawn, exits);
+        placeSiteGuards(level, plan, occupied, outer, sites.outer(), 0, spawn, exits);
         placeSiteGuards(level, plan, occupied, layout.outposts.stream().filter(module -> region(module) == 1).toList(),
-                sites.middle(), reinforcements.middle(), 1, spawn, exits);
+                sites.middle(), 1, spawn, exits);
         placeSiteGuards(level, plan, occupied, layout.service,
-                sites.deep(), reinforcements.deep(), 2, spawn, exits);
+                sites.deep(), 2, spawn, exits);
         placeSiteGuards(level, plan, occupied, layout.rooms.subList(1, layout.rooms.size()),
-                sites.interior(), reinforcements.interior(), 3, spawn, exits);
+                sites.interior(), 3, spawn, exits);
 
         var candidates = roadPosts(level, spawn, exits);
         placeRoadGuards(level, plan, occupied, candidates, 0, 32, spawn, false);
@@ -692,7 +691,7 @@ final class SnowArena {
     }
 
     private void placeSiteGuards(ServerLevel level, List<RaidEncounters.Encounter> plan, HashSet<BlockPos> occupied,
-                                 List<Module> modules, int count, int reinforcements, int tier, BlockPos spawn,
+                                 List<Module> modules, int count, int tier, BlockPos spawn,
                                  List<ArenaWorld.Exit> exits) {
         var positions = modules.stream().map(module -> sitePosts(level, module, spawn, exits, tier)).toList();
         int[] next = new int[modules.size()];
@@ -705,7 +704,7 @@ final class SnowArena {
                 while (next[index] < candidates.size()) {
                     var pos = candidates.get(next[index]++);
                     if (occupied.stream().anyMatch(other -> other.distSqr(pos) < 9)) continue;
-                    addSiteGuard(level, plan, module, pos, spawn, tier, placed, modules.size(), false);
+                    addSiteGuard(level, plan, module, pos, spawn, tier, placed, modules.size());
                     occupied.add(pos);
                     placed++;
                     progress = true;
@@ -714,23 +713,10 @@ final class SnowArena {
             }
         }
         if (placed < count) Craftov.LOG.warn("Planned {} of {} Frostfield site guards for tier {}", placed, count, tier);
-        int added = 0;
-        for (int pass = 0; pass < 2 && added < reinforcements; pass++) {
-            for (int index = 0; index < modules.size() && added < reinforcements; index++) {
-                var pos = RaidEncounters.reinforcementPost(positions.get(index), occupied);
-                if (pos == null) continue;
-                addSiteGuard(level, plan, modules.get(index), pos, spawn, tier, placed + added, modules.size(), true);
-                occupied.add(pos);
-                added++;
-            }
-        }
-        if (added < reinforcements) {
-            Craftov.LOG.warn("Planned {} of {} requested Frostfield reinforcements for tier {}", added, reinforcements, tier);
-        }
     }
 
     private void addSiteGuard(ServerLevel level, List<RaidEncounters.Encounter> plan, Module module, BlockPos pos,
-                              BlockPos spawn, int tier, int placed, int siteCount, boolean reinforcement) {
+                              BlockPos spawn, int tier, int placed, int siteCount) {
         var guard = switch (tier) {
             case 0 -> module.model() == Model.SNOWPLOW || module.model() == Model.RADIO_RELAY
                     ? placed % 3 == 0 ? Guard.PATROL : Guard.SMG
@@ -750,16 +736,15 @@ final class SnowArena {
                 ? Duty.SNOW_OBSERVER : Duty.SNOW_INNER;
         var route = new ArrayList<BlockPos>();
         route.add(pos);
-        if (!reinforcement) {
-            for (var marker : posts(module)) {
-                if (marker.distSqr(pos) < 144 && marker.getY() == pos.getY()) route.add(marker);
-            }
+        for (var marker : posts(module)) {
+            if (marker.distSqr(pos) < 144 && marker.getY() == pos.getY()) route.add(marker);
         }
         var profile = guard.profile(1);
         if (guard == Guard.FACILITY) {
             profile = profile.withWeapons(rules.loadout(RaidConfig.Loadout.PISTOL_SENTRY, profile));
         }
-        add(level, plan, profile, duty, route, null, module.bounds().expand(4), spawn);
+        add(level, plan, profile, duty, route, null, module.bounds().expand(4), spawn,
+                new RaidEncounters.Garrison(module.bounds(), module.floor()));
     }
 
     private List<BlockPos> sitePosts(ServerLevel level, Module module, BlockPos spawn, List<ArenaWorld.Exit> exits, int tier) {
@@ -852,12 +837,18 @@ final class SnowArena {
 
     private static void add(ServerLevel level, List<RaidEncounters.Encounter> encounters, RaidConfig.Enemy profile,
                             Duty duty, List<BlockPos> route, BlockPos target, RaidLayout.Rect area, BlockPos spawn) {
+        add(level, encounters, profile, duty, route, target, area, spawn, null);
+    }
+
+    private static void add(ServerLevel level, List<RaidEncounters.Encounter> encounters, RaidConfig.Enemy profile,
+                            Duty duty, List<BlockPos> route, BlockPos target, RaidLayout.Rect area, BlockPos spawn,
+                            RaidEncounters.Garrison garrison) {
         var walkable = route.stream().filter(pos -> RaidEncounters.isWalkable(level, pos)).toList();
         if (walkable.isEmpty() || target != null && !RaidEncounters.isWalkable(level, target)) {
             throw new IllegalStateException("Invalid Snowfield patrol for " + duty + " at " + route);
         }
         encounters.add(new RaidEncounters.Encounter(profile, YardGunner.Faction.SECURITY, walkable.getFirst(),
-                walkable, area.minX(), area.maxX(), 30000 + encounters.size(), spawn, duty, target, area));
+                walkable, area.minX(), area.maxX(), 30000 + encounters.size(), spawn, duty, target, area, null, garrison));
     }
 
     private static void validate(ServerLevel level, List<BlockPos> positions, String name) {
