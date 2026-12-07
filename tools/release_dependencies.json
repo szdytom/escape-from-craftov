@@ -1,0 +1,103 @@
+{
+  "minecraft": "1.21.1",
+  "neoforge": "21.1.268",
+  "upstream": {
+    "installer": {
+      "label": "NeoForge installer",
+      "url": "https://maven.neoforged.net/releases/net/neoforged/neoforge/21.1.268/neoforge-21.1.268-installer.jar",
+      "sha256": "6e9da1f350ab34b303ebdec2d446389bd176632d84b61f7ba52eb5a80086c8ff"
+    },
+    "tacz": {
+      "label": "TaCZ",
+      "url": "https://cdn.modrinth.com/data/SzzJttH8/versions/tJiZL0He/tacz-neoforge-1.21.1-1.2.0-hotfix.jar",
+      "sha256": "f07dc9cab8c3baa27bbbb740e38c30512cae38972d5d4792a3c0d21bc82ad601"
+    },
+    "tacz_turrets": {
+      "label": "TACZ Turrets",
+      "url": "https://cdn.modrinth.com/data/8k8SjeJB/versions/iITI0HqJ/tacz_turrets-neoforge-4.6.0-1.21.1.jar",
+      "sha256": "0cd21317fe12139efa88017194442aefffe88337e01152ab324086c2cbfb02e1"
+    },
+    "refined_storage": {
+      "label": "Refined Storage",
+      "url": "https://cdn.modrinth.com/data/KDvYkUg3/versions/lHHiI26k/refinedstorage-neoforge-2.0.9.jar",
+      "sha256": "e9c758dddcdfa9c02a7370ca3f4f972a285a1e38ca434bd1fc15cb223ffa06ab"
+    },
+    "odyssey_quests": {
+      "label": "Odyssey Quests",
+      "url": "https://cdn.modrinth.com/data/lo90fZoB/versions/DYaRmc9w/heracles-neoforge-1.21.1-2.0.3.jar",
+      "sha256": "2b720c56b0628caf9de4a094a9b930124700fa9174c3b441c06df9f1eee08c6b"
+    },
+    "resourceful_lib": {
+      "label": "Resourceful Lib",
+      "url": "https://cdn.modrinth.com/data/G1hIVOrD/versions/x99nCLTm/resourcefullib-neoforge-1.21-3.0.12.jar",
+      "sha256": "5e36f2c69de008dc5795f730c84ab767688f15c810944b585485349a0c911261"
+    },
+    "appleskin": {
+      "label": "AppleSkin",
+      "url": "https://cdn.modrinth.com/data/EsAfCjCV/versions/uAKA6Laj/appleskin-neoforge-mc1.21-3.0.9.jar",
+      "sha256": "38b48dd6231341c9f964ce6e42c57ec866c6cc8f72bec938390a59bafb3922df"
+    },
+    "curios": {
+      "label": "Curios",
+      "url": "https://cdn.modrinth.com/data/vvuO3ImH/versions/8lywiRts/curios-neoforge-9.6.1%2B1.21.1.jar",
+      "sha256": "84188457b9ef22e74113f1856fca7ffeb1195445627bfdf976f2e3006f0f3f5b"
+    },
+    "health_bars": {
+      "label": "Health Bars",
+      "url": "https://cdn.modrinth.com/data/A3VSiTms/versions/yFF7PsN7/healthbars-v21.1.1-mc1.21.1%2Bneoforge.jar",
+      "sha256": "379f00d9f64f7460b8dfd497045a60fb2e30a1c70c6746eca62225a75145130b",
+      "client_only": true
+    },
+    "locked_in_slots": {
+      "label": "Locked In Slots",
+      "url": "https://cdn.modrinth.com/data/y2Xn63zs/versions/o5Rv93ng/LockedInSlots-v21.1.0-1.21.1-NeoForge.jar",
+      "sha256": "9d4cd9a1672e240208fdb25ca201b9fd40b64920a6eb03977ba2892dbffb861e",
+      "client_only": true
+    },
+    "pick_up_notifier": {
+      "label": "Pick Up Notifier",
+      "url": "https://cdn.modrinth.com/data/ZX66K16c/versions/5NZounJc/PickUpNotifier-v21.1.1-1.21.1-NeoForge.jar",
+      "sha256": "b49535698de9c7b5a879c8ec99175771d87d5261d5cc4c6152ba1fa51fc5676a",
+      "client_only": true
+    },
+    "puzzles_lib": {
+      "label": "Puzzles Lib",
+      "url": "https://cdn.modrinth.com/data/QAGBst4M/versions/kmN5PWk9/puzzleslib-v21.1.66-mc1.21.1%2Bneoforge.jar",
+      "sha256": "cb02de7e1d4a133746ec7b43a64eddc2cb621122cdc49e134a15272f456c31f2",
+      "client_only": true
+    },
+    "ferritecore": {
+      "label": "FerriteCore",
+      "url": "https://cdn.modrinth.com/data/uXXizFIs/versions/x7kQWVju/ferritecore-7.0.3-neoforge.jar",
+      "sha256": "d87ea28262715ebff45b8a82d493e6b468e7a4521bc021df5d88302196d030a8"
+    },
+    "lithium": {
+      "label": "Lithium",
+      "url": "https://cdn.modrinth.com/data/gvQqBUqZ/versions/DDUrRVCA/lithium-neoforge-0.15.4%2Bmc1.21.1.jar",
+      "sha256": "488f33216030c1cb0baa33e59de3d657d08d5795a6c2080c8c8bbbc133fc8757"
+    },
+    "modernfix": {
+      "label": "ModernFix",
+      "url": "https://cdn.modrinth.com/data/nmDcB62a/versions/bxqTIGhS/modernfix-neoforge-5.28.0%2Bmc1.21.1.jar",
+      "sha256": "a2a6c96a5b56a1ab329a6dab1b1ae84eb73942df394201bb53f3904b061d153a"
+    },
+    "sodium": {
+      "label": "Sodium",
+      "url": "https://cdn.modrinth.com/data/AANobbMI/versions/Pb3OXVqC/sodium-neoforge-0.6.13%2Bmc1.21.1.jar",
+      "sha256": "7acd7af2ef75ec883a6872c17494ead65e38025151eb08a1d60e36d34377f403",
+      "client_only": true
+    },
+    "immediatelyfast": {
+      "label": "ImmediatelyFast",
+      "url": "https://cdn.modrinth.com/data/5ZwdcRci/versions/EJzmEPZV/ImmediatelyFast-NeoForge-1.6.15%2B1.21.1.jar",
+      "sha256": "7d7b1d7b9f71d5303e42b2fa45f222a5ab06e0ef5982abb6da5dd9cc449b3702",
+      "client_only": true
+    },
+    "iris": {
+      "label": "Iris",
+      "url": "https://cdn.modrinth.com/data/YL57xq9U/versions/t3ruzodq/iris-neoforge-1.8.12%2Bmc1.21.1.jar",
+      "sha256": "3e3f94d2d5cdcb8145c4385d521974aa2d8669b2cc212351f70cf06488182e83",
+      "client_only": true
+    }
+  }
+}

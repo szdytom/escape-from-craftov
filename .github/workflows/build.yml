@@ -2,6 +2,8 @@ name: Build install package
 
 on:
   push:
+    branches: ['**']
+    tags: ['v*']
   workflow_dispatch:
 
 permissions:
@@ -9,6 +11,9 @@ permissions:
 
 jobs:
   build:
+    if: github.event_name != 'push' || !github.event.deleted
+    outputs:
+      commit: ${{ steps.package.outputs.commit }}
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -43,7 +48,7 @@ jobs:
       - name: Check and build release
         run: ./gradlew --no-daemon check release
 
-      - name: Create install ZIP
+      - name: Build release attachments
         id: package
         shell: bash
         run: |
@@ -55,46 +60,60 @@ jobs:
           fi
           version=${core_jars[0]#dist/craftov-core-}
           version=${version%.jar}
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "v$version" ]]; then
+            printf 'Release tag %s must match the Core version (v%s).\n' "$GITHUB_REF_NAME" "$version" >&2
+            exit 1
+          fi
 
-          mkdir -p local
-          inputs=()
-          while read -r option url; do
-            filename=${url##*/}
-            filename=${filename//%2B/+}
-            destination="local/$filename"
-            curl --fail --location --silent --show-error --retry 3 --connect-timeout 15 --output "$destination" "$url"
-            inputs+=("--$option" "$destination")
-          done <<'DEPENDENCIES'
-          installer https://maven.neoforged.net/releases/net/neoforged/neoforge/21.1.268/neoforge-21.1.268-installer.jar
-          tacz https://cdn.modrinth.com/data/SzzJttH8/versions/tJiZL0He/tacz-neoforge-1.21.1-1.2.0-hotfix.jar
-          tacz-turrets https://cdn.modrinth.com/data/8k8SjeJB/versions/iITI0HqJ/tacz_turrets-neoforge-4.6.0-1.21.1.jar
-          refined-storage https://cdn.modrinth.com/data/KDvYkUg3/versions/lHHiI26k/refinedstorage-neoforge-2.0.9.jar
-          odyssey-quests https://cdn.modrinth.com/data/lo90fZoB/versions/DYaRmc9w/heracles-neoforge-1.21.1-2.0.3.jar
-          resourceful-lib https://cdn.modrinth.com/data/G1hIVOrD/versions/x99nCLTm/resourcefullib-neoforge-1.21-3.0.12.jar
-          appleskin https://cdn.modrinth.com/data/EsAfCjCV/versions/uAKA6Laj/appleskin-neoforge-mc1.21-3.0.9.jar
-          curios https://maven.theillusivec4.top/top/theillusivec4/curios/curios-neoforge/9.6.1%2B1.21.1/curios-neoforge-9.6.1%2B1.21.1.jar
-          health-bars https://cdn.modrinth.com/data/A3VSiTms/versions/yFF7PsN7/healthbars-v21.1.1-mc1.21.1%2Bneoforge.jar
-          locked-in-slots https://cdn.modrinth.com/data/y2Xn63zs/versions/o5Rv93ng/LockedInSlots-v21.1.0-1.21.1-NeoForge.jar
-          pick-up-notifier https://cdn.modrinth.com/data/ZX66K16c/versions/5NZounJc/PickUpNotifier-v21.1.1-1.21.1-NeoForge.jar
-          puzzles-lib https://cdn.modrinth.com/data/QAGBst4M/versions/kmN5PWk9/puzzleslib-v21.1.66-mc1.21.1%2Bneoforge.jar
-          ferritecore https://cdn.modrinth.com/data/uXXizFIs/versions/x7kQWVju/ferritecore-7.0.3-neoforge.jar
-          lithium https://cdn.modrinth.com/data/gvQqBUqZ/versions/DDUrRVCA/lithium-neoforge-0.15.4%2Bmc1.21.1.jar
-          modernfix https://cdn.modrinth.com/data/nmDcB62a/versions/bxqTIGhS/modernfix-neoforge-5.28.0%2Bmc1.21.1.jar
-          sodium https://cdn.modrinth.com/data/AANobbMI/versions/Pb3OXVqC/sodium-neoforge-0.6.13%2Bmc1.21.1.jar
-          immediatelyfast https://cdn.modrinth.com/data/5ZwdcRci/versions/EJzmEPZV/ImmediatelyFast-NeoForge-1.6.15%2B1.21.1.jar
-          iris https://cdn.modrinth.com/data/YL57xq9U/versions/t3ruzodq/iris-neoforge-1.8.12%2Bmc1.21.1.jar
-          DEPENDENCIES
+          python3 tools/build_release_assets.py --version "$version" --output-dir "$RUNNER_TEMP/release-assets"
+          printf 'commit=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
-          archive="dist/Escape-from-Craftov-$version-install.zip"
-          python3 tools/package_release.py --version "$version" --output "$archive" "${inputs[@]}"
-          printf 'path=%s\nname=%s\n' "$archive" "${archive##*/}" >> "$GITHUB_OUTPUT"
-
-      - name: Upload install ZIP
+      - name: Upload release attachments
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ steps.package.outputs.name }}
-          path: ${{ steps.package.outputs.path }}
-          archive: false
+          name: craftov-release-assets
+          path: ${{ runner.temp }}/release-assets/
           if-no-files-found: error
           retention-days: 3
           overwrite: true
+
+  draft-release:
+    if: github.event_name == 'push' && github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: release-${{ github.ref }}
+    steps:
+      - name: Download release attachments
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: craftov-release-assets
+          path: release-assets
+          digest-mismatch: error
+
+      - name: Upload to the GitHub Release draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+          SOURCE_COMMIT: ${{ needs.build.outputs.commit }}
+        run: |
+          tag_commit=$(gh api "repos/$GH_REPO/commits/$RELEASE_TAG" --jq .sha)
+          if [[ "$tag_commit" != "$SOURCE_COMMIT" ]]; then
+            printf 'Tag %s no longer matches the build commit.\n' "$RELEASE_TAG" >&2
+            exit 1
+          fi
+
+          draft=$(gh api --paginate --slurp "repos/$GH_REPO/releases?per_page=100" |
+            jq -r --arg tag "$RELEASE_TAG" '.[][] | select(.tag_name == $tag) | .draft')
+          case "$draft" in
+            '') gh release create "$RELEASE_TAG" --draft --verify-tag --generate-notes ;;
+            true) ;;
+            *) printf 'Expected a single unpublished draft for %s.\n' "$RELEASE_TAG" >&2; exit 1 ;;
+          esac
+
+          gh release upload "$RELEASE_TAG" release-assets/* --clobber
+          gh release view "$RELEASE_TAG" --json url --jq .url

@@ -11,7 +11,7 @@ evaluationDependsOn(':lootbeams-craftov-fork')
 evaluationDependsOn(':tacz-craftov-suppression')
 
 group = 'dev.craftov'
-version = '0.13.0'
+version = '0.13.1'
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
@@ -242,6 +242,7 @@ def checkCraft = tasks.register('checkCraft', JavaExec) {
 def checkDocs = tasks.register('checkDocs', Exec) {
     group = 'verification'
     inputs.files 'README.md', 'THIRD_PARTY_NOTICES.md', 'tools/check_docs.py', 'tools/package_release.py'
+    inputs.file 'tools/release_dependencies.json'
     inputs.files fileTree('docs') { include '*.md' }
     inputs.files 'searchable-crates/README.md', 'craftov-weight/README.md', 'trade-ui/README.md',
             'craftov-rarity-overrider/README.md', 'lootbeams-craftov-fork/README.md', 'tacz-craftov-suppression/README.md'
