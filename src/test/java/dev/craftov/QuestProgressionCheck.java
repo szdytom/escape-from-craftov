@@ -2,6 +2,9 @@ package dev.craftov;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.refinedmods.refinedstorage.api.core.Action;
+import com.refinedmods.refinedstorage.api.storage.Actor;
+import com.refinedmods.refinedstorage.common.support.resource.ItemResource;
 import dev.tradeui.TradeShop;
 import earth.terrarium.heracles.common.utils.ModUtils.QuestStatus;
 import java.io.IOException;
@@ -17,13 +20,17 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.RegistryAccess;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.alchemy.PotionContents;
+import net.minecraft.world.item.alchemy.Potions;
 import net.neoforged.fml.loading.LoadingModList;
 
 public final class QuestProgressionCheck {
@@ -32,6 +39,7 @@ public final class QuestProgressionCheck {
         LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
         Bootstrap.bootStrap();
         int states = checkReachableStates();
+        checkWarehouseSubmission();
         checkFishingQuests();
         checkCinderSideQuests();
         checkFrostfieldMainline();
@@ -59,6 +67,38 @@ public final class QuestProgressionCheck {
         System.out.printf("Validated two side jobs per map across %d reachable states, optional branches, "
                         + "shop unlocks, legacy progress, and personal training.%n",
                 states);
+    }
+
+    private static void checkWarehouseSubmission() {
+        var inventory = new Inventory(null);
+        var warehouse = StackDiskStorage.TYPE.create(27L, () -> {});
+        var paper = Operations.objective("warehouse_paper");
+        var paperResource = new ItemResource(Items.PAPER);
+        inventory.offhand.set(0, new ItemStack(Items.PAPER, 2));
+        warehouse.insert(paperResource, 4, Action.EXECUTE, Actor.EMPTY);
+        var mixed = QuestSubmission.take(inventory, warehouse, Actor.EMPTY, paper.target(), paper.cost(), stack -> true);
+        require(mixed.count() == 3 && inventory.offhand.getFirst().isEmpty()
+                        && warehouse.extract(paperResource, 4, Action.SIMULATE, Actor.EMPTY) == 3,
+                "Use the player's existing inventory slots first and take only the remaining cost from the warehouse");
+
+        var potion = Operations.objective("med_potions");
+        var healingStack = new ItemStack(Items.POTION);
+        healingStack.set(DataComponents.POTION_CONTENTS, new PotionContents(Potions.HEALING));
+        var healing = ItemResource.ofItemStack(healingStack);
+        var otherPotion = new ItemResource(Items.POTION);
+        warehouse.insert(otherPotion, 1, Action.EXECUTE, Actor.EMPTY);
+        warehouse.insert(healing, 1, Action.EXECUTE, Actor.EMPTY);
+        var blocked = QuestSubmission.take(inventory, warehouse, Actor.EMPTY, potion.target(), potion.cost(), stack -> false);
+        require(blocked.count() == 0 && blocked.blocked(), "Report a matching warehouse item that cannot be submitted");
+        var partial = QuestSubmission.take(inventory, warehouse, Actor.EMPTY, potion.target(), potion.cost(), stack -> true);
+        require(partial.count() == 1 && warehouse.extract(healing, 1, Action.SIMULATE, Actor.EMPTY) == 0
+                        && warehouse.extract(otherPotion, 1, Action.SIMULATE, Actor.EMPTY) == 1,
+                "Submit partial progress from the warehouse alone and preserve nonmatching component variants");
+
+        inventory.items.set(0, new ItemStack(Items.PAPER));
+        var offline = QuestSubmission.take(inventory, null, Actor.EMPTY, paper.target(), paper.cost(), stack -> true);
+        require(offline.count() == 1 && inventory.items.getFirst().isEmpty(),
+                "Submit carried items when the warehouse is offline");
     }
 
     private static int checkReachableStates() {

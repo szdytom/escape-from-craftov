@@ -156,7 +156,7 @@ final class CraftMenu extends AbstractContainerMenu {
             reject("changed");
             return;
         }
-        var warehouse = base && request.remote() ? game.craftingWarehouse() : null;
+        var warehouse = base && request.remote() ? game.warehouseStorage() : null;
         var stock = new CraftMaterials(viewer, warehouse);
         var batches = request.batches();
         var timed = recipe.ticks() > 0;
@@ -228,7 +228,7 @@ final class CraftMenu extends AbstractContainerMenu {
 
     private CraftView snapshot() {
         var team = game.team();
-        var warehouse = base ? game.craftingWarehouse() : null;
+        var warehouse = base ? game.warehouseStorage() : null;
         var stock = new CraftMaterials(viewer, warehouse);
         var entries = new ArrayList<CraftView.Entry>();
         for (var recipe : game.manufacturing().recipes()) {

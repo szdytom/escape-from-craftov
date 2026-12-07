@@ -2,6 +2,7 @@ package dev.craftov;
 
 import com.entropy.tacz_turrets.turret.TurretEntity;
 import com.refinedmods.refinedstorage.api.storage.Storage;
+import com.refinedmods.refinedstorage.common.api.storage.PlayerActor;
 import com.refinedmods.refinedstorage.common.grid.GridBlockEntity;
 import com.refinedmods.refinedstorage.common.grid.GridContainerMenu;
 import com.tacz.guns.api.entity.IGunOperator;
@@ -33,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 import net.minecraft.advancements.CriteriaTriggers;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -628,7 +630,7 @@ final class RaidServer {
         return inBase ? team.baseCrafts : fieldCrafts.computeIfAbsent(pos.immutable(), ignored -> new CraftQueue());
     }
 
-    Storage craftingWarehouse() {
+    Storage warehouseStorage() {
         return BaseStorage.itemStorage(base, config.base());
     }
 
@@ -2411,31 +2413,19 @@ final class RaidServer {
         }
         if (choice != 0) return;
         var inventory = player.getInventory();
-        int submitted = 0;
-        boolean loadedDisk = false;
-        for (int slot = 0; slot < inventory.getContainerSize() && submitted < remaining; slot++) {
-            ItemStack stack = inventory.getItem(slot);
-            if (stack.isEmpty()) continue;
-            boolean valid = id.equals("manifest")
-                    ? stack.is(net.minecraft.core.registries.BuiltInRegistries.ITEM.get(rules().cargo()))
-                    : objective.cost().test(stack);
-            if (!valid) continue;
-            if (stack.getItem() instanceof StorageDisk && !StorageDisk.emptyForSubmission(base, stack)) {
-                loadedDisk = true;
-                continue;
-            }
-            int count = Math.min(remaining - submitted, stack.getCount());
-            stack.shrink(count);
-            submitted += count;
-        }
-        if (submitted == 0) {
-            player.sendSystemMessage(Component.translatable(loadedDisk
+        Predicate<ItemStack> matches = id.equals("manifest")
+                ? stack -> stack.is(net.minecraft.core.registries.BuiltInRegistries.ITEM.get(rules().cargo()))
+                : objective.cost();
+        var submission = QuestSubmission.take(inventory, warehouseStorage(), new PlayerActor(player), remaining,
+                matches, stack -> !(stack.getItem() instanceof StorageDisk) || StorageDisk.emptyForSubmission(base, stack));
+        if (submission.count() == 0) {
+            player.sendSystemMessage(Component.translatable(submission.blocked()
                     ? "quest.craftov.empty_storage_disk" : "quest.craftov.no_material"));
             return;
         }
         inventory.setChanged();
         player.containerMenu.broadcastChanges();
-        if (advance(player, id, submitted)) syncQuests(player);
+        if (advance(player, id, submission.count())) syncQuests(player);
     }
 
     private boolean advance(ServerPlayer player, String id, int amount) {
