@@ -44,6 +44,10 @@ final class RaidExplosives {
                 ? explosive.getPersistentData().getUUID(BOMBER_EXPLOSIVE) : null;
     }
 
+    static boolean isExplosive(EntityKineticBullet bullet) {
+        return ((SentryRocketAccessor) bullet).craftov$isExplosive();
+    }
+
     static void configureSentryRocket(EntityKineticBullet bullet) {
         bullet.getPersistentData().putBoolean(SENTRY_ROCKET, true);
         bullet.setShotDamageMultiplier(0);

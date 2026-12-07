@@ -125,6 +125,7 @@ final class RaidServer {
     private static final int BASE_COMFORT_DURATION = 200;
     private static final int BASE_COMFORT_REFRESH = 20;
     private static final String RAID_SEED = "craftov_raid_seed";
+    private static final String SQUAD_EXPLOSIVE = "craftov_squad_explosive";
     private static final String WARDEN_KEY = "craftov_warden_key";
     private static final String WILDLIFE_WATER_HIT = "craftov_water_hit";
     private static final long RECONNECT_MILLIS = 60_000;
@@ -1626,7 +1627,11 @@ final class RaidServer {
         }
         var affectedBlocks = List.copyOf(event.getAffectedBlocks());
         event.getAffectedBlocks().clear();
-        boolean fromSquad = event.getExplosion().getIndirectSourceEntity() instanceof ServerPlayer player && isActive(player);
+        var owner = event.getExplosion().getIndirectSourceEntity();
+        boolean fromActiveMember = owner instanceof ServerPlayer player && isActive(player);
+        boolean fromSquad = owner == null
+                ? explosive != null && explosive.getPersistentData().getBoolean(SQUAD_EXPLOSIVE)
+                : owner instanceof ServerPlayer player && raid.members.containsKey(player.getUUID());
         var entities = event.getAffectedEntities().iterator();
         while (entities.hasNext()) {
             if (entities.next() instanceof TurretEntity turret && turret.isSentry()) {
@@ -1644,7 +1649,7 @@ final class RaidServer {
             if (state.is(UNBREACHABLE) || SearchableCrates.isCrate(state)) continue;
             boolean destroyed = state.is(Blocks.DECORATED_POT) ? RaidPots.shatter(arena, pos, state, explosive)
                     : arena.destroyBlock(pos, false);
-            if (destroyed && fromSquad) raid.operations.breach(pos, state);
+            if (destroyed && fromActiveMember) raid.operations.breach(pos, state);
         }
     }
 
@@ -1665,8 +1670,8 @@ final class RaidServer {
             return;
         }
         Entity entity = event.getEntity();
+        var data = entity.getPersistentData();
         if (event.loadedFromDisk()) {
-            var data = entity.getPersistentData();
             if (!data.contains(RAID_SEED) || data.getLong(RAID_SEED) != raid.seed) {
                 event.setCanceled(true);
                 return;
@@ -1682,12 +1687,19 @@ final class RaidServer {
                 }
             }
         } else {
-            entity.getPersistentData().putLong(RAID_SEED, raid.seed);
-            if (entity instanceof EntityKineticBullet projectile) {
-                if (projectile.getOwner() instanceof TurretEntity turret && CinderSentries.rocket(turret)) {
+            data.putLong(RAID_SEED, raid.seed);
+            if (entity instanceof PrimedTnt tnt && tnt.getOwner() instanceof ServerPlayer player && isActive(player)) {
+                // Primed TNT loses its vanilla owner when it is saved and reloaded.
+                data.putBoolean(SQUAD_EXPLOSIVE, true);
+            } else if (entity instanceof EntityKineticBullet projectile) {
+                var owner = projectile.getOwner();
+                if (owner instanceof TurretEntity turret && CinderSentries.rocket(turret)) {
                     RaidExplosives.configureSentryRocket(projectile);
-                } else if (projectile.getOwner() instanceof YardGunner gunner && gunner.isBomber()) {
+                } else if (owner instanceof YardGunner gunner && gunner.isBomber()) {
                     RaidExplosives.markBomberExplosive(projectile, gunner);
+                } else if (owner instanceof ServerPlayer shooter && isActive(shooter) && RaidExplosives.isExplosive(projectile)) {
+                    // A rocket can outlive the server entity of its shooter.
+                    data.putBoolean(SQUAD_EXPLOSIVE, true);
                 }
             }
         }
