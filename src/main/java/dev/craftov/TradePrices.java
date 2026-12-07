@@ -87,6 +87,7 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
     }
 
     long buyPrice(RaidConfig.Trade offer) {
+        if (RaidConfig.SAND_TRADE.equals(offer)) return 2 * salePrice(offer.stack().create());
         if (!offer.isStorageDisk() || boughtStorageDisks == 0) return offer.buy();
         double hundreds = offer.buy() * Math.pow(1.35, boughtStorageDisks) / 100;
         if (hundreds >= Long.MAX_VALUE / 100) return Long.MAX_VALUE;
@@ -213,7 +214,7 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
     }
 
     private static TradePrices read(FriendlyByteBuf buffer) {
-        int maxOffers = RaidConfig.VENDOR_STATIONS.size() * RaidConfig.MAX_TRADE_OFFERS;
+        int maxOffers = RaidConfig.VENDOR_STATIONS.size() * RaidConfig.MAX_TRADE_OFFERS + 1;
         List<RaidConfig.Trade> offers = buffer.readCollection(FriendlyByteBuf.limitValue(ArrayList::new, maxOffers), buf -> {
             var stack = new RaidConfig.Stack(buf.readEnum(RaidConfig.Kind.class), buf.readResourceLocation(),
                     buf.readVarInt());

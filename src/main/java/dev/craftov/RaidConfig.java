@@ -50,6 +50,8 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
             currencyTrade("iron_nugget", IRON_NUGGET_VALUE),
             currencyTrade("iron_ingot", 9 * IRON_NUGGET_VALUE),
             currencyTrade("iron_block", 81 * IRON_NUGGET_VALUE));
+    static final Trade SAND_TRADE = new Trade(new Stack(Kind.ITEM, ResourceLocation.withDefaultNamespace("sand"), 1),
+            200, 0, 0, TradeGate.SAND);
     static final List<Station> VENDOR_STATIONS = List.of(Station.ARMORER, Station.QUARTERMASTER);
     static final int MAX_TRADE_OFFERS = 27;
     static final int MAX_ATTACHMENT_PRICES = 4096;
@@ -73,7 +75,7 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
         AK47("yard_ak47", 3), TYPE81("yard_type81", 3), M700("yard_m700", 3), AMMO_30_06("yard_30_06", 3),
         AMMO_556("dock_manifest", 3), G36K("river_watch", 3), M4A1("citadel_supplier", 4),
         LOAD_BOOST(Operations.DRAW_ORNAMENT, 0), LEATHER("wobbly_stool", 0),
-        FISHING_REGEN(Operations.FISH_LAVA_DOWN, 0);
+        FISHING_REGEN(Operations.FISH_LAVA_DOWN, 0), SAND(Operations.CROSSBOW_TNT, 0);
 
         final String quest;
         final int legacyTier;
@@ -520,6 +522,8 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
                 offers.add(new Trade(new Stack(Kind.ITEM, StorageDisk.SMALL, 1), 14_000, 0, 0));
             }
             require(offers.size() <= MAX_TRADE_OFFERS, "Too many offers: " + station);
+            // Keep the quest reward available with older standalone gameplay packs.
+            if (station == Station.QUARTERMASTER) offers.add(SAND_TRADE);
             vendors.put(station, List.copyOf(offers));
         }
         var sell = new LinkedHashMap<ResourceLocation, Integer>();

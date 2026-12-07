@@ -311,6 +311,8 @@ public final class QuestProgressionCheck {
     private static void checkCrossbowTntTutorial() {
         var tutorial = Operations.order(Operations.CROSSBOW_TNT);
         var repair = Operations.order(Operations.REPAIR_GUN);
+        var sandOffer = RaidConfig.SAND_TRADE;
+        var sand = new ItemStack(Items.SAND);
         var team = new TeamData();
         finishWithPrerequisites(team, Operations.order("old_guns"));
         require(tutorial.sideBranch() && tutorial.group().equals(Operations.SIDE_YARD)
@@ -321,9 +323,20 @@ public final class QuestProgressionCheck {
         require(Operations.ready(previousSave, tutorial, null) && !Operations.complete(previousSave, tutorial, null)
                         && tutorial.objectives().size() == 1 && tutorial.objectives().getFirst().target() == 1
                         && !tutorial.objectives().getFirst().submits(), "An existing repair must unlock one TNT shot");
+        require(!TradePrices.Availability.from(previousSave).unlocked(sandOffer),
+                "An old save with only the repair tutorial complete must keep sand locked");
         finish(previousSave, tutorial);
+        require(TradePrices.Availability.from(previousSave).unlocked(sandOffer), "The TNT tutorial must unlock sand");
         var reloaded = TeamData.load(previousSave.save(new CompoundTag(), RegistryAccess.EMPTY), RegistryAccess.EMPTY);
         require(Operations.complete(reloaded, tutorial, null), "The TNT tutorial must persist after completion");
+        var availability = TradePrices.Availability.from(reloaded);
+        for (int resale : List.of(100, 175, Integer.MAX_VALUE)) {
+            var prices = new TradePrices(List.of(sandOffer), Map.of(sandOffer.stack().id(), resale),
+                    Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), 0, availability);
+            require(sandOffer.stack().count() == 1 && prices.offerFor(sand) == sandOffer
+                            && prices.salePrice(sand) == resale && prices.buyPrice(sandOffer) == 2L * resale,
+                    "Completed legacy saves must offer single sand items at twice their configured resale value");
+        }
     }
 
     private static void checkFrostfieldMainline() {
