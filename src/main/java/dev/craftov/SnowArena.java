@@ -217,16 +217,16 @@ final class SnowArena {
         for (var module : layout.outposts) {
             place(level, module, placement);
             int tier = region(module);
-            stock(level, module, random, tier, false, replacements.get(tier));
+            stock(level, module, random, tier, false, replacements.get(tier), squad);
         }
         for (var module : layout.service) {
             place(level, module, placement);
-            stock(level, module, random, 2, false, replacements.get(2));
+            stock(level, module, random, 2, false, replacements.get(2), squad);
         }
         var coldRoom = layout.rooms.stream().filter(module -> module.model() == Model.COLD).findFirst().orElseThrow();
         for (var module : layout.rooms) {
             place(level, module, placement);
-            stock(level, module, random, 2, module.equals(coldRoom), replacements.get(3));
+            stock(level, module, random, 2, module.equals(coldRoom), replacements.get(3), squad);
         }
         // Plant after the surrounding rooms are in place so their block updates
         // cannot uproot the beds while the covered laboratory is still lighting.
@@ -256,7 +256,7 @@ final class SnowArena {
                 }
             }
             for (var position : metros.get(index).build(level)) {
-                crate(level, position, random, index, Guard.FACILITY, false, false, Supplies.RANDOM);
+                crate(level, position, random, index, Guard.FACILITY, false, false, Supplies.RANDOM, squad);
             }
         }
         if (placedCrates.size() != layout.crateCount()) {
@@ -447,7 +447,7 @@ final class SnowArena {
     private static String id(Model model) { return model.name().toLowerCase(Locale.ROOT); }
 
     private void stock(ServerLevel level, Module module, Random random, int tier, boolean trainingColdRoom,
-                       List<Replacement> replacements) {
+                       List<Replacement> replacements, int squad) {
         var positions = catalog.crates.get(module.model());
         if (positions.size() < module.crates()) throw new IllegalStateException("Insufficient loot markers: " + module.model());
         var gun = switch (module.model()) {
@@ -480,7 +480,7 @@ final class SnowArena {
                 default -> Supplies.RANDOM;
             };
             boolean coldCache = trainingColdRoom && i == 0;
-            crate(level, position, random, tier, gun, cache, coldCache, supplies);
+            crate(level, position, random, tier, gun, cache, coldCache, supplies, squad);
             if (cache) bossCache = position;
             if (supplies == Supplies.RANDOM && !cache && !coldCache) {
                 var state = level.getBlockState(position);
@@ -553,7 +553,7 @@ final class SnowArena {
     }
 
     private void crate(ServerLevel level, BlockPos at, Random random, int tier, Guard gun, boolean cache,
-                       boolean coldCache, Supplies supplies) {
+                       boolean coldCache, Supplies supplies, int squad) {
         if (!placedCrates.add(at)) throw new IllegalStateException("Duplicate Snowfield container at " + at);
         var block = cache ? SearchableCrates.TACTICAL_CRATE.get() : switch (supplies) {
             case FOOD -> SearchableCrates.FOOD_CRATE.get();
@@ -569,7 +569,7 @@ final class SnowArena {
         level.setBlock(at, block.defaultBlockState(), Block.UPDATE_CLIENTS);
         if (!(level.getBlockEntity(at) instanceof LootCrate crate)) throw new IllegalStateException("Missing crate at " + at);
         if (block == SearchableCrates.FOOD_CRATE.get()) {
-            var food = ArenaWorld.rollCrateLoot(level, RaidConfig.LATE_FOOD_CRATE_TABLE, at, random.nextLong());
+            var food = ArenaWorld.rollFoodCrateLoot(level, RaidConfig.LATE_FOOD_CRATE_TABLE, at, random.nextLong(), squad);
             crate.setLoot(food.stream().limit(LootCrate.CAPACITY).toList(), null);
             return;
         }

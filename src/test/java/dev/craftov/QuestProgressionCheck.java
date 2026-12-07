@@ -49,6 +49,8 @@ public final class QuestProgressionCheck {
         checkPotLoot();
         checkMusicLoot();
         checkHoneyDrops();
+        checkFoodPotions();
+        checkFoodCrateRolls();
         checkAdvancedLoadTraining();
         checkLoadTrainingCostMigration();
         checkSafeTraining();
@@ -604,13 +606,40 @@ public final class QuestProgressionCheck {
         var late = readResource("loot_table/late_food_crate.json").getAsJsonArray("pools").get(0).getAsJsonObject();
         var entries = late.getAsJsonArray("entries").asList().stream().map(entry -> entry.getAsJsonObject())
                 .filter(entry -> entry.get("name").getAsString().equals("minecraft:honey_bottle")).toList();
-        require(late.get("rolls").getAsInt() == 2 && entries.size() == 1 && entries.getFirst().get("weight").getAsInt() == 6,
-                "Late food crates must roll twice with a single weight-six honey entry");
+        require(late.get("rolls").getAsInt() == 1 && entries.size() == 1 && entries.getFirst().get("weight").getAsInt() == 6,
+                "Late food crates must roll once with a single weight-six honey entry");
         var quantity = entries.getFirst().getAsJsonArray("functions").get(0).getAsJsonObject().getAsJsonObject("count");
         require(quantity.get("min").getAsInt() == 2 && quantity.get("max").getAsInt() == 2,
                 "Honey drops must always contain two bottles");
         var prices = readResource("craftov/district_rules.json").getAsJsonObject("sell");
         require(prices.get("minecraft:honey_bottle").getAsInt() == 600, "Honey must sell for 600 per bottle");
+    }
+
+    private static void checkFoodPotions() throws IOException {
+        var expected = Set.of("minecraft:healing", "minecraft:strong_healing", "minecraft:regeneration",
+                "minecraft:long_regeneration", "minecraft:strong_regeneration");
+        for (var path : List.of("loot_table/food_crate.json", "loot_table/late_food_crate.json")) {
+            var pool = readResource(path).getAsJsonArray("pools").get(0).getAsJsonObject();
+            require(pool.get("rolls").getAsInt() == 1, "Food crate tables must expose one roll per draw: " + path);
+            var potions = pool.getAsJsonArray("entries").asList().stream().map(entry -> entry.getAsJsonObject())
+                    .filter(entry -> entry.get("name").getAsString().equals("minecraft:potion")).toList();
+            var ids = potions.stream().map(entry -> entry.getAsJsonArray("functions").get(0).getAsJsonObject()
+                            .getAsJsonObject("components").getAsJsonObject("minecraft:potion_contents")
+                            .get("potion").getAsString())
+                    .collect(Collectors.toSet());
+            require(potions.size() == expected.size() && ids.equals(expected)
+                            && potions.stream().allMatch(entry -> entry.get("weight").getAsInt() == 1),
+                    "Food crates must contain five weight-one healing and regeneration potions: " + path);
+        }
+    }
+
+    private static void checkFoodCrateRolls() {
+        for (int squad = 1; squad <= 4; squad++) {
+            require(ArenaWorld.foodCrateRolls(squad) == squad + 1,
+                    "Food crates must roll once per player plus one: " + squad);
+        }
+        require(ArenaWorld.foodCrateRolls(0) == 2 && ArenaWorld.foodCrateRolls(99) == 5,
+                "Food crate rolls must stay within the two-to-five range");
     }
 
     private static JsonObject readResource(String path) throws IOException {

@@ -46,7 +46,7 @@
 
 ## 食品与木桶
 
-货运园区的食品箱使用 `data/craftov/loot_table/food_crate.json`，烬火裂谷和寒原实验区使用 `data/craftov/loot_table/late_food_crate.json`。每箱抽两次，普通食物每次出 1–3 份，金胡萝卜和紫颂果每次出 1 个，蜂蜜每次出 2 瓶。
+货运园区的食品箱使用 `data/craftov/loot_table/food_crate.json`，烬火裂谷和寒原实验区使用 `data/craftov/loot_table/late_food_crate.json`。每箱按参与人数抽 k+1 次，1–4 人对应 2–5 次，每次按表中的单次权重独立判定；普通食物每次出 1–3 份，金胡萝卜和紫颂果每次出 1 个，蜂蜜每次出 2 瓶，治疗 I、治疗 II、再生 I、延长再生 I 和再生 II 五种药水各占 1 点权重。覆盖该表时请保留 `rolls: 1`，抽取次数由行动人数决定。
 
 可搜索木桶使用 `loot_table/yard/*_barrel.json` 和 `loot_table/cinder/*_barrel.json` 按区域掉落，外层抽取为每只桶独立设置 50% 的空桶概率。
 

@@ -17,6 +17,13 @@ NAMESPACE = "craftov"
 PACK_FORMAT = 48
 DATA_VERSION = 3955
 HEALING_POTION = "minecraft:strong_healing"
+FOOD_CRATE_POTIONS = (
+    "minecraft:healing",
+    "minecraft:strong_healing",
+    "minecraft:regeneration",
+    "minecraft:long_regeneration",
+    "minecraft:strong_regeneration",
+)
 
 
 def string(value):
@@ -754,6 +761,16 @@ def loot_table(entries, rolls, extra_pools):
     return {"type": "minecraft:chest", "pools": pools}
 
 
+def food_crate_table(entries):
+    table = loot_table(entries, 1, ())
+    table["pools"][0]["entries"].extend({
+        "type": "minecraft:item", "name": "minecraft:potion", "weight": 1,
+        "functions": [{"function": "minecraft:set_components",
+                       "components": {"minecraft:potion_contents": {"potion": potion}}}],
+    } for potion in FOOD_CRATE_POTIONS)
+    return table
+
+
 def sentry_loot(gameplay):
     clock = loot_table([("clock", 1, 1)], 1, ())["pools"][0]
     for name, materials in (
@@ -1279,9 +1296,9 @@ def build(destination, world_preset=None):
         ("baked_potato", 12, 3), ("apple", 10, 3), ("cooked_chicken", 10, 3), ("sweet_berries", 8, 3),
         ("cooked_cod", 8, 3), ("cooked_beef", 6, 3), ("pumpkin_pie", 6, 3), ("golden_carrot", 3, 1),
     ]
-    gameplay["data/craftov/loot_table/food_crate.json"] = loot_table(food_entries, 2, ())
-    gameplay["data/craftov/loot_table/late_food_crate.json"] = loot_table(
-        [*food_entries, ("chorus_fruit", 3, 1), ("honey_bottle", 6, (2, 2))], 2, ())
+    gameplay["data/craftov/loot_table/food_crate.json"] = food_crate_table(food_entries)
+    gameplay["data/craftov/loot_table/late_food_crate.json"] = food_crate_table(
+        [*food_entries, ("chorus_fruit", 3, 1), ("honey_bottle", 6, (2, 2))])
     snow_supply_loot(gameplay)
     for district, loot in (("yard", yard_loot), ("cinder", cinder_loot)):
         barrels = barrel_loot(gameplay, district)

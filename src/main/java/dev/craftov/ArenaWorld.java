@@ -38,6 +38,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 final class ArenaWorld {
+    private static final int MAX_FOOD_CRATE_ROLLS = 5;
     static final int EDGE = RaidLayout.EDGE;
     record Exit(BlockPos lever, BlockPos lamp, AABB zone) {}
     record Site(List<BlockPos> spawns, List<Exit> exits, RaidLayout.Layout layout,
@@ -147,7 +148,7 @@ final class ArenaWorld {
                     guaranteed.add(FieldOperations.document(Operations.CINDER_SUPPLY_ORDER, seed));
                 }
                 fill(level, config.rules(), district.loot().get(lootRole), prize, destination, armoryPrize, guaranteed,
-                        pos, random, manufacturing, source, lootRole);
+                        pos, random, manufacturing, source, lootRole, squadSize);
                 crates.add(pos);
                 if (wardenSupplies) wardenCache = pos;
             }
@@ -180,7 +181,7 @@ final class ArenaWorld {
             for (int i = 0; i < structures.loot().size(); i++) {
                 fill(level, config.rules(), district.loot().get(parcel.district()), false, destination, ArmoryPrize.NONE,
                         List.of(), structures.loot().get(i), random, manufacturing,
-                        i == 0 ? ManufacturingLoot.parcel(layout, parcel) : null, parcel.district());
+                        i == 0 ? ManufacturingLoot.parcel(layout, parcel) : null, parcel.district(), squadSize);
             }
             parcelPosts.put(parcel, structures.posts());
         }
@@ -202,7 +203,7 @@ final class ArenaWorld {
                 level.setBlock(cache, SearchableCrates.LOOT_CRATE.get().defaultBlockState(), Block.UPDATE_CLIENTS);
                 var role = RaidLayout.district(cache.getX());
                 fill(level, config.rules(), district.loot().get(role), false, destination, ArmoryPrize.NONE, List.of(), cache,
-                        furnishingsRandom, manufacturing, null, role);
+                        furnishingsRandom, manufacturing, null, role, squadSize);
             }
             crates.addAll(bridgeCrates);
         }
@@ -221,7 +222,7 @@ final class ArenaWorld {
             var role = RaidLayout.Role.SERVICE;
             for (var barrel : camp.place(level)) {
                 fill(level, config.rules(), district.loot().get(role), false, destination, ArmoryPrize.NONE, List.of(), barrel,
-                        random, manufacturing, null, role);
+                        random, manufacturing, null, role, squadSize);
             }
         }
         crates.addAll(RaidArchives.place(level, destination, archives, seed, manufacturing.archiveRecipes()));
@@ -258,7 +259,8 @@ final class ArenaWorld {
     private static void fill(ServerLevel level, RaidConfig.Rules rules, RaidConfig.DistrictLoot districtLoot,
                              boolean prize, RaidDestination destination, ArmoryPrize armoryPrize,
                              List<ItemStack> guaranteed, BlockPos pos, Random random,
-                             ManufacturingLoot manufacturing, Manufacturing.Source source, RaidLayout.Role role) {
+                             ManufacturingLoot manufacturing, Manufacturing.Source source, RaidLayout.Role role,
+                             int squadSize) {
         if (!(level.getBlockEntity(pos) instanceof LootCrate crate)) {
             throw new IllegalStateException("No loot container at " + pos);
         }
@@ -298,7 +300,10 @@ final class ArenaWorld {
             case START, EXIT -> -1;
         };
         contents.addAll(rollAmmoBoxLoot(level, crate.getBlockState().getBlock(), pos, tier, lootSeed));
-        rollCrateLoot(level, specification.table(), pos, lootSeed).stream()
+        var tableLoot = block.equals(SearchableCrates.FOOD_CRATE.getId())
+                ? rollFoodCrateLoot(level, specification.table(), pos, lootSeed, squadSize)
+                : rollCrateLoot(level, specification.table(), pos, lootSeed);
+        tableLoot.stream()
                 .filter(stack -> !stack.is(Items.CHEST))
                 .forEach(stack -> rules.addLoot(contents, stack));
         // The opening supplies and guaranteed progression items take priority over ordinary loot.
@@ -323,6 +328,20 @@ final class ArenaWorld {
         else return List.of();
         var table = ResourceKey.create(Registries.LOOT_TABLE, Craftov.id("ammo_box/" + kind + "_" + tier));
         return rollCrateLoot(level, table, pos, seed ^ 0x9a53fbcf02e6ae61L);
+    }
+
+    static int foodCrateRolls(int squadSize) {
+        return Math.max(2, Math.min(MAX_FOOD_CRATE_ROLLS, squadSize + 1));
+    }
+
+    static List<ItemStack> rollFoodCrateLoot(ServerLevel level, ResourceKey<LootTable> table, BlockPos pos, long seed,
+                                             int squadSize) {
+        int rolls = foodCrateRolls(squadSize);
+        var loot = new ArrayList<ItemStack>();
+        for (int roll = 0; roll < rolls; roll++) {
+            loot.addAll(rollCrateLoot(level, table, pos, seed + roll * 0x9E3779B97F4A7C15L));
+        }
+        return loot;
     }
 
     static List<ItemStack> rollCrateLoot(ServerLevel level, ResourceKey<LootTable> table, BlockPos pos, long seed) {
