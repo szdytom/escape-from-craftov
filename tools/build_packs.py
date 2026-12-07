@@ -677,7 +677,11 @@ def cinder_module(role, name, w, d, design):
 
 def finish_cinder_module(s, name, role, c, w, d, loot, design):
     for index, (x, y, z) in enumerate(loot):
-        kind = "food" if index == 1 and role in ("SERVICE", "FREIGHT", "BONDED") else "loot"
+        kind = "loot"
+        if index == 0 and role in ("SERVICE", "FREIGHT"):
+            kind = "tactical"
+        elif index == 1 and role in ("SERVICE", "FREIGHT", "BONDED"):
+            kind = "food"
         s.block(x, y, z, f"searchable_crates:{kind}_crate")
         s.block(x, y + 1, z, "air")
     add_extra_crates(s, role, design, CINDER_EXTRA_CRATES, 1, loot)
@@ -1267,10 +1271,11 @@ def build(destination, world_preset=None):
                 {"items": [fire_resistance, item("POTION", HEALING_POTION)], "rolls": 0, "extra_chance": 35},
             ]
             attachments = {
-                "SERVICE": [*pistol_sights, "tacz:light_extended_mag_1"],
+                "SERVICE": [*pistol_sights, "tacz:light_extended_mag_1", "tacz:muzzle_silencer_ptilopsis"],
                 "FREIGHT": ["tacz:sight_552", "tacz:grip_magpul_afg_2", "tacz:stock_moe",
                             "tacz:scope_acog_ta31", "tacz:grip_cobra", "tacz:laser_compact",
-                            "tacz:shotgun_extended_mag_1", "tacz:muzzle_choke_sg"],
+                            "tacz:shotgun_extended_mag_1", "tacz:muzzle_choke_sg",
+                            "tacz:grip_rk0", "tacz:muzzle_brake_mastiff_sg"],
                 "BONDED": ["tacz:scope_acog_ta31", "tacz:muzzle_silencer_socom_rc1", "tacz:extended_mag_1",
                            "tacz:scope_hamr", "tacz:stock_heavy_ctr", "tacz:extended_mag_2",
                            "tacz:light_extended_mag_2"],
@@ -1437,6 +1442,8 @@ def build(destination, world_preset=None):
             "tacz:stock_heavy_ctr": 1700, "tacz:extended_mag_2": 3000, "tacz:light_extended_mag_2": 1600,
             "tacz:shotgun_extended_mag_1": 900, "tacz:muzzle_choke_sg": 1100,
             "tacz:scope_lpvo_1_6": 3400, "tacz:muzzle_silencer_knight_qd": 3200,
+            "tacz:muzzle_silencer_ptilopsis": 1600, "tacz:grip_rk0": 850, "tacz:muzzle_brake_mastiff_sg": 1100,
+            "tacz:scope_mk4ert": 3500, "tacz:stock_psg": 2300, "tacz:muzzle_silencer_sg": 2400,
         },
         "gun_sell": {"tacz:" + name: price for name, price in {
             "m9a4": 1050, "p320": 1350, "m1911": 1250, "deagle": 2800, "timeless50": 3000,

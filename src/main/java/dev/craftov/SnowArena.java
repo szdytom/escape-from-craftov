@@ -50,6 +50,9 @@ final class SnowArena {
     private static final List<SwapQuota> SWAP_QUOTAS = List.of(
             new SwapQuota(6, 3, 6), new SwapQuota(7, 3, 4), new SwapQuota(5, 2, 4), new SwapQuota(6, 4, 6));
     private static final List<String> SUPPLY_TIERS = List.of("outer", "supply", "research");
+    private static final List<String> SUPPLY_ATTACHMENTS = List.of("muzzle_silencer_knight_qd", "scope_lpvo_1_6");
+    private static final List<String> RESEARCH_ATTACHMENTS = List.of(
+            "muzzle_silencer_knight_qd", "scope_lpvo_1_6", "scope_mk4ert", "stock_psg", "muzzle_silencer_sg");
 
     enum Guard {
         PATROL("MK18", "mk18", "556x45", RaidConfig.Threat.PATROL, RaidConfig.WeaponStyle.STANDARD, 24, 1),
@@ -612,8 +615,9 @@ final class SnowArena {
             loot.add(new ItemStack(tier == 0 ? Items.GOLD_INGOT : Items.EMERALD, tier == 0 ? 2 : 1));
             if (tier > 0) {
                 loot.add(tier == 1 ? Guard.RIFLE.ammo(24) : Guard.INNER.ammo(18));
-                loot.add(stack(RaidConfig.Kind.ATTACHMENT, "tacz",
-                        random.nextBoolean() ? "scope_lpvo_1_6" : "muzzle_silencer_knight_qd", 1).create());
+                var attachments = tier == 1 ? SUPPLY_ATTACHMENTS : RESEARCH_ATTACHMENTS;
+                var attachment = attachments.get(random.nextInt(attachments.size()));
+                loot.add(stack(RaidConfig.Kind.ATTACHMENT, "tacz", attachment, 1).create());
                 if (random.nextInt(4) == 0) loot.add((tier == 1 ? Guard.RIFLE : Guard.HEAVY).gun.create());
             }
         } else if (random.nextInt(tier == 2 ? 42 : tier == 1 ? 85 : 140) == 0) {

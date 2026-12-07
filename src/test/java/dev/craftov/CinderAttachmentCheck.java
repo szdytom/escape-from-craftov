@@ -10,31 +10,44 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import net.minecraft.nbt.NbtAccounter;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.Tag;
 
 public final class CinderAttachmentCheck {
+    private static final Set<String> SERVICE = Set.of(
+            "tacz:sight_rmr_dot", "tacz:sight_sro_dot", "tacz:light_extended_mag_1", "tacz:muzzle_silencer_ptilopsis");
     private static final Set<String> FREIGHT = Set.of(
             "tacz:sight_552", "tacz:grip_magpul_afg_2", "tacz:stock_moe", "tacz:scope_acog_ta31",
-            "tacz:grip_cobra", "tacz:laser_compact", "tacz:shotgun_extended_mag_1", "tacz:muzzle_choke_sg");
+            "tacz:grip_cobra", "tacz:laser_compact", "tacz:shotgun_extended_mag_1", "tacz:muzzle_choke_sg",
+            "tacz:grip_rk0", "tacz:muzzle_brake_mastiff_sg");
     private static final Set<String> BONDED = Set.of(
             "tacz:scope_acog_ta31", "tacz:muzzle_silencer_socom_rc1", "tacz:extended_mag_1",
             "tacz:scope_hamr", "tacz:stock_heavy_ctr", "tacz:extended_mag_2", "tacz:light_extended_mag_2");
-    private static final Map<String, Integer> NEW_PRICES = Map.of(
-            "tacz:scope_hamr", 3000,
-            "tacz:grip_cobra", 900,
-            "tacz:laser_compact", 1100,
-            "tacz:stock_heavy_ctr", 1700,
-            "tacz:extended_mag_2", 3000,
-            "tacz:light_extended_mag_2", 1600,
-            "tacz:shotgun_extended_mag_1", 900,
-            "tacz:muzzle_choke_sg", 1100);
+    private static final Map<String, Integer> PRICES = Map.ofEntries(
+            Map.entry("tacz:scope_hamr", 3000),
+            Map.entry("tacz:grip_cobra", 900),
+            Map.entry("tacz:laser_compact", 1100),
+            Map.entry("tacz:stock_heavy_ctr", 1700),
+            Map.entry("tacz:extended_mag_2", 3000),
+            Map.entry("tacz:light_extended_mag_2", 1600),
+            Map.entry("tacz:shotgun_extended_mag_1", 900),
+            Map.entry("tacz:muzzle_choke_sg", 1100),
+            Map.entry("tacz:muzzle_silencer_ptilopsis", 1600),
+            Map.entry("tacz:grip_rk0", 850),
+            Map.entry("tacz:muzzle_brake_mastiff_sg", 1100));
     private static final Set<String> UNCOMMON = Set.of(
-            "tacz:grip_cobra", "tacz:laser_compact", "tacz:shotgun_extended_mag_1", "tacz:muzzle_choke_sg");
+            "tacz:grip_cobra", "tacz:laser_compact", "tacz:shotgun_extended_mag_1", "tacz:muzzle_choke_sg",
+            "tacz:grip_rk0", "tacz:muzzle_brake_mastiff_sg");
 
     public static void main(String[] args) throws IOException {
-        var layout = read("craftov/cinder_layout.json").getAsJsonObject("loot");
-        checkTacticalPool(layout, "FREIGHT", 0, FREIGHT);
-        checkTacticalPool(layout, "BONDED", 50, BONDED);
-        checkCitadelPool(layout.getAsJsonObject("HIGH").getAsJsonArray("pools"));
+        var layout = read("craftov/cinder_layout.json");
+        var loot = layout.getAsJsonObject("loot");
+        checkTacticalPool(loot, "SERVICE", 0, SERVICE);
+        checkTacticalPool(loot, "FREIGHT", 0, FREIGHT);
+        checkTacticalPool(loot, "BONDED", 50, BONDED);
+        checkCitadelPool(loot.getAsJsonObject("HIGH").getAsJsonArray("pools"));
+        checkTacticalMarkers(layout.getAsJsonArray("modules"));
 
         var rules = read("craftov/district_rules.json");
         var loadouts = rules.getAsJsonObject("loadouts");
@@ -61,10 +74,39 @@ public final class CinderAttachmentCheck {
 
         var prices = rules.getAsJsonObject("attachment_sell");
         require(prices.get("tacz:scope_acog_ta31").getAsInt() == 2800, "TA31 resale price changed");
-        NEW_PRICES.forEach((id, price) -> require(prices.has(id) && prices.get(id).getAsInt() == price,
+        PRICES.forEach((id, price) -> require(prices.has(id) && prices.get(id).getAsInt() == price,
                 "Incorrect resale price for " + id));
         checkRarities();
         System.out.println("Validated Cinder attachment pools, citadel rolls, NPC loadouts, resale prices and rarities.");
+    }
+
+    private static void checkTacticalMarkers(JsonArray modules) throws IOException {
+        for (var element : modules) {
+            var module = element.getAsJsonObject();
+            String role = module.get("role").getAsString();
+            if (!role.equals("SERVICE") && !role.equals("FREIGHT")) continue;
+
+            String id = module.get("id").getAsString();
+            var first = module.getAsJsonArray("loot").get(0).getAsJsonArray();
+            String path = "/data/craftov/structure/" + id.substring("craftov:".length()) + ".nbt";
+            try (var stream = CinderAttachmentCheck.class.getResourceAsStream(path)) {
+                require(stream != null, "Missing Cinder structure " + id);
+                var template = NbtIo.readCompressed(stream, NbtAccounter.unlimitedHeap());
+                var palette = template.getList("palette", Tag.TAG_COMPOUND);
+                var blocks = template.getList("blocks", Tag.TAG_COMPOUND);
+                boolean tactical = false;
+                for (int index = 0; index < blocks.size(); index++) {
+                    var block = blocks.getCompound(index);
+                    var position = block.getList("pos", Tag.TAG_INT);
+                    if (position.getInt(0) != first.get(0).getAsInt() || position.getInt(1) != first.get(1).getAsInt()
+                            || position.getInt(2) != first.get(2).getAsInt()) continue;
+                    tactical = palette.getCompound(block.getInt("state")).getString("Name")
+                            .equals("searchable_crates:tactical_crate");
+                    break;
+                }
+                require(tactical, "First loot marker is not a tactical crate in " + id);
+            }
+        }
     }
 
     private static void checkTacticalPool(JsonObject loot, String role, int extraChance, Set<String> expected) {
@@ -120,7 +162,7 @@ public final class CinderAttachmentCheck {
                 rarities.put(target.getAsString(), rule.get("rarity").getAsString());
             }
         }
-        NEW_PRICES.forEach((id, price) -> {
+        PRICES.forEach((id, price) -> {
             String expected = UNCOMMON.contains(id) ? "uncommon" : "rare";
             require(expected.equals(rarities.get(id)), "Incorrect rarity for " + id);
         });
