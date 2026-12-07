@@ -49,6 +49,7 @@
   "button.craftov.inventory_sort.rarity.tooltip": "Sort by highest rarity of each item type",
   "button.craftov.inventory_sort.value.label": "$",
   "button.craftov.inventory_sort.value.tooltip": "Sort by total resale value of each item type",
+  "message.craftov.inventory_sort.locked_slots_unsupported": "Update Craftov on the server to sort with locked slots.",
   "button.craftov.unstuck": "Unstuck",
   "tooltip.craftov.unstuck": "Misusing this feature may harm your gameplay experience",
   "message.craftov.unstuck_cooldown": "Unstuck will be ready in %s seconds.",

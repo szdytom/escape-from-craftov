@@ -49,6 +49,7 @@
   "button.craftov.inventory_sort.rarity.tooltip": "按每种物品的最高稀有度排序",
   "button.craftov.inventory_sort.value.label": "价",
   "button.craftov.inventory_sort.value.tooltip": "按每种物品的总回收价排序",
+  "message.craftov.inventory_sort.locked_slots_unsupported": "请更新服务端的 Craftov，以便在保留锁槽的情况下整理背包。",
   "button.craftov.unstuck": "脱离卡死",
   "tooltip.craftov.unstuck": "滥用此功能可能损害游戏体验",
   "message.craftov.unstuck_cooldown": "脱离卡死还需冷却 %s 秒。",

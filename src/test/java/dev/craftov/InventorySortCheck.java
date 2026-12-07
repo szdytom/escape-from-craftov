@@ -24,6 +24,7 @@ final class InventorySortCheck {
         componentsAndStackLimits();
         potionTypes();
         highestRarityByType();
+        lockedBackpackSlots();
     }
 
     private static void totalValueByType() {
@@ -42,7 +43,7 @@ final class InventorySortCheck {
         inventory.setItem(35, new ItemStack(Items.IRON_INGOT, 30));
 
         ToLongFunction<ItemStack> value = stack -> (stack.is(Items.DIAMOND) ? 10L : 1L) * stack.getCount();
-        require(InventorySort.sortBackpack(inventory, InventorySort.Order.VALUE, value), "value sort changes inventory");
+        require(InventorySort.sortBackpack(inventory, InventorySort.Order.VALUE, value, 0), "value sort changes inventory");
         require(ItemStack.matches(inventory.getItem(9), new ItemStack(Items.IRON_INGOT, 64))
                 && ItemStack.matches(inventory.getItem(10), new ItemStack(Items.IRON_INGOT, 64))
                 && ItemStack.matches(inventory.getItem(11), new ItemStack(Items.IRON_INGOT, 2))
@@ -56,7 +57,7 @@ final class InventorySortCheck {
         }
         require(inventory.selected == 4 && inventory.getItem(Inventory.INVENTORY_SIZE) == armor
                 && inventory.getItem(Inventory.SLOT_OFFHAND) == offhand, "equipment and hotbar selection are untouched");
-        require(!InventorySort.sortBackpack(inventory, InventorySort.Order.VALUE, value), "repeated sort is a no-op");
+        require(!InventorySort.sortBackpack(inventory, InventorySort.Order.VALUE, value, 0), "repeated sort is a no-op");
     }
 
     private static void componentsAndStackLimits() {
@@ -71,7 +72,7 @@ final class InventorySortCheck {
         inventory.setItem(11, plain);
         inventory.setItem(12, named.copy());
 
-        InventorySort.sortBackpack(inventory, InventorySort.Order.WEIGHT, ItemStack::getCount);
+        InventorySort.sortBackpack(inventory, InventorySort.Order.WEIGHT, ItemStack::getCount, 0);
         require(ItemStack.matches(inventory.getItem(9), named.copyWithCount(4))
                 && ItemStack.matches(inventory.getItem(10), plain)
                 && ItemStack.matches(inventory.getItem(11), named.copyWithCount(2))
@@ -81,7 +82,7 @@ final class InventorySortCheck {
 
         var oversized = named.copyWithCount(6);
         inventory.setItem(22, oversized);
-        InventorySort.sortBackpack(inventory, InventorySort.Order.WEIGHT, ItemStack::getCount);
+        InventorySort.sortBackpack(inventory, InventorySort.Order.WEIGHT, ItemStack::getCount, 0);
         require(ItemStack.matches(inventory.getItem(10), oversized), "existing oversized stack is preserved");
     }
 
@@ -93,7 +94,7 @@ final class InventorySortCheck {
         inventory.setItem(10, swiftness);
         inventory.setItem(11, healing.copy());
         InventorySort.sortBackpack(inventory, InventorySort.Order.VALUE, stack ->
-                stack.getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY).is(Potions.SWIFTNESS) ? 3 : 1);
+                stack.getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY).is(Potions.SWIFTNESS) ? 3 : 1, 0);
         require(ItemStack.matches(inventory.getItem(9), swiftness)
                 && ItemStack.matches(inventory.getItem(10), healing)
                 && ItemStack.matches(inventory.getItem(11), healing), "different potion effects form separate groups");
@@ -113,10 +114,37 @@ final class InventorySortCheck {
         inventory.setItem(11, rareTie);
         inventory.setItem(12, epic);
 
-        InventorySort.sortBackpack(inventory, InventorySort.Order.RARITY, stack -> stack.getRarity().ordinal());
+        InventorySort.sortBackpack(inventory, InventorySort.Order.RARITY, stack -> stack.getRarity().ordinal(), 0);
         require(ItemStack.matches(inventory.getItem(9), common) && ItemStack.matches(inventory.getItem(10), epic)
                 && ItemStack.matches(inventory.getItem(11), rare) && ItemStack.matches(inventory.getItem(12), rareTie),
                 "rarity uses the highest rank in a group and breaks ties by original group order");
+    }
+
+    private static void lockedBackpackSlots() {
+        var inventory = new Inventory(null);
+        var lockedApples = new ItemStack(Items.APPLE, 40);
+        var lockedBread = new ItemStack(Items.BREAD, 3);
+        inventory.setItem(9, lockedApples);
+        inventory.setItem(10, new ItemStack(Items.APPLE, 8));
+        inventory.setItem(11, new ItemStack(Items.BREAD, 15));
+        inventory.setItem(14, new ItemStack(Items.APPLE, 5));
+        inventory.setItem(17, new ItemStack(Items.STICK, 12));
+        inventory.setItem(35, lockedBread);
+        int locks = InventorySort.backpackSlotBit(9) | InventorySort.backpackSlotBit(12)
+                | InventorySort.backpackSlotBit(35);
+
+        require(InventorySort.sortBackpack(inventory, InventorySort.Order.WEIGHT, ItemStack::getCount, locks),
+                "sort moves and merges only unlocked stacks");
+        require(inventory.getItem(9) == lockedApples && lockedApples.getCount() == 40
+                && inventory.getItem(35) == lockedBread && lockedBread.getCount() == 3
+                && inventory.getItem(12).isEmpty(), "occupied and empty locked slots are untouched");
+        require(ItemStack.matches(inventory.getItem(10), new ItemStack(Items.BREAD, 15))
+                && ItemStack.matches(inventory.getItem(11), new ItemStack(Items.APPLE, 13))
+                && ItemStack.matches(inventory.getItem(13), new ItemStack(Items.STICK, 12)),
+                "locked stacks are excluded from scores, and sorted stacks skip the locked empty slot");
+        require(inventory.getItem(14).isEmpty() && inventory.getItem(17).isEmpty(), "moved items leave empty slots");
+        require(!InventorySort.sortBackpack(inventory, InventorySort.Order.WEIGHT, ItemStack::getCount, locks),
+                "repeated sort with locks is a no-op");
     }
 
     private static void require(boolean condition, String message) {

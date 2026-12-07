@@ -39,8 +39,14 @@ record InventorySort(int menuId, Order order) implements CustomPacketPayload {
     enum Order { WEIGHT, RARITY, VALUE }
 
     static void register(RegisterPayloadHandlersEvent event, RaidServer game) {
-        event.registrar("1").optional().playToServer(TYPE, CODEC, (request, context) -> {
-            if (context.player() instanceof ServerPlayer player) request.sort(player, game);
+        var registrar = event.registrar("1").optional();
+        registrar.playToServer(TYPE, CODEC, (request, context) -> {
+            if (context.player() instanceof ServerPlayer player) request.sort(player, game, 0);
+        });
+        registrar.playToServer(WithLocks.TYPE, WithLocks.CODEC, (payload, context) -> {
+            if (context.player() instanceof ServerPlayer player) {
+                payload.request().sort(player, game, payload.lockedSlots());
+            }
         });
     }
 
@@ -50,7 +56,7 @@ record InventorySort(int menuId, Order order) implements CustomPacketPayload {
                 || menu instanceof CuriosContainer curios && curios.player == player);
     }
 
-    private void sort(ServerPlayer player, RaidServer game) {
+    private void sort(ServerPlayer player, RaidServer game, int lockedSlots) {
         var menu = player.containerMenu;
         var prices = game.prices();
         if (prices == null || menu.containerId != menuId || !canSort(player, menu)
@@ -63,13 +69,20 @@ record InventorySort(int menuId, Order order) implements CustomPacketPayload {
         };
         // Weight rules are loaded on server startup and kept on the server thread.
         if (order == Order.WEIGHT && CraftovWeight.stackWeightGrams(ItemStack.EMPTY).isEmpty()) return;
-        if (sortBackpack(player.getInventory(), order, score)) menu.broadcastChanges();
+        if (sortBackpack(player.getInventory(), order, score, lockedSlots)) menu.broadcastChanges();
     }
 
-    static boolean sortBackpack(Inventory inventory, Order order, ToLongFunction<ItemStack> score) {
+    static int backpackSlotBit(int slot) {
+        return 1 << (slot - Inventory.getSelectionSize());
+    }
+
+    static boolean sortBackpack(Inventory inventory, Order order, ToLongFunction<ItemStack> score, int lockedSlots) {
         int start = Inventory.getSelectionSize();
+        var availableSlots = new ArrayList<Integer>(Inventory.INVENTORY_SIZE - start);
         var groups = new LinkedHashMap<ItemType, List<ItemStack>>();
         for (int slot = start; slot < Inventory.INVENTORY_SIZE; slot++) {
+            if ((lockedSlots & backpackSlotBit(slot)) != 0) continue;
+            availableSlots.add(slot);
             var stack = inventory.getItem(slot);
             if (!stack.isEmpty()) {
                 var group = groups.computeIfAbsent(ItemType.of(stack), type -> new ArrayList<>());
@@ -92,8 +105,8 @@ record InventorySort(int menuId, Order order) implements CustomPacketPayload {
         var sorted = new ArrayList<ItemStack>(Inventory.INVENTORY_SIZE - start);
         for (var group : ranked) sorted.addAll(group.stacks());
         boolean changed = false;
-        for (int slot = start; slot < Inventory.INVENTORY_SIZE; slot++) {
-            int index = slot - start;
+        for (int index = 0; index < availableSlots.size(); index++) {
+            int slot = availableSlots.get(index);
             var stack = index < sorted.size() ? sorted.get(index) : ItemStack.EMPTY;
             if (!ItemStack.matches(inventory.getItem(slot), stack)) {
                 inventory.setItem(slot, stack);
@@ -117,6 +130,19 @@ record InventorySort(int menuId, Order order) implements CustomPacketPayload {
             }
         }
         group.add(stack.copyWithCount(remaining));
+    }
+
+    record WithLocks(InventorySort request, int lockedSlots) implements CustomPacketPayload {
+        static final Type<WithLocks> TYPE = new Type<>(Craftov.id("inventory_sort_with_locks"));
+        private static final StreamCodec<RegistryFriendlyByteBuf, WithLocks> CODEC = StreamCodec.composite(
+                InventorySort.CODEC, WithLocks::request,
+                ByteBufCodecs.VAR_INT, WithLocks::lockedSlots,
+                WithLocks::new);
+
+        @Override
+        public Type<WithLocks> type() {
+            return TYPE;
+        }
     }
 
     private record RankedGroup(long score, List<ItemStack> stacks) {}

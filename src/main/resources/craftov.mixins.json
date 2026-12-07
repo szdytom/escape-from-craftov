@@ -38,6 +38,7 @@
     "ImageButtonAccessor",
     "RecipeBookComponentMixin",
     "CuriosKeyMappingMixin",
+    "LockedInSlotsKeyMappingMixin",
     "IrisKeyMappingMixin",
     "HealthBarColorMixin",
     "OptionsKeyMappingMixin",

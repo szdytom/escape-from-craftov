@@ -29,6 +29,8 @@ configurations.deploymentPreviewImplementation.extendsFrom(configurations.implem
 
 def previewServerDir = layout.buildDirectory.dir('deploymentPreview/server')
 def healthBars = 'maven.modrinth:new-health-bars:yFF7PsN7'
+def lockedInSlots = 'maven.modrinth:locked-in-slots:o5Rv93ng'
+def puzzlesLib = 'maven.modrinth:puzzles-lib:kmN5PWk9'
 
 repositories {
     mavenCentral()
@@ -51,6 +53,7 @@ repositories {
             includeModule 'maven.modrinth', 'geckolib'
             includeModule 'maven.modrinth', 'smartbrainlib'
             includeModule 'maven.modrinth', 'new-health-bars'
+            includeModule 'maven.modrinth', 'locked-in-slots'
             includeModule 'maven.modrinth', 'puzzles-lib'
         }
     }
@@ -123,8 +126,11 @@ dependencies {
     implementation project(':craftov-rarity-overrider')
     compileOnly project(':tacz-craftov-suppression')
     compileOnly healthBars
+    compileOnly lockedInSlots
+    compileOnly puzzlesLib
     clientRuntimeOnly healthBars
-    clientRuntimeOnly 'maven.modrinth:puzzles-lib:kmN5PWk9'
+    clientRuntimeOnly lockedInSlots
+    clientRuntimeOnly puzzlesLib
     implementation 'curse.maven:timeless-and-classics-zero-1028108:9623169'
     implementation 'maven.modrinth:tacz-turrets:iITI0HqJ'
     compileOnly 'maven.modrinth:geckolib:nxAPSFAR'

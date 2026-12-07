@@ -1,0 +1,5 @@
+{
+  "key.categories.lockedinslots": "Locked In Slots",
+  "key.lock_slot": "锁定格子",
+  "screen.slot.unlock": "长按 %s 解锁格子"
+}

@@ -1,5 +1,6 @@
 package dev.craftov;
 
+import fuzs.lockedinslots.config.WorldSlotsStorage;
 import java.util.Locale;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -10,8 +11,10 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.gui.screens.recipebook.RecipeUpdateListener;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.player.Inventory;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -48,9 +51,30 @@ final class InventorySortClient {
         return !narrow || !((RecipeUpdateListener) screen).getRecipeBookComponent().isVisible();
     }
 
-    private static boolean canRequest(AbstractContainerScreen<?> screen) {
+    private static void requestSort(AbstractContainerScreen<?> screen, InventorySort.Order order) {
         var player = Minecraft.getInstance().player;
-        return player != null && showButtons(screen) && InventorySort.canSort(player, screen.getMenu());
+        if (player == null || !showButtons(screen) || !InventorySort.canSort(player, screen.getMenu())) return;
+
+        var request = new InventorySort(screen.getMenu().containerId, order);
+        int lockedSlots = lockedBackpackSlots();
+        if (lockedSlots == 0) {
+            PacketDistributor.sendToServer(request);
+        } else if (NetworkRegistry.hasChannel(player.connection, InventorySort.WithLocks.TYPE.id())) {
+            PacketDistributor.sendToServer(new InventorySort.WithLocks(request, lockedSlots));
+        } else {
+            player.displayClientMessage(Component.translatable("message.craftov.inventory_sort.locked_slots_unsupported"),
+                    true);
+        }
+    }
+
+    private static int lockedBackpackSlots() {
+        if (!ModList.get().isLoaded("lockedinslots")) return 0;
+        var lockedSlots = WorldSlotsStorage.getLockedSlots();
+        int mask = 0;
+        for (int slot = Inventory.getSelectionSize(); slot < Inventory.INVENTORY_SIZE; slot++) {
+            if (lockedSlots.contains(slot)) mask |= InventorySort.backpackSlotBit(slot);
+        }
+        return mask;
     }
 
     private static final class SortButton extends Button {
@@ -62,11 +86,8 @@ final class InventorySortClient {
         private final int column;
 
         SortButton(AbstractContainerScreen<?> screen, InventorySort.Order order) {
-            super(0, 0, WIDTH, HEIGHT, Component.translatable(key(order) + ".label"), button -> {
-                if (canRequest(screen)) {
-                    PacketDistributor.sendToServer(new InventorySort(screen.getMenu().containerId, order));
-                }
-            }, narration -> Component.translatable(key(order) + ".tooltip"));
+            super(0, 0, WIDTH, HEIGHT, Component.translatable(key(order) + ".label"),
+                    button -> requestSort(screen, order), narration -> Component.translatable(key(order) + ".tooltip"));
             this.column = order.ordinal();
             setTooltip(Tooltip.create(Component.translatable(key(order) + ".tooltip")));
         }

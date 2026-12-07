@@ -14,7 +14,8 @@
 | AppleSkin | 3.0.9，NeoForge 版 | 客户端、服务端（同步饱和度和消耗值） | [AppleSkin 发布页](https://modrinth.com/mod/appleskin/version/uAKA6Laj) |
 | Curios API | 9.6.1，NeoForge 1.21.1 版 | 客户端、服务端 | [Curios 发布页](https://www.curseforge.com/minecraft/mc-mods/curios/files/9806453) · [对应源码](https://maven.theillusivec4.top/top/theillusivec4/curios/curios-neoforge/9.6.1%2B1.21.1/curios-neoforge-9.6.1%2B1.21.1-sources.jar) |
 | Health Bars | 21.1.1，NeoForge 1.21.1 版 | 客户端 | [Health Bars 发布页](https://modrinth.com/mod/new-health-bars/version/yFF7PsN7) |
-| Puzzles Lib | 21.1.66，Health Bars 的 NeoForge 依赖 | 客户端 | [Puzzles Lib 发布页](https://modrinth.com/mod/puzzles-lib/version/kmN5PWk9) |
+| Locked In Slots | 21.1.0，NeoForge 1.21.1 版 | 客户端 | [Locked In Slots 发布页](https://modrinth.com/mod/locked-in-slots/version/o5Rv93ng) |
+| Puzzles Lib | 21.1.66，Health Bars 和 Locked In Slots 的 NeoForge 依赖 | 客户端 | [Puzzles Lib 发布页](https://modrinth.com/mod/puzzles-lib/version/kmN5PWk9) |
 | Craftov Core（自研） | 0.12.0 | 客户端、服务端 | [craftov-core-0.12.0.jar](../dist/craftov-core-0.12.0.jar) |
 | Searchable Crates（自研） | 1.5.0 | 客户端、服务端 | [searchable-crates-1.5.0.jar](../dist/searchable-crates-1.5.0.jar) |
 | Craftov Weight（自研） | 1.1.0 | 客户端、服务端 | [craftov-weight-1.1.0.jar](../dist/craftov-weight-1.1.0.jar) |
