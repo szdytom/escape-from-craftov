@@ -6,6 +6,8 @@ modId="searchable_crates"
 version="1.5.0"
 displayName="Searchable Crates"
 description="Searchable loot crates, barrels, and entity loot bags."
+[[mixins]]
+config="searchable_crates.mixins.json"
 [[dependencies.searchable_crates]]
 modId="neoforge"
 type="required"

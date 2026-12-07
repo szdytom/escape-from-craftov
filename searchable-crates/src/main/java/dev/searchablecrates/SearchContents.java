@@ -18,10 +18,16 @@ final class SearchContents {
     int searchable;
     int revealed;
     int revision;
+    private final Runnable onItemRevealed;
     private double searchProgress;
 
     SearchContents(int capacity) {
+        this(capacity, null);
+    }
+
+    SearchContents(int capacity, Runnable onItemRevealed) {
         items = new SimpleContainer(capacity);
+        this.onItemRevealed = onItemRevealed;
     }
 
     void replace(List<ItemStack> stacks) {
@@ -56,6 +62,7 @@ final class SearchContents {
         if (finished) {
             revealed++;
             searchProgress = 0;
+            if (rarity != null && onItemRevealed != null) onItemRevealed.run();
         }
         items.setChanged();
         return finished ? rarity : null;

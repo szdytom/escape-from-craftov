@@ -147,6 +147,7 @@ final class RaidServer {
         Vec3 lastSafe;
         Vec3 deathPosition;
         Vec3 logoutPosition;
+        float logoutYaw;
         long reconnectUntil;
         List<Carried> waiting = List.of();
         int downs;
@@ -381,6 +382,7 @@ final class RaidServer {
         if (member == null || member.status != Status.ALIVE) return;
         member.waiting = takeInventory(player);
         member.logoutPosition = ArenaWorld.inside(raid.destination, player.position()) ? player.position() : member.lastSafe;
+        member.logoutYaw = player.getYRot();
         member.reconnectUntil = System.currentTimeMillis() + RECONNECT_MILLIS;
         member.status = Status.DISCONNECTED;
         cancelCountdown();
@@ -1534,7 +1536,9 @@ final class RaidServer {
     }
 
     private void collectDropBag(LivingDropsEvent event, Component title, List<ItemStack> extraLoot) {
-        Vec3 position = event.getEntity().position();
+        var deceased = event.getEntity();
+        Vec3 position = deceased.position();
+        float yaw = deceased.getYRot();
         var drops = event.getDrops();
         var stacks = new ArrayList<ItemStack>(drops.size() + extraLoot.size());
         for (ItemEntity drop : drops) stacks.add(drop.getItem());
@@ -1553,7 +1557,7 @@ final class RaidServer {
                 stacks.add(attachment);
             }
         }
-        if (SearchableCrates.spawnLootBag(arena, position, title, stacks)) {
+        if (SearchableCrates.spawnLootBag(arena, position, yaw, title, stacks)) {
             drops.clear();
             return;
         }
@@ -1721,7 +1725,8 @@ final class RaidServer {
     }
 
     private void expire(Member member) {
-        dropRecoveryBag(member.logoutPosition, member.name, member.waiting.stream().map(Carried::stack).toList());
+        dropRecoveryBag(member.logoutPosition, member.logoutYaw, member.name,
+                member.waiting.stream().map(Carried::stack).toList());
         member.waiting = List.of();
         member.status = Status.DEAD;
         cancelCountdown();
@@ -1729,6 +1734,7 @@ final class RaidServer {
     }
 
     private void eliminate(ServerPlayer player, Member member, Vec3 position) {
+        float yaw = player.getYRot();
         stopRescuing(player, "unavailable");
         boolean wasDowned = member.status == Status.DOWNED;
         var loot = new ArrayList<ItemStack>();
@@ -1741,7 +1747,7 @@ final class RaidServer {
             member.downedPosition = null;
         }
         for (var item : takeInventory(player)) loot.add(item.stack);
-        dropRecoveryBag(position, member.name, loot);
+        dropRecoveryBag(position, yaw, member.name, loot);
         member.status = Status.DEAD;
         member.deathPosition = player.serverLevel() == arena && ArenaWorld.inside(raid.destination, player.position())
                 ? player.position() : position;
@@ -1754,8 +1760,8 @@ final class RaidServer {
         if (wasDowned) updateMapPlayers();
     }
 
-    private void dropRecoveryBag(Vec3 point, String playerName, List<ItemStack> loot) {
-        if (SearchableCrates.spawnLootBag(arena, point, Component.translatable("menu.craftov.recovery_loot", playerName),
+    private void dropRecoveryBag(Vec3 point, float yaw, String playerName, List<ItemStack> loot) {
+        if (SearchableCrates.spawnLootBag(arena, point, yaw, Component.translatable("menu.craftov.recovery_loot", playerName),
                 loot)) return;
         for (ItemStack stack : loot) {
             if (!stack.isEmpty()) arena.addFreshEntity(raidDrop(point, stack));

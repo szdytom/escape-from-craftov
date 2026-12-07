@@ -7,8 +7,8 @@
   },
   "elements": [
     {
-      "from": [2.5, 0, 3.5],
-      "to": [13.5, 4, 12.5],
+      "from": [2, 0, 3.375],
+      "to": [14, 8, 12.625],
       "faces": {
         "north": { "texture": "#fabric" },
         "south": { "texture": "#fabric" },
@@ -19,8 +19,8 @@
       }
     },
     {
-      "from": [3, 3.75, 3.25],
-      "to": [13, 4.625, 12.75],
+      "from": [2.5, 7.75, 3.125],
+      "to": [13.5, 9.625, 12.875],
       "faces": {
         "north": { "texture": "#flap" },
         "south": { "texture": "#flap" },
@@ -30,8 +30,8 @@
       }
     },
     {
-      "from": [5, 0, 3.125],
-      "to": [6.25, 4.875, 12.875],
+      "from": [4.75, 0, 3],
+      "to": [6.125, 9.875, 13],
       "faces": {
         "north": { "texture": "#strap" },
         "south": { "texture": "#strap" },
@@ -39,8 +39,8 @@
       }
     },
     {
-      "from": [9.75, 0, 3.125],
-      "to": [11, 4.875, 12.875],
+      "from": [9.875, 0, 3],
+      "to": [11.25, 9.875, 13],
       "faces": {
         "north": { "texture": "#strap" },
         "south": { "texture": "#strap" },

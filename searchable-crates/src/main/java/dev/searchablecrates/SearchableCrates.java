@@ -53,7 +53,7 @@ public final class SearchableCrates {
                     .build(null));
     static final DeferredHolder<EntityType<?>, EntityType<LootBag>> LOOT_BAG = ENTITIES.register("loot_bag",
             () -> EntityType.Builder.<LootBag>of(LootBag::new, MobCategory.MISC)
-                    .sized(0.7F, 0.32F).fireImmune().clientTrackingRange(6).updateInterval(1)
+                    .sized(0.95F, 0.625F).fireImmune().clientTrackingRange(6).updateInterval(1)
                     .build(id("loot_bag").toString()));
     static final DeferredHolder<MenuType<?>, MenuType<CrateMenu>> CRATE_MENU = MENUS.register("loot_crate",
             () -> IMenuTypeExtension.create((id, inventory, buffer) -> new CrateMenu(id, inventory, buffer.readBoolean())));
@@ -79,7 +79,12 @@ public final class SearchableCrates {
 
     /** Spawns one searchable entity with up to 54 nonempty stacks. Call on the server thread. */
     public static boolean spawnLootBag(ServerLevel level, Vec3 position, Component title, List<ItemStack> stacks) {
-        return LootBag.spawn(level, position, title, stacks);
+        return spawnLootBag(level, position, 0, title, stacks);
+    }
+
+    /** Spawns a searchable loot bag facing the given Minecraft yaw in degrees. Call on the server thread. */
+    public static boolean spawnLootBag(ServerLevel level, Vec3 position, float yaw, Component title, List<ItemStack> stacks) {
+        return LootBag.spawn(level, position, yaw, title, stacks);
     }
 
     private static DeferredBlock<LootCrateBlock> crate(String id, LootCrateBlock.Design design) {
