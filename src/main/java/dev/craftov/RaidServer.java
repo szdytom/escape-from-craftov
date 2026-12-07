@@ -842,14 +842,16 @@ final class RaidServer {
         if (event.getEntity() instanceof ServerPlayer player) {
             int reduction = event.getSource().is(DamageTypeTags.IS_EXPLOSION)
                     ? Ornaments.value(player, Ornaments.Effect.BLAST)
-                    : event.getSource().is(DamageTypes.ON_FIRE) ? Ornaments.value(player, Ornaments.Effect.HEAT) : 0;
+                    : event.getSource().is(DamageTypeTags.IS_FIRE) ? Ornaments.value(player, Ornaments.Effect.HEAT) : 0;
             if (reduction > 0) event.setAmount(event.getAmount() * (1 - reduction / 100F));
         }
-        if (event.getEntity() instanceof YardGunner && event.getSource().getEntity() instanceof ServerPlayer player
-                && event.getSource().getDirectEntity() instanceof EntityKineticBullet && isActive(player)) {
-            int bonus = Operations.shootingTrainingBonusPercent(team, player.getUUID())
-                    + Ornaments.value(player, Ornaments.Effect.DAMAGE);
-            event.setAmount(event.getAmount() * (1 + bonus / 100F));
+        if (event.getSource().getEntity() instanceof ServerPlayer shooter && isActive(shooter)
+                && event.getSource().getDirectEntity() instanceof EntityKineticBullet && event.getEntity() != shooter) {
+            int bonus = Ornaments.value(shooter, Ornaments.Effect.DAMAGE);
+            if (event.getEntity() instanceof YardGunner) {
+                bonus += Operations.shootingTrainingBonusPercent(team, shooter.getUUID());
+            }
+            if (bonus > 0) event.setAmount(event.getAmount() * (1 + bonus / 100F));
         }
         if (event.getEntity() instanceof YardGunner victim && event.getSource().getEntity() instanceof YardGunner shooter) {
             if (!victim.isFriendlyTo(shooter)) {
@@ -903,11 +905,12 @@ final class RaidServer {
         noteCombat(player);
         int soundReduction = silence == null ? 0 : Math.clamp(
                 (long) GunConfig.DEFAULT_GUN_FIRE_SOUND_DISTANCE.get() - silence.left(), 0, YardGunner.MAX_HEARING);
+        int stealth = Ornaments.value(player, Ornaments.Effect.STEALTH);
         int maxHearing = YardGunner.shotHearingRange(YardGunner.MAX_HEARING, soundReduction);
         if (maxHearing == 0) return;
         Vec3 shot = player.position();
         var listeners = arena.getEntitiesOfClass(YardGunner.class, player.getBoundingBox().inflate(maxHearing),
-                enemy -> enemy.isAlive() && enemy.canHearShot(shot, soundReduction));
+                enemy -> enemy.isAlive() && enemy.canHearShot(shot, soundReduction, stealth));
         if (raid.destination == RaidDestination.CINDER) {
             CinderBridgeGarrison.hearShot(raid.site.layout(), player.blockPosition(), shot, listeners);
         }
@@ -967,6 +970,7 @@ final class RaidServer {
         Vec3 point = player.position();
         Vec3 origin = point.add(0, height, 0);
         UUID source = player.getUUID();
+        int stealth = Ornaments.value(player, Ornaments.Effect.STEALTH);
         var candidates = arena.getEntitiesOfClass(YardGunner.class,
                 player.getBoundingBox().inflate(sound.rangeFor(YardGunner.MAX_HEARING)),
                 gunner -> gunner.isAlive() && gunner.canHearPlayer(point)
@@ -978,7 +982,7 @@ final class RaidServer {
                 response = CinderBridgeGarrison.noiseDestination(raid.site.layout(), gunner.fortressPost(), point);
                 if (response == null) continue;
             }
-            double strength = gunner.noiseStrength(sound, origin);
+            double strength = gunner.noiseStrength(sound, origin, stealth);
             if (strength < 0 || !gunner.acceptsNoise(source, strength)) continue;
             listeners.add(new NoiseListener(gunner, response, strength, gunner.isInvestigatingNoise(source)));
         }

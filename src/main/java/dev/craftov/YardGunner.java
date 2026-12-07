@@ -389,9 +389,9 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
         return Math.max(0, hearing - soundReduction);
     }
 
-    boolean canHearShot(Vec3 point, int soundReduction) {
+    boolean canHearShot(Vec3 point, int soundReduction, int stealth) {
         if (tactics == null || isNoAi()) return false;
-        int hearing = shotHearingRange(tactics.hearing, soundReduction);
+        int hearing = (int) Math.round(heardRange(shotHearingRange(tactics.hearing, soundReduction), stealth));
         return hearing > 0 && distanceToSqr(point) <= hearing * hearing;
     }
 
@@ -410,8 +410,13 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
         return tactics != null && !isNoAi() && outsideShelter(point, 19);
     }
 
-    double noiseStrength(GunnerHearing.Sound sound, Vec3 origin) {
-        return GunnerHearing.strength(level(), origin, getEyePosition(), sound.rangeFor(tactics.hearing));
+    double noiseStrength(GunnerHearing.Sound sound, Vec3 origin, int stealth) {
+        return GunnerHearing.strength(level(), origin, getEyePosition(),
+                heardRange(sound.rangeFor(tactics.hearing), stealth));
+    }
+
+    private static double heardRange(double range, int stealth) {
+        return stealth == 0 ? range : range * (1 - stealth / 100.0);
     }
 
     boolean acceptsNoise(UUID source, double strength) {

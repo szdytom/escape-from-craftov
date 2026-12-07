@@ -14,6 +14,7 @@ import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -58,7 +59,7 @@ public final class Ornaments {
         HEAT("heat", 20, 30, 50),
         FALL("fall", 1, 2, 3),
         DAMAGE("damage", 5, 8, 12),
-        SPREAD("spread", 8, 16, 24),
+        SPREAD("spread", 8, 16, 24, 3, 5, 8),
         STEALTH("stealth", 8, 16, 24),
         AIM("aim", 4, 8, 12),
         HEADSHOT("headshot", 6, 10, 14),
@@ -78,14 +79,21 @@ public final class Ornaments {
 
         final String id;
         private final int[] values;
+        private final int[] aimedValues;
 
-        Effect(String id, int first, int second, int third) {
+        Effect(String id, int first, int second, int third, int... aimed) {
             this.id = id;
             values = new int[] {first, second, third};
+            aimedValues = aimed.length == 0 ? null : aimed;
         }
 
         int value(int tier) {
             return values[tier - 1];
+        }
+
+        // Values that only apply while aiming, such as the aimed share of the spread ornament.
+        int aimedValue(int tier) {
+            return aimedValues == null ? value(tier) : aimedValues[tier - 1];
         }
     }
 
@@ -140,18 +148,26 @@ public final class Ornaments {
     }
 
     static int value(LivingEntity wearer, Effect effect) {
+        int tier = ornamentTier(wearer, effect);
+        return tier == 0 ? 0 : effect.value(tier);
+    }
+
+    static int aimedValue(LivingEntity wearer, Effect effect) {
+        int tier = ornamentTier(wearer, effect);
+        return tier == 0 ? 0 : effect.aimedValue(tier);
+    }
+
+    private static int ornamentTier(LivingEntity wearer, Effect effect) {
         var equipment = equipment(wearer);
         if (equipment == null) return 0;
-        int value = 0;
-        int strongestTier = 0;
+        int strongest = 0;
         for (int slot = 0; slot < Math.min(SLOTS, equipment.getSlots()); slot++) {
             var stack = equipment.getStackInSlot(slot);
-            if (stack.getItem() instanceof OrnamentItem item && item.effect == effect && tier(stack) > strongestTier) {
-                strongestTier = tier(stack);
-                value = effect.value(strongestTier);
+            if (stack.getItem() instanceof OrnamentItem item && item.effect == effect) {
+                strongest = Math.max(strongest, tier(stack));
             }
         }
-        return value;
+        return strongest;
     }
 
     static double reloadTimeMultiplier(LivingEntity shooter) {
@@ -238,8 +254,12 @@ public final class Ornaments {
 
         @Override
         public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
-            int value = effect.value(tier(stack));
-            tooltip.add(Component.translatable(getDescriptionId() + ".effect", value).withStyle(ChatFormatting.GRAY));
+            int tier = tier(stack);
+            MutableComponent text = Component.translatable(getDescriptionId() + ".effect", effect.value(tier));
+            if (effect.aimedValues != null) {
+                text = Component.translatable(getDescriptionId() + ".effect", effect.value(tier), effect.aimedValue(tier));
+            }
+            tooltip.add(text.withStyle(ChatFormatting.GRAY));
         }
 
         @Override

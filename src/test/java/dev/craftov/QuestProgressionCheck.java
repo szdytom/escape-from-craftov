@@ -550,12 +550,12 @@ public final class QuestProgressionCheck {
                             && Operations.trainingLevel(reloaded, teammate, training) == 0,
                     training + " II must persist for the player who completed it");
         }
-        require(Math.abs(OrnamentGuns.spreadMultiplier(false, 0, 0.06F, false) - 0.94F) < 0.000001F
-                        && Math.abs(OrnamentGuns.spreadMultiplier(true, 0, 0.06F, false) - 0.97F) < 0.000001F,
+        require(Math.abs(OrnamentGuns.spreadMultiplier(false, 0, 0, 0.06F, false) - 0.94F) < 0.000001F
+                        && Math.abs(OrnamentGuns.spreadMultiplier(true, 0, 0, 0.06F, false) - 0.97F) < 0.000001F,
                 "Spread I must reduce hip-fire spread by 6% and aimed spread by 3%");
-        require(Math.abs(OrnamentGuns.spreadMultiplier(false, 24, 0.12F, true) - 0.836F) < 0.000001F
-                        && Math.abs(OrnamentGuns.spreadMultiplier(true, 24, 0.12F, true) - 1.034F) < 0.000001F,
-                "Spread II must stack multiplicatively with wear and with the hip-fire ornament");
+        require(Math.abs(OrnamentGuns.spreadMultiplier(false, 24, 8, 0.12F, true) - 0.836F) < 0.000001F
+                        && Math.abs(OrnamentGuns.spreadMultiplier(true, 24, 8, 0.12F, true) - 0.95128F) < 0.000001F,
+                "Spread II must stack multiplicatively with wear and use its own aimed reduction");
     }
 
     private static void checkBulletResistance() throws IOException {

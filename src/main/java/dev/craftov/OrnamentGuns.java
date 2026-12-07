@@ -27,7 +27,7 @@ final class OrnamentGuns {
                     "attribute.name.craftov.spread_training_reduction", 0, 0, 1).setSyncable(true));
     private static final ResourceLocation SPREAD_TRAINING = Craftov.id("training_spread");
 
-    record Bonuses(int aim, int spread, int range, float spreadTraining) {}
+    record Bonuses(int aim, int spread, int range, int aimedSpread, float spreadTraining) {}
 
     static void register(IEventBus modBus) {
         ATTRIBUTES.register(modBus);
@@ -39,6 +39,7 @@ final class OrnamentGuns {
                 Ornaments.value(player, Ornaments.Effect.AIM),
                 Ornaments.value(player, Ornaments.Effect.SPREAD),
                 Ornaments.value(player, Ornaments.Effect.RANGE),
+                Ornaments.aimedValue(player, Ornaments.Effect.SPREAD),
                 (float) player.getAttributeValue(SPREAD_REDUCTION));
     }
 
@@ -78,7 +79,7 @@ final class OrnamentGuns {
                 var adjusted = new EnumMap<InaccuracyType, Float>(InaccuracyType.class);
                 source.forEach((type, spread) -> {
                     adjusted.put(type, spread * spreadMultiplier(type == InaccuracyType.AIM,
-                            bonuses.spread, bonuses.spreadTraining, worn));
+                            bonuses.spread, bonuses.aimedSpread, bonuses.spreadTraining, worn));
                 });
                 cache.setCache(GunProperties.INACCURACY, adjusted);
             }
@@ -96,9 +97,10 @@ final class OrnamentGuns {
         }
     }
 
-    static float spreadMultiplier(boolean aiming, int ornamentPercent, float trainingReduction, boolean worn) {
+    static float spreadMultiplier(boolean aiming, int ornamentPercent, int aimedPercent,
+                                 float trainingReduction, boolean worn) {
         float training = 1 - (aiming ? trainingReduction / 2 : trainingReduction);
-        float ornament = aiming ? 1 : 1 - ornamentPercent / 100F;
+        float ornament = aiming ? 1 - aimedPercent / 100F : 1 - ornamentPercent / 100F;
         int wearPenalty = aiming ? GunDurability.AIM_SPREAD_PENALTY : GunDurability.HIP_SPREAD_PENALTY;
         return training * ornament * (worn ? 1 + wearPenalty / 100F : 1);
     }
