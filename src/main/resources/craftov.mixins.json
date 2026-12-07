@@ -29,7 +29,8 @@
     "SentryRocketAccessor",
     "GunSmithTableMixin",
     "QuestStatusesMixin",
-    "ExperienceOrbMixin"
+    "ExperienceOrbMixin",
+    "ThrownExperienceBottleMixin"
   ],
   "client": [
     "ClientDaylightMixin",

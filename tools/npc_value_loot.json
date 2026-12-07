@@ -62,7 +62,8 @@
       {"kind": "ITEM", "id": "minecraft:quartz", "count": 1},
       {"kind": "ITEM", "id": "minecraft:magma_cream", "count": 1},
       {"kind": "POTION", "id": "minecraft:fire_resistance", "count": 1},
-      {"kind": "POTION", "id": "minecraft:strong_healing", "count": 1}
+      {"kind": "POTION", "id": "minecraft:strong_healing", "count": 1},
+      {"kind": "ITEM", "id": "minecraft:experience_bottle", "count": 1, "weight": 1, "npc_only": true}
     ],
     "quality": [
       {"kind": "ITEM", "id": "minecraft:iron_ingot", "count": 1, "max": 2},

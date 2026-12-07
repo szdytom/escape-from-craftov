@@ -56,6 +56,9 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
             currencyTrade("iron_block", 81 * IRON_NUGGET_VALUE));
     static final Trade SAND_TRADE = new Trade(new Stack(Kind.ITEM, ResourceLocation.withDefaultNamespace("sand"), 1),
             200, 0, 0, TradeGate.SAND);
+    private static final Trade EXPERIENCE_BOTTLE_TRADE = new Trade(
+            new Stack(Kind.ITEM, ResourceLocation.withDefaultNamespace("experience_bottle"), 1),
+            6_000, 900, 0, TradeGate.DRAW_ORNAMENT);
     static final List<Station> VENDOR_STATIONS = List.of(Station.ARMORER, Station.QUARTERMASTER);
     static final int MAX_ATTACHMENT_PRICES = 4096;
     static final int MAX_GUN_PRICES = 4096;
@@ -77,7 +80,7 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
         IRON_LEGGINGS("yard_iron_leggings", 2), IRON_BOOTS("yard_iron_boots", 2), STRONG_LOAD("display_samples", 2),
         AK47("yard_ak47", 3), TYPE81("yard_type81", 3), M700("yard_m700", 3), AMMO_30_06("yard_30_06", 3),
         AMMO_556("dock_manifest", 3), G36K("river_watch", 3), M4A1("citadel_supplier", 4),
-        LOAD_BOOST(Operations.DRAW_ORNAMENT, 0), LEATHER("wobbly_stool", 0),
+        DRAW_ORNAMENT(Operations.DRAW_ORNAMENT, 0), LEATHER("wobbly_stool", 0),
         FISHING_REGEN(Operations.FISH_LAVA_DOWN, 0), SAND(Operations.CROSSBOW_TNT, 0),
         KILN_SUPPLIES(Operations.KILN_SUPPLIES, 0), SENTRY_SALVAGE(Operations.SENTRY_SALVAGE, 0),
         SENTRY_BYPASS(Operations.SENTRY_BYPASS, 0);
@@ -90,6 +93,10 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
         TradeGate(String quest, int legacyTier) {
             this.quest = quest;
             this.legacyTier = legacyTier;
+        }
+
+        static TradeGate parse(String name) {
+            return name.equals("LOAD_BOOST") ? DRAW_ORNAMENT : valueOf(name);
         }
     }
     enum Threat { LOOKOUT, PATROL, WARDEN, MARKSMAN }
@@ -535,7 +542,7 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
                 if (stack.kind == Kind.ITEM && (stack.id.equals(CHEST) || stack.id.equals(StorageDisk.LARGE)
                         || stack.id.equals(StorageDisk.NATIVE))) continue;
                 require((long) sell * stack.count < buy, "Buy and resale form a profitable loop: " + stack.id);
-                var gate = offer.has("gate") ? TradeGate.valueOf(str(offer, "gate")) : TradeGate.NONE;
+                var gate = offer.has("gate") ? TradeGate.parse(str(offer, "gate")) : TradeGate.NONE;
                 var trade = new Trade(stack, buy, sell, unlock, gate);
                 require(!trade.isStorageDisk() || stack.count == 1 && station == Station.QUARTERMASTER
                         && offers.stream().noneMatch(Trade::isStorageDisk), "Sell one storage disk at the quartermaster");
@@ -546,8 +553,14 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
             }
             // Keep the quest reward available with older standalone gameplay packs.
             if (station == Station.QUARTERMASTER) offers.add(SAND_TRADE);
-            vendors.put(station, List.copyOf(offers));
+            vendors.put(station, offers);
         }
+        // Older standalone gameplay packs may lack the bottle offer.
+        if (vendors.values().stream().flatMap(List::stream).noneMatch(offer ->
+                offer.stack.kind == Kind.ITEM && offer.stack.id.equals(EXPERIENCE_BOTTLE_TRADE.stack.id))) {
+            vendors.get(Station.QUARTERMASTER).add(EXPERIENCE_BOTTLE_TRADE);
+        }
+        vendors.replaceAll((station, offers) -> List.copyOf(offers));
         var sell = new LinkedHashMap<ResourceLocation, Integer>();
         json.getAsJsonObject("sell").entrySet().forEach(entry -> {
             var identifier = ResourceLocation.parse(entry.getKey());
@@ -556,6 +569,7 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
             sell.put(identifier, entry.getValue().getAsInt());
         });
         // Standalone gameplay packs from earlier releases can override the bundled rules.
+        sell.putIfAbsent(EXPERIENCE_BOTTLE_TRADE.stack.id, EXPERIENCE_BOTTLE_TRADE.sell);
         sell.computeIfAbsent(BuiltInRegistries.ITEM.getKey(Items.HEAVY_WEIGHTED_PRESSURE_PLATE),
                 plate -> Math.multiplyExact(9, currencyScale));
         var attachmentSell = new LinkedHashMap<ResourceLocation, Integer>();

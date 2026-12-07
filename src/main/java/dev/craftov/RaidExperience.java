@@ -7,6 +7,7 @@ import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.phys.Vec3;
 
 public final class RaidExperience {
+    static final int BOTTLE_POINTS = 5;
     private static final String RAID_ORB = "craftov_raid_experience";
 
     static int amount(RaidEncounters.Duty duty, RaidConfig.Threat threat) {
@@ -29,7 +30,11 @@ public final class RaidExperience {
     static void drop(ServerLevel level, Vec3 position, int amount, ServerPlayer killer) {
         int chance = Ornaments.value(killer, Ornaments.Effect.EXPERIENCE);
         int value = withBonus(amount, chance, killer.getRandom());
-        var orb = new ExperienceOrb(level, position.x, position.y + 0.25, position.z, value);
+        dropOrb(level, position.add(0, 0.25, 0), value);
+    }
+
+    static void dropOrb(ServerLevel level, Vec3 position, int value) {
+        var orb = new ExperienceOrb(level, position.x, position.y, position.z, value);
         orb.getPersistentData().putBoolean(RAID_ORB, true);
         level.addFreshEntity(orb);
     }

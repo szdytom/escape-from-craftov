@@ -17,6 +17,7 @@ NAMESPACE = "craftov"
 PACK_FORMAT = 48
 DATA_VERSION = 3955
 HEALING_POTION = "minecraft:strong_healing"
+EXPERIENCE_BOTTLE_LOOT = ("experience_bottle", 1, 1)
 FOOD_CRATE_POTIONS = (
     "minecraft:healing",
     "minecraft:strong_healing",
@@ -822,7 +823,7 @@ def snow_supply_loot(gameplay):
     valuables = [(), ((0.35, ("quartz", "amethyst_shard", "gold_ingot")),),
                  ((0.65, ("amethyst_shard", "gold_ingot", "emerald")),)]
     for tier, name in enumerate(("outer", "supply", "research")):
-        general = loot_table(common, 2, valuables[tier])
+        general = loot_table([*common, EXPERIENCE_BOTTLE_LOOT], 2, valuables[tier])
         if tier == 0:
             general["pools"].append({
                 "rolls": 1,
@@ -938,8 +939,10 @@ def crate_loot(gameplay, pistol_sights):
     ]:
         gear = armor.get(name, [])
         path = f"data/craftov/loot_table/yard/{name}"
-        gameplay[f"{path}.json"] = loot_table(entries, rolls, gear)
-        if name in ("service", "freight", "security"):
+        regional = name in ("service", "freight", "security")
+        general = [*entries, EXPERIENCE_BOTTLE_LOOT] if regional else entries
+        gameplay[f"{path}.json"] = loot_table(general, rolls, gear)
+        if regional:
             gameplay[f"{path}_material.json"] = loot_table(entries, rolls + 1, [])
             gameplay[f"{path}_tactical.json"] = loot_table(entries, rolls - 1, gear)
             gameplay[f"{path}_ammo.json"] = loot_table(entries, 2, [])
@@ -1266,7 +1269,8 @@ def build(destination, world_preset=None):
         key = role.lower()
         path = f"data/craftov/loot_table/cinder/{key}"
         rare = [(0.12, ("netherite_scrap",))] if role == "FREIGHT" else ()
-        gameplay[f"{path}.json"] = loot_table(entries, rolls, rare)
+        general = [*entries, EXPERIENCE_BOTTLE_LOOT] if role in ("SERVICE", "FREIGHT", "BONDED") else entries
+        gameplay[f"{path}.json"] = loot_table(general, rolls, rare)
         if role in ("SERVICE", "FREIGHT", "BONDED", "HIGH"):
             supplies = ("minecraft:magma_cream", "minecraft:glowstone_dust", "minecraft:glass_bottle")
             if role != "SERVICE":
@@ -1396,7 +1400,8 @@ def build(destination, world_preset=None):
                 trade("AMMO", "tacz:50ae", 12, 2400, 80, gate="AMMO_REPLICATION"),
                 trade("ITEM", "minecraft:arrow", 16, 950, 20),
                 trade("ITEM", "minecraft:bread", 1, 900, 475),
-                trade("POTION", "craftov_weight:load_boost", 1, 1800, 425, gate="LOAD_BOOST"),
+                trade("POTION", "craftov_weight:load_boost", 1, 1800, 425, gate="DRAW_ORNAMENT"),
+                trade("ITEM", "minecraft:experience_bottle", 1, 6000, 900, gate="DRAW_ORNAMENT"),
                 trade("POTION", "craftov_weight:long_load_boost", 1, 3500, 850, gate="LONG_LOAD"),
                 trade("POTION", "craftov_weight:strong_load_boost", 1, 5800, 1500, gate="STRONG_LOAD"),
                 trade("ITEM", "minecraft:carrot", 1, 450, 250),

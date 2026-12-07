@@ -65,6 +65,9 @@ final class BaseShop implements TradeShop {
             var stack = offer.stack().create();
             if (stack.isEmpty()) continue;
             Component details = offer.isStorageDisk() ? text("storage_disk_price") : Component.empty();
+            if (stack.is(Items.EXPERIENCE_BOTTLE)) {
+                details = Component.translatable("shop.craftov.experience_bottle", RaidExperience.BOTTLE_POINTS);
+            }
             visible.add(new Offer(entry.getKey(), category(offer, stack), stack, offer.stack().displayName(), details,
                     FUNDS, prices.buyPrice(offer), offer.stack().count(), offer.isStorageDisk() ? 1 : MAX_BUNDLES));
         }

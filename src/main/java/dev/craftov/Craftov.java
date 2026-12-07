@@ -18,6 +18,7 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.player.Player;
@@ -30,6 +31,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CropBlock;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.LogicalSide;
@@ -257,6 +259,10 @@ public final class Craftov {
 
     public static List<ItemStack> fishingDrops(FishingHook hook, float luck) {
         return GAME.fishingDrops(hook, luck);
+    }
+
+    public static boolean dropBottledExperience(ServerLevel level, Vec3 position) {
+        return GAME.dropBottledExperience(level, position);
     }
 
     private static DeferredHolder<Item, Item> fishingBook(String id) {

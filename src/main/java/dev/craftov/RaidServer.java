@@ -1609,18 +1609,32 @@ final class RaidServer {
         }
     }
 
+    boolean dropBottledExperience(ServerLevel level, Vec3 position) {
+        if (team == null || (level != base && (level != arena || raid == null || raid.site == null))) return false;
+        RaidExperience.dropOrb(level, position, RaidExperience.BOTTLE_POINTS);
+        return true;
+    }
+
     void pickupExperience(PlayerXpEvent.PickupXp event) {
         ExperienceOrb orb = event.getOrb();
         if (!RaidExperience.isRaidOrb(orb)) return;
         event.setCanceled(true);
-        if (!(event.getEntity() instanceof ServerPlayer player) || !isActive(player) || orb.isRemoved()
-                || orb.getPersistentData().getLong(RAID_SEED) != raid.seed) return;
+        if (!(event.getEntity() instanceof ServerPlayer player) || player.isSpectator() || orb.isRemoved()) return;
         int amount = orb.getValue();
-        raid.experience += amount;
+        Component notice;
+        if (atBase(player) && !orb.getPersistentData().contains(RAID_SEED)) {
+            team.creditRaidExperience(amount);
+            notice = Component.translatable("ornament.craftov.base_pickup", amount, team.raidExperience);
+        } else if (isActive(player) && orb.getPersistentData().getLong(RAID_SEED) == raid.seed) {
+            raid.experience += amount;
+            notice = Component.translatable("ornament.craftov.pickup", amount, raid.experience);
+        } else {
+            return;
+        }
         player.take(orb, 1);
         orb.discard();
         player.playNotifySound(SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.5F, 1.0F);
-        player.displayClientMessage(Component.translatable("ornament.craftov.pickup", amount, raid.experience), true);
+        player.displayClientMessage(notice, true);
     }
 
     void startExplosion(ExplosionEvent.Start event) {

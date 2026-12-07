@@ -284,7 +284,7 @@ public final class QuestProgressionCheck {
         var stack = new RaidConfig.Stack(RaidConfig.Kind.valueOf(item.get("kind").getAsString()),
                 net.minecraft.resources.ResourceLocation.parse(item.get("id").getAsString()), item.get("count").getAsInt());
         return new RaidConfig.Trade(stack, offer.get("buy").getAsInt(), offer.get("sell").getAsInt(),
-                offer.get("unlock").getAsInt(), offer.has("gate") ? RaidConfig.TradeGate.valueOf(offer.get("gate").getAsString())
+                offer.get("unlock").getAsInt(), offer.has("gate") ? RaidConfig.TradeGate.parse(offer.get("gate").getAsString())
                         : RaidConfig.TradeGate.NONE);
     }
 
@@ -333,16 +333,27 @@ public final class QuestProgressionCheck {
         var stool = Operations.order("wobbly_stool");
         var bridges = Operations.order("bridge_plates");
         var loadBoost = offer("quartermaster", "craftov_weight:load_boost");
+        var bottle = offer("quartermaster", "minecraft:experience_bottle");
+        require(bottle.stack().matches(new ItemStack(Items.EXPERIENCE_BOTTLE))
+                        && bottle.stack().count() == 1 && bottle.buy() == 6_000 && bottle.sell() == 900,
+                "The base shop must price each Bottle o' Enchanting at 6,000 to buy and 900 to sell");
+        require(bottle.gate() == loadBoost.gate() && bottle.gate() == RaidConfig.TradeGate.parse("LOAD_BOOST"),
+                "Legacy Load Boost offers must share the ornament tutorial gate with experience bottles");
         var team = new TeamData();
         require(!Operations.ready(team, tutorial, null), "The tutorial must wait for the first extraction");
         finish(team, Operations.order(Operations.OPEN));
         require(activeSideIds(team, Operations.SIDE_YARD, false).equals(Set.of(tutorial.id()))
-                        && !TradePrices.Availability.from(team).unlocked(loadBoost),
-                "An ornament draw must be the first side job and gate ordinary Load Boost");
+                        && !TradePrices.Availability.from(team).unlocked(loadBoost)
+                        && !TradePrices.Availability.from(team).unlocked(bottle),
+                "An ornament draw must be the first side job and gate Load Boost and experience bottles");
         finish(team, tutorial);
         require(Operations.ready(team, stool, null) && !Operations.ready(team, bridges, null)
-                        && TradePrices.Availability.from(team).unlocked(loadBoost),
-                "The tutorial must unlock the potion and leave the bridge repair prerequisite in place");
+                        && TradePrices.Availability.from(team).unlocked(loadBoost)
+                        && TradePrices.Availability.from(team).unlocked(bottle),
+                "The tutorial must unlock both items and leave the bridge repair prerequisite in place");
+        require(TradePrices.Availability.from(TeamData.load(team.save(new CompoundTag(), RegistryAccess.EMPTY),
+                        RegistryAccess.EMPTY)).unlocked(bottle),
+                "An existing tutorial completion must unlock experience bottles immediately on load");
         finishWithPrerequisites(team, Operations.order(Operations.WEST));
         require(Operations.ready(team, bridges, null), "Bridge registration must open once both prerequisites are complete");
 
@@ -352,14 +363,18 @@ public final class QuestProgressionCheck {
             var first = downstream.objectives().getFirst();
             old.objective(null, first.id(), first.target());
             var partial = TeamData.load(old.save(new CompoundTag(), RegistryAccess.EMPTY), RegistryAccess.EMPTY);
-            require(!Operations.complete(partial, tutorial, null) && !TradePrices.Availability.from(partial).unlocked(loadBoost),
-                    "Partial legacy progress must leave the tutorial and potion locked");
+            require(!Operations.complete(partial, tutorial, null)
+                            && !TradePrices.Availability.from(partial).unlocked(loadBoost)
+                            && !TradePrices.Availability.from(partial).unlocked(bottle),
+                    "Partial legacy progress must leave the tutorial and both items locked");
             finish(old, downstream);
+            old.creditRaidExperience(7);
             var migrated = TeamData.load(old.save(new CompoundTag(), RegistryAccess.EMPTY), RegistryAccess.EMPTY);
             var reloaded = TeamData.load(migrated.save(new CompoundTag(), RegistryAccess.EMPTY), RegistryAccess.EMPTY);
             require(migrated.isDirty() && Operations.complete(reloaded, tutorial, null)
-                            && TradePrices.Availability.from(reloaded).unlocked(loadBoost),
-                    "Either completed legacy follow-up must permanently award the tutorial and its potion");
+                            && TradePrices.Availability.from(reloaded).unlocked(loadBoost)
+                            && TradePrices.Availability.from(reloaded).unlocked(bottle) && reloaded.raidExperience == 7,
+                    "Either completed legacy follow-up must unlock both items and preserve the experience balance");
         }
     }
 
@@ -504,7 +519,7 @@ public final class QuestProgressionCheck {
         var gated = vendors.entrySet().stream().flatMap(entry -> entry.getValue().getAsJsonArray().asList().stream())
                 .map(entry -> trade(entry.getAsJsonObject())).filter(offer -> offer.gate().quest != null).toList();
         var frostfield = gated.stream().filter(offer -> offer.gate() == RaidConfig.TradeGate.SNOW_SUPPLY).toList();
-        require(frostfield.size() == 3 && gated.size() == 31
+        require(frostfield.size() == 3 && gated.size() == 32
                         && gated.stream().map(offer -> offer.gate().quest).distinct().count() == 28,
                 "Frostfield supplies must unlock three offers and all quest-gated offers must be accounted for");
         var leather = offer("armorer", "minecraft:leather");
@@ -880,7 +895,15 @@ public final class QuestProgressionCheck {
         require(config.equals(readResource("craftov/district_rules.json").getAsJsonObject("npc_value_loot")),
                 "Default pot and NPC pools differ");
         var loot = vanillaValueLoot(config);
+        var bottle = new ItemStack(Items.EXPERIENCE_BOTTLE);
         for (var destination : RaidDestination.values()) {
+            var supplies = loot.pools().get(NpcValueLoot.Tier.SUPPLIES).get(destination).unwrap();
+            var potSupplies = loot.potPools().get(NpcValueLoot.Tier.SUPPLIES).get(destination).unwrap();
+            var bottles = supplies.stream().filter(reward -> reward.data().stack().matches(bottle)).toList();
+            require(bottles.size() == 1 && bottles.getFirst().weight().asInt() == 1
+                            && bottles.getFirst().data().stack().count() == 1 && bottles.getFirst().data().max() == 1
+                            && !potSupplies.contains(bottles.getFirst()),
+                    "Only NPCs can roll one bottle of enchanting in the supplies tier: " + destination);
             var quality = loot.pools().get(NpcValueLoot.Tier.QUALITY).get(destination).unwrap();
             var potQuality = loot.potPools().get(NpcValueLoot.Tier.QUALITY).get(destination).unwrap();
             var npcOnly = quality.stream().filter(reward -> reward.data().npcOnly()).toList();
