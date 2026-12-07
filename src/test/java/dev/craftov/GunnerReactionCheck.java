@@ -176,20 +176,28 @@ public final class GunnerReactionCheck {
     }
 
     private static void checkSentryDamageBudget() {
-        require(SentryDamageBudget.targetDps(0) == 18 && SentryDamageBudget.targetDps(12) == 18
-                        && SentryDamageBudget.targetDps(41) == 11.5 && SentryDamageBudget.targetDps(70) == 5
-                        && SentryDamageBudget.targetDps(80) == 5,
-                "Sentry damage should taper linearly between its near and far budgets");
         double roundsPerSecond = 20 / 5.85;
-        for (double[] sample : new double[][] {{12, 8.5}, {23.9, 8.5}, {24.1, 7.5}, {49.9, 7.5},
-                {50.1, 4}, {70, 4}}) {
+        for (double[] sample : new double[][] {{0, 8.5}, {12, 8.5}, {23.9, 8.5}, {24.1, 7.5},
+                {41, 7.5}, {49.9, 7.5}, {50.1, 4}, {70, 4}, {80, 4}}) {
             double distance = sample[0];
             double damage = sample[1];
             double share = SentryDamageBudget.directShare(distance, damage);
+            double originalDps = 18 - 13 * Math.clamp((distance - 12) / 58, 0, 1);
             require(share > 0 && share < 1, "Sentries should use both direct shots and suppression across their range");
-            require(Math.abs(share * damage * roundsPerSecond - SentryDamageBudget.targetDps(distance)) < 1.0e-6,
-                    "UZI damage falloff should be accounted for at " + distance + " blocks");
+            require(Math.abs(share * damage * roundsPerSecond - originalDps * 2 / 3) < 1.0e-6,
+                    "Bridge sentry DPS should be two-thirds of its original value at " + distance + " blocks");
         }
+        for (var tier : CinderSentries.Tier.values()) {
+            if (tier == CinderSentries.Tier.SNOW_ROCKET) continue;
+            double nearShare = SentryDamageBudget.buildingDirectShare(tier, 8, 10, 6);
+            double farShare = SentryDamageBudget.buildingDirectShare(tier, tier.range, 10, 6);
+            require(Math.abs(nearShare * 200 / 6 - tier.nearDps * 2 / 3) < 1.0e-6
+                            && Math.abs(farShare * 200 / 6 - tier.farDps * 2 / 3) < 1.0e-6,
+                    tier + " sentry DPS should be two-thirds of its original near and far values");
+        }
+        require(SentryDamageBudget.directShare(12, 1) == 2.0 / 3.0
+                        && SentryDamageBudget.buildingDirectShare(CinderSentries.Tier.FREIGHT, 8, 1, 6) == 2.0 / 3.0,
+                "Sentries whose original direct share was capped at one should still reduce their share by a third");
     }
 
     private static void checkBridgeSuppression() {
