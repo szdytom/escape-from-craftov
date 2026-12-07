@@ -46,6 +46,7 @@ import net.neoforged.neoforge.client.event.TextureAtlasStitchedEvent;
 import net.neoforged.neoforge.client.event.ViewportEvent;
 import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 import net.neoforged.neoforge.client.settings.KeyConflictContext;
+import net.neoforged.neoforge.network.PacketDistributor;
 import org.lwjgl.glfw.GLFW;
 
 @EventBusSubscriber(modid = Craftov.ID, value = Dist.CLIENT)
@@ -179,6 +180,8 @@ final class RaidMapClient {
     static void receive(RaidMapPlayers incoming) {
         if (!map.isEmpty()) {
             players = incoming.markers();
+            var point = incoming.waypoint();
+            waypoint = point == null ? null : new RaidWaypoint(point.x(), point.z());
             RaidReviveClient.receive(incoming);
         }
     }
@@ -608,14 +611,15 @@ final class RaidMapClient {
         @Override
         public boolean mouseClicked(double mouseX, double mouseY, int button) {
             if (button == RIGHT_BUTTON) {
-                waypoint = null;
+                PacketDistributor.sendToServer(new RaidWaypointRequest(null));
                 return true;
             }
             if (button == LEFT_BUTTON) {
                 var view = mapView();
                 if (view.size >= 48 && available(minecraft) && view.contains(mouseX, mouseY)) {
-                    waypoint = new RaidWaypoint(Mth.floor((mouseX - view.left) * map.destination().edge / view.size),
-                            Mth.floor((mouseY - view.top) * map.destination().edge / view.size));
+                    PacketDistributor.sendToServer(new RaidWaypointRequest(new RaidLayout.Point(
+                            Mth.floor((mouseX - view.left) * map.destination().edge / view.size),
+                            Mth.floor((mouseY - view.top) * map.destination().edge / view.size))));
                     return true;
                 }
                 return super.mouseClicked(mouseX, mouseY, button);

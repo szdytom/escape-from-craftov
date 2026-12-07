@@ -84,7 +84,7 @@
   "map.craftov.open": "[%s] 行动地图",
   "map.craftov.close": "[%s / Esc] 关闭地图",
   "map.craftov.close_esc": "[Esc] 关闭地图",
-  "map.craftov.waypoint_controls": "左键设置路径点 · 右键清除",
+  "map.craftov.waypoint_controls": "左键设置共享路径点 · 右键清除",
   "map.craftov.waypoint": "路径点 (%s, %s)",
   "map.craftov.scale": "%s 格",
   "map.craftov.service": "服务区",

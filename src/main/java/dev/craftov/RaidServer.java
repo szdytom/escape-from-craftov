@@ -179,6 +179,7 @@ final class RaidServer {
         final Set<UUID> spectators = new HashSet<>();
         ArenaWorld.Site site;
         RaidMap map;
+        RaidLayout.Point waypoint;
         ServiceBridge serviceBridge;
         Set<ArenaWorld.Exit> litExits = Set.of();
         int extractTicks;
@@ -473,9 +474,18 @@ final class RaidServer {
             if (raid.members.containsKey(player.getUUID()) || raid.spectators.contains(player.getUUID())) {
                 var totem = availableTotemRescue(player, now);
                 int totemTicks = totem == null ? RaidMapPlayers.NO_TOTEM : totem.totemTicks(now);
-                new RaidMapPlayers(markers, rescueProgress(player.getUUID(), now), totemTicks).sendTo(player);
+                new RaidMapPlayers(markers, rescueProgress(player.getUUID(), now), totemTicks, raid.waypoint).sendTo(player);
             }
         }
+    }
+
+    void setWaypoint(ServerPlayer player, RaidLayout.Point point) {
+        if (raid == null || raid.site == null || player.serverLevel() != arena) return;
+        if (!raid.members.containsKey(player.getUUID()) && !raid.spectators.contains(player.getUUID())) return;
+        if (point != null && (point.x() < 0 || point.z() < 0
+                || point.x() >= raid.destination.edge || point.z() >= raid.destination.edge)) return;
+        raid.waypoint = point;
+        updateMapPlayers();
     }
 
     void interact(PlayerInteractEvent.RightClickBlock event) {

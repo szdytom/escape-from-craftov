@@ -65,10 +65,10 @@ public final class RaidReviveCheck {
         var casualty = new RaidMapPlayers.Marker(new UUID(0, 3), "Casualty", 10.5, 11.5, false, true, 1700);
         var graceCasualty = new RaidMapPlayers.Marker(casualty.player(), casualty.name(), 10.5, 11.5, false, true, 0);
         var dead = new RaidMapPlayers.Marker(new UUID(0, 4), "Eliminated", 12, 13, true, false, 0);
-        checkPacket(new RaidMapPlayers(List.of(casualty, dead), null, RaidMapPlayers.NO_TOTEM));
-        checkPacket(new RaidMapPlayers(List.of(casualty), null, 0));
+        checkPacket(new RaidMapPlayers(List.of(casualty, dead), null, RaidMapPlayers.NO_TOTEM, null));
+        checkPacket(new RaidMapPlayers(List.of(casualty), null, 0, new RaidLayout.Point(120, 340)));
         checkPacket(new RaidMapPlayers(List.of(graceCasualty, dead),
-                new RaidMapPlayers.Rescue(casualty.player(), 45, 180), 12));
+                new RaidMapPlayers.Rescue(casualty.player(), 45, 180), 12, null));
         System.out.println("Validated raid revival and totem timing, interruption, eligible slots and HUD packets.");
     }
 

@@ -111,6 +111,7 @@ public final class Craftov {
         QuestBook.registerTypes();
         modBus.addListener((RegisterPayloadHandlersEvent event) -> {
             RaidMap.register(event, game);
+            RaidWaypointRequest.register(event, game);
             QuestBook.registerPayloads(event, game);
             InventorySort.register(event, game);
             RaidUnstuck.register(event, game);

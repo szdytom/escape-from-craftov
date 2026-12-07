@@ -84,7 +84,7 @@
   "map.craftov.open": "[%s] Raid map",
   "map.craftov.close": "[%s / Esc] Close map",
   "map.craftov.close_esc": "[Esc] Close map",
-  "map.craftov.waypoint_controls": "LMB Set waypoint · RMB Clear",
+  "map.craftov.waypoint_controls": "LMB Set shared waypoint · RMB Clear",
   "map.craftov.waypoint": "Waypoint (%s, %s)",
   "map.craftov.scale": "%s blocks",
   "map.craftov.service": "Service",
