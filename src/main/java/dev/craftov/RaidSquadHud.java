@@ -7,7 +7,6 @@ import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ClipContext;
@@ -24,7 +23,7 @@ import net.neoforged.neoforge.client.event.ViewportEvent;
 import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 
 @EventBusSubscriber(modid = Craftov.ID, value = Dist.CLIENT)
-final class RaidSquadHud {
+public final class RaidSquadHud {
     private static final int PANEL = 0xE6172124;
     private static final int BORDER = 0xFF577075;
     private static final int FRIEND = 0xFF9BDDE6;
@@ -32,8 +31,8 @@ final class RaidSquadHud {
     private static final int MARKER_SPACING = 12;
     private static final float HALF_VIEW_ANGLE = 60.0F;
     private static final double AIM_RANGE = 192.0;
-    private static final Component FRIEND_LABEL = Component.translatable("hud.craftov.squadmate");
     private static double verticalFov = 70.0;
+    private static boolean friendlyCrosshair;
 
     @SubscribeEvent
     static void registerHud(RegisterGuiLayersEvent event) {
@@ -67,19 +66,32 @@ final class RaidSquadHud {
                 && !client.options.hideGui && client.screen == null && !client.getDebugOverlay().showDebugScreen();
     }
 
-    private static void renderAim(GuiGraphics graphics, DeltaTracker delta) {
+    @SubscribeEvent(priority = EventPriority.HIGHEST, receiveCanceled = true)
+    static void updateAim(RenderGuiLayerEvent.Pre event) {
+        if (!VanillaGuiLayers.CROSSHAIR.equals(event.getName())) return;
+        friendlyCrosshair = aimingAtSquadmate(event.getPartialTick().getGameTimeDeltaPartialTick(false));
+    }
+
+    public static boolean replacesCrosshair() {
+        return friendlyCrosshair;
+    }
+
+    private static boolean aimingAtSquadmate(float partialTick) {
         var client = Minecraft.getInstance();
         var player = client.player;
-        if (!visible(client, player) || !client.options.getCameraType().isFirstPerson() || RaidReviveClient.downed()) return;
+        if (!visible(client, player) || !client.options.getCameraType().isFirstPerson() || RaidReviveClient.downed()) return false;
         var squad = RaidMapClient.players(client);
-        if (squad.size() <= 1) return;
+        return squad.size() > 1 && aimsAtSquadmate(player, squad, partialTick);
+    }
 
-        float partialTick = delta.getGameTimeDeltaPartialTick(false);
-        if (aimsAtSquadmate(player, squad, partialTick)) {
-            int x = graphics.guiWidth() / 2 + 13;
-            int y = graphics.guiHeight() / 2 - 15;
-            graphics.fill(x - 3, y - 2, x + client.font.width(FRIEND_LABEL) + 3, y + 10, PANEL);
-            graphics.drawString(client.font, FRIEND_LABEL, x, y, FRIEND, false);
+    private static void renderAim(GuiGraphics graphics, DeltaTracker delta) {
+        if (!friendlyCrosshair) return;
+        int x = graphics.guiWidth() / 2;
+        int y = graphics.guiHeight() / 2;
+        for (int offset = -2; offset <= 2; offset++) {
+            int row = y + offset;
+            graphics.fill(x + offset, row, x + offset + 1, row + 1, 0xFFFFFFFF);
+            graphics.fill(x - offset, row, x - offset + 1, row + 1, 0xFFFFFFFF);
         }
     }
 

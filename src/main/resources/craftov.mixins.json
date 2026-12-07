@@ -40,6 +40,8 @@
     "CuriosKeyMappingMixin",
     "IrisKeyMappingMixin",
     "OptionsKeyMappingMixin",
+    "GuiCrosshairMixin",
+    "TaczCrosshairMixin",
     "TaczInteractKeyMixin",
     "TaczAnimationContextMixin",
     "TaczAnimationRunnerMixin",
