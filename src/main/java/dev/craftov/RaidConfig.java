@@ -4,10 +4,12 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.tacz.guns.api.DefaultAssets;
 import com.tacz.guns.api.TimelessAPI;
 import com.tacz.guns.api.item.IAmmo;
 import com.tacz.guns.api.item.IAttachment;
 import com.tacz.guns.api.item.IGun;
+import com.tacz.guns.api.item.attachment.AttachmentType;
 import com.tacz.guns.api.item.builder.AmmoItemBuilder;
 import com.tacz.guns.api.item.builder.AttachmentItemBuilder;
 import com.tacz.guns.api.item.builder.GunItemBuilder;
@@ -34,6 +36,8 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.RandomSource;
+import net.minecraft.util.random.WeightedEntry;
+import net.minecraft.util.random.WeightedRandom;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.PotionContents;
@@ -169,18 +173,38 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
         ItemStack createWeapon(HolderLookup.Provider registries, RandomSource random);
     }
 
+    record GunAttachment(Stack item, AttachmentType slot) {}
+
+    record GunAttachmentPool(int chance, List<WeightedEntry.Wrapper<GunAttachment>> options) {
+        boolean install(HolderLookup.Provider registries, ItemStack weapon, IGun gun, RandomSource random) {
+            if (chance == 0 || random.nextInt(100) >= chance) return false;
+            var available = options.stream().filter(option ->
+                    DefaultAssets.isEmptyAttachmentId(gun.getAttachmentId(weapon, option.data().slot()))).toList();
+            var selected = WeightedRandom.getRandomItem(random, available);
+            if (selected.isEmpty()) return false;
+            gun.installAttachment(registries, weapon, selected.get().data().item().create());
+            return true;
+        }
+    }
+
     record Gun(Stack item, ResourceLocation ammo, int magazine, boolean chambered, FireMode fireMode,
                FireMode legacyFireMode, boolean automatic,
-               int weight, WeaponStyle style, int attachmentChance, List<Stack> attachments,
+               int weight, WeaponStyle style, GunAttachmentPool attachments, GunAttachmentPool secondaryAttachments,
                int maxSpareAmmo) implements Weapon {
         @Override
         public ItemStack createWeapon(HolderLookup.Provider registries, RandomSource random) {
+            return createWeapon(registries, random, ItemStack.EMPTY);
+        }
+
+        ItemStack createWeapon(HolderLookup.Provider registries, RandomSource random, ItemStack priorityAttachment) {
             ItemStack weapon = gunBuilder(item.id, fireMode).build();
             loadMagazine(weapon);
-            if (attachmentChance > 0 && random.nextInt(100) < attachmentChance
-                    && weapon.getItem() instanceof IGun gunItem) {
-                Stack attachment = attachments.get(random.nextInt(attachments.size()));
-                gunItem.installAttachment(registries, weapon, attachment.create());
+            if (weapon.getItem() instanceof IGun gun) {
+                if (!priorityAttachment.isEmpty()) gun.installAttachment(registries, weapon, priorityAttachment);
+                if (attachments != null && attachments.install(registries, weapon, gun, random)
+                        && secondaryAttachments != null) {
+                    secondaryAttachments.install(registries, weapon, gun, random);
+                }
             }
             return weapon;
         }
@@ -788,22 +812,41 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
         int maxSpareAmmo = entry.has("max_spare_ammo") ? number(entry, "max_spare_ammo") : Integer.MAX_VALUE;
         require(maxSpareAmmo > 0, "Invalid enemy spare ammo cap for " + gunId);
 
-        var pool = entry.getAsJsonObject("attachment_pool");
-        int chance = pool == null ? 0 : number(pool, "chance");
-        require(chance >= 0 && chance <= 100, "Invalid attachment chance for " + gunId);
-        List<Stack> attachments = pool == null ? List.of() : stacks(pool, "items");
-        if (!attachments.isEmpty()) {
+        var primaryPool = entry.getAsJsonObject("attachment_pool");
+        var secondaryPool = entry.getAsJsonObject("secondary_attachment_pool");
+        GunAttachmentPool primary = null;
+        GunAttachmentPool secondary = null;
+        if (primaryPool != null || secondaryPool != null) {
+            require(primaryPool != null, "Missing primary attachment pool for " + gunId);
             ItemStack weapon = gunBuilder(gunId, fireMode).build();
-            var gunItem = IGun.getIGunOrNull(weapon);
-            for (Stack attachment : attachments) {
-                require(attachment.kind == Kind.ATTACHMENT && gunItem != null
-                                && gunItem.allowAttachment(weapon, attachment.create()),
-                        "Invalid attachment " + attachment.id + " for " + gunId);
-            }
+            primary = gunAttachments(primaryPool, weapon, gunId);
+            if (secondaryPool != null) secondary = gunAttachments(secondaryPool, weapon, gunId);
         }
         return new Gun(new Stack(Kind.GUN, gunId, 1), ammoId, magazine, data.getBolt() != Bolt.OPEN_BOLT,
-                fireMode, legacyMode, supportsAutomatic && fireMode == FireMode.AUTO, weight, style, chance, attachments,
+                fireMode, legacyMode, supportsAutomatic && fireMode == FireMode.AUTO, weight, style, primary, secondary,
                 maxSpareAmmo);
+    }
+
+    private static GunAttachmentPool gunAttachments(JsonObject pool, ItemStack weapon, ResourceLocation gunId) {
+        int chance = number(pool, "chance");
+        require(chance >= 0 && chance <= 100, "Invalid attachment chance for " + gunId);
+        var gun = IGun.getIGunOrNull(weapon);
+        var options = new ArrayList<WeightedEntry.Wrapper<GunAttachment>>();
+        for (var value : pool.getAsJsonArray("items")) {
+            var entry = value.getAsJsonObject();
+            var item = stack(entry);
+            require(item.kind == Kind.ATTACHMENT, "Invalid attachment " + item.id + " for " + gunId);
+            var stack = item.create();
+            var attachment = IAttachment.getIAttachmentOrNull(stack);
+            require(gun != null && attachment != null && gun.allowAttachment(weapon, stack),
+                    "Invalid attachment " + item.id + " for " + gunId);
+            int weight = entry.has("weight") ? number(entry, "weight") : 1;
+            require(weight > 0, "Invalid attachment weight for " + item.id + " on " + gunId);
+            options.add(WeightedEntry.wrap(new GunAttachment(item, attachment.getType(stack)), weight));
+        }
+        require(!options.isEmpty(), "Empty attachment pool for " + gunId);
+        WeightedRandom.getTotalWeight(options);
+        return new GunAttachmentPool(chance, List.copyOf(options));
     }
 
     static JsonObject read(MinecraftServer server, String file) throws IOException {

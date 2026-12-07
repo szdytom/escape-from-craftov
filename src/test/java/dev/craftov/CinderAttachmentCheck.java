@@ -57,16 +57,22 @@ public final class CinderAttachmentCheck {
         checkWeapon(loadouts, "CINDER_INDOOR", "tacz:hk_mp5a5", 15, Set.of("tacz:laser_compact"));
         checkWeapon(loadouts, "CINDER_INDOOR", "tacz:m1014", 25,
                 Set.of("tacz:muzzle_choke_sg", "tacz:shotgun_extended_mag_1"));
-        checkWeapon(loadouts, "CINDER_WARDEN", "tacz:g36k", 20, Set.of("tacz:scope_acog_ta31"));
-        checkWeapon(loadouts, "CINDER_WARDEN", "tacz:aug", 20, Set.of("tacz:scope_hamr"));
-        checkWeapon(loadouts, "CINDER_WARDEN", "tacz:hk416d", 20,
-                Set.of("tacz:scope_acog_ta31", "tacz:scope_hamr"));
-        checkWeapon(loadouts, "CINDER_WARDEN", "tacz:qbz_95", 15, Set.of("tacz:extended_mag_2"));
-        checkWeapon(loadouts, "CINDER_WARDEN", "tacz:ak12", 15, Set.of("tacz:stock_heavy_ctr"));
-        checkWeapon(loadouts, "CINDER_MARKSMAN", "tacz:svd", 15, Set.of("tacz:scope_hamr"));
-        checkWeapon(loadouts, "CINDER_MARKSMAN", "tacz:sks_tactical", 15, Set.of("tacz:scope_acog_ta31"));
-        checkWeapon(loadouts, "CINDER_MARKSMAN", "tacz:mk14", 15, Set.of("tacz:scope_hamr"));
-        checkWeapon(loadouts, "CINDER_MARKSMAN", "tacz:scar_mk20", 15, Set.of("tacz:scope_acog_ta31"));
+        String ta31 = "tacz:scope_acog_ta31", hamr = "tacz:scope_hamr", elcan = "tacz:scope_elcan_4x";
+        String ctr = "tacz:stock_heavy_ctr", cyclone = "tacz:muzzle_brake_cyclone_d2";
+        String socom = "tacz:muzzle_silencer_socom_rc1", mag1 = "tacz:extended_mag_1", mag2 = "tacz:extended_mag_2";
+        checkWeapon(loadouts, "CINDER_WARDEN", "tacz:g36k", 40, Set.of(ta31), 25, Set.of(ctr, mag1, socom));
+        checkWeapon(loadouts, "CINDER_WARDEN", "tacz:aug", 40, Set.of(hamr), 25, Set.of(cyclone, mag1, socom));
+        checkWeapon(loadouts, "CINDER_WARDEN", "tacz:hk416d", 40, Set.of(ta31, hamr), 25, Set.of(ctr, mag1, socom));
+        checkWeapon(loadouts, "CINDER_WARDEN", "tacz:qbz_95", 40, Set.of(ta31), 25, Set.of(cyclone, mag1, mag2, socom));
+        checkWeapon(loadouts, "CINDER_WARDEN", "tacz:ak12", 40, Set.of(hamr), 25, Set.of(ctr, mag1, mag2, socom));
+        checkWeapon(loadouts, "CINDER_MARKSMAN", "tacz:svd", 35, Set.of(hamr), 20, Set.of(cyclone, socom));
+        checkWeapon(loadouts, "CINDER_MARKSMAN", "tacz:sks_tactical", 35, Set.of(ta31), 20, Set.of(ctr, socom));
+        checkWeapon(loadouts, "CINDER_MARKSMAN", "tacz:mk14", 35, Set.of(hamr), 20, Set.of(ctr, socom));
+        checkWeapon(loadouts, "CINDER_MARKSMAN", "tacz:scar_mk20", 35, Set.of(ta31), 20, Set.of(ctr, socom));
+        checkWeapon(loadouts, "CINDER_MARKSMAN", "tacz:m700", 35, Set.of(elcan), 20, Set.of(cyclone, socom));
+        checkWeapon(loadouts, "CINDER_MARKSMAN", "tacz:kar98", 35, Set.of("tacz:scope_98k"));
+        checkWeapon(loadouts, "CINDER_MARKSMAN", "tacz:ai_awp", 35, Set.of(elcan), 20,
+                Set.of("tacz:sniper_extended_mag_1", socom));
 
         var cinderEnemies = read("craftov/cinder_enemies.json");
         checkWeapon(cinderEnemies, "BRIDGE_GUARD", "tacz:m4a1", 100, Set.of("tacz:sight_t2"));
@@ -131,15 +137,35 @@ public final class CinderAttachmentCheck {
     }
 
     private static void checkWeapon(JsonObject enemies, String enemy, String gun, int chance, Set<String> expected) {
+        checkWeapon(enemies, enemy, gun, chance, expected, 0, Set.of());
+    }
+
+    private static void checkWeapon(JsonObject enemies, String enemy, String gun, int chance, Set<String> expected,
+                                    int secondaryChance, Set<String> expectedSecondary) {
         var weapons = enemies.getAsJsonObject(enemy).getAsJsonArray("weapons").asList().stream()
                 .map(element -> element.getAsJsonObject())
                 .filter(weapon -> weapon.get("gun").getAsString().equals(gun)).toList();
         require(weapons.size() == 1, "Missing " + gun + " for " + enemy);
-        var pool = weapons.getFirst().getAsJsonObject("attachment_pool");
-        require(pool != null && pool.get("chance").getAsInt() == chance,
-                "Incorrect attachment chance for " + gun + " in " + enemy);
-        require(ids(pool.getAsJsonArray("items")).equals(expected),
-                "Incorrect attachments for " + gun + " in " + enemy);
+        var weapon = weapons.getFirst();
+        checkWeaponPool(weapon.getAsJsonObject("attachment_pool"), chance, expected, gun + " primary");
+        var secondary = weapon.getAsJsonObject("secondary_attachment_pool");
+        if (expectedSecondary.isEmpty()) {
+            require(secondary == null, "Unexpected secondary pool for " + gun);
+            return;
+        }
+        checkWeaponPool(secondary, secondaryChance, expectedSecondary, gun + " secondary");
+        for (var element : secondary.getAsJsonArray("items")) {
+            var item = element.getAsJsonObject();
+            String id = item.get("id").getAsString();
+            int expectedWeight = id.equals("tacz:muzzle_silencer_socom_rc1") || id.equals("tacz:extended_mag_2") ? 1 : 3;
+            int weight = item.has("weight") ? item.get("weight").getAsInt() : 1;
+            require(weight == expectedWeight, "Incorrect secondary attachment weight for " + id + " on " + gun);
+        }
+    }
+
+    private static void checkWeaponPool(JsonObject pool, int chance, Set<String> expected, String description) {
+        require(pool != null && pool.get("chance").getAsInt() == chance, "Incorrect chance for " + description);
+        require(ids(pool.getAsJsonArray("items")).equals(expected), "Incorrect attachments for " + description);
     }
 
     private static Set<String> ids(JsonArray items) {

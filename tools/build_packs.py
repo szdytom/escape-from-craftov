@@ -1191,8 +1191,26 @@ def build(destination, world_preset=None):
     }
     pistol_sights = ("tacz:sight_rmr_dot", "tacz:sight_sro_dot")
 
-    def npc_attachments(chance, *names):
-        return {"chance": chance, "items": [item("ATTACHMENT", "tacz:" + name) for name in names]}
+    def npc_attachments(chance, *names, rare=()):
+        items = [item("ATTACHMENT", "tacz:" + name) for name in names]
+        if rare:
+            for entry in items:
+                entry["weight"] = 3
+            items.extend(item("ATTACHMENT", "tacz:" + name) for name in rare)
+        return {"chance": chance, "items": items}
+
+    def cinder_guard(name, weight, sights, equipment, rare, **options):
+        return npc_gun(name, weight, attachment_pool=npc_attachments(40, *sights),
+                       secondary_attachment_pool=npc_attachments(25, *equipment, rare=rare), **options)
+
+    def cinder_marksman(name, weight, sight, *equipment, style="SEMI_RIFLE"):
+        options = {"attachment_pool": npc_attachments(35, sight)}
+        if equipment:
+            options["secondary_attachment_pool"] = npc_attachments(20, *equipment, rare=("muzzle_silencer_socom_rc1",))
+        return npc_gun(name, weight, style=style, **options)
+
+    ta31, hamr, elcan = "scope_acog_ta31", "scope_hamr", "scope_elcan_4x"
+    ctr, cyclone, socom = "stock_heavy_ctr", "muzzle_brake_cyclone_d2", "muzzle_silencer_socom_rc1"
 
     fire_resistance = item("POTION", "minecraft:fire_resistance")
     cinder_modules = []
@@ -1521,25 +1539,22 @@ def build(destination, world_preset=None):
                                         npc_gun("tec_9", 20, style="SMG"), npc_gun("uzi", 15, style="SMG"),
                                         npc_gun("m1014", 15, style="SHOTGUN")]},
             "CINDER_WARDEN": {"type": "WARDEN", "name": "Cinder Warden", "health": 26, "armor": 2,
-                              "weapons": [npc_gun("g36k", 25, attachment_pool=npc_attachments(20, "scope_acog_ta31")),
-                                          npc_gun("aug", 25, attachment_pool=npc_attachments(20, "scope_hamr")),
-                                          npc_gun("hk416d", 20, attachment_pool=npc_attachments(
-                                              20, "scope_acog_ta31", "scope_hamr")),
-                                          npc_gun("qbz_95", 15, max_spare_ammo=24,
-                                                  attachment_pool=npc_attachments(15, "extended_mag_2")),
-                                          npc_gun("ak12", 15, max_spare_ammo=24,
-                                                  attachment_pool=npc_attachments(15, "stock_heavy_ctr"))]},
+                              "weapons": [cinder_guard("g36k", 25, (ta31,), (ctr, "extended_mag_1"), (socom,)),
+                                          cinder_guard("aug", 25, (hamr,), (cyclone, "extended_mag_1"), (socom,)),
+                                          cinder_guard("hk416d", 20, (ta31, hamr), (ctr, "extended_mag_1"), (socom,)),
+                                          cinder_guard("qbz_95", 15, (ta31,), (cyclone, "extended_mag_1"),
+                                                       ("extended_mag_2", socom), max_spare_ammo=24),
+                                          cinder_guard("ak12", 15, (hamr,), (ctr, "extended_mag_1"),
+                                                       ("extended_mag_2", socom), max_spare_ammo=24)]},
             "CINDER_MARKSMAN": {"type": "MARKSMAN", "name": "Cinder Marksman", "health": 22, "armor": 1,
-                                "weapons": [npc_gun("svd", 20, style="SEMI_RIFLE",
-                                                    attachment_pool=npc_attachments(15, "scope_hamr")),
-                                            npc_gun("sks_tactical", 20, style="SEMI_RIFLE",
-                                                    attachment_pool=npc_attachments(15, "scope_acog_ta31")),
-                                            npc_gun("mk14", 15, style="SEMI_RIFLE",
-                                                    attachment_pool=npc_attachments(15, "scope_hamr")),
-                                            npc_gun("scar_mk20", 15, style="SEMI_RIFLE",
-                                                    attachment_pool=npc_attachments(15, "scope_acog_ta31")),
-                                            npc_gun("m700", 10, style="BOLT_ACTION"), npc_gun("kar98", 10, style="BOLT_ACTION"),
-                                            npc_gun("ai_awp", 10, style="BOLT_ACTION")]},
+                                "weapons": [cinder_marksman("svd", 20, hamr, cyclone),
+                                            cinder_marksman("sks_tactical", 20, ta31, ctr),
+                                            cinder_marksman("mk14", 15, hamr, ctr),
+                                            cinder_marksman("scar_mk20", 15, ta31, ctr),
+                                            cinder_marksman("m700", 10, elcan, cyclone, style="BOLT_ACTION"),
+                                            cinder_marksman("kar98", 10, "scope_98k", style="BOLT_ACTION"),
+                                            cinder_marksman("ai_awp", 10, elcan, "sniper_extended_mag_1",
+                                                             style="BOLT_ACTION")]},
             "YARD_SUPPORT": {"type": "WARDEN", "name": "Armory Support Gunner", "health": 26, "armor": 2,
                              "weapons": [npc_gun("rpk", style="SUPPORT", fire_mode="AUTO", max_spare_ammo=40)]},
             "CINDER_SUPPORT": {"type": "WARDEN", "name": "Bridge Support Gunner", "health": 28, "armor": 2,

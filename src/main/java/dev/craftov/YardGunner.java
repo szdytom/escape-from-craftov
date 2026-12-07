@@ -317,7 +317,13 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
         getAttribute(Attributes.MAX_HEALTH).setBaseValue(profile.health());
         getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(tactics.sight);
         setHealth(profile.health());
-        setItemInHand(InteractionHand.MAIN_HAND, weapon.createWeapon(registryAccess(), getRandom()));
+        var gun = weapon instanceof RaidConfig.Gun firearm ? firearm : null;
+        boolean cinder = RaidDestination.CINDER.dimension.equals(level().dimension());
+        // Reserve the magazine slot before rolling multi-attachment loadouts.
+        boolean reserveIncendiarySlot = cinder && gun != null && gun.secondaryAttachments() != null;
+        var held = reserveIncendiarySlot ? gun.createWeapon(registryAccess(), getRandom(), rollIncendiaryMagazine())
+                : weapon.createWeapon(registryAccess(), getRandom());
+        setItemInHand(InteractionHand.MAIN_HAND, held);
         if (weapon instanceof RaidConfig.Crossbow) {
             var tier = CrossbowLoadout.at(level().dimension(), encounter.pos().getX());
             var arrow = tier == null ? new ItemStack(Items.ARROW) : tier.equip(getMainHandItem(), registryAccess(), getRandom());
@@ -335,15 +341,19 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
         }
         setDropChance(EquipmentSlot.OFFHAND, 0);
         equipArmor(profile.armor(), profile.health());
-        if (weapon instanceof RaidConfig.Gun) {
-            if (RaidDestination.CINDER.dimension.equals(level().dimension())
-                    && getRandom().nextInt(100) < INCENDIARY_EQUIP_PERCENT) {
-                ItemStack held = getMainHandItem();
-                var gunItem = IGun.getIGunOrNull(held);
-                if (gunItem != null) gunItem.installAttachment(registryAccess(), held, INCENDIARY_MAGAZINE.create());
+        if (gun != null) {
+            if (cinder && !reserveIncendiarySlot) {
+                var incendiary = rollIncendiaryMagazine();
+                if (!incendiary.isEmpty() && held.getItem() instanceof IGun gunItem) {
+                    gunItem.installAttachment(registryAccess(), held, incendiary);
+                }
             }
             IGunOperator.fromLivingEntity(this).draw(this::getMainHandItem);
         }
+    }
+
+    private ItemStack rollIncendiaryMagazine() {
+        return getRandom().nextInt(100) < INCENDIARY_EQUIP_PERCENT ? INCENDIARY_MAGAZINE.create() : ItemStack.EMPTY;
     }
 
     private void equipArmor(int armor, int health) {
