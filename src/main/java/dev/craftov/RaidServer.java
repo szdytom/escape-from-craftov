@@ -54,6 +54,8 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.LivingEntity;
@@ -117,6 +119,8 @@ final class RaidServer {
     private static final int BASE_DEPTH = 25;
     private static final int MAX_SQUAD_SIZE = 4;
     private static final int EXTRACT_TICKS = 100;
+    private static final int BASE_COMFORT_DURATION = 200;
+    private static final int BASE_COMFORT_REFRESH = 20;
     private static final String RAID_SEED = "craftov_raid_seed";
     private static final String WARDEN_KEY = "craftov_warden_key";
     private static final String WILDLIFE_WATER_HIT = "craftov_water_hit";
@@ -434,8 +438,15 @@ final class RaidServer {
             } else if (!isActive(player) && !isDowned(player) && !atBase(player) && !player.isCreative()) {
                 returnToBase(player);
             }
+            if (atBase(player) && !player.isSpectator()) refreshBaseComfort(player);
         }
         if (raid != null && raid.site != null && server.getTickCount() % 5 == 0) updateMapPlayers();
+    }
+
+    private void refreshBaseComfort(ServerPlayer player) {
+        if (server.getTickCount() % BASE_COMFORT_REFRESH != 0) return;
+        player.addEffect(new MobEffectInstance(MobEffects.REGENERATION, BASE_COMFORT_DURATION, 1));
+        player.addEffect(new MobEffectInstance(MobEffects.SATURATION, BASE_COMFORT_DURATION, 0));
     }
 
     private void updateMapPlayers() {
