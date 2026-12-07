@@ -13,8 +13,6 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.util.RandomSource;
-import net.minecraft.util.random.WeightedEntry;
-import net.minecraft.util.random.WeightedRandomList;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -33,22 +31,7 @@ final class RaidPots {
     private static final int MIN_SPACING = 20;
     private static final Facing[] FACINGS = Facing.values();
 
-    // Weights follow the shared NPC tiers from miscellaneous through jackpot.
-    private static final List<Loot> LOOT = List.of(
-            new Loot(weights(100, 0, 0, 0, 0), weights(230, 740, 27, 2, 1)),
-            new Loot(weights(85, 14, 1, 0, 0), weights(160, 756, 77, 6, 1)),
-            new Loot(weights(72, 25, 3, 0, 0), weights(100, 752, 130, 16, 2)),
-            new Loot(weights(64, 31, 5, 0, 0), weights(70, 718, 185, 24, 3)),
-            new Loot(weights(54, 38, 8, 0, 0), weights(50, 672, 236, 38, 4)),
-            new Loot(weights(45, 43, 11, 1, 0), weights(35, 616, 280, 62, 7)),
-            new Loot(weights(35, 50, 14, 1, 0), weights(25, 580, 310, 75, 10)),
-            new Loot(weights(28, 53, 17, 2, 0), weights(15, 529, 338, 102, 16)),
-            new Loot(weights(22, 53, 22, 3, 0), weights(10, 460, 365, 140, 25)));
-
     record Group(int zone, List<BlockPos> positions) {}
-
-    private record Loot(WeightedRandomList<WeightedEntry.Wrapper<NpcValueLoot.Tier>> plain,
-                        WeightedRandomList<WeightedEntry.Wrapper<NpcValueLoot.Tier>> decorated) {}
 
     static void place(ServerLevel level, RaidDestination destination, ArenaWorld.Site site, long seed,
                       NpcValueLoot pools, FieldOperations operations) {
@@ -96,18 +79,7 @@ final class RaidPots {
     static ItemStack roll(NpcValueLoot pools, RaidDestination destination, int zone, boolean decorated,
                           RandomSource random) {
         if (!decorated && random.nextInt(10) < 4) return ItemStack.EMPTY;
-        var profile = LOOT.get(destination.ordinal() * 3 + zone);
-        var tiers = decorated ? profile.decorated() : profile.plain();
-        return pools.rollPot(tiers.getRandom(random).orElseThrow().data(), destination, random);
-    }
-
-    private static WeightedRandomList<WeightedEntry.Wrapper<NpcValueLoot.Tier>> weights(int... weights) {
-        var entries = new ArrayList<WeightedEntry.Wrapper<NpcValueLoot.Tier>>();
-        for (var tier : NpcValueLoot.Tier.values()) {
-            int weight = weights[tier.ordinal()];
-            if (weight > 0) entries.add(WeightedEntry.wrap(tier, weight));
-        }
-        return WeightedRandomList.create(entries);
+        return pools.rollPot(destination, zone, decorated, random);
     }
 
     static List<Group> plan(RaidDestination destination, Layout layout, long seed, List<BlockPos> priority,

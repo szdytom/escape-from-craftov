@@ -1,12 +1,23 @@
 {
-  "profiles": {
-    "LOOKOUT": [112, 54, 28, 4, 2],
-    "PATROL": [74, 68, 40, 15, 3],
-    "WARDEN": [32, 44, 76, 36, 12],
-    "MARKSMAN": [66, 70, 46, 14, 4],
-    "MERCENARY": [102, 58, 30, 8, 2],
-    "FURNACE_WARDEN": [16, 24, 56, 76, 28],
-    "BOMBER": [126, 46, 23, 4, 1]
+  "quality": {
+    "region_bases": {
+      "YARD": [1.58, 1.78, 1.99],
+      "CINDER": [1.91, 2.10, 2.25],
+      "SNOW": [2.17, 2.29, 2.38]
+    },
+    "npc_width": 1.25,
+    "npc_factors": {
+      "LOOKOUT": 0.73,
+      "PATROL": 1.00,
+      "WARDEN": 1.38,
+      "MARKSMAN": 1.05,
+      "FURNACE_WARDEN": 1.58,
+      "BOMBER": 0.55
+    },
+    "mercenary_center": 2.45,
+    "pot_width": 1.30,
+    "plain_pot_factor": 0.20,
+    "decorated_pot_factor": 1.00
   },
   "pools": {
     "misc": [

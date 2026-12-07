@@ -30,7 +30,15 @@ final class RaidEncounters {
     record Encounter(RaidConfig.Enemy profile, YardGunner.Faction faction, BlockPos pos, List<BlockPos> route,
                      int minX, int maxX, int group, BlockPos deployment, Duty duty,
                      BlockPos objective, RaidLayout.Rect movementArea, CinderBridgeGarrison.Post fortressPost,
-                     Garrison garrison) {
+                     Garrison garrison, boolean armorySupport) {
+        Encounter(RaidConfig.Enemy profile, YardGunner.Faction faction, BlockPos pos, List<BlockPos> route,
+                  int minX, int maxX, int group, BlockPos deployment, Duty duty,
+                  BlockPos objective, RaidLayout.Rect movementArea, CinderBridgeGarrison.Post fortressPost,
+                  Garrison garrison) {
+            this(profile, faction, pos, route, minX, maxX, group, deployment, duty, objective, movementArea,
+                    fortressPost, garrison, false);
+        }
+
         Encounter(RaidConfig.Enemy profile, YardGunner.Faction faction, BlockPos pos, List<BlockPos> route,
                   int minX, int maxX, int group, BlockPos deployment, Duty duty,
                   BlockPos objective, RaidLayout.Rect movementArea, CinderBridgeGarrison.Post fortressPost) {
@@ -49,6 +57,10 @@ final class RaidEncounters {
             enemy.moveTo(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5, level.getRandom().nextInt(360), 0);
             enemy.equip(this, true);
             return enemy;
+        }
+
+        int valueLootRolls() {
+            return armorySupport || duty == Duty.FURNACE_WARDEN || duty == Duty.SNOW_COMMANDER ? 2 : 1;
         }
     }
 
@@ -298,7 +310,8 @@ final class RaidEncounters {
         int[] next = new int[groups.size()];
         int placed = 0;
         boolean progress = true;
-        boolean supportPlaced = false;
+        var unassignedSupport = !cinder && role == RaidLayout.Role.HIGH
+                ? config.rules().loadouts().get(RaidConfig.Loadout.YARD_SUPPORT) : null;
         for (int rank = 0; progress && placed < quota; rank++) {
             progress = false;
             for (int group = 0; group < groups.size() && placed < quota; group++) {
@@ -317,9 +330,10 @@ final class RaidEncounters {
                             enemy = config.rules().loadout(loadout, enemy);
                         }
                     }
-                    if (!cinder && role == RaidLayout.Role.HIGH && kind == RaidConfig.Threat.WARDEN && !supportPlaced) {
-                        enemy = config.rules().loadout(RaidConfig.Loadout.YARD_SUPPORT, enemy);
-                        supportPlaced = true;
+                    boolean armorySupport = unassignedSupport != null && kind == RaidConfig.Threat.WARDEN;
+                    if (armorySupport) {
+                        enemy = unassignedSupport;
+                        unassignedSupport = null;
                     }
                     var route = elevated ? Direction.Plane.HORIZONTAL.stream().map(direction -> pos.relative(direction, 2)).toList()
                             : site.route.stream().filter(point -> Math.abs(pos.getY() - point.getY()) <= 7).toList();
@@ -327,7 +341,8 @@ final class RaidEncounters {
                     if (!waypoints.contains(pos)) waypoints.add(pos);
                     result.add(new Encounter(enemy, faction, pos, List.copyOf(waypoints),
                             minX(role), maxX(role),
-                            role.ordinal() * RaidLayout.EDGE + group, start, Duty.REGULAR, null, null, null, site.garrison));
+                            role.ordinal() * RaidLayout.EDGE + group, start, Duty.REGULAR, null, null, null, site.garrison,
+                            armorySupport));
                     occupied.add(pos);
                     placed++;
                     progress = true;

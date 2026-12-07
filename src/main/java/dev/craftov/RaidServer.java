@@ -1507,7 +1507,11 @@ final class RaidServer {
             raid.operations.markDesertEagleRecovery(weapon);
             RaidExperience.drop(arena, gunner.position(), RaidExperience.amount(encounter.duty(), encounter.profile().type()), player);
             var profile = NpcValueLoot.profile(encounter.duty(), encounter.profile().type(), loadout);
-            rules().addLoot(loot, rules().npcValueLoot().roll(profile, raid.destination, gunner.getRandom()));
+            var spawn = encounter.pos();
+            int region = RaidLayout.region(raid.destination, raid.site.layout(), spawn.getX(), spawn.getZ());
+            for (int draw = 0; draw < encounter.valueLootRolls(); draw++) {
+                rules().addLoot(loot, rules().npcValueLoot().roll(profile, raid.destination, region, gunner.getRandom()));
+            }
             var direct = event.getSource().getDirectEntity();
             raid.operations.kill(encounter, gunner.blockPosition(), direct instanceof EntityKineticBullet bullet ? bullet.getGunId() : null);
         }

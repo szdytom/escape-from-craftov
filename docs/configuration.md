@@ -43,7 +43,9 @@
 
 ## NPC 价值物
 
-`npc_value_loot` 来自 [NPC 价值池](../tools/npc_value_loot.json)，包含玩家击杀不同身份 NPC 时使用的档位权重和档内物品。物品条目可用 `destinations` 指定适用地图，取值为 `YARD`、`CINDER`、`SNOW`。省略时适用全部地图。设 `npc_only` 为 `true` 可将条目限于玩家击杀 NPC 时的抽取。完整档位、条目与理论统计见[容器与击杀掉落](loot.md#npc-价值池)，武器和弹药掉落见[敌人武器与缴获](enemies.md)。
+`npc_value_loot` 的 `quality.region_bases` 按地图填写 R1 到 R3 的三个基准，NPC 和陶罐共用。NPC 的中心由出生地基准乘 `npc_factors` 得出。雇佣兵使用 `mercenary_center`。陶罐使用 `plain_pot_factor` 或 `decorated_pot_factor`。`npc_width` 和 `pot_width` 分别控制两类掉落抽档的高斯宽度。旧玩法包省略 `quality` 时使用内置参数。 [默认参数](../tools/npc_value_loot.json)
+
+`pools` 配置各档内的物品。条目可用 `destinations` 指定适用地图，取值为 `YARD`、`CINDER`、`SNOW`。省略时适用全部地图。设 `npc_only` 为 `true` 可将条目限于玩家击杀 NPC 时的抽取。 [档位、条目和理论统计](loot.md#npc-价值池) · [武器和弹药掉落](enemies.md)
 
 ## 食品与木桶
 

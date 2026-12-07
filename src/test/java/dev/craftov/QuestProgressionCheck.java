@@ -19,6 +19,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import net.minecraft.SharedConstants;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -55,6 +56,7 @@ public final class QuestProgressionCheck {
         checkShootingTraining();
         checkSpreadAndDefenseTraining();
         checkBulletResistance();
+        checkValueLootQuality();
         checkChorusFruitDrops();
         checkPotLoot();
         checkMusicLoot();
@@ -750,7 +752,7 @@ public final class QuestProgressionCheck {
         }
     }
 
-    private static NpcValueLoot vanillaValueLoot(JsonObject config) {
+    private static NpcValueLoot vanillaValueLoot(JsonObject config) throws IOException {
         // Substitute vanilla items for rewards whose mods are unavailable in this check.
         for (var tier : config.getAsJsonObject("pools").asMap().values()) {
             for (var value : tier.getAsJsonArray()) {
@@ -760,7 +762,54 @@ public final class QuestProgressionCheck {
                 entry.addProperty("id", "minecraft:paper");
             }
         }
-        return NpcValueLoot.load(config);
+        return NpcValueLoot.load(config, true);
+    }
+
+    private static void checkValueLootQuality() throws IOException {
+        var config = readResource("craftov/npc_value_loot.json");
+        var quality = vanillaValueLoot(config).quality();
+        var patrol = NpcValueLoot.Profile.PATROL;
+        var lookout = NpcValueLoot.Profile.LOOKOUT;
+        var mercenary = NpcValueLoot.Profile.MERCENARY;
+        require(quality.npcCenter(patrol, RaidDestination.YARD, 1) < quality.npcCenter(patrol, RaidDestination.CINDER, 0)
+                        && quality.npcCenter(patrol, RaidDestination.CINDER, 0) < quality.npcCenter(patrol, RaidDestination.YARD, 2)
+                        && quality.npcCenter(patrol, RaidDestination.CINDER, 1) < quality.npcCenter(patrol, RaidDestination.SNOW, 0)
+                        && quality.npcCenter(patrol, RaidDestination.SNOW, 0) < quality.npcCenter(patrol, RaidDestination.CINDER, 2),
+                "Later maps must overlap the deep regions of earlier maps");
+        require(quality.npcCenter(patrol, RaidDestination.CINDER, 1) == 2.10
+                        && Math.abs(quality.npcCenter(lookout, RaidDestination.CINDER, 1) - 2.10 * 0.73) < 1e-9
+                        && quality.potCenter(RaidDestination.CINDER, 1, true) == 2.10
+                        && Math.abs(quality.potCenter(RaidDestination.CINDER, 1, false) - 2.10 * 0.20) < 1e-9
+                        && quality.potWidth() > quality.npcWidth(),
+                "NPCs and pots must use the same region bases with their own factors and widths");
+        require(quality.npcCenter(mercenary, RaidDestination.YARD, 0) == 2.45
+                        && quality.npcCenter(mercenary, RaidDestination.CINDER, 2) == 2.45,
+                "Mercenary value loot must have a fixed center");
+
+        var random = RandomSource.create(173095);
+        int jackpots = 0;
+        for (int draw = 0; draw < 20_000; draw++) {
+            if (NpcValueLoot.rollTier(2.45, quality.npcWidth(), random) == NpcValueLoot.Tier.JACKPOT) jackpots++;
+        }
+        require(jackpots >= 760 && jackpots <= 940, "Unexpected Gaussian jackpot rate for mercenaries: " + jackpots);
+
+        config.remove("quality");
+        var legacy = NpcValueLoot.load(config, false);
+        require(legacy.quality().equals(quality) && legacy.roll(patrol, RaidDestination.YARD, 0, random).isEmpty()
+                        && !RaidPots.roll(legacy, RaidDestination.YARD, 0, true, random).isEmpty(),
+                "Legacy packs without tuning or NPC rewards must still load the bundled quality settings for pots");
+
+        var profile = new RaidConfig.Enemy(RaidConfig.Threat.WARDEN, "Test gunner", 26, 2,
+                List.of(new RaidConfig.Crossbow(1)), 1);
+        for (var duty : RaidEncounters.Duty.values()) {
+            var encounter = new RaidEncounters.Encounter(profile, YardGunner.Faction.SECURITY,
+                    BlockPos.ZERO, List.of(), 0, 0, 0, BlockPos.ZERO, duty, null, null);
+            int expected = duty == RaidEncounters.Duty.FURNACE_WARDEN || duty == RaidEncounters.Duty.SNOW_COMMANDER ? 2 : 1;
+            require(encounter.valueLootRolls() == expected, "Unexpected number of value loot draws for " + duty);
+        }
+        var support = new RaidEncounters.Encounter(profile, YardGunner.Faction.SECURITY, BlockPos.ZERO,
+                List.of(), 0, 0, 0, BlockPos.ZERO, RaidEncounters.Duty.REGULAR, null, null, null, null, true);
+        require(support.valueLootRolls() == 2, "The designated armory support gunner must draw twice");
     }
 
     private static void checkChorusFruitDrops() throws IOException {
@@ -778,7 +827,7 @@ public final class QuestProgressionCheck {
             var random = RandomSource.create(53172);
             int fruitDrops = 0;
             for (int draw = 0; draw < 512; draw++) {
-                var stack = loot.roll(NpcValueLoot.Profile.FURNACE_WARDEN, destination, random);
+                var stack = loot.roll(NpcValueLoot.Profile.FURNACE_WARDEN, destination, 2, random);
                 if (stack.is(Items.CHORUS_FRUIT)) {
                     require(stack.getCount() == 2, "A chorus fruit reward must contain two fruit");
                     fruitDrops++;
