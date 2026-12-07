@@ -69,7 +69,7 @@ public final class Ornaments {
         BLAST("blast", 20, 30, 50),
         GUN_CARE("gun_care", 15, 25, 35),
         RELOAD("reload", 10, 20, 35),
-        EXECUTION("execution", 8, 12, 16),
+        EXECUTION("execution", 15, 30, 40),
         EXPERIENCE("experience", 15, 25, 35),
         POISON("poison", 30, 50, 70),
         BULLET_SPEED("bullet_speed", 10, 20, 30),

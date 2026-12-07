@@ -21,9 +21,9 @@ final class OrnamentCheck {
                     "Wrong potion drinking time at tier " + tier);
         }
         require(Ornaments.shortenedDuration(1, 75) == 1, "Shortened item use must take at least one tick");
-        require(Ornaments.belowExecutionThreshold(3.19F, 20, 16)
-                        && !Ornaments.belowExecutionThreshold(3.2F, 20, 16)
-                        && !Ornaments.belowExecutionThreshold(0, 20, 16),
+        require(Ornaments.belowExecutionThreshold(2.99F, 20, 15)
+                        && !Ornaments.belowExecutionThreshold(3F, 20, 15)
+                        && !Ornaments.belowExecutionThreshold(0, 20, 15),
                 "Execution must count living targets strictly below the health threshold");
 
         RandomSource random = RandomSource.create(712L);

@@ -640,7 +640,7 @@
   "item.craftov.ornament_reload": "快速换弹",
   "item.craftov.ornament_reload.effect": "TaCZ 换弹用时 −%s%%",
   "item.craftov.ornament_execution": "处决",
-  "item.craftov.ornament_execution.effect": "行动中一击处决命中前低于 %s%% 生命的目标，队友倒地",
+  "item.craftov.ornament_execution.effect": "一击处决生命低于 %s%% 的目标",
   "item.craftov.ornament_experience": "行动经验",
   "item.craftov.ornament_experience.effect": "击杀时有 %s%% 概率掉落双倍行动经验",
   "item.craftov.ornament_poison": "抗毒",

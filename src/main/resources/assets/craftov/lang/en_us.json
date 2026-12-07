@@ -640,7 +640,7 @@
   "item.craftov.ornament_reload": "Fast Reload",
   "item.craftov.ornament_reload.effect": "−%s%% TaCZ reload time",
   "item.craftov.ornament_execution": "Execution",
-  "item.craftov.ornament_execution.effect": "During a raid, finish targets below %s%% health with one hit. Teammates are downed.",
+  "item.craftov.ornament_execution.effect": "Finish targets below %s%% health with one hit.",
   "item.craftov.ornament_experience": "Raid Experience",
   "item.craftov.ornament_experience.effect": "%s%% chance to drop double raid experience on a kill",
   "item.craftov.ornament_poison": "Poison Resistance",
