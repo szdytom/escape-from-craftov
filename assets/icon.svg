@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1254 1254" width="512" height="512" role="img" aria-labelledby="title description">
+  <title id="title">Escape from Craftov · A2</title>
+  <desc id="description">Three colored sections surround a dark passage with an ivory square at its right-hand exit.</desc>
+  <rect id="background" width="1254" height="1254" fill="#0E1A25"/>
+  <path id="cargo-yard" fill="#789C31" d="M373.4 252.8 627.5 107.1 1060.4 367.7V508.2H920.5V581.2L814.7 600.8 607.7 365.7 453.3 454.3 373.4 408.2Z"/>
+  <path id="cinder-reach" fill="#B94B1E" d="M177.3 370.8 329.7 282.4V431.2L453.4 498.8 582.5 422 389.1 671.1 600.3 848.6 408.6 957.1V1012.7L177.3 869Z"/>
+  <path id="frostfield" fill="#50D6E4" d="M445.7 969.4 526.2 931.8 593.2 912.6 819.2 669.9 921.1 657.3V734.9H1060.5V874.1L625.8 1146.9 445.7 1035.6Z"/>
+  <rect id="exit-marker" x="991" y="561.5" width="122" height="122" fill="#FEF2D9"/>
+</svg>
