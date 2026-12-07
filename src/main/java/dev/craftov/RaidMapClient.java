@@ -33,6 +33,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.material.FogType;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -186,6 +187,10 @@ final class RaidMapClient {
         }
     }
 
+    static List<RaidMapPlayers.Marker> players(Minecraft client) {
+        return available(client) ? players : List.of();
+    }
+
     private static boolean available(Minecraft client) {
         return !map.isEmpty() && client.player != null && client.level != null
                 && RaidDestination.isArena(client.level.dimension());
@@ -267,6 +272,7 @@ final class RaidMapClient {
         if (font.width(hint) > size) hint = MAP_KEY.getTranslatedKeyMessage();
         graphics.drawString(font, font.plainSubstrByWidth(hint.getString(), size), view.left, bottom + 3, MUTED, false);
     }
+
 
     private record MapPoint(int x, int z) {}
 
@@ -416,14 +422,18 @@ final class RaidMapClient {
     }
 
     private static MapPoint playerPoint(Minecraft client, View view, RaidMapPlayers.Marker marker, float partialTick) {
+        var position = playerPosition(client, marker, partialTick);
+        return view.point(position.x, position.z);
+    }
+
+    static Vec3 playerPosition(Minecraft client, RaidMapPlayers.Marker marker, float partialTick) {
         if (!marker.dead() && !marker.downed()) {
             var player = client.level.getPlayerByUUID(marker.player());
             if (player != null && !player.isSpectator()) {
-                var position = player.getPosition(partialTick);
-                return view.point(position.x, position.z);
+                return player.getPosition(partialTick);
             }
         }
-        return view.point(marker.x(), marker.z());
+        return new Vec3(marker.x(), marker.y(), marker.z());
     }
 
     private static Component avatarLabel(Minecraft client, View view, float partialTick, int mouseX, int mouseY) {

@@ -474,7 +474,8 @@ final class RaidServer {
             }
             if (position != null) {
                 markers.add(new RaidMapPlayers.Marker(entry.getKey(), member.name,
-                        position.x, position.z, member.status == Status.DEAD, member.status == Status.DOWNED, downedTicks));
+                        position.x, position.y, position.z,
+                        member.status == Status.DEAD, member.status == Status.DOWNED, downedTicks));
             }
         }
         for (var player : arena.players()) {

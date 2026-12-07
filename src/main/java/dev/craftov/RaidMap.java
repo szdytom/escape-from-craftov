@@ -54,6 +54,8 @@ record RaidMap(byte[] terrain, List<RaidMap.Site> sites, RaidDestination destina
         event.registrar("4").optional()
                 .playToClient(TYPE, CODEC, (map, context) -> RaidMapClient.receive(map))
                 .playToClient(RaidMapPlayers.TYPE, RaidMapPlayers.CODEC, (players, context) -> RaidMapClient.receive(players))
+                .playToClient(RaidMapPlayers.Legacy.TYPE, RaidMapPlayers.Legacy.CODEC,
+                        (legacy, context) -> RaidMapClient.receive(legacy.players()))
                 .playToServer(RaidTotem.Hold.TYPE, RaidTotem.Hold.CODEC, (hold, context) -> {
                     if (context.player() instanceof ServerPlayer player) game.holdTotem(player, hold.held());
                 });

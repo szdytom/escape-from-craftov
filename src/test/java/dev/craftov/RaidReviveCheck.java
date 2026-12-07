@@ -62,13 +62,14 @@ public final class RaidReviveCheck {
         LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
         Bootstrap.bootStrap();
         checkTotemSlots();
-        var casualty = new RaidMapPlayers.Marker(new UUID(0, 3), "Casualty", 10.5, 11.5, false, true, 1700);
-        var graceCasualty = new RaidMapPlayers.Marker(casualty.player(), casualty.name(), 10.5, 11.5, false, true, 0);
-        var dead = new RaidMapPlayers.Marker(new UUID(0, 4), "Eliminated", 12, 13, true, false, 0);
+        var casualty = new RaidMapPlayers.Marker(new UUID(0, 3), "Casualty", 10.5, 58.25, 11.5, false, true, 1700);
+        var graceCasualty = new RaidMapPlayers.Marker(casualty.player(), casualty.name(), 10.5, 58.25, 11.5, false, true, 0);
+        var dead = new RaidMapPlayers.Marker(new UUID(0, 4), "Eliminated", 12, 72, 13, true, false, 0);
         checkPacket(new RaidMapPlayers(List.of(casualty, dead), null, RaidMapPlayers.NO_TOTEM, null));
         checkPacket(new RaidMapPlayers(List.of(casualty), null, 0, new RaidLayout.Point(120, 340)));
         checkPacket(new RaidMapPlayers(List.of(graceCasualty, dead),
                 new RaidMapPlayers.Rescue(casualty.player(), 45, 180), 12, null));
+        checkLegacyPacket(casualty);
         System.out.println("Validated raid revival and totem timing, interruption, eligible slots and HUD packets.");
     }
 
@@ -140,6 +141,42 @@ public final class RaidReviveCheck {
             require(RaidMapPlayers.CODEC.decode(buffer).equals(packet) && !buffer.isReadable(), "Round-trip revival HUD packet");
         } finally {
             buffer.release();
+        }
+    }
+
+    private static void checkLegacyPacket(RaidMapPlayers.Marker marker) {
+        var waypoint = new RaidLayout.Point(120, 340);
+        var rescue = new RaidMapPlayers.Rescue(marker.player(), 45, 180);
+        var packet = new RaidMapPlayers(List.of(marker), rescue, 12, waypoint);
+        var expected = new FriendlyByteBuf(Unpooled.buffer());
+        var actual = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            expected.writeVarInt(1);
+            expected.writeUUID(marker.player());
+            expected.writeUtf(marker.name(), 64);
+            expected.writeDouble(marker.x());
+            expected.writeDouble(marker.z());
+            expected.writeBoolean(marker.dead());
+            expected.writeBoolean(marker.downed());
+            expected.writeVarInt(marker.downedTicks());
+            expected.writeBoolean(true);
+            expected.writeUUID(rescue.target());
+            expected.writeVarInt(rescue.remainingTicks());
+            expected.writeVarInt(rescue.durationTicks());
+            expected.writeByte(packet.totemTicks());
+            expected.writeBoolean(true);
+            expected.writeVarInt(waypoint.x());
+            expected.writeVarInt(waypoint.z());
+            RaidMapPlayers.Legacy.CODEC.encode(actual, new RaidMapPlayers.Legacy(packet));
+            require(actual.equals(expected), "Legacy HUD packet retains its exact wire format");
+            var decoded = RaidMapPlayers.Legacy.CODEC.decode(expected).players();
+            var legacyMarker = new RaidMapPlayers.Marker(marker.player(), marker.name(), marker.x(), Double.NaN,
+                    marker.z(), marker.dead(), marker.downed(), marker.downedTicks());
+            require(decoded.equals(new RaidMapPlayers(List.of(legacyMarker), rescue, 12, waypoint)) && !expected.isReadable(),
+                    "Legacy HUD packets use unknown elevation and retain rescue, totem, and waypoint state");
+        } finally {
+            expected.release();
+            actual.release();
         }
     }
 
