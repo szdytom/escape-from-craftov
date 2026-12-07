@@ -21,6 +21,7 @@ import dev.searchablecrates.LootCrate;
 import dev.searchablecrates.LootBag;
 import dev.searchablecrates.SearchableCrates;
 import dev.tradeui.TradeUi;
+import earth.terrarium.heracles.common.handlers.syncing.QuestSyncer;
 import earth.terrarium.heracles.common.utils.ModUtils;
 import it.unimi.dsi.fastutil.Pair;
 import java.io.IOException;
@@ -241,7 +242,7 @@ final class RaidServer {
             throw new IllegalStateException("This Craftov save predates the rebuilt maps. Create a new Craftov world.");
         }
         team.initializeFunds(config.rules().funds());
-        QuestBook.install(manufacturing);
+        QuestBook.install(manufacturing, team);
         if (!team.basePlaced) {
             ArenaWorld.place(base, config.base().structure(), config.base().origin(), Rotation.NONE,
                     RandomSource.create(1L));
@@ -640,7 +641,7 @@ final class RaidServer {
     }
 
     private boolean registerRecipe(Manufacturing.Recipe recipe) {
-        if (!team.learnedRecipes.add(recipe.id())) return false;
+        if (!recipe.visible(team) || !team.learnedRecipes.add(recipe.id())) return false;
         team.setDirty();
         return true;
     }
@@ -652,7 +653,7 @@ final class RaidServer {
             return false;
         }
         var recipe = manufacturing.bookRecipe(book);
-        if (recipe == null) return false;
+        if (recipe == null || !recipe.visible(team)) return false;
         if (registerRecipe(recipe)) {
             book.shrink(1);
             player.getInventory().setChanged();
@@ -695,6 +696,7 @@ final class RaidServer {
                 key.shrink(1);
                 raid.wardenCacheUnlocked = true;
                 arena.getBlockState(pos).useWithoutItem(arena, player, event.getHitVec());
+                if (team.recordWardenCacheOpened()) syncQuests(player);
                 return;
             }
         }
@@ -2376,7 +2378,7 @@ final class RaidServer {
 
     void syncDatapacks(OnDatapackSyncEvent event) {
         if (team == null || event.getPlayer() != null || event.getPlayerList().getServer() != server) return;
-        QuestBook.install(manufacturing);
+        QuestBook.install(manufacturing, team);
         for (ServerPlayer player : server.getPlayerList().getPlayers()) QuestBook.sync(team, player, false);
     }
 
@@ -2507,7 +2509,10 @@ final class RaidServer {
 
     private void syncQuests(ServerPlayer recipient) {
         reconcileRecipeObjectives(recipient);
-        for (ServerPlayer player : server.getPlayerList().getPlayers()) QuestBook.sync(team, player, true);
+        var players = server.getPlayerList().getPlayers();
+        boolean definitionsChanged = QuestBook.refreshRecipeQuests(manufacturing, team);
+        if (definitionsChanged) QuestSyncer.syncToAll(server, players);
+        for (ServerPlayer player : players) QuestBook.sync(team, player, true, definitionsChanged);
     }
 
     private static List<Carried> takeInventory(ServerPlayer player) {

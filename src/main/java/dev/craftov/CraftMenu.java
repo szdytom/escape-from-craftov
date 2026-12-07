@@ -232,7 +232,7 @@ final class CraftMenu extends AbstractContainerMenu {
         var stock = new CraftMaterials(viewer, warehouse);
         var entries = new ArrayList<CraftView.Entry>();
         for (var recipe : game.manufacturing().recipes()) {
-            if (!stations().contains(recipe.station())) continue;
+            if (!stations().contains(recipe.station()) || !recipe.visible(team)) continue;
             var output = recipe.outputStack();
             if (!output.isEmpty()) entries.add(entry(stock, recipe, output));
         }

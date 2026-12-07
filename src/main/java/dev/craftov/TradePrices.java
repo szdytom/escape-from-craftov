@@ -214,8 +214,7 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
     }
 
     private static TradePrices read(FriendlyByteBuf buffer) {
-        int maxOffers = RaidConfig.VENDOR_STATIONS.size() * RaidConfig.MAX_TRADE_OFFERS + 1;
-        List<RaidConfig.Trade> offers = buffer.readCollection(FriendlyByteBuf.limitValue(ArrayList::new, maxOffers), buf -> {
+        List<RaidConfig.Trade> offers = buffer.readCollection(FriendlyByteBuf.limitValue(ArrayList::new, TradeShop.MAX_OFFERS), buf -> {
             var stack = new RaidConfig.Stack(buf.readEnum(RaidConfig.Kind.class), buf.readResourceLocation(),
                     buf.readVarInt());
             return new RaidConfig.Trade(stack, buf.readVarInt(), buf.readVarInt(), buf.readVarInt(),

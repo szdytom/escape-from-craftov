@@ -312,6 +312,206 @@
       "requires": "cinder_permit"
     },
     {
+      "id": "attachment_grip_vertical_ranger",
+      "station": "GUNSMITH",
+      "seconds_per_batch": 20,
+      "output": {"kind": "ATTACHMENT", "id": "tacz:grip_vertical_ranger", "count": 1},
+      "inputs": [
+        {"kind": "ITEM", "id": "minecraft:iron_ingot", "count": 1},
+        {"kind": "ITEM", "id": "minecraft:copper_ingot", "count": 1},
+        {"kind": "ITEM", "id": "minecraft:leather", "count": 1}
+      ],
+      "source": "ATTACHMENT_ARCHIVES",
+      "requires": "cinder_permit"
+    },
+    {
+      "id": "attachment_sight_okp7",
+      "station": "GUNSMITH",
+      "seconds_per_batch": 20,
+      "output": {"kind": "ATTACHMENT", "id": "tacz:sight_okp7", "count": 1},
+      "inputs": [
+        {"kind": "ITEM", "id": "minecraft:copper_ingot", "count": 1},
+        {"kind": "ITEM", "id": "minecraft:glass", "count": 1},
+        {"kind": "ITEM", "id": "minecraft:redstone", "count": 1}
+      ],
+      "source": "ATTACHMENT_ARCHIVES",
+      "requires": "cinder_permit"
+    },
+    {
+      "id": "attachment_muzzle_brake_cyclone_d2",
+      "station": "GUNSMITH",
+      "seconds_per_batch": 20,
+      "output": {"kind": "ATTACHMENT", "id": "tacz:muzzle_brake_cyclone_d2", "count": 1},
+      "inputs": [
+        {"kind": "ITEM", "id": "minecraft:iron_ingot", "count": 1},
+        {"kind": "ITEM", "id": "minecraft:copper_ingot", "count": 1}
+      ],
+      "source": "ATTACHMENT_ARCHIVES",
+      "requires": "cinder_permit"
+    },
+    {
+      "id": "attachment_sight_552",
+      "station": "GUNSMITH",
+      "seconds_per_batch": 20,
+      "output": {"kind": "ATTACHMENT", "id": "tacz:sight_552", "count": 1},
+      "inputs": [
+        {"kind": "ITEM", "id": "minecraft:copper_ingot", "count": 2},
+        {"kind": "ITEM", "id": "minecraft:glass", "count": 1},
+        {"kind": "ITEM", "id": "minecraft:redstone", "count": 1}
+      ],
+      "source": "ATTACHMENT_ARCHIVES",
+      "requires": "cinder_permit"
+    },
+    {
+      "id": "attachment_extended_mag_1",
+      "station": "GUNSMITH",
+      "seconds_per_batch": 20,
+      "output": {"kind": "ATTACHMENT", "id": "tacz:extended_mag_1", "count": 1},
+      "inputs": [
+        {"kind": "ITEM", "id": "minecraft:iron_ingot", "count": 2},
+        {"kind": "ITEM", "id": "minecraft:copper_ingot", "count": 1}
+      ],
+      "source": "ATTACHMENT_ARCHIVES",
+      "requires": "cinder_permit"
+    },
+    {
+      "id": "attachment_scope_elcan_4x",
+      "station": "GUNSMITH",
+      "seconds_per_batch": 20,
+      "output": {"kind": "ATTACHMENT", "id": "tacz:scope_elcan_4x", "count": 1},
+      "inputs": [
+        {"kind": "ITEM", "id": "minecraft:iron_ingot", "count": 2},
+        {"kind": "ITEM", "id": "minecraft:glass", "count": 1},
+        {"kind": "ITEM", "id": "minecraft:quartz", "count": 2}
+      ],
+      "source": "ATTACHMENT_ARCHIVES",
+      "requires": "cinder_permit"
+    },
+    {
+      "id": "attachment_muzzle_silencer_ptilopsis",
+      "station": "GUNSMITH",
+      "seconds_per_batch": 20,
+      "output": {"kind": "ATTACHMENT", "id": "tacz:muzzle_silencer_ptilopsis", "count": 1},
+      "inputs": [
+        {"kind": "ITEM", "id": "minecraft:iron_ingot", "count": 1},
+        {"kind": "ITEM", "id": "craftov:heat_catalyst", "count": 1},
+        {"kind": "ITEM", "id": "minecraft:leather", "count": 1}
+      ],
+      "source": "ATTACHMENT_ARCHIVES",
+      "requires": "warden_cache_opened"
+    },
+    {
+      "id": "attachment_grip_cobra",
+      "station": "GUNSMITH",
+      "seconds_per_batch": 20,
+      "output": {"kind": "ATTACHMENT", "id": "tacz:grip_cobra", "count": 1},
+      "inputs": [
+        {"kind": "ITEM", "id": "minecraft:copper_ingot", "count": 1},
+        {"kind": "ITEM", "id": "minecraft:leather", "count": 2}
+      ],
+      "source": "ATTACHMENT_ARCHIVES",
+      "requires": "warden_cache_opened"
+    },
+    {
+      "id": "attachment_laser_compact",
+      "station": "GUNSMITH",
+      "seconds_per_batch": 20,
+      "output": {"kind": "ATTACHMENT", "id": "tacz:laser_compact", "count": 1},
+      "inputs": [
+        {"kind": "ITEM", "id": "minecraft:copper_ingot", "count": 2},
+        {"kind": "ITEM", "id": "minecraft:glass", "count": 1},
+        {"kind": "ITEM", "id": "minecraft:glowstone_dust", "count": 1}
+      ],
+      "source": "ATTACHMENT_ARCHIVES",
+      "requires": "warden_cache_opened"
+    },
+    {
+      "id": "attachment_muzzle_choke_sg",
+      "station": "GUNSMITH",
+      "seconds_per_batch": 20,
+      "output": {"kind": "ATTACHMENT", "id": "tacz:muzzle_choke_sg", "count": 1},
+      "inputs": [
+        {"kind": "ITEM", "id": "minecraft:iron_ingot", "count": 1},
+        {"kind": "ITEM", "id": "minecraft:copper_ingot", "count": 1}
+      ],
+      "source": "ATTACHMENT_ARCHIVES",
+      "requires": "warden_cache_opened"
+    },
+    {
+      "id": "attachment_grip_rk0",
+      "station": "GUNSMITH",
+      "seconds_per_batch": 20,
+      "output": {"kind": "ATTACHMENT", "id": "tacz:grip_rk0", "count": 1},
+      "inputs": [
+        {"kind": "ITEM", "id": "minecraft:iron_ingot", "count": 1},
+        {"kind": "ITEM", "id": "minecraft:leather", "count": 1}
+      ],
+      "source": "ATTACHMENT_ARCHIVES",
+      "requires": "cinder_reopened"
+    },
+    {
+      "id": "attachment_muzzle_brake_mastiff_sg",
+      "station": "GUNSMITH",
+      "seconds_per_batch": 20,
+      "output": {"kind": "ATTACHMENT", "id": "tacz:muzzle_brake_mastiff_sg", "count": 1},
+      "inputs": [
+        {"kind": "ITEM", "id": "minecraft:iron_ingot", "count": 1},
+        {"kind": "ITEM", "id": "craftov:refined_alloy", "count": 1}
+      ],
+      "source": "ATTACHMENT_ARCHIVES",
+      "requires": "cinder_reopened"
+    },
+    {
+      "id": "attachment_scope_hamr",
+      "station": "GUNSMITH",
+      "seconds_per_batch": 20,
+      "output": {"kind": "ATTACHMENT", "id": "tacz:scope_hamr", "count": 1},
+      "inputs": [
+        {"kind": "ITEM", "id": "minecraft:gold_ingot", "count": 1},
+        {"kind": "ITEM", "id": "minecraft:glass", "count": 1},
+        {"kind": "ITEM", "id": "minecraft:redstone", "count": 1}
+      ],
+      "source": "ATTACHMENT_ARCHIVES",
+      "requires": "cinder_reopened"
+    },
+    {
+      "id": "attachment_stock_heavy_ctr",
+      "station": "GUNSMITH",
+      "seconds_per_batch": 20,
+      "output": {"kind": "ATTACHMENT", "id": "tacz:stock_heavy_ctr", "count": 1},
+      "inputs": [
+        {"kind": "ITEM", "id": "minecraft:iron_ingot", "count": 1},
+        {"kind": "ITEM", "id": "minecraft:copper_ingot", "count": 1},
+        {"kind": "ITEM", "id": "minecraft:leather", "count": 2}
+      ],
+      "source": "ATTACHMENT_ARCHIVES",
+      "requires": "cinder_reopened"
+    },
+    {
+      "id": "attachment_extended_mag_2",
+      "station": "GUNSMITH",
+      "seconds_per_batch": 20,
+      "output": {"kind": "ATTACHMENT", "id": "tacz:extended_mag_2", "count": 1},
+      "inputs": [
+        {"kind": "ITEM", "id": "minecraft:iron_ingot", "count": 3},
+        {"kind": "ITEM", "id": "craftov:refined_alloy", "count": 1}
+      ],
+      "source": "ATTACHMENT_ARCHIVES",
+      "requires": "cinder_reopened"
+    },
+    {
+      "id": "attachment_muzzle_silencer_sg",
+      "station": "GUNSMITH",
+      "seconds_per_batch": 20,
+      "output": {"kind": "ATTACHMENT", "id": "tacz:muzzle_silencer_sg", "count": 1},
+      "inputs": [
+        {"kind": "ITEM", "id": "minecraft:iron_ingot", "count": 2},
+        {"kind": "ITEM", "id": "craftov:heat_catalyst", "count": 2}
+      ],
+      "source": "ATTACHMENT_ARCHIVES",
+      "requires": "cinder_reopened"
+    },
+    {
       "id": "supply_bread",
       "station": "WORKBENCH",
       "output": {"kind": "ITEM", "id": "minecraft:bread", "count": 2},

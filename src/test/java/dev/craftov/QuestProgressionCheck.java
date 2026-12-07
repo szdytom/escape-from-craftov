@@ -2,6 +2,7 @@ package dev.craftov;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import dev.tradeui.TradeShop;
 import earth.terrarium.heracles.common.utils.ModUtils.QuestStatus;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -41,6 +42,7 @@ public final class QuestProgressionCheck {
         checkTrapTutorial();
         checkCrossbowTntTutorial();
         checkShopUnlocksAndMigration();
+        checkAttachmentOfferMigration();
         checkMobilityTraining();
         checkShootingTraining();
         checkSpreadAndDefenseTraining();
@@ -407,12 +409,24 @@ public final class QuestProgressionCheck {
 
     private static void checkShopUnlocksAndMigration() throws IOException {
         var vendors = readResource("craftov/district_rules.json").getAsJsonObject("vendors");
+        int configuredOffers = vendors.entrySet().stream().mapToInt(entry -> entry.getValue().getAsJsonArray().size()).sum();
+        long bookOffers = readResource("craftov/manufacturing.json").getAsJsonArray("recipes").asList().stream()
+                .map(element -> element.getAsJsonObject()).filter(recipe -> recipe.has("base_price")
+                        && recipe.get("base_price").getAsInt() > 0).count();
+        BaseShop.validateCapacity(configuredOffers, bookOffers);
+        BaseShop.validateCapacity(100, bookOffers);
+        try {
+            BaseShop.validateCapacity(TradeShop.MAX_OFFERS, bookOffers);
+            throw new AssertionError("Configured offers must leave room for the other base shop listings");
+        } catch (IllegalArgumentException expected) {
+            require(expected.getMessage().contains("Trade UI limit"), "Shop capacity error must identify the limit");
+        }
         var gated = vendors.entrySet().stream().flatMap(entry -> entry.getValue().getAsJsonArray().asList().stream())
                 .map(entry -> trade(entry.getAsJsonObject())).filter(offer -> offer.gate().quest != null).toList();
         var frostfield = gated.stream().filter(offer -> offer.gate() == RaidConfig.TradeGate.SNOW_SUPPLY).toList();
-        require(frostfield.size() == 3 && gated.size() == 27
-                        && gated.stream().map(offer -> offer.gate().quest).distinct().count() == 25,
-                "The Frostfield supply order must unlock the three new offers together");
+        require(frostfield.size() == 3 && gated.size() == 31
+                        && gated.stream().map(offer -> offer.gate().quest).distinct().count() == 28,
+                "Frostfield supplies must unlock three offers and all quest-gated offers must be accounted for");
         var leather = offer("armorer", "minecraft:leather");
         require(leather.gate() == RaidConfig.TradeGate.LEATHER && leather.buy() == 780 && leather.sell() == 260
                         && leather.gate().quest.equals("wobbly_stool"),
@@ -434,12 +448,12 @@ public final class QuestProgressionCheck {
         require(TradePrices.Availability.from(freshReloaded).unlocked(longLoad)
                         && TradePrices.Availability.from(freshReloaded).unlocked(leather),
                 "Repair must unlock the potion and the yard leather job must unlock the shelf");
-        for (var offer : gated) {
+        for (var entry : gated.stream().collect(Collectors.groupingBy(offer -> offer.gate().quest)).entrySet()) {
+            var quest = entry.getKey();
             var team = new TeamData();
-            finish(team, Operations.order(offer.gate().quest));
-            var expected = offer.gate() == RaidConfig.TradeGate.SNOW_SUPPLY ? frostfield : List.of(offer);
-            require(gated.stream().filter(TradePrices.Availability.from(team)::unlocked).toList().equals(expected),
-                    "Completing a supply quest must unlock its configured offers for " + offer.stack().id());
+            finish(team, Operations.order(quest));
+            require(gated.stream().filter(TradePrices.Availability.from(team)::unlocked).toList().equals(entry.getValue()),
+                    "Completing a supply quest must unlock its configured offers for " + quest);
         }
 
         var old = new TeamData();
@@ -475,6 +489,40 @@ public final class QuestProgressionCheck {
             require(Operations.complete(legacyReloaded, "wobbly_stool")
                             && TradePrices.Availability.from(legacyReloaded).unlocked(leather),
                     "Legacy saves past the leather job must keep the new shelf without redoing it");
+        }
+    }
+
+    private static void checkAttachmentOfferMigration() throws IOException {
+        var ta31 = offer("armorer", "tacz:scope_acog_ta31");
+        var shotgunMag = offer("armorer", "tacz:shotgun_extended_mag_1");
+        var lightMag = offer("armorer", "tacz:light_extended_mag_2");
+        var knight = offer("armorer", "tacz:muzzle_silencer_knight_qd");
+        require(ta31.gate() == RaidConfig.TradeGate.KILN_SUPPLIES
+                        && shotgunMag.gate() == RaidConfig.TradeGate.SENTRY_SALVAGE
+                        && lightMag.gate() == RaidConfig.TradeGate.SENTRY_SALVAGE
+                        && knight.gate() == RaidConfig.TradeGate.SENTRY_BYPASS,
+                "Each attachment must be assigned to its own supply quest");
+
+        var team = new TeamData();
+        finishWithPrerequisites(team, Operations.order(Operations.SNOW_SUPPLY));
+        team.funds = 12_345;
+        team.objective(null, "kiln_quartz", 3);
+        team.objective(null, "kiln_glowstone", 2);
+        team.objective(null, "sentry_bypass_trial", 1);
+        for (int clocks : List.of(0, 2, 3)) {
+            team.objective(null, "sentry_salvage", clocks);
+            var saved = team.save(new CompoundTag(), RegistryAccess.EMPTY);
+            var legacy = saved.copy();
+            legacy.remove("legacyVendorTier");
+            for (var tag : List.of(saved, legacy)) {
+                var reloaded = TeamData.load(tag, RegistryAccess.EMPTY);
+                var stock = TradePrices.Availability.from(reloaded);
+                require(stock.unlocked(ta31) && stock.unlocked(knight)
+                                && stock.unlocked(shotgunMag) == (clocks == 3) && stock.unlocked(lightMag) == (clocks == 3),
+                        "Saved quest progress must open exactly the earned attachment offers");
+                require(reloaded.objective(null, "sentry_salvage") == clocks && reloaded.funds == team.funds,
+                        "Opening earned attachment offers must preserve prior payments and clock turn-ins");
+            }
         }
     }
 

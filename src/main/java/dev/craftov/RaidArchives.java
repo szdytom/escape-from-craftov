@@ -58,11 +58,18 @@ final class RaidArchives {
     }
 
     static List<Placement> rollCinder(List<Candidate> candidates, Random random) {
+        return rollCinder(candidates, random, false);
+    }
+
+    static List<Placement> rollCinder(List<Candidate> candidates, Random random, boolean needsArchive) {
         if (candidates.isEmpty()) return List.of();
         double chance = (double) CINDER_EXPECTED_CRATES / candidates.size();
         var placements = new ArrayList<Placement>();
         for (var candidate : candidates) {
             if (random.nextDouble() < chance) placements.add(new Placement(candidate, Disk.NONE));
+        }
+        if (needsArchive && placements.isEmpty()) {
+            placements.add(new Placement(candidates.get(random.nextInt(candidates.size())), Disk.NONE));
         }
         return List.copyOf(placements);
     }
@@ -111,6 +118,11 @@ final class RaidArchives {
             case SNOW -> 70;
         };
         if (crateCount == 0 || recipes.isEmpty() || random.nextInt(100) >= chance) return null;
+        return pickRecipe(crateCount, recipes, random);
+    }
+
+    static RecipePlacement pickRecipe(int crateCount, List<Manufacturing.Recipe> recipes, Random random) {
+        if (crateCount == 0 || recipes.isEmpty()) return null;
         int slot = random.nextInt(crateCount);
         var recipe = recipes.get(recipes.size() == 1 ? 0 : random.nextInt(recipes.size()));
         return new RecipePlacement(slot, recipe);
@@ -120,9 +132,13 @@ final class RaidArchives {
                                 List<Manufacturing.Recipe> archiveRecipes) {
         var random = new Random(seed ^ 0x4152434849564553L);
         var recipeRandom = new Random(seed ^ 0x2614cbcc5a8d4a79L);
+        var attachmentRandom = new Random(seed ^ 0x17be5847cf0b44b7L);
+        var attachmentRecipes = archiveRecipes.stream()
+                .filter(recipe -> recipe.source() == Manufacturing.Source.ATTACHMENT_ARCHIVES).toList();
         var placements = switch (destination) {
             case YARD -> rollYard(candidates, random);
-            case CINDER -> stockCinderDisks(rollCinder(candidates, random), new Random(seed ^ 0x6c1922c454ae69b9L));
+            case CINDER -> stockCinderDisks(rollCinder(candidates, random, !attachmentRecipes.isEmpty()),
+                    new Random(seed ^ 0x6c1922c454ae69b9L));
             case SNOW -> rollSnow(candidates, random);
         };
         var table = switch (destination) {
@@ -130,7 +146,10 @@ final class RaidArchives {
             case CINDER -> CINDER_TABLE;
             case SNOW -> SNOW_TABLE;
         };
-        var recipe = rollRecipe(destination, placements.size(), archiveRecipes, recipeRandom);
+        var ordinaryRecipes = archiveRecipes.stream()
+                .filter(recipe -> recipe.source() == Manufacturing.Source.ARCHIVES).toList();
+        var recipe = rollRecipe(destination, placements.size(), ordinaryRecipes, recipeRandom);
+        var attachment = pickRecipe(placements.size(), attachmentRecipes, attachmentRandom);
         for (int index = 0; index < placements.size(); index++) {
             var placement = placements.get(index);
             var candidate = placement.candidate();
@@ -154,10 +173,14 @@ final class RaidArchives {
                 case NONE -> { }
             }
             Collections.shuffle(loot, random);
-            if (recipe != null && index == recipe.slot()) {
-                if (loot.size() >= LootCrate.CAPACITY) loot.subList(LootCrate.CAPACITY - 1, loot.size()).clear();
-                loot.add(recipeRandom.nextInt(loot.size() + 1), recipe.recipe().book());
+            boolean ordinaryBook = recipe != null && index == recipe.slot();
+            boolean attachmentBook = attachment != null && index == attachment.slot();
+            int ordinaryLootLimit = LootCrate.CAPACITY - (ordinaryBook ? 1 : 0) - (attachmentBook ? 1 : 0);
+            if ((ordinaryBook || attachmentBook) && loot.size() > ordinaryLootLimit) {
+                loot.subList(ordinaryLootLimit, loot.size()).clear();
             }
+            if (ordinaryBook) loot.add(recipeRandom.nextInt(loot.size() + 1), recipe.recipe().book());
+            if (attachmentBook) loot.add(attachmentRandom.nextInt(loot.size() + 1), attachment.recipe().book());
             crate.setLoot(loot, null);
         }
         return placements.stream().map(placement -> placement.candidate().pos()).toList();

@@ -41,6 +41,7 @@ final class Operations {
     static final String CROSSBOW_TNT = "crossbow_tnt";
     static final String CINDER_SUPPLY_ORDER = "side_room_order";
     static final String CINDER_BRIDGE_SENTRIES = "west_river_sentries";
+    static final String KILN_SUPPLIES = "kiln_supplies";
     static final String SENTRY_SALVAGE = "sentry_salvage";
     static final String SENTRY_BLAST = "sentry_blast";
     static final String SENTRY_BYPASS = "sentry_bypass_trial";
@@ -195,9 +196,9 @@ final class Operations {
                 cost("sample_magma", 1, Items.MAGMA_CREAM));
         cinderSide("citadel_supplier", 168, 0, Items.IRON_DOOR, List.of("display_samples"), 0, List.of(),
                 field(RaidDestination.CINDER, CINDER_SUPPLY_ORDER, Items.PAPER));
-        cinderSide("kiln_supplies", 0, 76, Items.QUARTZ, List.of(), 3000, List.of(),
+        cinderSide(KILN_SUPPLIES, 0, 76, Items.QUARTZ, List.of(), 3000, List.of(),
                 cost("kiln_quartz", 3, Items.QUARTZ), cost("kiln_glowstone", 2, Items.GLOWSTONE_DUST));
-        cinderSide("river_watch", 56, 76, Items.CROSSBOW, List.of("kiln_supplies"), 0, List.of(),
+        cinderSide("river_watch", 56, 76, Items.CROSSBOW, List.of(KILN_SUPPLIES), 0, List.of(),
                 field(RaidDestination.CINDER, CINDER_BRIDGE_SENTRIES, 2, Items.CROSSBOW));
         cinderSide("slow_clock", 112, 76, Items.CLOCK, List.of("river_watch"), 3000, supplies(vanilla("clock", 1)),
                 field(RaidDestination.CINDER, "belfry_clock", Items.CLOCK));

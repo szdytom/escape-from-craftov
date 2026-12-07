@@ -65,7 +65,7 @@ public final class QuestBook {
         }).playToClient(Update.TYPE, Update.CODEC, (update, context) -> QuestBookClient.update(update));
     }
 
-    static void install(Manufacturing manufacturing) {
+    static void install(Manufacturing manufacturing, TeamData team) {
         boolean wasEmpty = QuestHandler.quests().isEmpty();
         for (String group : Operations.GROUPS) {
             var groupOrders = Operations.orders().stream().filter(order -> order.group().equals(group)).toList();
@@ -73,7 +73,7 @@ public final class QuestBook {
             int maxY = groupOrders.stream().mapToInt(Operations.Order::y).max().orElse(0);
             for (var order : groupOrders) QuestHandler.quests().put(order.questId(), create(order, maxX, maxY));
         }
-        installRecipeQuests(manufacturing);
+        installRecipeQuests(manufacturing, team);
         var groups = QuestHandler.groups();
         var order = QuestHandler.groupsOrder();
         if (wasEmpty) {
@@ -84,22 +84,39 @@ public final class QuestBook {
         prioritizeGroups(order);
     }
 
-    private static void installRecipeQuests(Manufacturing manufacturing) {
+    static boolean refreshRecipeQuests(Manufacturing manufacturing, TeamData team) {
+        boolean changed = manufacturing.recipes().stream().anyMatch(recipe -> recipe.tracked() && recipe.visible(team)
+                && !QuestHandler.quests().containsKey(RECIPE_PREFIX + recipe.id()));
+        if (changed) installRecipeQuests(manufacturing, team);
+        return changed;
+    }
+
+    private static void installRecipeQuests(Manufacturing manufacturing, TeamData team) {
         QuestHandler.quests().keySet().removeIf(QuestBook::isRecipeQuest);
         var grouped = new EnumMap<Manufacturing.Station, List<Manufacturing.Recipe>>(Manufacturing.Station.class);
         for (var recipe : manufacturing.recipes()) {
-            if (recipe.tracked()) grouped.computeIfAbsent(recipe.station(), ignored -> new ArrayList<>()).add(recipe);
+            if (recipe.tracked() && recipe.visible(team)) {
+                grouped.computeIfAbsent(recipe.station(), ignored -> new ArrayList<>()).add(recipe);
+            }
         }
         int rows = grouped.values().stream().mapToInt(list -> Math.ceilDiv(list.size(), 6)).sum();
         int row = 0;
         for (var recipes : grouped.values()) {
             for (int i = 0; i < recipes.size(); i++) {
                 var recipe = recipes.get(i);
+                boolean archiveAttachment = recipe.source() == Manufacturing.Source.ATTACHMENT_ARCHIVES;
                 var quest = recipeQuest((i % 6 - 5) * 48 - ODYSSEY_VIEW_PADDING,
-                        (row + i / 6 - rows + 1) * 48 - ODYSSEY_VIEW_PADDING);
+                        (row + i / 6 - rows + 1) * 48 - ODYSSEY_VIEW_PADDING,
+                        archiveAttachment ? Manufacturing.FIND_RECIPE_IN_ARCHIVES : REGISTERED);
                 var display = quest.display();
                 display.setTitle(recipe.output().displayName());
                 display.setIcon(new ItemQuestIcon(new ItemValue(recipe.outputStack().copyWithCount(1))));
+                if (archiveAttachment) {
+                    display.setSubtitle(CommonComponents.EMPTY);
+                    display.setDescription(List.of(Component.Serializer.toJson(recipe.source().hint(), RegistryAccess.EMPTY)));
+                    QuestHandler.quests().put(RECIPE_PREFIX + recipe.id(), quest);
+                    continue;
+                }
                 display.setSubtitle(recipe.station().title());
                 var description = new ArrayList<String>();
                 description.add(Component.Serializer.toJson(recipe.source().hint(), RegistryAccess.EMPTY));
@@ -129,10 +146,10 @@ public final class QuestBook {
         }
     }
 
-    private static Quest recipeQuest(int x, int y) {
+    private static Quest recipeQuest(int x, int y, String objective) {
         var display = QuestDisplay.createDefault(new GroupDisplay(Operations.RECIPES, new Vector2i(x, y)));
         display.setIcon(new ItemQuestIcon(Items.KNOWLEDGE_BOOK));
-        var task = new Task(REGISTERED, 1, Items.KNOWLEDGE_BOOK, false);
+        var task = new Task(objective, 1, Items.KNOWLEDGE_BOOK, false);
         return new Quest(display, QuestSettings.createDefault(), Set.of(), Map.of(task.id(), task), Map.of());
     }
 
@@ -222,7 +239,7 @@ public final class QuestBook {
     }
 
     public static Quest definition(String questId) {
-        if (isRecipeQuest(questId)) return recipeQuest(0, 0);
+        if (isRecipeQuest(questId)) return recipeQuest(0, 0, REGISTERED);
         var order = Operations.byQuestId(questId);
         return order == null ? null : create(order, 0, 0);
     }
@@ -248,6 +265,10 @@ public final class QuestBook {
     }
 
     static void sync(TeamData team, ServerPlayer player, boolean notify) {
+        sync(team, player, notify, false);
+    }
+
+    static void sync(TeamData team, ServerPlayer player, boolean notify, boolean definitionsChanged) {
         var progresses = QuestProgressHandler.getProgress(player.server, player.getUUID());
         List<String> updates = new ArrayList<>();
         List<String> completed = new ArrayList<>();
@@ -269,7 +290,7 @@ public final class QuestBook {
             if (syncQuest(progresses, id, quest, complete, task -> complete ? 1 : 0)) updates.add(id);
         });
         progresses.completableQuests().updateCompleteQuests(progresses);
-        if (!notify || updates.isEmpty()) return;
+        if (!notify || updates.isEmpty() && !definitionsChanged) return;
         var taskData = new CompoundTag();
         for (String id : updates) taskData.put(id, progresses.getProgress(id).save());
         var statuses = new CompoundTag();

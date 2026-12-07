@@ -34,6 +34,8 @@ final class Manufacturing {
     static final int FUEL_BATCHES = 20;
     static final int BREWING_PRICE = 5;
     static final String STARTER = "ammo_9mm";
+    static final String WARDEN_CACHE_OPENED = "warden_cache_opened";
+    static final String FIND_RECIPE_IN_ARCHIVES = "find_recipe_in_archives";
     static final RaidConfig.Stack FUEL = item("blaze_powder", 1);
     private final Map<String, Recipe> recipes;
     private final Map<Station, BlockPos> stations;
@@ -71,7 +73,7 @@ final class Manufacturing {
     }
 
     enum Source {
-        BASIC(null), REWARD(null), BASE(null), ARCHIVES(null),
+        BASIC(null), REWARD(null), BASE(null), ARCHIVES(null), ATTACHMENT_ARCHIVES(null),
         SERVICE_ROW(RaidDestination.YARD), MOTOR_POOL(RaidDestination.YARD), ALLOTMENTS(RaidDestination.YARD),
         DISTRIBUTION(RaidDestination.YARD), RAIL_TERMINAL(RaidDestination.YARD), TANK_FARM(RaidDestination.YARD),
         SECURITY_YARD(RaidDestination.YARD), UTILITIES(RaidDestination.YARD), ARMORY(RaidDestination.YARD),
@@ -89,6 +91,7 @@ final class Manufacturing {
             String key = name().toLowerCase(Locale.ROOT);
             return switch (this) {
                 case BASIC, REWARD, BASE, ARCHIVES -> Component.translatable("manufacturing.craftov.source." + key);
+                case ATTACHMENT_ARCHIVES -> QuestBook.objective(FIND_RECIPE_IN_ARCHIVES);
                 case ASH_KILNS, MAGMA_FOUNDRY, QUARTZ_WORKS, OBSIDIAN_DOCKS, IRON_REDOUBT ->
                         Component.translatable("map.craftov.site." + key);
                 case MOTOR_POOL, TANK_FARM, UTILITIES -> Component.translatable("manufacturing.craftov.source.northern",
@@ -127,6 +130,10 @@ final class Manufacturing {
 
         boolean learned(TeamData team) {
             return tracked() ? team.learnedRecipes.contains(id) : available(team);
+        }
+
+        boolean visible(TeamData team) {
+            return source != Source.ATTACHMENT_ARCHIVES || available(team);
         }
 
         boolean available(TeamData team) {
@@ -241,7 +248,7 @@ final class Manufacturing {
     }
 
     private static void validateRequirement(String requires) {
-        if (requires != null && Operations.order(requires) == null) {
+        if (requires != null && !WARDEN_CACHE_OPENED.equals(requires) && Operations.order(requires) == null) {
             throw new IllegalArgumentException("Unknown manufacturing milestone " + requires);
         }
     }
@@ -255,6 +262,7 @@ final class Manufacturing {
     }
 
     static boolean available(TeamData team, String requirement) {
+        if (WARDEN_CACHE_OPENED.equals(requirement)) return team.openedWardenCache();
         return requirement == null || Operations.CINDER.equals(requirement) && team.cinderUnlocked
                 || Operations.complete(team, requirement);
     }

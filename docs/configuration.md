@@ -24,6 +24,7 @@
 - `raid_exhaustion_per_minute`：每分钟行动时间额外累积的原版消耗值（exhaustion），默认 `4.0`；设为 `0` 可关闭基础消耗。
 - `starter`、`repeat_starter`：分别指定队伍首次货运园区撤离前后的安全屋补给。
 - `loot`：每个地区的默认掉落；`variants` 可按箱子方块 ID 覆盖。
+- `vendors` 配置基地商店货品。Trade UI 的 256 项总容量包含军械商、军需商、可购买配方、铁料兑换、鱼竿和饰品抽取。
 - `sell`、`attachment_sell`、`gun_sell`、`ammo_sell`、`potion_sell`：按 ID 设置回收价。
 - 铁粒、铁锭和铁块的基地兑换单价固定为 100、900 和 8,100，优先于数据包中的商店和回收报价。
 - 可选的 `gun_max_durability` 按完整 TaCZ 枪械 ID 覆盖满耐久，取值为 2 至 1,000,000 的整数。例如 `"gun_max_durability": {"tacz:glock_17": 800}` 将未记录耐久的 Glock 17 的上限设为 800 点。重启后，已记录耐久的枪沿用各自上限，其他枪按配置或枪种默认值计算。
@@ -57,6 +58,16 @@ Core 把食物默认堆叠上限压至 4，曲奇和干海带设为 16，以容�
 构建时从 [tools/manufacturing.json](../tools/manufacturing.json) 生成 `data/craftov/craftov/manufacturing.json`。制造界面按 `station` 分类，`seconds_per_batch` 指定每批耗时，省略或设为 0 即时完成。改动配方 ID 会影响已有队伍的登记记录。
 
 `source` 为 `ARCHIVES` 的配方进入三张地图共用的资料箱配方池。可用 `requires_recipe` 填写前置配方 ID，等队伍登记该配方后再开放获取渠道。
+
+`source` 为 `ATTACHMENT_ARCHIVES` 的配方进入独立的配件配方池。三张地图在行动开始时都从已开放、尚未登记的配件配方中等概率抽一本，随机放入当局的一只资料箱。烬火裂谷若没有抽中任何资料箱位置，就额外选一个候选点放箱。铁弹药盒和进阶迅捷药水配方仍按 `ARCHIVES` 池的概率另抽一本，可以与配件配方同箱。
+
+| `requires` | 配方开放时机 | 配件 |
+|---|---|---|
+| `cinder_permit` | 解锁 M2 | 游骑兵重型握把、OKP-7、气旋 D2、552 全息、重型一级扩容、ELCAN 4x |
+| `warden_cache_opened` | 队伍首次用有效的炉监钥匙打开 M2 堡垒侧室物资箱 | PO-2「白面鸮」、Cobra 握把、小型镭射、扼流器 |
+| `cinder_reopened` | 解锁 M3 | RK-0、獒犬、HAMR、CTR 重型枪托、重型二级扩容、12 号口径消音器 |
+
+钥匙箱开启时立即记录队伍进度。旧档若已提交过侧室供货单，同样视为已打开。新开放的配方从下一局起加入掉落，配方任务只在开放后显示资料箱提示。
 
 自定义基地可以用 `stations.workbench` 指定制造入口相对基地原点的坐标。旧的 `index`、`brewing` 和 `gunsmith` 坐标用于迁移既有基地设施。配方解锁与使用方式见[基地与成长](progression.md#制造)。
 

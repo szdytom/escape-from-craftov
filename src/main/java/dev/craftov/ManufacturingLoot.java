@@ -55,7 +55,7 @@ final class ManufacturingLoot {
     }
 
     static List<Manufacturing.Recipe> archiveRecipes(List<Manufacturing.Recipe> recipes, TeamData team) {
-        return recipes.stream().filter(recipe -> recipe.source() == Source.ARCHIVES)
+        return recipes.stream().filter(recipe -> recipe.source() == Source.ARCHIVES || recipe.source() == Source.ATTACHMENT_ARCHIVES)
                 .filter(recipe -> recipe.available(team) && !recipe.learned(team)).toList();
     }
 

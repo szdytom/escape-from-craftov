@@ -12,7 +12,9 @@ import java.util.Map;
 import java.util.Random;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.item.ItemStack;
@@ -35,6 +37,7 @@ public final class WarehouseCheck {
         cinderArchiveDisks();
         snowArchiveBalance();
         archiveRecipeRolls();
+        attachmentArchiveRecipes();
         System.out.println("Validated slot accounting, migration capacity, archive layouts and recipe rolls.");
     }
 
@@ -227,6 +230,55 @@ public final class WarehouseCheck {
         var output = new RaidConfig.Stack(RaidConfig.Kind.ITEM, ResourceLocation.withDefaultNamespace("paper"), 1);
         return new Manufacturing.Recipe(id, Manufacturing.Station.WORKBENCH, output, List.of(), source,
                 null, requiresRecipe, 0, 0, false, null, 0);
+    }
+
+    private static void attachmentArchiveRecipes() {
+        var output = new RaidConfig.Stack(RaidConfig.Kind.ITEM, ResourceLocation.withDefaultNamespace("paper"), 1);
+        var recipes = List.of(Operations.CINDER, Manufacturing.WARDEN_CACHE_OPENED, Operations.FINAL).stream()
+                .map(requirement -> new Manufacturing.Recipe(requirement, Manufacturing.Station.GUNSMITH, output, List.of(),
+                        Manufacturing.Source.ATTACHMENT_ARCHIVES, requirement, null, 0, 0, false, null, 400)).toList();
+        var team = new TeamData();
+        check(ManufacturingLoot.archiveRecipes(recipes, team).isEmpty() && recipes.stream().noneMatch(recipe -> recipe.visible(team)),
+                "Attachment recipes are hidden and cannot drop before their milestones");
+        team.cinderUnlocked = true;
+        check(ManufacturingLoot.archiveRecipes(recipes, team).equals(recipes.subList(0, 1))
+                        && recipes.getFirst().visible(team) && !recipes.get(1).visible(team),
+                "Opening Cinder reveals only the first set of attachment recipes");
+        check(team.recordWardenCacheOpened() && !team.recordWardenCacheOpened(), "Record the first cache opening once");
+        var reloaded = TeamData.load(team.save(new CompoundTag(), RegistryAccess.EMPTY), RegistryAccess.EMPTY);
+        check(ManufacturingLoot.archiveRecipes(recipes, reloaded).equals(recipes.subList(0, 2)) && recipes.get(1).visible(reloaded),
+                "Cache opening reveals the second set of recipes and survives reloading");
+        var finalOrder = Operations.order(Operations.FINAL);
+        var objective = finalOrder.objectives().getFirst();
+        reloaded.objective(null, objective.id(), objective.target());
+        var all = ManufacturingLoot.archiveRecipes(recipes, reloaded);
+        check(all.equals(recipes) && recipes.getLast().visible(reloaded), "Opening Frostfield reveals the third set");
+        var rolls = new Random(149);
+        var seen = new HashSet<RaidArchives.RecipePlacement>();
+        for (int i = 0; i < 200; i++) {
+            var placement = RaidArchives.pickRecipe(3, all, rolls);
+            check(placement != null, "Each raid with eligible attachments selects a recipe");
+            seen.add(placement);
+        }
+        check(seen.size() == 9, "Every eligible attachment can appear in every archive crate");
+        reloaded.learnedRecipes.addAll(recipes.stream().map(Manufacturing.Recipe::id).toList());
+        check(RaidArchives.pickRecipe(3, ManufacturingLoot.archiveRecipes(recipes, reloaded), rolls) == null,
+                "Registered attachments leave the drop pool");
+
+        var old = new TeamData();
+        old.objective(null, Operations.CINDER_SUPPLY_ORDER, 1);
+        var oldSave = old.save(new CompoundTag(), RegistryAccess.EMPTY);
+        oldSave.remove("wardenCacheOpened");
+        check(recipes.get(1).available(TeamData.load(oldSave, RegistryAccess.EMPTY)),
+                "An old side room supply order counts as evidence of opening the cache");
+        var candidates = java.util.stream.IntStream.range(0, 30)
+                .mapToObj(x -> new RaidArchives.Candidate(new BlockPos(x, 64, 0), RaidLayout.Role.FREIGHT, Rotation.NONE)).toList();
+        var noHits = new Random(42) {
+            @Override public double nextDouble() { return 1; }
+        };
+        check(RaidArchives.rollCinder(candidates, noHits).isEmpty()
+                        && RaidArchives.rollCinder(candidates, noHits, true).size() == 1,
+                "Cinder guarantees an archive when an attachment book needs a slot");
     }
 
     private static int slotCapacity(RaidArchives.Disk disk) {

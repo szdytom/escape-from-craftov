@@ -40,6 +40,7 @@ final class TeamData extends SavedData {
     boolean arenaDirty;
     boolean cinderUnlocked;
     boolean snowExtracted;
+    private boolean wardenCacheOpened;
     final Set<String> learnedRecipes = new LinkedHashSet<>();
     boolean brewingInstalled;
     boolean gunsmithInstalled;
@@ -88,6 +89,18 @@ final class TeamData extends SavedData {
         setDirty();
     }
 
+    boolean openedWardenCache() {
+        // Delivering the side room supply order proves the cache was opened in an older save.
+        return wardenCacheOpened || objective(null, Operations.CINDER_SUPPLY_ORDER) > 0;
+    }
+
+    boolean recordWardenCacheOpened() {
+        if (openedWardenCache()) return false;
+        wardenCacheOpened = true;
+        setDirty();
+        return true;
+    }
+
     void migrateManufacturing() {
         if (craftUiMigrated) return;
         if (cinderUnlocked) {
@@ -130,6 +143,7 @@ final class TeamData extends SavedData {
         state.arenaDirty = root.getBoolean("arenaDirty");
         state.cinderUnlocked = root.getBoolean("cinderUnlocked");
         state.snowExtracted = root.getBoolean("snowExtracted");
+        state.wardenCacheOpened = root.getBoolean("wardenCacheOpened");
         if (state.objective(null, "cinder_freight") > 0
                 && !Operations.complete(state, Operations.CINDER_DISPATCH)) {
             state.objective(null, "cinder_dispatch_record", 1);
@@ -236,6 +250,7 @@ final class TeamData extends SavedData {
         root.putBoolean("arenaDirty", arenaDirty);
         root.putBoolean("cinderUnlocked", cinderUnlocked);
         root.putBoolean("snowExtracted", snowExtracted);
+        root.putBoolean("wardenCacheOpened", openedWardenCache());
         root.putBoolean("snowMetroProgress", true);
         var recipes = new ListTag();
         learnedRecipes.forEach(id -> recipes.add(StringTag.valueOf(id)));

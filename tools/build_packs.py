@@ -1359,6 +1359,10 @@ def build(destination, world_preset=None):
                 trade("GUN", "tacz:g36k", 1, 25000, 8400, gate="G36K"),
                 trade("GUN", "tacz:deagle", 1, 10000, 2800, gate="DESERT_EAGLE_REPLICATION"),
                 trade("ITEM", "minecraft:crossbow", 1, 3800, 1100),
+                trade("ATTACHMENT", "tacz:scope_acog_ta31", 1, 9900, 0, gate="KILN_SUPPLIES"),
+                trade("ATTACHMENT", "tacz:shotgun_extended_mag_1", 1, 3600, 0, gate="SENTRY_SALVAGE"),
+                trade("ATTACHMENT", "tacz:light_extended_mag_2", 1, 5400, 0, gate="SENTRY_SALVAGE"),
+                trade("ATTACHMENT", "tacz:muzzle_silencer_knight_qd", 1, 10800, 0, gate="SENTRY_BYPASS"),
             ],
             "quartermaster": [
                 trade("AMMO", "tacz:9mm", 24, 1800, 35),

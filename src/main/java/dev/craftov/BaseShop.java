@@ -35,8 +35,16 @@ final class BaseShop implements TradeShop {
                 offers.put(Craftov.id("offer/" + index++), offer);
             }
         }
+        validateCapacity(offers.size(), game.manufacturing().recipes().stream().filter(recipe -> recipe.basePrice() > 0).count());
         for (var offer : RaidConfig.CURRENCY_TRADES) {
             offers.put(Craftov.id("iron_exchange/" + offer.stack().id().getPath()), offer);
+        }
+    }
+
+    static void validateCapacity(int configuredOffers, long recipeOffers) {
+        long total = configuredOffers + recipeOffers + RaidConfig.CURRENCY_TRADES.size() + FishingEquipment.STOCK.size() + 1;
+        if (total > MAX_OFFERS) {
+            throw new IllegalArgumentException("Base shop config can show " + total + " offers (Trade UI limit: " + MAX_OFFERS + ")");
         }
     }
 
