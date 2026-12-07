@@ -27,6 +27,8 @@ DEPENDENCY_LABELS = {
     "resourceful_lib": "Resourceful Lib",
     "appleskin": "AppleSkin",
     "curios": "Curios",
+    "health_bars": "Health Bars",
+    "puzzles_lib": "Puzzles Lib",
     "ferritecore": "FerriteCore",
     "lithium": "Lithium",
     "modernfix": "ModernFix",
@@ -45,6 +47,8 @@ UPSTREAM_SHA256 = {
     "resourceful_lib": "5e36f2c69de008dc5795f730c84ab767688f15c810944b585485349a0c911261",
     "appleskin": "38b48dd6231341c9f964ce6e42c57ec866c6cc8f72bec938390a59bafb3922df",
     "curios": "84188457b9ef22e74113f1856fca7ffeb1195445627bfdf976f2e3006f0f3f5b",
+    "health_bars": "379f00d9f64f7460b8dfd497045a60fb2e30a1c70c6746eca62225a75145130b",
+    "puzzles_lib": "cb02de7e1d4a133746ec7b43a64eddc2cb621122cdc49e134a15272f456c31f2",
     "ferritecore": "d87ea28262715ebff45b8a82d493e6b468e7a4521bc021df5d88302196d030a8",
     "lithium": "488f33216030c1cb0baa33e59de3d657d08d5795a6c2080c8c8bbbc133fc8757",
     "modernfix": "a2a6c96a5b56a1ab329a6dab1b1ae84eb73942df394201bb53f3904b061d153a",
@@ -80,6 +84,7 @@ GUIDE_SOURCES = {
 
 RESOURCE_TARGETS = {
     "LICENSE": "LICENSE",
+    "config/healthbars-client.toml": "config/healthbars-client.toml",
     "config/lithium.properties": "config/lithium.properties",
     "config/refinedstorage-common.toml": "config/refinedstorage-common.toml",
     "config/tacz-server.toml": "config/tacz-server.toml",

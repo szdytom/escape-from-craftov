@@ -39,6 +39,7 @@
     "RecipeBookComponentMixin",
     "CuriosKeyMappingMixin",
     "IrisKeyMappingMixin",
+    "HealthBarColorMixin",
     "OptionsKeyMappingMixin",
     "GuiCrosshairMixin",
     "TaczCrosshairMixin",

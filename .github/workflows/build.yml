@@ -73,6 +73,8 @@ jobs:
           resourceful-lib https://cdn.modrinth.com/data/G1hIVOrD/versions/x99nCLTm/resourcefullib-neoforge-1.21-3.0.12.jar
           appleskin https://cdn.modrinth.com/data/EsAfCjCV/versions/uAKA6Laj/appleskin-neoforge-mc1.21-3.0.9.jar
           curios https://maven.theillusivec4.top/top/theillusivec4/curios/curios-neoforge/9.6.1%2B1.21.1/curios-neoforge-9.6.1%2B1.21.1.jar
+          health-bars https://cdn.modrinth.com/data/A3VSiTms/versions/yFF7PsN7/healthbars-v21.1.1-mc1.21.1%2Bneoforge.jar
+          puzzles-lib https://cdn.modrinth.com/data/QAGBst4M/versions/kmN5PWk9/puzzleslib-v21.1.66-mc1.21.1%2Bneoforge.jar
           ferritecore https://cdn.modrinth.com/data/uXXizFIs/versions/x7kQWVju/ferritecore-7.0.3-neoforge.jar
           lithium https://cdn.modrinth.com/data/gvQqBUqZ/versions/DDUrRVCA/lithium-neoforge-0.15.4%2Bmc1.21.1.jar
           modernfix https://cdn.modrinth.com/data/nmDcB62a/versions/bxqTIGhS/modernfix-neoforge-5.28.0%2Bmc1.21.1.jar

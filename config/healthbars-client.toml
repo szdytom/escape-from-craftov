@@ -1,0 +1,8 @@
+gui_rendering = false
+level_rendering = true
+
+[level]
+behind_walls = false
+
+[level.damage_values]
+render_damage_values = true

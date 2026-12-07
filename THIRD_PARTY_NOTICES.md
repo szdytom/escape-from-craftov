@@ -16,6 +16,8 @@ Craftov 自有代码、数据和构建脚本的完整源码在安装包同一 Gi
 | Resourceful Lib 3.0.12 | MIT | [源码标签](https://github.com/Team-Resourceful/ResourcefulLib/tree/v3.0.12) |
 | AppleSkin 3.0.9 | [The Unlicense](third-party/licenses/Unlicense.txt) | [源码标签](https://github.com/squeek502/AppleSkin/tree/v3.0.9) |
 | Curios API 9.6.1+1.21.1 | [LGPL-3.0-or-later](third-party/licenses/LGPL-3.0.txt) | [对应源码](https://maven.theillusivec4.top/top/theillusivec4/curios/curios-neoforge/9.6.1%2B1.21.1/curios-neoforge-9.6.1%2B1.21.1-sources.jar) · [9.6.1 提交及构建脚本](https://github.com/TheIllusiveC4/Curios/tree/b94b02550f8d1a9bf91a798346af2b072352e532) |
+| Health Bars 21.1.1，NeoForge 1.21.1 | 代码采用 [MPL-2.0](third-party/licenses/MPL-2.0.txt)，素材版权见 JAR 内的 `LICENSE-ASSETS.md` | [对应源码及构建脚本](https://github.com/Fuzss/health-bars/tree/b1d6b5d56dfae7cf1f69c8ca612e37b9a866404d) · [官方版本](https://modrinth.com/mod/new-health-bars/version/yFF7PsN7) |
+| Puzzles Lib 21.1.66，NeoForge 1.21.1 | 代码采用 [MPL-2.0](third-party/licenses/MPL-2.0.txt)，素材版权见 JAR 内的 `LICENSE-ASSETS.md` | [对应源码标签](https://github.com/Fuzss/puzzles-lib/tree/v21.1.66-mc1.21.1) · [官方版本](https://modrinth.com/mod/puzzles-lib/version/kmN5PWk9) |
 | FerriteCore 7.0.3 | MIT | [源码标签](https://github.com/malte0811/FerriteCore/tree/build-7.0.3) |
 | Lithium 0.15.4，Minecraft 1.21.1 | [LGPL-3.0-only](third-party/licenses/LGPL-3.0.txt) | [对应源码及构建脚本](https://github.com/CaffeineMC/lithium/releases/tag/mc1.21.1-0.15.4) |
 | ModernFix 5.28.0，Minecraft 1.21.1 | [LGPL-3.0-only](third-party/licenses/LGPL-3.0.txt) | [发布构建](https://github.com/embeddedt/ModernFix/actions/runs/46097463565) · [该构建的源码及构建脚本](https://github.com/embeddedt/ModernFix/tree/fe4d0fd6e704f788627561ce630249ecc7aa5ea8) |

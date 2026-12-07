@@ -16,13 +16,19 @@ version = '0.12.0'
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
 sourceSets {
+    client {
+        runtimeClasspath += sourceSets.main.output
+    }
     deploymentPreview {
         compileClasspath += sourceSets.main.output
     }
 }
+configurations.clientImplementation.extendsFrom(configurations.implementation)
+configurations.clientRuntimeOnly.extendsFrom(configurations.runtimeOnly)
 configurations.deploymentPreviewImplementation.extendsFrom(configurations.implementation, configurations.compileOnly)
 
 def previewServerDir = layout.buildDirectory.dir('deploymentPreview/server')
+def healthBars = 'maven.modrinth:new-health-bars:yFF7PsN7'
 
 repositories {
     mavenCentral()
@@ -44,6 +50,8 @@ repositories {
             includeModule 'maven.modrinth', 'tacz-turrets'
             includeModule 'maven.modrinth', 'geckolib'
             includeModule 'maven.modrinth', 'smartbrainlib'
+            includeModule 'maven.modrinth', 'new-health-bars'
+            includeModule 'maven.modrinth', 'puzzles-lib'
         }
     }
     maven {
@@ -54,6 +62,7 @@ repositories {
 
 neoForge {
     version = '21.1.268'
+    addModdingDependenciesTo(sourceSets.client)
     addModdingDependenciesTo(sourceSets.test)
     addModdingDependenciesTo(sourceSets.deploymentPreview)
     runs {
@@ -61,7 +70,10 @@ neoForge {
             server()
             programArgument '--nogui'
         }
-        client { client() }
+        client {
+            client()
+            sourceSet = sourceSets.client
+        }
         deploymentPreview {
             server()
             gameDirectory.set(previewServerDir)
@@ -91,7 +103,9 @@ neoForge.runs.matching { it.name in ['server', 'deploymentPreview'] }.configureE
 tasks.matching { it.name in ['runClient', 'runServer'] }.configureEach {
     doFirst {
         def configDir = gameDirectory.dir('config').get().asFile
-        ['refinedstorage-common.toml', 'tacz-server.toml'].each { name ->
+        def configs = ['refinedstorage-common.toml', 'tacz-server.toml']
+        if (name == 'runClient') configs.add('healthbars-client.toml')
+        configs.each { name ->
             if (!new File(configDir, name).exists()) {
                 project.copy {
                     from project.file("config/$name")
@@ -108,6 +122,9 @@ dependencies {
     implementation project(':trade-ui')
     implementation project(':craftov-rarity-overrider')
     compileOnly project(':tacz-craftov-suppression')
+    compileOnly healthBars
+    clientRuntimeOnly healthBars
+    clientRuntimeOnly 'maven.modrinth:puzzles-lib:kmN5PWk9'
     implementation 'curse.maven:timeless-and-classics-zero-1028108:9623169'
     implementation 'maven.modrinth:tacz-turrets:iITI0HqJ'
     compileOnly 'maven.modrinth:geckolib:nxAPSFAR'
