@@ -102,6 +102,7 @@ public final class Craftov {
         modBus.addListener(EventPriority.LOWEST, Craftov::setStackSizes);
         LootRaritySelectors.register();
         EnemySupport.register(modBus);
+        GunnerSounds.register(modBus);
         FieldTrader.register(modBus);
         CraftMenu.register(modBus);
         DeploymentMenu.register(modBus);

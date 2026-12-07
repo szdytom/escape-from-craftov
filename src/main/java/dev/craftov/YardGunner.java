@@ -34,6 +34,7 @@ import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
@@ -62,6 +63,7 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BellBlock;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.world.phys.AABB;
@@ -93,6 +95,7 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
     private static final int RIVAL_CHASE_MARGIN = 5;
     private static final int RIVAL_SIGHT = 18;
     private static final int RIVAL_ENGAGEMENT_RANGE = 31;
+    private static final int CONTACT_SOUND_RANGE = 12;
     private static final String BOMBER_AGGRESSOR = "craftov_bomber_aggressor";
     private static final String MERCENARY_AGGRESSOR = "craftov_mercenary_aggressor";
     private static final String BEAR_AGGRESSOR = "craftov_bear_aggressor";
@@ -165,6 +168,7 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
     }
 
     private final GunnerReaction<LivingEntity> reaction = new GunnerReaction<>();
+    private final GunnerContactSounds<Player> contactSounds = new GunnerContactSounds<>();
     private final SimpleContainer inventory = new SimpleContainer(8);
     private GunnerFire automaticFire;
     private GunnerFire.Style firingStyle;
@@ -205,6 +209,19 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
 
     YardGunner(EntityType<? extends PathfinderMob> type, Level level) {
         super(type, level);
+    }
+
+    @Override
+    protected void playStepSound(BlockPos pos, BlockState state) {
+        var sound = state.getSoundType(level(), pos, this);
+        playSound(sound.getStepSound(), sound.getVolume() * 0.22F, sound.getPitch());
+    }
+
+    @Override
+    protected void playCombinationStepSounds(BlockState primary, BlockState secondary, BlockPos primaryPos,
+                                             BlockPos secondaryPos) {
+        playStepSound(primaryPos, primary);
+        playMuffledStepSound(secondary, secondaryPos);
     }
 
     @Override
@@ -603,6 +620,7 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
         if (tactics == null) return;
         if (reloadUntil != 0 && tickCount >= reloadUntil && !isUsingItem()) refillMagazine();
         reaction.forgetExpiredSight(tickCount);
+        contactSounds.forgetExpired(tickCount);
         LivingEntity previous = getTarget();
         LivingEntity candidate = reaction.subject(tickCount);
         if ((tickCount + getId()) % 5 == 0) candidate = seekTarget(candidate);
@@ -619,6 +637,9 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
             Vec3 point = candidate.position();
             boolean rival = candidate instanceof YardGunner || candidate instanceof PolarBear;
             remember(point, rival);
+            if (candidate instanceof Player player) {
+                alertPlayer(player, contactSounds.observe(player, tickCount));
+            }
             double reactionSpeed = bridgePlayer(candidate) ? 2 * tactics.reactionSpeed : tactics.reactionSpeed;
             if (reaction.observe(candidate, point, tickCount, reactionSpeed)) {
                 target = candidate;
@@ -626,6 +647,44 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
             }
         }
         if (previous != target) setTarget(target);
+    }
+
+    private void playContactSound(Holder<SoundEvent> sound, float volume) {
+        var position = getEyePosition();
+        level().playSound(null, position.x, position.y, position.z, sound.value(), SoundSource.HOSTILE, volume, 1.0F);
+    }
+
+    private boolean withinContactSoundRange(Player player) {
+        return distanceToSqr(player) <= CONTACT_SOUND_RANGE * CONTACT_SOUND_RANGE;
+    }
+
+    private void alertPlayer(Player player, GunnerContactSounds.Contact contact) {
+        if (!isSilent() && withinContactSoundRange(player) && contact.voice(tickCount)) {
+            playContactSound(GunnerSounds.alert(duty, faction()), 0.46F);
+        }
+    }
+
+    private boolean prepareContactShot(LivingEntity target, boolean gunReady) {
+        if (isSilent() || !(target instanceof Player player)) return true;
+        var contact = contactSounds.get(player);
+        if (contact == null) return true;
+        alertPlayer(player, contact);
+        boolean expectsRaise = gunReady && withinContactSoundRange(player);
+        if (expectsRaise && contact.raise(tickCount)) playContactSound(GunnerSounds.RAISE_GUN, 0.34F);
+        return contact.canFire(tickCount, expectsRaise);
+    }
+
+    private void firedAt(LivingEntity target) {
+        reaction.fired(tickCount);
+        if (target instanceof Player player) {
+            var contact = contactSounds.get(player);
+            if (contact != null) contact.fired();
+        }
+    }
+
+    private static boolean hasLoadedGun(ItemStack held) {
+        var gun = IGun.getIGunOrNull(held);
+        return gun != null && (gun.hasBulletInBarrel(held) || gun.getCurrentAmmoCount(held) > 0);
     }
 
     private LivingEntity seekTarget(LivingEntity current) {
@@ -1337,7 +1396,7 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
         if (result == ShootResult.SUCCESS) {
             engagement.fired(share, direct);
             automaticFire.fired(time, interval, burst, direct);
-            reaction.fired(tickCount);
+            firedAt(target);
             swing(InteractionHand.MAIN_HAND);
         } else if (result == ShootResult.NEED_BOLT) {
             operator.bolt();
@@ -1592,6 +1651,7 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
             getLookControl().setLookAt(volleyTarget, 32, 35);
             long now = GunTime.nowMillis();
             if (now < nextRound) return;
+            if (!prepareContactShot(volleyTarget, hasLoadedGun(getMainHandItem()))) return;
 
             Vec3 direction;
             if (getRandom().nextFloat() < BridgeSuppressionAim.directShotChance(distanceTo(volleyTarget))) {
@@ -1618,7 +1678,7 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
             float yaw = (float) Math.toDegrees(Math.atan2(direction.z, direction.x)) - 90;
             var result = operator.shoot(() -> pitch, () -> yaw, shotTime - operator.getDataHolder().baseTimestamp);
             if (result == ShootResult.SUCCESS) {
-                reaction.fired(tickCount);
+                firedAt(volleyTarget);
                 swing(InteractionHand.MAIN_HAND);
                 needsReload = true;
                 nextRound = shotTime + interval;
@@ -1905,8 +1965,10 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
                     investigate(new Vec3(point.x, target.getY(), point.z), 1.13);
                 }
             }
-            boolean readyToShoot = aimed && firingRange && !waitingToFire && tickCount >= nextShot
-                    && !(isBomber() && tooClose);
+            boolean canShootHere = firingRange && !waitingToFire && !(isBomber() && tooClose);
+            boolean gunReady = operator != null && canShootHere && hasLoadedGun(held);
+            boolean contactReady = prepareContactShot(target, gunReady);
+            boolean readyToShoot = aimed && canShootHere && tickCount >= nextShot && contactReady;
             boolean startStrafe = canStrafe && strafePath == null && tickCount >= nextStrafe
                     && getNavigation().isDone();
             if (!readyToShoot && !startStrafe && strafePath == null) return;
@@ -1932,7 +1994,7 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
                     if (!holdingPost) repositionForShot(target);
                     return;
                 }
-                reaction.fired(tickCount);
+                firedAt(target);
                 swing(InteractionHand.MAIN_HAND);
                 nextShot = tickCount + tactics.shotInterval;
                 return;
@@ -1951,7 +2013,7 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
             float yawError = (getRandom().nextFloat() - 0.5F) * tactics.spread;
             ShootResult result = operator.shoot(() -> pitch + pitchError, () -> yaw + yawError);
             if (result == ShootResult.SUCCESS) {
-                reaction.fired(tickCount);
+                firedAt(target);
                 swing(InteractionHand.MAIN_HAND);
                 if (++shotsInBurst == tactics.burst) {
                     shotsInBurst = 0;

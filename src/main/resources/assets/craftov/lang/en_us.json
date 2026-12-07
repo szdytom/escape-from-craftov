@@ -1,4 +1,6 @@
 {
+  "subtitles.craftov.gunner_alert": "Gunner grunts",
+  "subtitles.craftov.gunner_raise_gun": "Gunner raises weapon",
   "menu.craftov.gunner_loot": "%s Loot Bag",
   "menu.craftov.sentry_loot": "Sentry Loot Bag",
   "menu.craftov.recovery_loot": "%s Recovery Bag",

@@ -45,6 +45,7 @@ public final class GunnerReactionCheck {
         CrossbowAimCheck.checkAim();
         CrossbowLoadoutCheck.check();
         checkAlert();
+        checkContactSounds();
         require(firstShot(1.0, 0) == 20, "A calm patrol should need 8 ticks to confirm and 12 to aim");
         require(firstShot(1.0, 100) == 15, "Alert should shorten confirmation and aiming");
         require(firstShot(0.85, 0) > 20 && firstShot(1.1, 0) < 20, "Reaction speed should grade first shots");
@@ -61,6 +62,25 @@ public final class GunnerReactionCheck {
         checkAutomaticFire();
         checkWarningShots();
         System.out.println("Validated gunner hearing, footsteps, contact priority, reaction, ammunition loot budgets, suppression aim, automatic fire, warning shots and sentry DPS.");
+    }
+
+    private static void checkContactSounds() {
+        var sounds = new GunnerContactSounds<String>();
+        var contact = sounds.observe("first", 100);
+        require(contact.canFire(100, false), "A distant contact should not delay fire");
+        require(contact.voice(104) && !contact.voice(105), "Closing in before the first shot should cue one grunt");
+        require(!contact.raise(109) && contact.raise(110), "The gun cue should leave room for the grunt");
+        require(!contact.canFire(113, true) && contact.canFire(114, true), "Both cues should precede the first shot");
+        contact.fired();
+
+        var other = sounds.observe("second", 115);
+        require(other.raise(115) && !other.canFire(118, true) && other.canFire(119, true),
+                "A player who entered range without a grunt should hear the gun cue before the shot");
+        sounds.forgetExpired(139);
+        require(sounds.observe("first", 139) == contact && !contact.voice(139) && !contact.raise(139),
+                "Switching targets and reacquiring earlier contact should not repeat the cues");
+        sounds.forgetExpired(179);
+        require(sounds.observe("first", 179).voice(179), "A new encounter after losing sight should cue again");
     }
 
     private static void checkShotHearing() {

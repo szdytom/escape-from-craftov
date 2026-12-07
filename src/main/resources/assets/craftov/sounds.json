@@ -1,0 +1,18 @@
+{
+  "gunner_alert_villager": {
+    "subtitle": "subtitles.craftov.gunner_alert",
+    "sounds": [{"name": "minecraft:mob/villager/idle3", "pitch": 0.975, "stream": true}]
+  },
+  "gunner_alert_pillager": {
+    "subtitle": "subtitles.craftov.gunner_alert",
+    "sounds": [{"name": "minecraft:mob/pillager/idle2", "pitch": 0.962, "stream": true}]
+  },
+  "gunner_alert_vindicator": {
+    "subtitle": "subtitles.craftov.gunner_alert",
+    "sounds": [{"name": "minecraft:mob/vindication_illager/idle3", "pitch": 1.024, "stream": true}]
+  },
+  "gunner_raise_gun": {
+    "subtitle": "subtitles.craftov.gunner_raise_gun",
+    "sounds": [{"name": "minecraft:item/armor/equip_leather4", "stream": true}]
+  }
+}
