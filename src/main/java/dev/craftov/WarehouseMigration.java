@@ -103,6 +103,8 @@ final class WarehouseMigration {
         if (!savedData(level, "craftov_team").getBoolean("baseStorageUpdated")) {
             throw new IOException("Could not persist Craftov warehouse migration completion");
         }
+        // Reading saved data queues a NeoForge directory scan that can still see the journal.
+        IOUtilities.waitUntilIOWorkerComplete();
         Files.deleteIfExists(journal);
         Craftov.LOG.info("Initialized Craftov warehouse with {} 54-slot disks and {} migrated slots",
                 plan.diskIds().size(), countSlots(groups));
