@@ -30,6 +30,7 @@ configurations.deploymentPreviewImplementation.extendsFrom(configurations.implem
 def previewServerDir = layout.buildDirectory.dir('deploymentPreview/server')
 def healthBars = 'maven.modrinth:new-health-bars:yFF7PsN7'
 def lockedInSlots = 'maven.modrinth:locked-in-slots:o5Rv93ng'
+def pickUpNotifier = 'maven.modrinth:pick-up-notifier:5NZounJc'
 def puzzlesLib = 'maven.modrinth:puzzles-lib:kmN5PWk9'
 
 repositories {
@@ -54,6 +55,7 @@ repositories {
             includeModule 'maven.modrinth', 'smartbrainlib'
             includeModule 'maven.modrinth', 'new-health-bars'
             includeModule 'maven.modrinth', 'locked-in-slots'
+            includeModule 'maven.modrinth', 'pick-up-notifier'
             includeModule 'maven.modrinth', 'puzzles-lib'
         }
     }
@@ -107,12 +109,13 @@ tasks.matching { it.name in ['runClient', 'runServer'] }.configureEach {
     doFirst {
         def configDir = gameDirectory.dir('config').get().asFile
         def configs = ['refinedstorage-common.toml', 'tacz-server.toml']
-        if (name == 'runClient') configs.add('healthbars-client.toml')
+        if (name == 'runClient') configs.addAll(['healthbars-client.toml', 'pickupnotifier/pickupnotifier-client.toml'])
         configs.each { name ->
-            if (!new File(configDir, name).exists()) {
+            def destination = new File(configDir, name)
+            if (!destination.exists()) {
                 project.copy {
                     from project.file("config/$name")
-                    into configDir
+                    into destination.parentFile
                 }
             }
         }
@@ -130,6 +133,7 @@ dependencies {
     compileOnly puzzlesLib
     clientRuntimeOnly healthBars
     clientRuntimeOnly lockedInSlots
+    clientRuntimeOnly pickUpNotifier
     clientRuntimeOnly puzzlesLib
     implementation 'curse.maven:timeless-and-classics-zero-1028108:9623169'
     implementation 'maven.modrinth:tacz-turrets:iITI0HqJ'

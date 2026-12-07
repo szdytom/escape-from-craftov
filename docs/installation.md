@@ -10,7 +10,7 @@ Escape from Craftov 需要 **Minecraft Java 版 1.21.1、NeoForge 21.1.268 和 J
 
 在普通启动器中选择 Minecraft 1.21.1 的 NeoForge 21.1.268 配置，把[模组清单](mods.md)中的 JAR 放进该游戏实例的 `mods/`。也可以直接使用完整安装包 `mods/` 内的全部 JAR。
 
-按[整合包配置](#整合包配置)应用随包的 Refined Storage、TaCZ、Health Bars 和 Lithium 设置。
+按[整合包配置](#整合包配置)应用随包的 Refined Storage、TaCZ、Health Bars、Pick Up Notifier 和 Lithium 设置。
 
 按 `E` 打开背包和饰品槽。Curios 的单独快捷键默认未绑定。从旧版升级时，客户端会清除 Curios 原来的 `J` 绑定，以及与 TaCZ 切换射击模式冲突的 `G` 绑定。
 
@@ -48,6 +48,8 @@ Escape from Craftov 需要 **Minecraft Java 版 1.21.1、NeoForge 21.1.268 和 J
 使用随包的 [tacz-server.toml](../config/tacz-server.toml) 将铁弹药盒容量设为两组同口径弹药。已有 TaCZ 配置的实例或专服可将 `[misc]` 下的 `AmmoBoxStackSize` 改为 `2`。
 
 把随包的 `healthbars-client.toml` 放入客户端的 `config/` 目录。包内设置只显示头顶血条和伤害数字，头顶血条受墙体遮挡。血条快捷开关默认未绑定。如果已有同名文件，把随包的设置合并到对应的配置节。[Health Bars 配置](../config/healthbars-client.toml)
+
+把随包的 `pickupnotifier-client.toml` 放入客户端的 `config/pickupnotifier/` 目录，让拾取提示显示在 TaCZ 弹药 HUD 上方。已有同名文件时，将 `[display]` 下的 `offset_y` 设为 `52`。[Pick Up Notifier 配置](../config/pickupnotifier/pickupnotifier-client.toml)
 
 ### 性能配置
 

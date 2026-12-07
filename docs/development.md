@@ -62,6 +62,7 @@ python3 tools/package_release.py --version 0.12.0 \
   --curios local/curios-neoforge-9.6.1+1.21.1.jar \
   --health-bars local/healthbars-v21.1.1-mc1.21.1+neoforge.jar \
   --locked-in-slots local/LockedInSlots-v21.1.0-1.21.1-NeoForge.jar \
+  --pick-up-notifier local/PickUpNotifier-v21.1.1-1.21.1-NeoForge.jar \
   --puzzles-lib local/puzzleslib-v21.1.66-mc1.21.1+neoforge.jar \
   --ferritecore local/ferritecore-7.0.3-neoforge.jar \
   --lithium local/lithium-neoforge-0.15.4+mc1.21.1.jar \

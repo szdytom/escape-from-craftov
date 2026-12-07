@@ -75,6 +75,7 @@ jobs:
           curios https://maven.theillusivec4.top/top/theillusivec4/curios/curios-neoforge/9.6.1%2B1.21.1/curios-neoforge-9.6.1%2B1.21.1.jar
           health-bars https://cdn.modrinth.com/data/A3VSiTms/versions/yFF7PsN7/healthbars-v21.1.1-mc1.21.1%2Bneoforge.jar
           locked-in-slots https://cdn.modrinth.com/data/y2Xn63zs/versions/o5Rv93ng/LockedInSlots-v21.1.0-1.21.1-NeoForge.jar
+          pick-up-notifier https://cdn.modrinth.com/data/ZX66K16c/versions/5NZounJc/PickUpNotifier-v21.1.1-1.21.1-NeoForge.jar
           puzzles-lib https://cdn.modrinth.com/data/QAGBst4M/versions/kmN5PWk9/puzzleslib-v21.1.66-mc1.21.1%2Bneoforge.jar
           ferritecore https://cdn.modrinth.com/data/uXXizFIs/versions/x7kQWVju/ferritecore-7.0.3-neoforge.jar
           lithium https://cdn.modrinth.com/data/gvQqBUqZ/versions/DDUrRVCA/lithium-neoforge-0.15.4%2Bmc1.21.1.jar

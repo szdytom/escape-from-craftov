@@ -1,0 +1,3 @@
+[display]
+# Leave room for the TaCZ ammo HUD below the pickup list.
+offset_y = 52
