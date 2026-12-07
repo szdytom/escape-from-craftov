@@ -86,6 +86,7 @@
       {"kind": "ITEM", "id": "craftov:refined_alloy", "count": 6, "max": 10},
       {"kind": "ITEM", "id": "craftov:27_slot_storage_disk", "count": 1},
       {"kind": "ITEM", "id": "minecraft:golden_carrot", "count": 2},
+      {"kind": "ITEM", "id": "minecraft:totem_of_undying", "count": 1},
       {"kind": "ITEM", "id": "minecraft:chorus_fruit", "count": 2, "destinations": ["CINDER", "SNOW"]},
       {"kind": "ATTACHMENT", "id": "tacz:muzzle_silencer_socom_rc1", "count": 1},
       {"kind": "ATTACHMENT", "id": "tacz:scope_elcan_4x", "count": 1},

@@ -269,6 +269,10 @@ final class ArenaWorld {
         var contents = new ArrayList<ItemStack>();
         for (var supply : guaranteed) rules.addLoot(contents, supply);
         var supplies = manufacturing.forCrate(source, role, crate.getBlockState(), pos);
+        if (prize) {
+            // The armory and fortress main crates always hold one revival totem.
+            contents.add(new ItemStack(Items.TOTEM_OF_UNDYING));
+        }
         if (prize && destination == RaidDestination.YARD) {
             switch (armoryPrize) {
                 case GUNSMITH -> contents.add(Manufacturing.gunsmithTable());
