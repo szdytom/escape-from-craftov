@@ -171,8 +171,15 @@ public final class QuestProgressionCheck {
         require(activeSideIds(team, Operations.SIDE_CINDER, true).isEmpty(), "Cinder jobs opened before deployment");
         team.cinderUnlocked = true;
         require(activeSideIds(team, Operations.SIDE_CINDER, true).equals(Set.of("hot_return", "kiln_supplies",
-                        Operations.SENTRY_SALVAGE, Operations.SENTRY_BLAST)),
-                "Both Cinder roots must open on deployment access alone");
+                        Operations.SENTRY_SALVAGE, Operations.SENTRY_BLAST, Operations.DANCE_WITH_FIRE)),
+                "The Cinder roots and standalone jobs must open on deployment access alone");
+        var dance = Operations.order(Operations.DANCE_WITH_FIRE);
+        var blazeRods = dance.objectives().getFirst();
+        require(dance.sideBranch() && dance.dependencies().isEmpty() && dance.funds() == 2000
+                        && dance.objectives().size() == 1 && blazeRods.target() == 2 && blazeRods.submits()
+                        && blazeRods.cost().test(new ItemStack(Items.BLAZE_ROD))
+                        && !blazeRods.cost().test(new ItemStack(Items.BLAZE_POWDER)),
+                "Dance with Fire must be optional and award 2000 funds for two blaze rods");
         var upper = List.of("hot_return", "dock_manifest", "display_samples", "citadel_supplier");
         var lower = List.of("kiln_supplies", "river_watch", "slow_clock", "catalyst_manual");
         for (var route : List.of(upper, lower)) {
@@ -211,7 +218,7 @@ public final class QuestProgressionCheck {
         team.cinderUnlocked = true;
         finishWithPrerequisites(team, Operations.order("hot_return"));
         require(activeSideIds(team, Operations.SIDE_CINDER, true).equals(Set.of("dock_manifest", "kiln_supplies", ammo.id(),
-                        Operations.SENTRY_SALVAGE, Operations.SENTRY_BLAST)),
+                        Operations.SENTRY_SALVAGE, Operations.SENTRY_BLAST, Operations.DANCE_WITH_FIRE)),
                 "The optional branch must open alongside both backbone jobs");
         team.objective(null, ammoTask.id(), 59);
         require(!Operations.ready(team, firearm, null) && !TradePrices.Availability.from(team).unlocked(ammoOffer),
@@ -229,7 +236,7 @@ public final class QuestProgressionCheck {
         require(TradePrices.Availability.from(reloaded).unlocked(ammoOffer)
                         && TradePrices.Availability.from(reloaded).unlocked(weaponOffer)
                         && activeSideIds(reloaded, Operations.SIDE_CINDER, true).equals(Set.of("dock_manifest", "kiln_supplies",
-                                Operations.SENTRY_SALVAGE, Operations.SENTRY_BLAST)),
+                                Operations.SENTRY_SALVAGE, Operations.SENTRY_BLAST, Operations.DANCE_WITH_FIRE)),
                 "Both unlocks must persist and the two backbone jobs must still be playable");
     }
 
