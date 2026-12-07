@@ -15,16 +15,14 @@ import net.minecraft.world.item.trading.MerchantOffers;
 
 final class TraderStock {
     private static final List<Offer> FIXED_OFFERS = List.of(
-            new Offer(stack(RaidConfig.Kind.ITEM, "minecraft:blaze_rod", 2),
-                    new ItemCost(Items.IRON_INGOT, 1), 100, 1),
+            new Offer(stack(RaidConfig.Kind.ITEM, "minecraft:blaze_powder", 2),
+                    new ItemCost(Items.IRON_INGOT, 1), 100, 10),
             new Offer(stack(RaidConfig.Kind.ATTACHMENT, "tacz:scope_reap_ir", 1),
                     new ItemCost(Items.IRON_INGOT, 30), 5200, 1));
-    private static final Offer ENCHANTED_GOLDEN_APPLE = new Offer(
-            stack(RaidConfig.Kind.ITEM, "minecraft:enchanted_golden_apple", 1),
-            new ItemCost(Items.IRON_INGOT, 24), 3600, 1);
     private static final Offer TOTEM_OF_UNDYING = new Offer(
             stack(RaidConfig.Kind.ITEM, "minecraft:totem_of_undying", 1),
-            new ItemCost(Items.IRON_INGOT, 24), 3600, 1);
+            new ItemCost(Items.IRON_INGOT, 24), 3600, 5);
+    private static final int ENCHANTED_GOLDEN_APPLE_RESALE = 3600;
     private static final List<GunSupply> WEAPONS = List.of(
             gun("hk_mp7a1", 43, 9500, "46x30", 24, 6, 65),
             gun("p90", 46, 10300, "57x28", 24, 6, 65),
@@ -52,7 +50,7 @@ final class TraderStock {
     static MerchantOffers create(RandomSource random) {
         var offers = new MerchantOffers();
         for (var offer : FIXED_OFFERS) offers.add(offer.create());
-        offers.add((random.nextInt(4) == 0 ? TOTEM_OF_UNDYING : ENCHANTED_GOLDEN_APPLE).create());
+        offers.add(TOTEM_OF_UNDYING.create());
 
         var guns = new ArrayList<>(WEAPONS);
         var attachments = new ArrayList<>(ATTACHMENTS);
@@ -96,7 +94,7 @@ final class TraderStock {
         for (var offer : FIXED_OFFERS) {
             if (offer.item.matches(stack)) return offer.resale;
         }
-        if (ENCHANTED_GOLDEN_APPLE.item.matches(stack)) return ENCHANTED_GOLDEN_APPLE.resale;
+        if (stack.is(Items.ENCHANTED_GOLDEN_APPLE)) return ENCHANTED_GOLDEN_APPLE_RESALE;
         if (TOTEM_OF_UNDYING.item.matches(stack)) return TOTEM_OF_UNDYING.resale;
         if (!(stack.getItem() instanceof IGun || stack.getItem() instanceof IAmmo)) return fallback;
         for (var weapon : WEAPONS) {
