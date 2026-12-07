@@ -8,11 +8,13 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.PrimedTnt;
+import net.minecraft.world.entity.projectile.LargeFireball;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 final class RaidExplosives {
     static final String LAUNCHED_TNT = "craftov_launched_tnt";
+    private static final String LAUNCHED_FIREBALL = "craftov_launched_fireball";
     private static final String BOMBER_EXPLOSIVE = "craftov_bomber_explosive";
     private static final String SENTRY_ROCKET = "craftov_sentry_rocket";
     static final float SENTRY_ROCKET_DAMAGE = 14.0F;
@@ -33,6 +35,20 @@ final class RaidExplosives {
         level.playSound(null, shooter.blockPosition(), SoundEvents.CROSSBOW_SHOOT, SoundSource.PLAYERS, 1, 0.75F);
         level.playSound(null, start.x, start.y, start.z, SoundEvents.TNT_PRIMED, SoundSource.BLOCKS, 1, 1);
         return true;
+    }
+
+    static boolean launchFireball(LivingEntity shooter) {
+        var level = shooter.level();
+        var fireball = new LargeFireball(level, shooter, shooter.getLookAngle(), 2);
+        fireball.setPos(shooter.getX(), shooter.getEyeY() - 0.15, shooter.getZ());
+        fireball.getPersistentData().putBoolean(LAUNCHED_FIREBALL, true);
+        if (!level.addFreshEntity(fireball)) return false;
+        level.playSound(null, shooter.blockPosition(), SoundEvents.CROSSBOW_SHOOT, SoundSource.PLAYERS, 1, 0.75F);
+        return true;
+    }
+
+    static boolean isLaunchedFireball(Entity entity) {
+        return entity instanceof LargeFireball && entity.getPersistentData().getBoolean(LAUNCHED_FIREBALL);
     }
 
     static void markBomberExplosive(Entity explosive, YardGunner bomber) {

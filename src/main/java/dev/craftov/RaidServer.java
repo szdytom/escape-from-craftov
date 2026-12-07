@@ -117,6 +117,7 @@ import net.neoforged.neoforge.event.level.ExplosionEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
+import org.jetbrains.annotations.Nullable;
 
 final class RaidServer {
     private static final int BASE_WIDTH = 33;
@@ -244,6 +245,7 @@ final class RaidServer {
             throw new IllegalStateException("This Craftov save predates the rebuilt maps. Create a new Craftov world.");
         }
         team.initializeFunds(config.rules().funds());
+        if (Operations.complete(team, Operations.DANCE_WITH_FIRE)) unlockFireballRecipe(null);
         QuestBook.install(manufacturing, team);
         if (!team.basePlaced) {
             ArenaWorld.place(base, config.base().structure(), config.base().origin(), Rotation.NONE,
@@ -650,6 +652,12 @@ final class RaidServer {
         return true;
     }
 
+    private void unlockFireballRecipe(@Nullable ServerPlayer player) {
+        var recipe = manufacturing.recipe(Manufacturing.FIREBALL);
+        if (recipe == null || !recipe.available(team) || !registerRecipe(recipe)) return;
+        if (player != null) notifyRecipes(player, List.of(recipe));
+    }
+
     boolean readManufacturingBook(ServerPlayer player, ItemStack book) {
         if (!managesManufacturing(player.getServer()) || player.isSpectator()) return false;
         if (!atBase(player)) {
@@ -799,10 +807,10 @@ final class RaidServer {
             stopRescuing(player, "attack");
         }
         ItemStack crossbow = event.getBow();
-        if (!crossbow.is(Items.CROSSBOW)
-                || !crossbow.getOrDefault(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.EMPTY).contains(Items.TNT)) {
-            return;
-        }
+        if (!crossbow.is(Items.CROSSBOW)) return;
+        var projectiles = crossbow.getOrDefault(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.EMPTY);
+        boolean fireball = projectiles.contains(Craftov.FIREBALL.get());
+        if (!fireball && !projectiles.contains(Items.TNT)) return;
         // Vanilla fires a regular arrow for an unrecognized charged item.
         event.setCanceled(true);
         if (!(event.getEntity() instanceof ServerPlayer player) || !isActive(player)
@@ -811,19 +819,27 @@ final class RaidServer {
         InteractionHand hand = crossbow == player.getMainHandItem() ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
         if (crossbow != player.getItemInHand(hand)) return;
 
-        if (!RaidExplosives.launchTnt(player, player.getLookAngle().scale(1.35).add(0, 0.35, 0), 40)) return;
+        boolean launched = fireball ? RaidExplosives.launchFireball(player)
+                : RaidExplosives.launchTnt(player, player.getLookAngle().scale(1.35).add(0, 0.35, 0), 40);
+        if (!launched) return;
 
         noteCombat(player);
         crossbow.set(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.EMPTY);
         crossbow.hurtAndBreak(3, player, LivingEntity.getSlotForHand(hand));
         player.awardStat(Stats.ITEM_USED.get(Items.CROSSBOW));
         CriteriaTriggers.SHOT_CROSSBOW.trigger(player, crossbow);
-        if (advance(player, Operations.CROSSBOW_TNT, 1)) syncQuests(player);
+        if (advance(player, fireball ? Operations.CROSSBOW_FIREBALL : Operations.CROSSBOW_TNT, 1)) syncQuests(player);
     }
 
     void damage(LivingIncomingDamageEvent event) {
         if (config == null) return;
         if (event.getEntity() instanceof ServerPlayer player && !isActive(player)) {
+            event.setCanceled(true);
+            return;
+        }
+        if (RaidExplosives.isLaunchedFireball(event.getSource().getDirectEntity())
+                && (raid == null || raid.site == null || event.getEntity().level() != arena
+                        || protectedFromExplosive(event.getEntity().position()))) {
             event.setCanceled(true);
             return;
         }
@@ -1657,8 +1673,9 @@ final class RaidServer {
     }
 
     private static boolean raidExplosive(Entity entity) {
-        return RaidExplosives.isSentryRocket(entity) || RaidExplosives.bomberOwner(entity) != null || (entity instanceof PrimedTnt tnt
-                && tnt.getPersistentData().getBoolean(RaidExplosives.LAUNCHED_TNT));
+        return RaidExplosives.isSentryRocket(entity) || RaidExplosives.isLaunchedFireball(entity)
+                || RaidExplosives.bomberOwner(entity) != null
+                || (entity instanceof PrimedTnt tnt && tnt.getPersistentData().getBoolean(RaidExplosives.LAUNCHED_TNT));
     }
 
     private boolean protectedFromExplosive(Vec3 point) {
@@ -2485,6 +2502,7 @@ final class RaidServer {
                 var recipe = manufacturing.recipe(RaidRewards.BYPASS_RECIPE);
                 if (recipe != null && registerRecipe(recipe)) notifyRecipes(player, List.of(recipe));
             }
+            if (order.id().equals(Operations.DANCE_WITH_FIRE)) unlockFireballRecipe(player);
             if (order.id().equals(Operations.CINDER)) {
                 team.cinderUnlocked = true;
                 server.getPlayerList().getPlayers().forEach(member -> member.sendSystemMessage(

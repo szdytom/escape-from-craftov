@@ -45,6 +45,7 @@ final class Operations {
     static final String SENTRY_SALVAGE = "sentry_salvage";
     static final String SENTRY_BLAST = "sentry_blast";
     static final String DANCE_WITH_FIRE = "dance_with_fire";
+    static final String CROSSBOW_FIREBALL = "crossbow_fireball";
     static final String SENTRY_BYPASS = "sentry_bypass_trial";
     static final String SENTRY_ENTHUSIAST = "sentry_enthusiast";
     static final ResourceLocation STATUE = ResourceLocation.fromNamespaceAndPath("tacz", "statue");
@@ -215,6 +216,8 @@ final class Operations {
                 inRaid(SENTRY_BLAST, 1, Items.TNT));
         add(DANCE_WITH_FIRE, SIDE_CINDER, 112, 148, Items.BLAZE_ROD, List.of(), 2000, List.of(), true,
                 cost(DANCE_WITH_FIRE, 2, Items.BLAZE_ROD));
+        sideBranch(CROSSBOW_FIREBALL, SIDE_CINDER, 168, 148, Items.FIRE_CHARGE, DANCE_WITH_FIRE,
+                inRaid(CROSSBOW_FIREBALL, 1, Items.FIRE_CHARGE));
 
         add(SENTRY_BYPASS, SIDE_SNOW, 0, 0, Items.REDSTONE, List.of(SNOW_SUPPLY), 4000, List.of(),
                 field(RaidDestination.SNOW, SENTRY_BYPASS, Items.REDSTONE));

@@ -7,6 +7,18 @@
   },
   "recipes": [
     {
+      "id": "fireball",
+      "station": "WORKBENCH",
+      "output": {"kind": "ITEM", "id": "craftov:fireball", "count": 5},
+      "inputs": [
+        {"kind": "ITEM", "id": "minecraft:paper", "count": 1},
+        {"kind": "ITEM", "id": "minecraft:gunpowder", "count": 1},
+        {"kind": "ITEM", "id": "minecraft:blaze_powder", "count": 1}
+      ],
+      "source": "REWARD",
+      "requires": "dance_with_fire"
+    },
+    {
       "id": "sentry_bypass",
       "station": "WORKBENCH",
       "output": {"kind": "ITEM", "id": "craftov:sentry_bypass", "count": 1},

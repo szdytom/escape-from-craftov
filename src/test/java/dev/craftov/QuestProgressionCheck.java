@@ -43,6 +43,7 @@ public final class QuestProgressionCheck {
         checkWarehouseSubmission();
         checkFishingQuests();
         checkCinderSideQuests();
+        checkFireballRewardAndTutorial();
         checkFrostfieldMainline();
         checkSentryQuests();
         checkAmmoReplicationBranch();
@@ -238,6 +239,36 @@ public final class QuestProgressionCheck {
                         && activeSideIds(reloaded, Operations.SIDE_CINDER, true).equals(Set.of("dock_manifest", "kiln_supplies",
                                 Operations.SENTRY_SALVAGE, Operations.SENTRY_BLAST, Operations.DANCE_WITH_FIRE)),
                 "Both unlocks must persist and the two backbone jobs must still be playable");
+    }
+
+    private static void checkFireballRewardAndTutorial() throws IOException {
+        var dance = Operations.order(Operations.DANCE_WITH_FIRE);
+        var tutorial = Operations.order(Operations.CROSSBOW_FIREBALL);
+        var shot = tutorial.objectives().getFirst();
+        var team = new TeamData();
+        team.cinderUnlocked = true;
+        require(tutorial.sideBranch() && tutorial.group().equals(Operations.SIDE_CINDER)
+                        && tutorial.dependencies().equals(List.of(dance.id())) && !Operations.ready(team, tutorial, null)
+                        && !shot.submits() && shot.target() == 1,
+                "The fireball tutorial must require one launch after Dance with Fire");
+        finish(team, dance);
+        require(Operations.pendingSharedObjectives(team).contains(shot.id()),
+                "Completing Dance with Fire must open the fireball tutorial");
+
+        var recipe = readResource("craftov/manufacturing.json").getAsJsonArray("recipes").asList().stream()
+                .map(element -> element.getAsJsonObject())
+                .filter(entry -> entry.get("id").getAsString().equals(Manufacturing.FIREBALL)).findFirst().orElseThrow();
+        var output = recipe.getAsJsonObject("output");
+        var ingredients = RaidConfig.stacks(recipe, "inputs");
+        require(recipe.get("source").getAsString().equals("REWARD") && recipe.get("requires").getAsString().equals(dance.id())
+                        && recipe.get("station").getAsString().equals("WORKBENCH")
+                        && output.get("kind").getAsString().equals("ITEM")
+                        && output.get("id").getAsString().equals(Craftov.FIREBALL.getId().toString())
+                        && output.get("count").getAsInt() == 5 && ingredients.size() == 3
+                        && ingredients.stream().allMatch(stack -> stack.kind() == RaidConfig.Kind.ITEM && stack.count() == 1)
+                        && ingredients.stream().map(stack -> stack.id().toString()).collect(Collectors.toSet())
+                                .equals(Set.of("minecraft:paper", "minecraft:gunpowder", "minecraft:blaze_powder")),
+                "Dance with Fire must reward the workbench recipe for five fireballs");
     }
 
     private static RaidConfig.Trade offer(String station, String id) throws IOException {

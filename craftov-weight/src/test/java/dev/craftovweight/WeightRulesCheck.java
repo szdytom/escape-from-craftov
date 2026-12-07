@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.SharedConstants;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.Bootstrap;
 import net.neoforged.fml.loading.LoadingModList;
 
@@ -20,6 +21,9 @@ final class WeightRulesCheck {
 
         var config = defaultConfig();
         var rules = decode(config);
+        if (rules.items().grams(ResourceLocation.fromNamespaceAndPath("craftov", "fireball")) != 105) {
+            throw new AssertionError("Each fireball must weigh 105 grams");
+        }
         requireThresholds(rules.thresholds(1, 0), 20_000, 35_000, 50_000);
         requireThresholds(rules.thresholds(1, 5_000), 22_000, 38_500, 55_000);
         var trained = rules.thresholds(1, 12_500);

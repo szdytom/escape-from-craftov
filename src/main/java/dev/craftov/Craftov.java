@@ -64,6 +64,8 @@ public final class Craftov {
             () -> new Item(new Item.Properties()));
     static final DeferredHolder<Item, Item> HEAT_CATALYST = ITEMS.register("heat_catalyst",
             () -> new Item(new Item.Properties()));
+    static final DeferredHolder<Item, Item> FIREBALL = ITEMS.register("fireball",
+            () -> new Item(new Item.Properties()));
     static final DeferredHolder<Item, Item> HEAT_LOAD_PLATE = ITEMS.register("heat_load_plate",
             () -> new Item(new Item.Properties().fireResistant()));
     static final DeferredHolder<Item, Item> COLD_LOAD_CORE = ITEMS.register("cold_load_core",
@@ -221,7 +223,8 @@ public final class Craftov {
         return GAME.fireSlots(target);
     }
 
-    public static boolean canLoadCrossbowTnt(Player player) {
+    public static boolean canLoadCrossbowExplosive(Player player, ItemStack ammo) {
+        if (!ammo.is(Items.TNT) && !ammo.is(FIREBALL.get())) return false;
         if (player.isSpectator()) return false;
         if (player instanceof ServerPlayer serverPlayer) return GAME.atBase(serverPlayer) || GAME.isActive(serverPlayer);
         var dimension = player.level().dimension();

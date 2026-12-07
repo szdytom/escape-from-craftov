@@ -1,0 +1,17 @@
+{
+  "textures": {
+    "particle": "minecraft:item/fire_charge",
+    "fireball": "minecraft:item/fire_charge"
+  },
+  "elements": [
+    {
+      "from": [0, 8, 7],
+      "to": [8, 16, 9],
+      "shade": false,
+      "faces": {
+        "north": { "uv": [0, 0, 16, 16], "texture": "#fireball" },
+        "south": { "uv": [0, 0, 16, 16], "texture": "#fireball" }
+      }
+    }
+  ]
+}

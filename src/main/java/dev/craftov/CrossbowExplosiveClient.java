@@ -19,16 +19,18 @@ import net.neoforged.neoforge.client.model.CompositeModel;
 import org.jetbrains.annotations.Nullable;
 
 @EventBusSubscriber(modid = Craftov.ID, value = Dist.CLIENT)
-final class CrossbowTntClient {
+final class CrossbowExplosiveClient {
     private static final ModelResourceLocation CROSSBOW = ModelResourceLocation.vanilla("crossbow", "inventory");
     private static final ModelResourceLocation DRAWN_CROSSBOW = ModelResourceLocation.standalone(
             ResourceLocation.withDefaultNamespace("item/crossbow_pulling_2"));
     private static final ModelResourceLocation TNT = ModelResourceLocation.standalone(Craftov.id("item/crossbow_tnt"));
+    private static final ModelResourceLocation FIREBALL = ModelResourceLocation.standalone(Craftov.id("item/crossbow_fireball"));
 
     @SubscribeEvent
     static void registerModels(ModelEvent.RegisterAdditional event) {
         event.register(DRAWN_CROSSBOW);
         event.register(TNT);
+        event.register(FIREBALL);
     }
 
     @SubscribeEvent
@@ -36,23 +38,17 @@ final class CrossbowTntClient {
         var models = event.getModels();
         var crossbow = models.get(CROSSBOW);
         var drawnCrossbow = models.get(DRAWN_CROSSBOW);
-        var tnt = models.get(TNT);
-        if (crossbow == null || drawnCrossbow == null || tnt == null) return;
-
-        var builder = CompositeModel.Baked.builder(drawnCrossbow.useAmbientOcclusion(), drawnCrossbow.isGui3d(),
-                drawnCrossbow.usesBlockLight(), drawnCrossbow.getParticleIcon(), ItemOverrides.EMPTY,
-                drawnCrossbow.getTransforms());
-        builder.addLayer(drawnCrossbow);
-        builder.addLayer(tnt);
-        var loadedCrossbow = builder.build();
+        if (crossbow == null || drawnCrossbow == null) return;
+        var loadedTnt = loadedCrossbow(drawnCrossbow, models.get(TNT));
+        var loadedFireball = loadedCrossbow(drawnCrossbow, models.get(FIREBALL));
 
         var overrides = new ItemOverrides() {
             @Override
             public @Nullable BakedModel resolve(BakedModel model, ItemStack stack, @Nullable ClientLevel level,
                                                 @Nullable LivingEntity entity, int seed) {
-                if (stack.getOrDefault(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.EMPTY).contains(Items.TNT)) {
-                    return loadedCrossbow;
-                }
+                var projectiles = stack.getOrDefault(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.EMPTY);
+                if (loadedFireball != null && projectiles.contains(Craftov.FIREBALL.get())) return loadedFireball;
+                if (loadedTnt != null && projectiles.contains(Items.TNT)) return loadedTnt;
                 return crossbow.getOverrides().resolve(crossbow, stack, level, entity, seed);
             }
         };
@@ -62,5 +58,15 @@ final class CrossbowTntClient {
                 return overrides;
             }
         });
+    }
+
+    private static @Nullable BakedModel loadedCrossbow(BakedModel drawnCrossbow, @Nullable BakedModel ammo) {
+        if (ammo == null) return null;
+        var builder = CompositeModel.Baked.builder(drawnCrossbow.useAmbientOcclusion(), drawnCrossbow.isGui3d(),
+                drawnCrossbow.usesBlockLight(), drawnCrossbow.getParticleIcon(), ItemOverrides.EMPTY,
+                drawnCrossbow.getTransforms());
+        builder.addLayer(drawnCrossbow);
+        builder.addLayer(ammo);
+        return builder.build();
     }
 }

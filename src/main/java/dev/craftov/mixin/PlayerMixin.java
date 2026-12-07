@@ -18,11 +18,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(Player.class)
 abstract class PlayerMixin {
     @Inject(method = "getProjectile", at = @At("HEAD"), cancellable = true)
-    private void craftov$selectOffhandTnt(ItemStack weapon, CallbackInfoReturnable<ItemStack> result) {
+    private void craftov$selectOffhandExplosive(ItemStack weapon, CallbackInfoReturnable<ItemStack> result) {
         var player = (Player) (Object) this;
         if (!weapon.is(Items.CROSSBOW) || weapon != player.getMainHandItem()) return;
         ItemStack offhand = player.getOffhandItem();
-        if (offhand.is(Items.TNT) && Craftov.canLoadCrossbowTnt(player)) {
+        if (Craftov.canLoadCrossbowExplosive(player, offhand)) {
             result.setReturnValue(CommonHooks.getProjectile(player, weapon, offhand));
         }
     }

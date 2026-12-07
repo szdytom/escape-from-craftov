@@ -34,6 +34,7 @@ final class Manufacturing {
     static final int FUEL_BATCHES = 20;
     static final int BREWING_PRICE = 5;
     static final String STARTER = "ammo_9mm";
+    static final String FIREBALL = "fireball";
     static final String WARDEN_CACHE_OPENED = "warden_cache_opened";
     static final String FIND_RECIPE_IN_ARCHIVES = "find_recipe_in_archives";
     static final RaidConfig.Stack FUEL = item("blaze_powder", 1);

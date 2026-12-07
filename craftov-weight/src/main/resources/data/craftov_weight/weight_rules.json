@@ -18,6 +18,7 @@
       "craftov:cinder_key": 90,
       "craftov:cold_load_core": 750,
       "craftov:field_document": 30,
+      "craftov:fireball": 105,
       "craftov:heat_catalyst": 150,
       "craftov:heat_load_plate": 900,
       "craftov:recipe_book": 160,
