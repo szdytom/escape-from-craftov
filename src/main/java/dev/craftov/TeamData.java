@@ -144,6 +144,13 @@ final class TeamData extends SavedData {
         } else {
             state.migrateSideQuests();
         }
+        // Saves that walked past these jobs before the leather shelf existed keep their shop access.
+        if (!Operations.complete(state, "wobbly_stool")
+                && (Operations.complete(state, "warehouse_labels") || Operations.complete(state, "bridge_plates"))) {
+            for (var objective : Operations.order("wobbly_stool").objectives()) {
+                state.objective(null, objective.id(), objective.target());
+            }
+        }
         if (!Operations.complete(state, Operations.DRAW_ORNAMENT)
                 && (Operations.complete(state, "wobbly_stool") || Operations.complete(state, "bridge_plates"))) {
             state.objective(null, Operations.DRAW_ORNAMENT, 1);

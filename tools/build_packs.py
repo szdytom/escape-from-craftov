@@ -1322,6 +1322,7 @@ def build(destination, world_preset=None):
                 trade("ITEM", "minecraft:leather_chestplate", 1, 3700, 1150),
                 trade("ITEM", "minecraft:leather_leggings", 1, 3100, 950),
                 trade("ITEM", "minecraft:leather_boots", 1, 1850, 575),
+                trade("ITEM", "minecraft:leather", 1, 780, 260, gate="LEATHER"),
                 trade("ITEM", "minecraft:iron_helmet", 1, 12000, 3100, gate="IRON_HELMET"),
                 trade("ITEM", "minecraft:iron_chestplate", 1, 20500, 5300, gate="IRON_CHESTPLATE"),
                 trade("ITEM", "minecraft:iron_leggings", 1, 17500, 4600, gate="IRON_LEGGINGS"),

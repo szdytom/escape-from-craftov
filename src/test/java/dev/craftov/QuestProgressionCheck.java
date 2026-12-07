@@ -395,9 +395,13 @@ public final class QuestProgressionCheck {
         var gated = vendors.entrySet().stream().flatMap(entry -> entry.getValue().getAsJsonArray().asList().stream())
                 .map(entry -> trade(entry.getAsJsonObject())).filter(offer -> offer.gate().quest != null).toList();
         var frostfield = gated.stream().filter(offer -> offer.gate() == RaidConfig.TradeGate.SNOW_SUPPLY).toList();
-        require(frostfield.size() == 3 && gated.size() == 26
-                        && gated.stream().map(offer -> offer.gate().quest).distinct().count() == 24,
+        require(frostfield.size() == 3 && gated.size() == 27
+                        && gated.stream().map(offer -> offer.gate().quest).distinct().count() == 25,
                 "The Frostfield supply order must unlock the three new offers together");
+        var leather = offer("armorer", "minecraft:leather");
+        require(leather.gate() == RaidConfig.TradeGate.LEATHER && leather.buy() == 780 && leather.sell() == 260
+                        && leather.gate().quest.equals("wobbly_stool"),
+                "The leather shelf must sell at 780 behind the yard leather job");
         var longLoad = offer("quartermaster", "craftov_weight:long_load_boost");
         var repair = Operations.order(Operations.REPAIR_GUN);
         require(repair.sideBranch() && repair.dependencies().equals(List.of("old_guns"))
@@ -412,7 +416,9 @@ public final class QuestProgressionCheck {
         require(Operations.ready(freshReloaded, repair, null) && !TradePrices.Availability.from(freshReloaded).unlocked(longLoad),
                 "Handing in weapons must open the repair tutorial without unlocking its potion");
         finish(freshReloaded, repair);
-        require(TradePrices.Availability.from(freshReloaded).unlocked(longLoad), "Repair must unlock the potion");
+        require(TradePrices.Availability.from(freshReloaded).unlocked(longLoad)
+                        && TradePrices.Availability.from(freshReloaded).unlocked(leather),
+                "Repair must unlock the potion and the yard leather job must unlock the shelf");
         for (var offer : gated) {
             var team = new TeamData();
             finish(team, Operations.order(offer.gate().quest));
@@ -447,6 +453,14 @@ public final class QuestProgressionCheck {
         require(reloaded.legacyVendorTier() == 2 && TradePrices.Availability.from(reloaded).unlocked(longLoad)
                         && !TradePrices.Availability.from(reloaded).unlocked(offer("quartermaster", "tacz:556x45")),
                 "Legacy shelf access must be a snapshot taken once");
+        for (String downstream : List.of("warehouse_labels", "bridge_plates")) {
+            var legacy = new TeamData();
+            finish(legacy, Operations.order(downstream));
+            var legacyReloaded = TeamData.load(legacy.save(new CompoundTag(), RegistryAccess.EMPTY), RegistryAccess.EMPTY);
+            require(Operations.complete(legacyReloaded, "wobbly_stool")
+                            && TradePrices.Availability.from(legacyReloaded).unlocked(leather),
+                    "Legacy saves past the leather job must keep the new shelf without redoing it");
+        }
     }
 
     private static void checkMobilityTraining() {

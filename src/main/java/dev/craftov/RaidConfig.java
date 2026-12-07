@@ -72,7 +72,8 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
         IRON_LEGGINGS("yard_iron_leggings", 2), IRON_BOOTS("yard_iron_boots", 2), STRONG_LOAD("display_samples", 2),
         AK47("yard_ak47", 3), TYPE81("yard_type81", 3), M700("yard_m700", 3), AMMO_30_06("yard_30_06", 3),
         AMMO_556("dock_manifest", 3), G36K("river_watch", 3), M4A1("citadel_supplier", 4),
-        LOAD_BOOST(Operations.DRAW_ORNAMENT, 0), FISHING_REGEN(Operations.FISH_LAVA_DOWN, 0);
+        LOAD_BOOST(Operations.DRAW_ORNAMENT, 0), LEATHER("wobbly_stool", 0),
+        FISHING_REGEN(Operations.FISH_LAVA_DOWN, 0);
 
         final String quest;
         final int legacyTier;
