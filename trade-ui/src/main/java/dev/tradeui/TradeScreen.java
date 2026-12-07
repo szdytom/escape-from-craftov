@@ -43,6 +43,9 @@ final class TradeScreen extends AbstractContainerScreen<TradeMenu> {
     private static final int LIST_Y = 64;
     private static final int ROW_HEIGHT = 22;
     private static final int VISIBLE_ROWS = 6;
+    private static final int CATEGORY_RIGHT = 161;
+    private static final int CATEGORY_ROW_HEIGHT = 14;
+    private static final int MAX_VISIBLE_CATEGORIES = 9;
     private static final int RECEIPT_X = 180;
     private static final int RECEIPT_WIDTH = 118;
     private static final int GRID_Y = 68;
@@ -194,7 +197,7 @@ final class TradeScreen extends AbstractContainerScreen<TradeMenu> {
                 if (selectedSale() == null) focusedSale = -1;
                 categories = displayed.offers().stream().map(Offer::category).distinct().toList();
                 if (category != null && !categories.contains(category)) category = null;
-                categoryOffset = Math.min(categoryOffset, Math.max(0, categories.size() - 6));
+                categoryOffset = Math.min(categoryOffset, maxCategoryOffset());
                 filterOffers();
                 if (displayed.saleAccount() == null) selling = false;
             }
@@ -344,21 +347,30 @@ final class TradeScreen extends AbstractContainerScreen<TradeMenu> {
     }
 
     private void renderCategories(GuiGraphics graphics, int mouseX, int mouseY) {
-        int visibleCategories = Math.min(7, categories.size() + 1);
+        int visibleCategories = visibleCategoryRows();
+        int bottom = LIST_Y + CATEGORY_ROW_HEIGHT * visibleCategories + 2;
         graphics.pose().pushPose();
         graphics.pose().translate(0, 0, 300);
-        fill(graphics, LIST_X, LIST_Y, 161, LIST_Y + 16 * visibleCategories + 2, FRAME);
-        border(graphics, LIST_X, LIST_Y, 161, LIST_Y + 16 * visibleCategories + 2, HOVER);
+        fill(graphics, LIST_X, LIST_Y, CATEGORY_RIGHT, bottom, FRAME);
+        border(graphics, LIST_X, LIST_Y, CATEGORY_RIGHT, bottom, HOVER);
         for (int row = 0; row < visibleCategories; row++) {
             int index = categoryOffset + row;
             var label = index == 0 ? tr("all") : categories.get(index - 1);
-            int y = LIST_Y + 1 + row * 16;
-            if (mouseX >= LIST_X && mouseX < 161 && mouseY >= y && mouseY < y + 16) {
-                fill(graphics, LIST_X + 1, y, 160, y + 16, HOVER);
+            int y = LIST_Y + 1 + row * CATEGORY_ROW_HEIGHT;
+            if (mouseX >= LIST_X && mouseX < CATEGORY_RIGHT && mouseY >= y && mouseY < y + CATEGORY_ROW_HEIGHT) {
+                fill(graphics, LIST_X + 1, y, CATEGORY_RIGHT - 1, y + CATEGORY_ROW_HEIGHT, HOVER);
             }
-            text(graphics, label, LIST_X + 6, y + 4, 140, PAPER);
+            text(graphics, label, LIST_X + 6, y + 3, 140, PAPER);
         }
         graphics.pose().popPose();
+    }
+
+    private int visibleCategoryRows() {
+        return Math.min(MAX_VISIBLE_CATEGORIES, categories.size() + 1);
+    }
+
+    private int maxCategoryOffset() {
+        return categories.size() + 1 - visibleCategoryRows();
     }
 
     @Override
@@ -370,9 +382,9 @@ final class TradeScreen extends AbstractContainerScreen<TradeMenu> {
         int x = (int) Math.floor(mouseX - leftPos);
         int y = (int) Math.floor(mouseY - topPos);
         if (categoriesOpen && button == 0) {
-            int row = Math.floorDiv(y - LIST_Y - 1, 16);
-            int index = categoryOffset + row;
-            if (x >= LIST_X && x < 161 && row >= 0 && row < 7 && index <= categories.size()) {
+            int row = Math.floorDiv(y - LIST_Y - 1, CATEGORY_ROW_HEIGHT);
+            if (x >= LIST_X && x < CATEGORY_RIGHT && row >= 0 && row < visibleCategoryRows()) {
+                int index = categoryOffset + row;
                 category = index == 0 ? null : categories.get(index - 1);
                 offset = 0;
                 filterOffers();
@@ -403,7 +415,7 @@ final class TradeScreen extends AbstractContainerScreen<TradeMenu> {
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
         if (vertical != 0 && categoriesOpen) {
-            categoryOffset = Math.clamp(categoryOffset + (vertical > 0 ? -1 : 1), 0, Math.max(0, categories.size() - 6));
+            categoryOffset = Math.clamp(categoryOffset + (vertical > 0 ? -1 : 1), 0, maxCategoryOffset());
             return true;
         }
         if (!selling && vertical != 0 && mouseX >= leftPos + LIST_X && mouseX < leftPos + LIST_X + LIST_WIDTH

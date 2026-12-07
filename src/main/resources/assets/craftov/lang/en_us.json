@@ -739,6 +739,7 @@
   "shop.craftov.category.attachments": "Attachments",
   "shop.craftov.category.armor": "Armor",
   "shop.craftov.category.supplies": "Supplies",
+  "shop.craftov.category.misc": "Misc",
   "shop.craftov.category.exchange": "Exchange",
   "shop.craftov.storage_disk_price": "Each squad purchase raises the next disk price by 35% before rounding.",
   "item.craftov.27_slot_storage_disk": "27-Slot Storage Disk",

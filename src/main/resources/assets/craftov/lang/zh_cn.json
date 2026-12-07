@@ -739,6 +739,7 @@
   "shop.craftov.category.attachments": "配件",
   "shop.craftov.category.armor": "护甲",
   "shop.craftov.category.supplies": "补给",
+  "shop.craftov.category.misc": "杂项",
   "shop.craftov.category.exchange": "兑换",
   "shop.craftov.storage_disk_price": "小队每买一张，下张盘的未取整价格上涨 35%。",
   "item.craftov.27_slot_storage_disk": "27 格存储盘",

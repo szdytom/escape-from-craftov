@@ -3,9 +3,11 @@ package dev.craftov;
 import dev.tradeui.TradeInventory;
 import dev.tradeui.TradeShop;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -18,6 +20,9 @@ final class BaseShop implements TradeShop {
     private static final ResourceLocation RAID_EXPERIENCE = Craftov.id("raid_experience");
     private static final ResourceLocation DRAW = Craftov.id("ornament_draw");
     private static final int MAX_BUNDLES = 64;
+    private static final List<Component> CATEGORY_ORDER = List.of(
+            text("category.weapons"), text("category.ammo"), text("category.attachments"), text("category.armor"),
+            text("category.supplies"), text("category.misc"), text("category.exchange"), text("category.recipes"));
 
     private final RaidServer game;
     private final Map<ResourceLocation, RaidConfig.Trade> offers = new LinkedHashMap<>();
@@ -64,13 +69,15 @@ final class BaseShop implements TradeShop {
         for (var rod : FishingEquipment.STOCK) {
             if (!Operations.complete(team, rod.requirement())) continue;
             var stack = rod.create(player.registryAccess());
-            visible.add(new Offer(Craftov.id(rod.id()), text("category.supplies"), stack, stack.getHoverName(),
+            visible.add(new Offer(Craftov.id(rod.id()), text("category.misc"), stack, stack.getHoverName(),
                     Component.empty(), FUNDS, rod.price(), 1, MAX_BUNDLES));
         }
         visible.add(new Offer(DRAW, text("category.exchange"), new ItemStack(Items.AMETHYST_SHARD),
                 Component.translatable("ornament.craftov.draw"), Component.translatable("ornament.craftov.odds",
                         Ornaments.TIER_I_CHANCE, Ornaments.TIER_II_CHANCE, Ornaments.TIER_III_CHANCE),
                 RAID_EXPERIENCE, Ornaments.DRAW_COST, 1, 1));
+        visible.sort(Comparator.comparingInt((Offer offer) -> CATEGORY_ORDER.indexOf(offer.category()))
+                .thenComparingInt(offer -> crossbowAmmoOrder(offer.icon())));
         var sales = new ArrayList<Sale>();
         var inventory = player.getInventory().items;
         for (int slot = 0; slot < inventory.size(); slot++) {
@@ -151,12 +158,21 @@ final class BaseShop implements TradeShop {
             case ITEM -> {
                 if (offer.stack().isCurrency()) yield "exchange";
                 if (stack.is(Items.CROSSBOW)) yield "weapons";
-                if (stack.is(Items.ARROW)) yield "ammo";
-                if (stack.getItem() instanceof ArmorItem) yield "armor";
-                yield "supplies";
+                if (stack.is(Items.ARROW) || stack.is(Items.TNT)) yield "ammo";
+                if (stack.getItem() instanceof ArmorItem || offer.stack().id().equals(Craftov.BALLISTIC_LINER.getId())) {
+                    yield "armor";
+                }
+                if (stack.has(DataComponents.FOOD)) yield "supplies";
+                yield "misc";
             }
         };
         return text("category." + category);
+    }
+
+    private static int crossbowAmmoOrder(ItemStack stack) {
+        if (stack.is(Items.ARROW)) return 1;
+        if (stack.is(Items.TNT)) return 2;
+        return 0;
     }
 
     static boolean canSell(ItemStack stack) {
