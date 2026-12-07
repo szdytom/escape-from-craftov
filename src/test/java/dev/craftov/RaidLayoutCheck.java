@@ -12,13 +12,19 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
+import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.Bootstrap;
 import net.minecraft.world.phys.AABB;
+import net.neoforged.fml.loading.LoadingModList;
 
 public final class RaidLayoutCheck {
     private static final int SEEDS = 128;
 
     public static void main(String[] args) throws Exception {
+        SharedConstants.tryDetectVersion();
+        LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
+        Bootstrap.bootStrap();
         require(RaidLayout.EDGE == 800, 0, "Both raid maps must cover 800 by 800 blocks");
         checkRaiderRelations();
         var pool = loadFootprints();
@@ -77,7 +83,7 @@ public final class RaidLayoutCheck {
                 0, "Missing Cinder blaze group count or size");
         require(yardPotCounts.size() > 10 && cinderPotCounts.size() > 10, 0, "Pot counts did not vary enough");
         System.out.printf("Validated %d seeds each for Cargo Yard and Cinder Reach, including road grades, "
-                + "independent crossings, the service bridge gap, bridge-free trader access, safe extraction, "
+                + "independent crossings, fortress sentry lanes, the service bridge gap, bridge-free trader access, safe extraction, "
                 + "road patrol capacity, mercenary squads, recipe sites, wildlife habitats, blaze groups and pot groups.%n", SEEDS);
     }
 
@@ -408,12 +414,39 @@ public final class RaidLayoutCheck {
             }
             require(wetSpan >= 40, seed, "Fortress should cross a broad lava channel");
         }
+        for (var bridge : CinderBridge.in(layout)) checkBridgeSentryLanes(layout, bridge, seed);
         for (int i = 0; i < 6; i++) {
             var first = crossings.get(i * 2);
             var second = crossings.get(((i + 1) % 6) * 2 + 1);
             var pair = flood(terrain, spawn, point -> !terrain.lava(point.x(), point.z())
                     || onBridge(first, point) || onBridge(second, point));
             require(contains(pair, eastExit), seed, "Cinder crossing pair cannot reach east extraction");
+        }
+    }
+
+    private static void checkBridgeSentryLanes(RaidLayout.Layout layout, CinderBridge bridge, long seed) {
+        var bounds = bridge.bounds();
+        var mounts = bridge.mounts(layout);
+        require(mounts.size() == 8, seed, "Expected eight fortress sentry mounts");
+        double centerX = (bounds.minX() + bounds.maxX()) * 0.5;
+        double centerZ = (bounds.minZ() + bounds.maxZ()) * 0.5;
+        int deckY = ArenaWorld.deckPosition(layout, (int) centerX, (int) centerZ).getY();
+        for (var mount : mounts) {
+            double mountX = mount.pos().getX() + 0.5;
+            double behind = mountX - Math.signum(centerX - mountX);
+            var lane = bridge.fireLane(layout, mount).save();
+            require(CinderBridge.FireLane.contains(lane, mountX, centerX, deckY, centerZ), seed,
+                    "Sentry cannot cover its own bridge deck at " + mount.pos());
+            require(!CinderBridge.FireLane.contains(lane, mountX, behind, deckY, centerZ)
+                    && !CinderBridge.FireLane.contains(lane, mountX, mountX, deckY, centerZ), seed,
+                    "Sentry lane points sideways or toward the bank at " + mount.pos());
+            require(!CinderBridge.FireLane.contains(lane, mountX, centerX, deckY, bounds.minZ() - 0.01)
+                    && !CinderBridge.FireLane.contains(lane, mountX, centerX, deckY, bounds.maxZ()), seed,
+                    "Sentry lane reaches outside the bridge width at " + mount.pos());
+            require(!CinderBridge.FireLane.contains(lane, mountX, bounds.minX() - 0.01, deckY, centerZ)
+                    && !CinderBridge.FireLane.contains(lane, mountX, bounds.maxX(), deckY, centerZ)
+                    && !CinderBridge.FireLane.contains(lane, mountX, centerX, deckY - 0.01, centerZ), seed,
+                    "Sentry lane extends beyond the bridge ends or under the deck at " + mount.pos());
         }
     }
 

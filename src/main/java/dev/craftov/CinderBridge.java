@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Random;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.BlastFurnaceBlock;
 import net.minecraft.world.level.block.Block;
@@ -40,7 +41,23 @@ record CinderBridge(RaidLayout.Crossing crossing, List<Partition> partitions) {
 
     record Partition(int x, int opening) {}
     record Room(int west, int east) {}
-    record Mount(BlockPos pos, Direction support, float yaw) {}
+    record Mount(BlockPos pos, Direction support, Direction facing) {}
+    record FireLane(RaidLayout.Rect bounds, Direction facing, int deckY) {
+        CompoundTag save() {
+            var tag = new CompoundTag();
+            tag.putIntArray("Bounds", new int[] {bounds.minX(), bounds.minZ(), bounds.maxX(), bounds.maxZ()});
+            tag.putInt("Direction", facing.getStepX());
+            tag.putInt("DeckY", deckY);
+            return tag;
+        }
+
+        static boolean contains(CompoundTag lane, double mountX, double x, double y, double z) {
+            int[] bounds = lane.getIntArray("Bounds");
+            return bounds.length == 4 && (x - mountX) * lane.getInt("Direction") > 0
+                    && x >= bounds[0] && x < bounds[2] && z >= bounds[1] && z < bounds[3]
+                    && y >= lane.getInt("DeckY");
+        }
+    }
     record Furnishings(List<BlockPos> crates, List<BlockPos> pots, List<BlockPos> archives) {}
 
     static List<CinderBridge> in(RaidLayout.Layout layout) {
@@ -159,17 +176,22 @@ record CinderBridge(RaidLayout.Crossing crossing, List<Partition> partitions) {
         for (boolean west : new boolean[] {true, false}) {
             int end = west ? crossing.west().x() : crossing.east().x();
             int inward = west ? 1 : -1;
-            float yaw = west ? -90 : 90;
+            var facing = west ? Direction.EAST : Direction.WEST;
             for (int side : new int[] {-3, 3}) {
                 int x = end + inward * HANGING_INSET;
                 var hanging = ArenaWorld.deckPosition(layout, x, z + side).above(9);
-                mounts.add(new Mount(hanging, Direction.UP, yaw));
+                mounts.add(new Mount(hanging, Direction.UP, facing));
                 x = end + inward * STANDING_INSET;
                 var standing = ArenaWorld.deckPosition(layout, x, z + side).above(ROOF);
-                mounts.add(new Mount(standing, Direction.DOWN, yaw));
+                mounts.add(new Mount(standing, Direction.DOWN, facing));
             }
         }
         return List.copyOf(mounts);
+    }
+
+    FireLane fireLane(RaidLayout.Layout layout, Mount mount) {
+        int deckY = ArenaWorld.deckPosition(layout, mount.pos().getX(), mount.pos().getZ()).getY();
+        return new FireLane(bounds(), mount.facing(), deckY);
     }
 
     boolean deep(RaidLayout.Layout layout) {

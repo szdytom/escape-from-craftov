@@ -3,6 +3,7 @@ package dev.craftov;
 import com.entropy.tacz_turrets.turret.TurretEntity;
 import java.util.UUID;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -14,6 +15,7 @@ import com.tacz.guns.api.entity.ShootResult;
 import com.tacz.guns.api.item.IGun;
 import com.tacz.guns.util.AttachmentDataUtils;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.HitResult;
@@ -23,6 +25,7 @@ public final class SentryFire {
     private static final ResourceLocation UZI = ResourceLocation.fromNamespaceAndPath("tacz", "uzi");
     private static final ResourceLocation BRIDGE_UZI = Craftov.id("bridge_uzi");
     private static final ResourceLocation BRIDGE_VECTOR = Craftov.id("bridge_vector");
+    private static final String BRIDGE_LANE = "craftov_bridge_sentry_lane";
     private double directCredit;
     private int nextDecisionTick;
     private UUID rocketTarget;
@@ -39,6 +42,15 @@ public final class SentryFire {
 
     public static boolean isBridgeVector(ResourceLocation loadout) {
         return BRIDGE_VECTOR.equals(loadout);
+    }
+
+    static void configureBridge(TurretEntity turret, CinderBridge.FireLane lane) {
+        turret.getPersistentData().put(BRIDGE_LANE, lane.save());
+    }
+
+    public static boolean permitsBridgeTarget(TurretEntity turret, LivingEntity target) {
+        return target != null && CinderBridge.FireLane.contains(turret.getPersistentData().getCompound(BRIDGE_LANE),
+                turret.getX(), target.getX(), target.getY(), target.getZ());
     }
 
     public ShootResult shoot(TurretEntity turret, IGunOperator operator, Player target) {
@@ -64,7 +76,8 @@ public final class SentryFire {
         if (movement.lengthSqr() > 0.55 * 0.55) movement = movement.normalize().scale(0.55);
 
         var torso = target.getBoundingBox().getCenter();
-        var path = new ShotPath(turret, target, aim, muzzle, inherited, movement);
+        var lane = turret.getPersistentData().get(BRIDGE_LANE) instanceof CompoundTag bridgeLane ? bridgeLane : null;
+        var path = new ShotPath(turret, target, aim, muzzle, inherited, movement, lane);
         if (CinderSentries.rocket(turret)) return fireRocket(turret, operator, target, path.direction(torso, 0, 0));
         double distance = muzzle.distanceTo(torso);
         var data = index.getGunData();
@@ -148,7 +161,7 @@ public final class SentryFire {
     }
 
     private record ShotPath(TurretEntity turret, Player target, SuppressionAim aim, Vec3 muzzle,
-                            Vec3 inherited, Vec3 movement) {
+                            Vec3 inherited, Vec3 movement, CompoundTag bridgeLane) {
         Vec3 suppressionDirection() {
             var eye = target.getEyePosition();
             double radius = Math.max(0.95, SuppressionAim.nearMissRadius());
@@ -167,6 +180,9 @@ public final class SentryFire {
             if (guess == null) return null;
             anticipated = point.add(movement.scale(guess.travelTicks()));
             var pass = SuppressionAim.passingPoint(muzzle, anticipated, offset, side);
+            if (bridgeLane != null && !CinderBridge.FireLane.contains(bridgeLane, turret.getX(), pass.x, pass.y, pass.z)) {
+                return null;
+            }
             boolean suppressing = offset > 0;
             if (suppressing && !clearBlocks(anticipated, pass)) return null;
             var trajectory = aim.trajectory(muzzle, pass, inherited);

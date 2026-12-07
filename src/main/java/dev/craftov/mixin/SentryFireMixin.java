@@ -38,16 +38,17 @@ abstract class SentryFireMixin implements NpcSuppressionShot {
     private void craftov$restrictTarget(LivingEntity target, CallbackInfoReturnable<Boolean> callback) {
         var turret = (TurretEntity) (Object) this;
         if (CinderSentries.paused(turret) || craftov$isDownedTarget(target) || !CinderSentries.permitsTarget(turret, target)
+                || craftov$outsideBridgeLane(turret, target)
                 || (CinderSentries.rocket(turret) && CinderSentries.rockets(turret) == 0)) {
             callback.setReturnValue(false);
         }
     }
 
     @Inject(method = "canDamage", at = @At("HEAD"), cancellable = true)
-    private void craftov$keepBuildingFireInSector(LivingEntity target, CallbackInfoReturnable<Boolean> callback) {
+    private void craftov$restrictDamage(LivingEntity target, CallbackInfoReturnable<Boolean> callback) {
         var turret = (TurretEntity) (Object) this;
-        if (CinderSentries.isBuildingSentry(turret)
-                && (craftov$isDownedTarget(target) || !CinderSentries.permitsTarget(turret, target))) {
+        if (craftov$outsideBridgeLane(turret, target) || (CinderSentries.isBuildingSentry(turret)
+                && (craftov$isDownedTarget(target) || !CinderSentries.permitsTarget(turret, target)))) {
             callback.setReturnValue(false);
         }
     }
@@ -79,7 +80,7 @@ abstract class SentryFireMixin implements NpcSuppressionShot {
             return;
         }
         boolean building = CinderSentries.isBuildingSentry(turret);
-        if (building && !CinderSentries.permitsTarget(turret, target)) {
+        if (craftov$outsideBridgeLane(turret, target) || (building && !CinderSentries.permitsTarget(turret, target))) {
             if (craftov$sentryFire != null) craftov$sentryFire.cancelRocketWarning();
             callback.setReturnValue(ShootResult.UNKNOWN_FAIL);
             return;
@@ -93,6 +94,11 @@ abstract class SentryFireMixin implements NpcSuppressionShot {
         } finally {
             craftov$ballisticShot = false;
         }
+    }
+
+    @Unique
+    private boolean craftov$outsideBridgeLane(TurretEntity turret, LivingEntity target) {
+        return turret.isSentry() && SentryFire.isBridgeLoadout(loadout) && !SentryFire.permitsBridgeTarget(turret, target);
     }
 
     @Unique

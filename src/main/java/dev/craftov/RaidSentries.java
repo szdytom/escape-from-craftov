@@ -49,7 +49,9 @@ final class RaidSentries {
     static void placeBridge(ServerLevel level, RaidLayout.Layout layout, CinderBridge bridge) {
         var loadout = Craftov.id(bridge.deep(layout) ? "bridge_vector" : "bridge_uzi");
         for (var mount : bridge.mounts(layout)) {
-            place(level, mount.pos(), mount.support(), mount.yaw(), loadout, turret -> {});
+            var lane = bridge.fireLane(layout, mount);
+            place(level, mount.pos(), mount.support(), mount.facing().toYRot(), loadout,
+                    turret -> SentryFire.configureBridge(turret, lane));
         }
     }
 
