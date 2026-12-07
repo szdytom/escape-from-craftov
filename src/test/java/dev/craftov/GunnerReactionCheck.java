@@ -57,7 +57,8 @@ public final class GunnerReactionCheck {
         checkBridgeSuppression();
         checkAutomaticSuppression();
         checkAutomaticFire();
-        System.out.println("Validated gunner hearing, footsteps, contact priority, reaction, ammunition loot budgets, suppression aim, automatic fire and sentry DPS.");
+        checkWarningShots();
+        System.out.println("Validated gunner hearing, footsteps, contact priority, reaction, ammunition loot budgets, suppression aim, automatic fire, warning shots and sentry DPS.");
     }
 
     private static void checkShotHearing() {
@@ -261,9 +262,9 @@ public final class GunnerReactionCheck {
                         && GunnerFire.Style.choose(35) == GunnerFire.Style.BURSTS,
                 "The 35th percentile should separate continuous fire and bursts");
         long time = 100;
-        var fire = new GunnerFire(0.37);
+        var fire = new GunnerFire();
         for (int round = 0; round < 6; round++) {
-            fire.fired(time, 73, GunnerFire.Burst.COMPACT, 0.33, fire.direct(0.33, time, 0));
+            fire.fired(time, 73, GunnerFire.Burst.COMPACT, false);
             long gap = round == 5 ? 350 : 73;
             require(!fire.ready(time + gap - 1) && fire.ready(time + gap), "Unexpected MP5A5 shot interval");
             time += gap;
@@ -274,24 +275,26 @@ public final class GunnerReactionCheck {
                 "Rifle and support bursts should use their own pause after the final shot");
         boolean previousDirect = false;
         int directs = 0;
-        for (int round = 0; round < 100; round++) {
-            boolean direct = fire.direct(0.33, time, 0);
+        var engagements = new WarningShots<String>();
+        var engagement = engagements.forShot("player", 0, () -> 0.37);
+        for (int round = 0; round < 104; round++) {
+            double share = engagement.directShare(0.33);
+            boolean direct = engagement.wantsDirect(share) && fire.hasDirectSlot(time, 0);
             require(!direct || !previousDirect, "Suppression fire should space out direct shots");
-            if (direct) directs++;
-            fire.fired(time, 73, GunnerFire.Burst.NONE, 0.33, direct);
+            if (direct && round >= 4) directs++;
+            engagement.fired(share, direct);
+            fire.fired(time, 73, GunnerFire.Burst.NONE, direct);
             previousDirect = direct;
             time += 73;
         }
-        require(directs == 33, "Direct-shot budgeting should converge on the requested share");
-        var limited = new GunnerFire(0.99);
-        int directInSecond = 0;
-        for (long shot = 0; shot < 1000; shot += 50) {
-            boolean direct = limited.direct(0.40, shot, 3);
-            if (direct) directInSecond++;
-            limited.fired(shot, 50, GunnerFire.Burst.NONE, 0.40, direct);
-        }
-        require(directInSecond == 3 && limited.direct(0.40, 1000, 3),
-                "The direct-shot limit should free a slot as soon as the oldest shot leaves the window");
+        require(directs == 33, "Direct-shot budgeting should converge on the requested share after the opening");
+        var limited = new GunnerFire();
+        limited.fired(0, 50, GunnerFire.Burst.NONE, true);
+        limited.fired(100, 50, GunnerFire.Burst.NONE, true);
+        limited.fired(200, 50, GunnerFire.Burst.NONE, true);
+        limited.interruptBurst();
+        require(!limited.hasDirectSlot(999, 3) && limited.hasDirectSlot(1000, 3),
+                "Interrupting a burst should preserve the limit until the oldest shot leaves the window");
 
         var smg = GunnerFire.magazinePlan(30, 73, GunnerFire.Burst.COMPACT, 73, 5, 3, 34, 1);
         require(smg.reloadTicks() == 34 && smg.directShare() < 0.40, "An MP5A5 should keep its regular reload");
@@ -303,6 +306,48 @@ public final class GunnerReactionCheck {
         var fastPistol = GunnerFire.magazinePlan(20, 50, GunnerFire.Burst.NONE, 50, 5, 3, 34, 1);
         require(fastPistol.directLimit() > 3, "A fixed three-shot limit would cut the fast pistol's calculated DPS");
 
+    }
+
+    private static void checkWarningShots() {
+        var warnings = new WarningShots<String>();
+        var first = warnings.forShot("first", 100, () -> 0.99);
+        require(!first.wantsDirect(first.directShare(1)), "The first shot must suppress even with high credit");
+        for (double expected : new double[] {0, 0.1, 0.2, 0.3, 0.4, 0.4}) {
+            double share = first.directShare(0.4);
+            require(Math.abs(share - expected) < 1e-9, "Unexpected direct share during the warning shots");
+            first.fired(share, first.wantsDirect(share));
+        }
+
+        var second = warnings.forShot("second", 120, () -> 0.75);
+        require(second.directShare(1) == 0, "A different target should start with a warning shot");
+        second.skipped(second.directShare(1), false);
+        require(second.directShare(1) == 0, "A blocked first shot must not advance the opening");
+        second.fired(second.directShare(0.4), false);
+        double share = second.directShare(0.4);
+        for (int i = 0; i < 3; i++) second.skipped(share, false);
+        require(!second.wantsDirect(share) && second.directShare(0.4) == share,
+                "A blocked opening shot must not accumulate credit or advance the opening");
+
+        var sentry = warnings.forShot("sentry target", 120, () -> 0.9);
+        for (int round = 0; round < 4; round++) sentry.fired(0, false);
+        share = sentry.directShare(0.2);
+        require(sentry.wantsDirect(share), "The fifth shot should be able to use the full direct share");
+        sentry.skipped(share, true);
+        require(!sentry.wantsDirect(share) && sentry.directShare(0.2) == share,
+                "At full share a blocked sentry slot should still spend its direct credit");
+
+        warnings.observe("first", 139);
+        require(warnings.forShot("first", 178, () -> 0) == first && first.directShare(1) == 1,
+                "Seeing the same target again before expiry should preserve progress without a shot");
+        warnings.observe("first", 218);
+        require(warnings.forShot("first", 218, () -> 0).directShare(1) == 0,
+                "A target seen again at 40 ticks must start a fresh opening");
+        warnings.forgetExpired(218, target -> target.equals("first"));
+        require(!warnings.tracking("first") && !warnings.tracking("second"),
+                "An ended contact and an expired contact must both be removed");
+        warnings.forShot("first", 218, () -> 0);
+        warnings.clear();
+        require(!warnings.tracking("first"), "Clearing a sentry's contacts must discard the opening progress");
     }
 
     private static void checkAmmoBudgets() {

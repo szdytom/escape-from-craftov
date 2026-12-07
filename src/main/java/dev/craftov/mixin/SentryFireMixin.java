@@ -19,6 +19,7 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(value = TurretEntity.class, remap = false)
@@ -65,11 +66,18 @@ abstract class SentryFireMixin implements NpcSuppressionShot {
         }
     }
 
+    @Inject(method = "customServerAiStep", at = @At("TAIL"))
+    private void craftov$trackSentryTarget(CallbackInfo callback) {
+        if (craftov$sentryFire == null) return;
+        var turret = (TurretEntity) (Object) this;
+        craftov$sentryFire.track(turret, BrainUtils.getTargetOfEntity(turret));
+    }
+
     @Inject(method = "shoot", at = @At("HEAD"), cancellable = true)
     private void craftov$fireAtRaidPlayer(CallbackInfoReturnable<ShootResult> callback) {
         var turret = (TurretEntity) (Object) this;
         if (CinderSentries.paused(turret)) {
-            if (craftov$sentryFire != null) craftov$sentryFire.cancelRocketWarning();
+            if (craftov$sentryFire != null) craftov$sentryFire.clearTargeting();
             callback.setReturnValue(ShootResult.COOL_DOWN);
             return;
         }
@@ -87,7 +95,7 @@ abstract class SentryFireMixin implements NpcSuppressionShot {
         }
         if (!(target instanceof Player player) || !turret.isSentry()
                 || (!building && !SentryFire.isBridgeLoadout(loadout))) return;
-        if (craftov$sentryFire == null) craftov$sentryFire = new SentryFire(turret.getRandom().nextDouble());
+        if (craftov$sentryFire == null) craftov$sentryFire = new SentryFire();
         craftov$ballisticShot = true;
         try {
             callback.setReturnValue(craftov$sentryFire.shoot(turret, gunOperator, player));

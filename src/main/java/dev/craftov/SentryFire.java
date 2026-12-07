@@ -9,13 +9,13 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.LivingEntity;
 import com.tacz.guns.api.TimelessAPI;
 import com.tacz.guns.api.entity.IGunOperator;
 import com.tacz.guns.api.entity.ShootResult;
 import com.tacz.guns.api.item.IGun;
 import com.tacz.guns.util.AttachmentDataUtils;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.HitResult;
@@ -26,15 +26,11 @@ public final class SentryFire {
     private static final ResourceLocation BRIDGE_UZI = Craftov.id("bridge_uzi");
     private static final ResourceLocation BRIDGE_VECTOR = Craftov.id("bridge_vector");
     private static final String BRIDGE_LANE = "craftov_bridge_sentry_lane";
-    private double directCredit;
+    private final WarningShots<Player> warningShots = new WarningShots<>();
     private int nextDecisionTick;
     private UUID rocketTarget;
     private int rocketWarningUntil;
     private int lastRocketAim;
-
-    public SentryFire(double initialCredit) {
-        directCredit = initialCredit;
-    }
 
     public static boolean isBridgeLoadout(ResourceLocation loadout) {
         return BRIDGE_UZI.equals(loadout) || isBridgeVector(loadout);
@@ -51,6 +47,19 @@ public final class SentryFire {
     public static boolean permitsBridgeTarget(TurretEntity turret, LivingEntity target) {
         return target != null && CinderBridge.FireLane.contains(turret.getPersistentData().getCompound(BRIDGE_LANE),
                 turret.getX(), target.getX(), target.getY(), target.getZ());
+    }
+
+    public void track(TurretEntity turret, LivingEntity target) {
+        if (CinderSentries.paused(turret)) {
+            clearTargeting();
+            return;
+        }
+        long now = turret.level().getGameTime();
+        warningShots.forgetExpired(now, contact -> WarningShots.contactEnded(contact, turret.level()));
+        if (target instanceof Player player && warningShots.tracking(player)
+                && turret.isValidTarget(player) && turret.getSensing().hasLineOfSight(player)) {
+            warningShots.observe(player, now);
+        }
     }
 
     public ShootResult shoot(TurretEntity turret, IGunOperator operator, Player target) {
@@ -104,24 +113,28 @@ public final class SentryFire {
             directShare = SentryDamageBudget.buildingDirectShare(tier, distance, damage, shotTicks + reloadTicksPerRound);
         }
 
-        double credit = directCredit + directShare;
-        boolean direct = credit >= 1;
+        var engagement = warningShots.forShot(target, turret.level().getGameTime(), turret.getRandom()::nextDouble);
+        double share = engagement.directShare(directShare);
+        boolean direct = engagement.wantsDirect(share);
         Vec3 direction = direct ? path.direction(torso, 0, 0) : null;
         if (direction == null) direction = path.suppressionDirection();
-        double remainingCredit = direct ? credit - 1 : credit;
         if (direction == null) {
-            // Spend the blocked slot so a narrow opening cannot stall later direct shots.
-            // No round was spent, so budget the skipped round's share of reload time here.
+            // Budget the skipped round's share of reload time, even though no ammo was spent.
             nextDecisionTick = turret.tickCount + shotTicks + (int) Math.ceil(reloadTicksPerRound);
-            directCredit = remainingCredit;
+            engagement.skipped(share, direct);
             return ShootResult.UNKNOWN_FAIL;
         }
 
         float pitch = (float) -Math.toDegrees(Math.atan2(direction.y, direction.horizontalDistance()));
         float yaw = (float) Math.toDegrees(Math.atan2(direction.z, direction.x)) - 90;
         ShootResult result = operator.shoot(() -> pitch, () -> yaw);
-        if (result == ShootResult.SUCCESS) directCredit = remainingCredit;
+        if (result == ShootResult.SUCCESS) engagement.fired(share, direct);
         return result;
+    }
+
+    public void clearTargeting() {
+        warningShots.clear();
+        cancelRocketWarning();
     }
 
     public void cancelRocketWarning() {

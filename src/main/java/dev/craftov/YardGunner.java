@@ -165,6 +165,7 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
     private final SimpleContainer inventory = new SimpleContainer(8);
     private GunnerFire automaticFire;
     private GunnerFire.Style firingStyle;
+    private final WarningShots<LivingEntity> warningShots = new WarningShots<>();
     private boolean firingSuppressionShot;
     private float firingSpreadOffset;
     private Tactics tactics;
@@ -253,7 +254,7 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
         weapon = fresh ? profile.chooseWeapon(getRandom()) : profile.weaponFor(getMainHandItem());
         tactics = Tactics.from(profile.type(), weapon == null ? RaidConfig.WeaponStyle.STANDARD : weapon.style());
         if (!isBridgeSentry() && weapon instanceof RaidConfig.Gun gun && gun.automatic()) {
-            if (automaticFire == null) automaticFire = new GunnerFire(getRandom().nextDouble());
+            if (automaticFire == null) automaticFire = new GunnerFire();
             if (firingStyle == null) firingStyle = GunnerFire.Style.choose(getRandom().nextInt(100));
         } else {
             automaticFire = null;
@@ -554,6 +555,12 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
         LivingEntity candidate = reaction.subject(tickCount);
         if ((tickCount + getId()) % 5 == 0) candidate = seekTarget(candidate);
         else if (!canNotice(candidate)) candidate = null;
+
+        if (automaticFire != null) {
+            long now = level().getGameTime();
+            warningShots.forgetExpired(now, contact -> WarningShots.contactEnded(contact, level()));
+            if (candidate != null) warningShots.observe(candidate, now);
+        }
 
         LivingEntity target = null;
         if (candidate != null) {
@@ -1188,7 +1195,9 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
             return ShootResult.NO_AMMO;
         }
         long time = automaticFire.shotTime(now);
-        boolean direct = automaticFire.direct(directShare, time, directLimit);
+        var engagement = warningShots.forShot(target, level().getGameTime(), getRandom()::nextDouble);
+        double share = engagement.directShare(directShare);
+        boolean direct = engagement.wantsDirect(share) && automaticFire.hasDirectSlot(time, directLimit);
         Vec3 eye = getEyePosition();
         Vec3 direction;
         if (direct) {
@@ -1223,7 +1232,8 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
             firingSpreadOffset = 0;
         }
         if (result == ShootResult.SUCCESS) {
-            automaticFire.fired(time, interval, burst, directShare, direct);
+            engagement.fired(share, direct);
+            automaticFire.fired(time, interval, burst, direct);
             reaction.fired(tickCount);
             swing(InteractionHand.MAIN_HAND);
         } else if (result == ShootResult.NEED_BOLT) {

@@ -40,14 +40,9 @@ final class GunnerFire {
 
     private long nextShot;
     private int shotsInBurst;
-    private double directCredit;
     private final long[] directShots = new long[(int) (DIRECT_WINDOW_MILLIS / TICK_MILLIS * MAX_DIRECT_SHARE)];
     private int nextDirectIndex;
     private int directShotCount;
-
-    GunnerFire(double initialCredit) {
-        directCredit = initialCredit;
-    }
 
     boolean ready(long now) {
         return now >= nextShot;
@@ -58,22 +53,17 @@ final class GunnerFire {
         return Math.max(nextShot, now - (TICK_MILLIS - 1));
     }
 
-    boolean direct(double share, long time, int limit) {
-        if (directCredit + share < 1) return false;
+    boolean hasDirectSlot(long time, int limit) {
         if (limit == 0 || directShotCount < limit) return true;
         int oldest = Math.floorMod(nextDirectIndex - limit, directShots.length);
         return time - directShots[oldest] >= DIRECT_WINDOW_MILLIS;
     }
 
-    void fired(long time, long interval, Burst burst, double directShare, boolean direct) {
-        directCredit += directShare;
+    void fired(long time, long interval, Burst burst, boolean direct) {
         if (direct) {
-            directCredit -= 1;
             directShots[nextDirectIndex] = time;
             nextDirectIndex = (nextDirectIndex + 1) % directShots.length;
             directShotCount = Math.min(directShotCount + 1, directShots.length);
-        } else {
-            directCredit = Math.min(directCredit, 1);
         }
         nextShot = time + interval;
         if (burst.rounds != 0 && ++shotsInBurst == burst.rounds) {
