@@ -47,7 +47,7 @@ Escape from Craftov 需要 **Minecraft Java 版 1.21.1、NeoForge 21.1.268 和 J
 
 使用随包的 [tacz-server.toml](../config/tacz-server.toml) 将铁弹药盒容量设为两组同口径弹药。已有 TaCZ 配置的实例或专服可将 `[misc]` 下的 `AmmoBoxStackSize` 改为 `2`。
 
-把随包的 `healthbars-client.toml` 放入客户端的 `config/` 目录。包内设置只显示头顶血条和伤害数字，头顶血条受墙体遮挡。血条快捷开关默认未绑定。如果已有同名文件，把随包的设置合并到对应的配置节。[Health Bars 配置](../config/healthbars-client.toml)
+把随包的 `healthbars-client.toml` 放入客户端的 `config/` 目录。只有玩家头顶显示血条，默认受墙体遮挡。伤害和治疗数字默认开启，血条快捷开关默认未绑定。旧版实例更新客户端 Core 后会自动应用头顶血条限制，可继续使用原有配置和存档。[Health Bars 配置](../config/healthbars-client.toml)
 
 把随包的 `pickupnotifier-client.toml` 放入客户端的 `config/pickupnotifier/` 目录，让拾取提示显示在 TaCZ 弹药 HUD 上方。已有同名文件时，将 `[display]` 下的 `offset_y` 设为 `52`。[Pick Up Notifier 配置](../config/pickupnotifier/pickupnotifier-client.toml)
 

@@ -41,6 +41,7 @@
     "CuriosKeyMappingMixin",
     "LockedInSlotsKeyMappingMixin",
     "IrisKeyMappingMixin",
+    "InLevelHealthBarMixin",
     "HealthBarColorMixin",
     "OptionsKeyMappingMixin",
     "GuiCrosshairMixin",
