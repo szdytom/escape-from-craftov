@@ -49,19 +49,41 @@ final class SnowArchitecture {
             if (storey.floor() != 0 && storey.floor() != UPPER) continue;
             for (var room : storey.rooms()) {
                 if (room.use() != Use.EMPTY || !room.square(1)) continue;
-                var rear = room.facing().opposite();
-                var across = tangent(rear);
-                if (!storey.hasExteriorWall(room, rear) || storey.hasExteriorWall(room, across)
-                        || storey.hasExteriorWall(room, across.opposite())) continue;
                 // Match the installed glass at seated eye height across the desk.
-                var sill = room.door().step(rear, room.bounds().maxX() - room.bounds().minX() + 1);
-                if (hasWindow(level, layout, storey.floor(), sill, across)) {
+                if (hasRearWindow(level, layout, storey, room)) {
                     candidates.add(new RoomSlot(storey.floor(), room));
                 }
             }
         }
         return candidates.isEmpty() ? null : candidates.get(RandomSource.create(layout.seed ^ 0x42272c9fL)
                 .nextInt(candidates.size()));
+    }
+
+    static RoomSlot warehouse(ServerLevel level, SnowLayout layout, RoomSlot windowLibrary) {
+        var candidates = new ArrayList<RoomSlot>();
+        for (var storey : layout.laboratory.storeys()) {
+            if (storey.floor() != 0 && storey.floor() != UPPER) continue;
+            for (var room : storey.rooms()) {
+                if (room.use() != Use.EMPTY || !room.square(1)
+                        || !room.door().equals(room.center().step(room.facing(), 5))) continue;
+                var slot = new RoomSlot(storey.floor(), room);
+                // The same template keeps its side-mounted instruments on solid walls in both layouts.
+                if (!slot.equals(windowLibrary) && (storey.isInterior(room) || hasRearWindow(level, layout, storey, room))) {
+                    candidates.add(slot);
+                }
+            }
+        }
+        return candidates.isEmpty() ? null : candidates.get(RandomSource.create(layout.seed ^ 0x43bc27fbL)
+                .nextInt(candidates.size()));
+    }
+
+    private static boolean hasRearWindow(ServerLevel level, SnowLayout layout, Storey storey, Room room) {
+        var rear = room.facing().opposite();
+        var across = tangent(rear);
+        if (!storey.hasExteriorWall(room, rear) || storey.hasExteriorWall(room, across)
+                || storey.hasExteriorWall(room, across.opposite())) return false;
+        var sill = room.door().step(rear, room.bounds().maxX() - room.bounds().minX() + 1);
+        return hasWindow(level, layout, storey.floor(), sill, across);
     }
 
     static RoomSlot windowCropRoom(ServerLevel level, SnowLayout layout) {
@@ -164,17 +186,20 @@ final class SnowArchitecture {
             columns(storeys.getLast(), null);
             var library = windowLibrary(level, layout);
             var crops = windowCropRoom(level, layout);
+            var warehouse = warehouse(level, layout, library);
             for (var storey : storeys) {
                 var windowRoom = library != null && library.floor() == storey.floor() ? library.room() : null;
                 var cropRoom = crops != null && crops.floor() == storey.floor() ? crops.room() : null;
+                var warehouseRoom = warehouse != null && warehouse.floor() == storey.floor() ? warehouse.room() : null;
                 for (var room : storey.rooms()) {
                     if (room.use() == Use.SMALL_LIBRARY) furnish("small_library", storey.floor(), room);
                     else if (room.use() == Use.DINING_HALL) furnish("dining_hall", storey.floor(), room);
                     else if (room == windowRoom) furnish("window_library", storey.floor(), room);
                     else if (room == cropRoom) furnishCropRoom(storey.floor(), room);
+                    else if (room == warehouseRoom) furnish("warehouse_i", storey.floor(), room);
                     else stairs(storey.floor(), room);
                 }
-                illuminate(storey, windowRoom);
+                illuminate(storey, windowRoom, warehouseRoom);
             }
         }
 
@@ -416,7 +441,7 @@ final class SnowArchitecture {
             paste(name, x, floor, z, Facing.NORTH);
         }
 
-        private void illuminate(Storey storey, Room windowRoom) {
+        private void illuminate(Storey storey, Room windowRoom, Room warehouseRoom) {
             int floor = storey.floor();
             int ceiling = floor + CEILING_OFFSET;
             var floorLights = new ArrayList<Point>();
@@ -439,7 +464,7 @@ final class SnowArchitecture {
                 }
             }
             for (var room : storey.rooms()) {
-                if (room.use() == Use.SMALL_LIBRARY || room == windowRoom) continue;
+                if (room.use() == Use.SMALL_LIBRARY || room == windowRoom || room == warehouseRoom) continue;
                 for (var pair : room.ceilingPairs()) ceilingPair(ceiling, pair);
             }
         }

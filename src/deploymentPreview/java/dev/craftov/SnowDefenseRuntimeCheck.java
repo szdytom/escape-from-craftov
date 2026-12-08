@@ -1,5 +1,6 @@
 package dev.craftov;
 
+import dev.searchablecrates.SearchableCrates;
 import java.util.ArrayDeque;
 import java.util.HashSet;
 import java.util.List;
@@ -77,6 +78,7 @@ final class SnowDefenseRuntimeCheck {
         require(routeProbe != null, "Could not create laboratory path probe");
         verifyWindowLibrary(level, layout, routeProbe);
         verifyWindowCropRoom(level, layout, routeProbe);
+        verifyWarehouse(level, layout, routeProbe);
         verifyDiningHall(level, layout, routeProbe);
         for (int z : new int[]{54, SnowLaboratory.DEPTH - 55}) {
             var basement = layout.labBlock(13, SnowLaboratory.BASEMENT + 1, z);
@@ -183,10 +185,47 @@ final class SnowDefenseRuntimeCheck {
                     "Crop room wall equipment is missing its lit bulb at " + device);
         }
         Craftov.LOG.info("Validated {} on floor {} at {}, facing {}", template, slot.floor(), room.bounds(), room.facing());
-        verifyCropRoomLight(level, layout, slot);
+        verifyRoomLight(level, layout, slot, "Crop room");
     }
 
-    private static void verifyCropRoomLight(ServerLevel level, SnowLayout layout, SnowArchitecture.RoomSlot slot) {
+    private static void verifyWarehouse(ServerLevel level, SnowLayout layout, net.minecraft.world.entity.Mob routeProbe) {
+        var slot = SnowArchitecture.warehouse(level, layout, SnowArchitecture.windowLibrary(level, layout));
+        if (slot == null) return;
+        var room = slot.room();
+        int floor = slot.floor();
+        var storey = layout.laboratory.storeys().stream().filter(candidate -> candidate.floor() == floor)
+                .findFirst().orElseThrow();
+        var rear = room.facing().opposite();
+        var across = RaidLayout.Facing.values()[(rear.ordinal() + 1) % 4];
+        var center = room.center();
+        var door = layout.labBlock(room.door().x(), floor + 1, room.door().z());
+        for (var side : List.of(across, across.opposite())) {
+            var alley = center.step(rear, 3).step(side, 3);
+            requireRoute(routeProbe, door, layout.labBlock(alley.x(), floor + 1, alley.z()));
+            for (int offset : new int[]{-1, 1}) {
+                var rack = center.step(side, 2).step(rear, offset);
+                var bottom = layout.labBlock(rack.x(), floor + 1, rack.z());
+                require(level.getBlockState(bottom).is(SearchableCrates.LOOT_BARREL.get())
+                                && level.getBlockState(bottom.above()).is(SearchableCrates.LOOT_BARREL.get()),
+                        "Warehouse rack is missing its barrels at " + bottom);
+            }
+        }
+        boolean interior = storey.isInterior(room);
+        if (!interior) {
+            for (int offset = -1; offset <= 1; offset++) {
+                var sill = center.step(rear, 4).step(across, offset);
+                var window = sill.step(rear, 1);
+                require(level.isEmptyBlock(layout.labBlock(sill.x(), floor + 3, sill.z()))
+                                && level.getBlockState(layout.labBlock(window.x(), floor + 3, window.z()))
+                                        .is(Blocks.LIGHT_GRAY_STAINED_GLASS_PANE),
+                        "Warehouse rear window is blocked at " + window);
+            }
+        }
+        verifyRoomLight(level, layout, slot, "Warehouse");
+        Craftov.LOG.info("Validated {} warehouse on floor {} at {}", interior ? "interior" : "window-side", floor, room.bounds());
+    }
+
+    private static void verifyRoomLight(ServerLevel level, SnowLayout layout, SnowArchitecture.RoomSlot slot, String roomName) {
         var bounds = slot.room().bounds();
         var min = layout.labBlock(bounds.minX(), slot.floor() + 1, bounds.minZ());
         var max = layout.labBlock(bounds.maxX() - 1, slot.floor() + SnowLaboratory.CLEAR_HEIGHT, bounds.maxZ() - 1);
@@ -211,8 +250,8 @@ final class SnowDefenseRuntimeCheck {
                 darkest = pos.immutable();
             }
         }
-        require(minimum >= 8, "Crop room block light is " + minimum + " at " + darkest);
-        Craftov.LOG.info("Validated crop room block light: minimum {} at {}", minimum, darkest);
+        require(minimum >= 8, roomName + " block light is " + minimum + " at " + darkest);
+        Craftov.LOG.info("Validated {} block light: minimum {} at {}", roomName, minimum, darkest);
     }
 
     private static void verifyDiningHall(ServerLevel level, SnowLayout layout, net.minecraft.world.entity.Mob routeProbe) {
