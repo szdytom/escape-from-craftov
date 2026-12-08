@@ -2458,7 +2458,6 @@ final class RaidServer {
     }
 
     private void tickSnow() {
-        raid.snow.tick(arena);
         if (raid.snowContact != null && !raid.snowAlarmSent && !raid.snow.alarmCut()
                 && arena.getGameTime() >= raid.snowAlarmAt) {
             raid.snowAlarmSent = true;

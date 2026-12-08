@@ -4,7 +4,7 @@ from dataclasses import replace
 
 from frostfield_buildings import BUILDERS, DIMENSIONS, validate_interior
 from frostfield_industrial import INDUSTRIAL
-from frostfield_lab import FACILITIES, ROOMS
+from frostfield_lab_pieces import build_laboratory_pieces
 from frostfield_research import RESEARCH
 from frostfield_sentries import CEILINGS, SENTRY_MOUNTS, sentry_mounts
 from frostfield_sites import INNER_SITES, OUTER_SITES, SUPPLY_SITES
@@ -23,15 +23,12 @@ EXTRA_GENERAL = {
     "north_warehouse": ((16, 1, 3),), "loading_shed": ((3, 1, 3),), "crawler_shop": ((16, 3, 3),),
     "cold_trial": ((16, 1, 3),), "quarantine_shop": ((12, 1, 3),),
     "sample_yard": ((15, 1, 3),), "ice_drill": ((23, 7, 4),),
-    "reception": ((10, 2, 4),), "sorting": ((1, 1, 10),), "triage": ((11, 2, 4),),
-    "data": ((1, 1, 8),), "office": ((1, 1, 9),),
 }
 EXTRA_MATERIAL = {
     "snowplow": ((5, 1, 3),),
     "north_warehouse": ((7, 1, 3), (25, 1, 3)), "loading_shed": ((33, 1, 9), (3, 1, 21)),
     "crawler_shop": ((22, 3, 3), (16, 3, 28)),
     "cold_trial": ((16, 1, 24),), "sample_yard": ((21, 1, 3),), "ice_drill": ((12, 7, 8),),
-    "workshop": ((10, 2, 4),), "materials": ((1, 1, 12),), "power": ((13, 1, 6),),
 }
 
 # One indoor archive candidate per selected building, in template coordinates.
@@ -42,8 +39,6 @@ ARCHIVE_POINTS = {
     "loading_shed": (3, 1, 23), "service_station": (21, 1, 15), "heating_plant": (12, 1, 6),
     "cold_trial": (4, 1, 23), "hill_observatory": (26, 1, 19), "quarantine_shop": (4, 1, 19),
     "sample_yard": (24, 1, 23), "crop_greenhouse": (12, 1, 23), "ice_drill": (24, 7, 12),
-    "archive": (15, 1, 8), "data": (1, 1, 12), "office": (15, 1, 12),
-    "materials": (15, 1, 12), "reception": (1, 1, 12), "workshop": (1, 1, 12),
 }
 
 def perimeter(s, height, gate_z, gate_width, service_opening=None):
@@ -94,26 +89,6 @@ def perimeter(s, height, gate_z, gate_width, service_opening=None):
                 s.block(x, 4, z, LAMP)
             else:
                 column(x, z, z - front, dx, 0)
-
-
-def sliding_gate(s):
-    guide = "gray_glazed_terracotta"
-    for z in range(11):
-        s.block(3, 1, z, guide)
-        s.block(3, 5, z, guide)
-        s.box(3, 2, z, 3, 4, z, "air")
-        for x in (2, 4):
-            s.box(x, 2, z, x, 4, z, "air" if 2 <= z <= 4 else guide)
-    for z in (2, 3, 4):
-        s.box(3, 2, z, 3, 4, z, "slime_block" if z == 3 else PANEL)
-    s.block(3, 0, 0, "copper_bulb")
-    for side in (-1, 1):
-        for offset in (1, 2, 3):
-            s.block(3 + side * offset, 0, 0, "redstone_wire")
-        x = 3 + side * 3
-        s.block(x, 1, 0, FRAME)
-        s.block(x, 2, 0, "stone_button", face="floor")
-        s.block(x, 5, 0, "copper_bulb")
 
 
 def metro_platform(s):
@@ -203,10 +178,9 @@ def build_facilities(world, structure):
     templates = {
         "outer_wall": ((252, 9, 228), lambda s: perimeter(s, 7, 112, 3)),
         "inner_wall": ((170, 11, 148), lambda s: perimeter(s, 9, 72, 7, range(99, 102))),
-        "sliding_gate": ((7, 6, 11), sliding_gate),
         "metro_platform": ((29, 45, 23), metro_platform),
     }
-    for name, (size, builder) in (templates | FACILITIES).items():
+    for name, (size, builder) in templates.items():
         facility = structure(*size)
         builder(facility)
         world[f"data/craftov/structure/snow/facility/{name}.nbt"] = facility.encode()
@@ -214,22 +188,22 @@ def build_facilities(world, structure):
 
 def build_snow(world, structure, encode_json):
     build_facilities(world, structure)
+    build_laboratory_pieces(world, structure)
     models = {}
     archives = {}
     mounts_by_model = {}
     ground = BUILDERS | INDUSTRIAL | RESEARCH | TRANSPORT | OUTER_SITES | SUPPLY_SITES | INNER_SITES
-    if ground.keys() != DIMENSIONS["ground"].keys() or ROOMS.keys() != DIMENSIONS["laboratory"]["rooms"].keys():
+    if ground.keys() != DIMENSIONS["ground"].keys():
         raise ValueError("Frostfield blueprint catalogue and templates have different entries")
-    if SENTRY_MOUNTS.keys() != (ground.keys() - TRANSPORT.keys()) | ROOMS.keys():
+    if SENTRY_MOUNTS.keys() != ground.keys() - TRANSPORT.keys():
         raise ValueError("Frostfield sentry catalogue must cover all buildings except deployment, exits and stations")
-    for name, builder in (ground | ROOMS).items():
-        is_room = name in ROOMS
-        spec = DIMENSIONS["laboratory"]["rooms"][name] if is_room else DIMENSIONS["ground"][name]
+    for name, builder in ground.items():
+        spec = DIMENSIONS["ground"][name]
         model = structure(*spec["size"])
         interior = builder(model)
         general = EXTRA_GENERAL.get(name, ())
         material = EXTRA_MATERIAL.get(name, ())
-        grade = 0 if is_room else spec["floor"]
+        grade = spec["floor"]
         crates = interior.crates + general + material
         if name in ARCHIVE_POINTS:
             x, y, z = point = ARCHIVE_POINTS[name]
@@ -241,9 +215,6 @@ def build_snow(world, structure, encode_json):
             archives[name] = [(x, y - grade, z)]
             crates += (point,)
         validate_interior(model, name, replace(interior, crates=crates))
-        if is_room:
-            model.block(6, 4, 1, PANEL)
-            model.sign(6, 4, 0, {"translate": "room.craftov." + name}, facing="north")
         world[f"data/craftov/structure/snow/{name}.nbt"] = model.encode()
         markers = {"crates": interior.crates, "general_crates": general, "material_crates": material,
                    "posts": interior.posts,

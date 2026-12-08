@@ -1,10 +1,20 @@
 package dev.craftov;
 
+import java.util.ArrayDeque;
+import java.util.HashSet;
 import java.util.List;
 import java.util.stream.Collectors;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.SlabBlock;
+import net.minecraft.world.level.block.StairBlock;
+import net.minecraft.world.level.block.state.properties.Half;
+import net.minecraft.world.level.block.state.properties.SlabType;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
@@ -18,6 +28,7 @@ final class SnowDefenseRuntimeCheck {
             verifyRoster(encounters, layout, squad);
         }
         verifyStairs(level, snow, layout);
+        verifyLaboratory(level, layout);
         var commander = site.encounters().stream().filter(encounter -> encounter.duty() == RaidEncounters.Duty.SNOW_COMMANDER)
                 .findFirst().orElseThrow();
         var boss = commander.create(level);
@@ -37,6 +48,174 @@ final class SnowDefenseRuntimeCheck {
             }
         }
         Craftov.LOG.info("Validated Frostfield seed {}: 320/390/450/500 guards, stair fire lanes, commander retreat and both reserves", layout.seed);
+    }
+
+    private static void verifyLaboratory(ServerLevel level, SnowLayout layout) {
+        for (var storey : layout.laboratory.storeys()) {
+            for (var room : storey.rooms()) {
+                var door = room.door();
+                require(RaidEncounters.isWalkable(level, layout.labBlock(door.x(), storey.floor() + 1, door.z())),
+                        "Blocked laboratory door " + room + " on floor " + storey.floor());
+            }
+        }
+        var routeProbe = EntityType.VILLAGER.create(level);
+        require(routeProbe != null, "Could not create laboratory path probe");
+        for (int z : new int[]{54, SnowLaboratory.DEPTH - 55}) {
+            var basement = layout.labBlock(13, SnowLaboratory.BASEMENT + 1, z);
+            var ground = layout.labBlock(13, 1, z);
+            var upper = layout.labBlock(13, SnowLaboratory.UPPER + 1, z);
+            requireRoute(routeProbe, basement, ground);
+            requireRoute(routeProbe, ground, upper);
+        }
+        requireRoute(routeProbe, layout.labBlock(-4, 1, SnowLaboratory.AXIS),
+                layout.labBlock(31, 1, SnowLaboratory.AXIS));
+        requireRoute(routeProbe, layout.labBlock(SnowLaboratory.WIDTH + 4, 1, SnowLaboratory.AXIS),
+                layout.labBlock(86, 1, SnowLaboratory.AXIS));
+        verifyCourtyardEntrances(level, layout, routeProbe);
+        requireRoute(routeProbe, layout.labBlock(12, SnowLaboratory.UPPER + 1, 55),
+                layout.labBlock(12, SnowLaboratory.UPPER + 1, 73));
+        for (int z : new int[]{37, SnowLaboratory.DEPTH - 38}) {
+            requireRoute(routeProbe, layout.labBlock(74, SnowLaboratory.UPPER + 1, z),
+                    layout.labBlock(74, SnowLaboratory.ROOF + 1, z));
+        }
+        for (var room : layout.laboratory.storeys().get(2).rooms()) {
+            if (room.use() != SnowLaboratory.Use.UPPER) continue;
+            var entry = room.door();
+            int deck = entry.z() < SnowLaboratory.AXIS ? 37 : SnowLaboratory.DEPTH - 38;
+            requireRoute(routeProbe, layout.labBlock(entry.x(), SnowLaboratory.UPPER + 1, entry.z()),
+                    layout.labBlock(47, SnowLaboratory.ROOF + 1, deck));
+        }
+        verifyLaboratoryFinishes(level, layout);
+        Craftov.LOG.info("Validated laboratory doors, courtyard and exterior entrances, spirals, bridge, roof paths and finishes");
+    }
+
+    private static void verifyCourtyardEntrances(ServerLevel level, SnowLayout layout,
+                                                net.minecraft.world.entity.Mob routeProbe) {
+        var court = SnowLaboratory.COURT;
+        int center = SnowLaboratory.COURT_DOOR;
+        for (int z : new int[]{court.minZ(), court.maxZ() - 1}) {
+            int outward = z < SnowLaboratory.AXIS ? 1 : -1;
+            requireRoute(routeProbe, layout.labBlock(center, 1, z + 4 * outward),
+                    layout.labBlock(center, 1, z - 2 * outward));
+            for (int x = center - 3; x <= center + 3; x++) {
+                require(level.isEmptyBlock(layout.labBlock(x, 4, z)), "Courtyard portal obstructed");
+                require(level.getBlockState(layout.labBlock(x, SnowLaboratory.UPPER, z + outward))
+                        .is(Blocks.SMOOTH_QUARTZ), "Courtyard lintel interrupted at " + x + ", " + z);
+            }
+            for (int x : new int[]{center - 4, center + 4}) {
+                require(level.getBlockState(layout.labBlock(x, 0, z + 3 * outward)).is(Blocks.POLISHED_DEEPSLATE)
+                                && level.getBlockState(layout.labBlock(x, 1, z + 3 * outward)).is(Blocks.POLISHED_DEEPSLATE_SLAB),
+                        "Courtyard pier missing its projected base");
+                for (int y = 0; y < SnowLaboratory.ROOF; y++) {
+                    require(level.getBlockState(layout.labBlock(x, y, z + 2 * outward)).is(Blocks.WHITE_CONCRETE),
+                            "Courtyard pier interrupted at " + x + ", " + y + ", " + z);
+                }
+            }
+        }
+    }
+
+    private static void verifyLaboratoryFinishes(ServerLevel level, SnowLayout layout) {
+        require(level.getBlockState(layout.labBlock(55, 0, -1)).is(Blocks.WHITE_CONCRETE)
+                        && level.getBlockState(layout.labBlock(55, 0, -2)).is(Blocks.POLISHED_DEEPSLATE)
+                        && level.getBlockState(layout.labBlock(-2, 0, -2)).is(Blocks.POLISHED_DEEPSLATE),
+                "Exterior plinth does not project from the concrete wall at the corner");
+        for (var storey : layout.laboratory.storeys()) {
+            if (storey.floor() < SnowLaboratory.UPPER) continue;
+            int roof = storey.floor() + SnowLaboratory.LEVEL_STEP;
+            for (var deck : storey.deck()) {
+                for (int x = deck.minX(); x < deck.maxX(); x++) {
+                    for (int z = deck.minZ(); z < deck.maxZ(); z++) {
+                        for (var face : RaidLayout.Facing.values()) {
+                            int edgeX = x + face.dx;
+                            int edgeZ = z + face.dz;
+                            if (!storey.contains(edgeX, edgeZ)) verifyRoofEdge(level, layout.labBlock(edgeX, roof, edgeZ));
+                        }
+                    }
+                }
+            }
+        }
+        verifyRoofEdge(level, layout.labBlock(-1, SnowLaboratory.ROOF, -1));
+        for (int x : new int[]{63, 81}) {
+            for (int z : new int[]{51, SnowLaboratory.DEPTH - 50}) {
+                require(level.getBlockState(layout.labBlock(x, 2, z)).is(Blocks.SPRUCE_LOG), "Missing courtyard spruce");
+            }
+        }
+        for (int x = 12; x <= 96; x++) {
+            var pos = layout.labBlock(x, SnowLaboratory.BASEMENT, SnowLaboratory.AXIS);
+            require(level.getBlockState(pos).is(Blocks.GLOWSTONE) == ((x - 12) % 3 == 0),
+                    "Basement glowstone spacing at " + x);
+            var ceiling = pos.above(SnowLaboratory.CEILING_OFFSET);
+            var material = (x - 12) % 5 < 2 ? Blocks.SEA_LANTERN : Blocks.LIGHT_GRAY_CONCRETE;
+            require(level.getBlockState(ceiling).is(material)
+                            && level.isEmptyBlock(ceiling.below(SnowLaboratory.CLEAR_HEIGHT)),
+                    "Basement ceiling or clear height at " + x);
+        }
+        require(level.getBlockState(layout.labBlock(SnowLaboratory.COURT_DOOR, 6, 42)).is(Blocks.GRAY_CONCRETE),
+                "The courtyard canopy is missing its gray fascia");
+        var soffit = level.getBlockState(layout.labBlock(SnowLaboratory.COURT_DOOR, 5, 42));
+        require(soffit.is(Craftov.WHITE_CONCRETE_STAIRS.get()) && soffit.getValue(StairBlock.HALF) == Half.TOP
+                        && soffit.getValue(StairBlock.FACING) == Direction.NORTH,
+                "The north wing canopy must use a stair soffit facing back into the wall");
+        var canopyCap = level.getBlockState(layout.labBlock(SnowLaboratory.COURT_DOOR, 7, 42));
+        require(canopyCap.is(Craftov.WHITE_CONCRETE_SLAB.get()) && canopyCap.getValue(SlabBlock.TYPE) == SlabType.BOTTOM,
+                "The courtyard canopy is missing its concrete slab cap");
+    }
+
+    private static void verifyRoofEdge(ServerLevel level, BlockPos pos) {
+        require(level.getBlockState(pos).is(Blocks.SMOOTH_QUARTZ)
+                        && level.getBlockState(pos.above()).is(Blocks.WHITE_CONCRETE)
+                        && level.getBlockState(pos.above(2)).is(Blocks.SMOOTH_QUARTZ_SLAB),
+                "Laboratory parapet interrupted at " + pos);
+    }
+
+    private static void requireRoute(net.minecraft.world.entity.Mob probe, BlockPos from, BlockPos to) {
+        var start = Vec3.atBottomCenterOf(from);
+        probe.setPos(start.x, start.y, start.z);
+        probe.setOnGround(true);
+        var path = probe.getNavigation().createPath(to, 0);
+        require(path != null && path.canReach()
+                        || from.getY() != to.getY() && playerCanWalk(probe.level(), from, to),
+                "Laboratory path blocked between " + from + " and " + to);
+    }
+
+    // A winding stair admits a player using the edges of the steps even where a
+    // mob cannot navigate block centers. Check the actual assembled collision shapes.
+    private static boolean playerCanWalk(net.minecraft.world.level.Level level, BlockPos from, BlockPos to) {
+        var start = new BlockPos(from.getX() * 4 + 2, from.getY() * 2, from.getZ() * 4 + 2);
+        var end = new BlockPos(to.getX() * 4 + 2, to.getY() * 2, to.getZ() * 4 + 2);
+        int minX = Math.min(start.getX(), end.getX()) - 96;
+        int maxX = Math.max(start.getX(), end.getX()) + 96;
+        int minZ = Math.min(start.getZ(), end.getZ()) - 96;
+        int maxZ = Math.max(start.getZ(), end.getZ()) + 96;
+        int minY = Math.min(start.getY(), end.getY());
+        int maxY = Math.max(start.getY(), end.getY());
+        var queue = new ArrayDeque<BlockPos>();
+        var visited = new HashSet<BlockPos>();
+        queue.add(start);
+        visited.add(start);
+        while (!queue.isEmpty()) {
+            var at = queue.removeFirst();
+            if (at.equals(end)) return true;
+            for (var direction : Direction.Plane.HORIZONTAL) {
+                for (int rise : new int[]{0, 1, -1, -2}) {
+                    var next = at.relative(direction).above(rise);
+                    if (next.getX() < minX || next.getX() > maxX || next.getZ() < minZ || next.getZ() > maxZ
+                            || next.getY() < minY || next.getY() > maxY || visited.contains(next)) continue;
+                    var box = playerBox(next.getX() / 4.0, next.getY() / 2.0, next.getZ() / 4.0);
+                    if (!level.noCollision(box) || level.noCollision(box.move(0, -0.06, 0))) continue;
+                    var across = playerBox((at.getX() + next.getX()) / 8.0,
+                            Math.max(at.getY(), next.getY()) / 2.0, (at.getZ() + next.getZ()) / 8.0);
+                    if (!level.noCollision(across)) continue;
+                    visited.add(next);
+                    queue.addLast(next);
+                }
+            }
+        }
+        return false;
+    }
+
+    private static AABB playerBox(double x, double y, double z) {
+        return new AABB(x - 0.3, y + 0.001, z - 0.3, x + 0.3, y + 1.8, z + 0.3);
     }
 
     private static void verifyRoster(List<RaidEncounters.Encounter> encounters, SnowLayout layout, int squad) {

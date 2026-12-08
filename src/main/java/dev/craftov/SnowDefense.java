@@ -119,40 +119,23 @@ final class SnowDefense {
         return null;
     }
 
-    static void buildLaboratoryDrives(ServerLevel level, SnowLayout layout) {
-        for (int group : new int[]{WEST_RESERVE, EAST_RESERVE}) {
-            boolean west = group == WEST_RESERVE;
-            int end = west ? 421 : 578;
-            int turn = west ? 445 : 546;
-            for (int x = Math.min(end, turn); x <= Math.max(end, turn); x++) {
-                for (int z = 498; z <= 502; z++) plow(level, layout.labPoint(x, z));
-            }
-            for (int z = 473; z <= 502; z++) {
-                for (int x = turn - 2; x <= turn + 2; x++) plow(level, layout.labPoint(x, z));
-            }
-        }
-    }
-
-    private static void plow(ServerLevel level, Point point) {
-        var floor = new BlockPos(point.x(), SnowLayout.FLOOR, point.z());
-        set(level, floor, Blocks.POLISHED_ANDESITE);
-        for (int y = 1; y <= 3; y++) set(level, floor.above(y), Blocks.AIR);
-    }
-
     static List<BlockPos> reservePosts(SnowLayout layout, int group, int squad) {
         boolean west = group == WEST_RESERVE;
-        int start = west ? 425 : 574;
+        int start = west ? -21 : SnowLaboratory.WIDTH + 20;
         var posts = new ArrayList<BlockPos>();
         for (int i = 0; i < squad; i++) {
-            posts.add(labPosition(layout, start + (west ? i / 2 : -i / 2), 499 + 2 * (i % 2)));
+            posts.add(labPosition(layout, start + (west ? i / 2 : -i / 2),
+                    SnowLaboratory.AXIS - 1 + 2 * (i % 2)));
         }
         return List.copyOf(posts);
     }
 
     static List<BlockPos> reserveRoute(SnowLayout layout, int group, int slot) {
-        int turn = group == WEST_RESERVE ? 445 : 546;
-        return List.of(labPosition(layout, turn, 500),
-                labPosition(layout, turn - 1 + 2 * (slot % 2), 476 + 4 * (slot / 2)));
+        boolean west = group == WEST_RESERVE;
+        int z = SnowLaboratory.AXIS - 1 + 2 * (slot % 2);
+        return List.of(labPosition(layout, west ? 2 : SnowLaboratory.WIDTH - 2, z),
+                labPosition(layout, west ? 30 : 77, z),
+                labPosition(layout, SnowLaboratory.COURT_DOOR + (slot < 2 ? -1 : 1), z));
     }
 
     private static BlockPos labPosition(SnowLayout layout, int x, int z) {

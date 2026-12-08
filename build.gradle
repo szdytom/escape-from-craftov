@@ -275,7 +275,7 @@ def buildDatapacks = tasks.register('buildDatapacks', Exec) {
     inputs.files 'LICENSE', 'tools/build_packs.py', 'tools/cargo_structures.py', 'tools/cinder_structures.py',
             'tools/development_structures.py', 'tools/yard_architecture.py', 'tools/snow_structures.py',
             'tools/frostfield_buildings.py', 'tools/frostfield_industrial.py', 'tools/frostfield_research.py',
-            'tools/frostfield_dimensions.json', 'tools/frostfield_lab.py', 'tools/frostfield_transport.py',
+            'tools/frostfield_dimensions.json', 'tools/frostfield_lab_pieces.py', 'tools/frostfield_transport.py',
             'tools/frostfield_sites.py', 'tools/frostfield_sentries.py',
             'tools/manufacturing.json', 'tools/npc_value_loot.json'
     inputs.dir 'tools/cover_templates'

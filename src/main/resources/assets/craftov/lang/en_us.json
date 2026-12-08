@@ -7,6 +7,8 @@
   "hud.craftov.open_loot_bag": "[%s] Search loot bag",
   "container.craftov.armory_cache": "Bonded Armory Cache",
   "container.craftov.safe": "Safe",
+  "block.craftov.white_concrete_slab": "White Concrete Slab",
+  "block.craftov.white_concrete_stairs": "White Concrete Stairs",
   "entity.craftov.raider": "Cargo Yard Gunner",
   "entity.craftov.gunner.yard_lookout": "Yard Lookout",
   "entity.craftov.gunner.freight_patrol": "Freight Patrol",

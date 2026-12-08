@@ -1,61 +1,384 @@
 package dev.craftov;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.data.worldgen.features.TreeFeatures;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.levelgen.RandomSupport;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 
-import static dev.craftov.SnowLayout.FLOOR;
+import static dev.craftov.RaidLayout.Facing;
+import static dev.craftov.RaidLayout.Point;
+import static dev.craftov.RaidLayout.Rect;
+import static dev.craftov.SnowLaboratory.*;
 
 final class SnowArchitecture {
     static void laboratory(ServerLevel level, SnowLayout layout) {
-        var location = layout.labPoint(448, 448);
-        place(level, "envelope", new BlockPos(location.x(), FLOOR, location.z()), new StructurePlaceSettings());
-        place(level, "basement", new BlockPos(location.x(), FLOOR - 8, location.z()), new StructurePlaceSettings());
-        // The lower windows look across a terraced snow garden. Limit the
-        // excavation where occupied roads, perimeter walls or other lots begin.
-        for (int x = 471; x <= 524; x++) {
-            for (int z = 430; z <= 452; z++) {
-                var point = layout.labPoint(x, z);
-                if (layout.road(point.x(), point.z()) || layout.wall(point.x(), point.z()) != 0
-                        || layout.pad(point.x(), point.z()) && !layout.labBounds.contains(point.x(), point.z())) continue;
-                int rise = Math.max(0, (440 - z) / 2);
-                rise = Math.max(rise, Math.max(474 - x, x - 521));
-                int bottom = FLOOR - 6 + Math.min(6, rise);
-                var pos = new BlockPos(point.x(), bottom, point.z());
-                level.setBlock(pos, Blocks.STONE_BRICKS.defaultBlockState(), Block.UPDATE_CLIENTS);
-                var surface = z < 447 ? Blocks.SNOW_BLOCK : Blocks.POLISHED_ANDESITE;
-                level.setBlock(pos.above(), surface.defaultBlockState(), Block.UPDATE_CLIENTS);
-                for (int y = bottom + 2; y <= FLOOR + 1; y++) {
-                    level.setBlock(pos.atY(y), Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
-                }
-                if ((x == 472 || x == 523) && z >= 440 || z == 431) {
-                    level.setBlock(pos.above(2), Blocks.IRON_BARS.defaultBlockState(), Block.UPDATE_CLIENTS);
-                }
-            }
-        }
-        for (var link : layout.links) {
-            int center = link.first().x();
-            int minZ = Math.min(link.first().z(), link.second().z());
-            int maxZ = Math.max(link.first().z(), link.second().z());
-            for (int z = minZ; z <= maxZ; z++) {
-                for (int x = center - 2; x <= center + 2; x++) {
-                    var tile = new BlockPos(x, link.floor(), z);
-                    var surface = level.getBlockState(tile);
-                    // Dress the existing deck. A landing may share this footprint
-                    // with an open stairwell, a tread, or a recessed light.
-                    if (surface.is(Blocks.SMOOTH_STONE) || surface.is(Blocks.POLISHED_DEEPSLATE)) {
-                        level.setBlock(tile, Blocks.POLISHED_ANDESITE.defaultBlockState(), Block.UPDATE_CLIENTS);
-                    }
-                }
-            }
-        }
+        new Assembly(level, layout).build();
     }
 
     static void place(ServerLevel level, String name, BlockPos anchor, StructurePlaceSettings settings) {
         ArenaWorld.place(level, Craftov.id("snow/facility/" + name), anchor, settings.setIgnoreEntities(true),
                 RandomSource.create(anchor.asLong()));
     }
+
+    private enum Panel {
+        GROUND("ground"), UPPER("upper"), BRIDGE("bridge"), PAVILION("pavilion"),
+        ENTRY("entry"), RETAINING("retaining");
+
+        final String template;
+
+        Panel(String template) {
+            this.template = template;
+        }
+    }
+
+    private record Wall(Point start, Facing face, int length) {
+        Point at(int offset) { return start.step(tangent(face), offset); }
+    }
+
+    private static final class Assembly {
+        private final ServerLevel level;
+        private final SnowLayout layout;
+        private final Map<String, StructureTemplate> templates = new HashMap<>();
+        private final RandomSource random;
+
+        Assembly(ServerLevel level, SnowLayout layout) {
+            this.level = level;
+            this.layout = layout;
+            random = RandomSource.create(layout.seed);
+        }
+
+        void build() {
+            var storeys = layout.laboratory.storeys();
+            for (var storey : storeys) {
+                for (var deck : storey.deck()) {
+                    tile(storey.floor() >= UPPER ? "roof_deck" : "deck", deck, storey.floor());
+                }
+            }
+            courtyard();
+            var ground = storeys.get(1);
+            for (var storey : storeys) {
+                for (var room : storey.rooms()) partitions(storey, room.bounds());
+                facade(storey, storey.floor() == UPPER ? ground : storey);
+                for (var room : storey.rooms()) door(room, storey.floor());
+            }
+            columns(ground, storeys.get(2));
+            columns(storeys.getLast(), null);
+            for (var storey : storeys) {
+                for (var room : storey.rooms()) stairs(storey.floor(), room);
+                illuminate(storey);
+            }
+        }
+
+        private void partitions(Storey storey, Rect room) {
+            int y = storey.floor();
+            String prefix = "partition_";
+            String width = prefix + (room.maxX() - room.minX());
+            String depth = prefix + (room.maxZ() - room.minZ());
+            paste(width, room.minX(), y, room.minZ() - 1, Facing.NORTH);
+            paste(width, room.minX(), y, room.maxZ(), Facing.NORTH);
+            paste(depth, room.minX() - 1, y, room.minZ(), Facing.EAST);
+            paste(depth, room.maxX(), y, room.minZ(), Facing.EAST);
+            for (int x : new int[]{room.minX() - 1, room.maxX()}) {
+                for (int z : new int[]{room.minZ() - 1, room.maxZ()}) paste(prefix + "1", x, y, z, Facing.NORTH);
+            }
+        }
+
+        private void door(Room room, int floor) {
+            var start = room.door().step(tangent(room.facing()), -1);
+            paste("door", start.x(), floor, start.z(), room.facing());
+        }
+
+        private void facade(Storey storey, Storey openings) {
+            var runs = walls(storey);
+            for (var wall : runs) {
+                var piers = piers(wall, openings);
+                closeReturns(storey, wall, piers);
+                for (int start = 0; start < wall.length();) {
+                    var type = panel(storey, wall.at(start), wall.face());
+                    int end = start + 1;
+                    while (end < wall.length() && end - start < 16 && !piers[start] && !piers[end]
+                            && type == panel(storey, wall.at(end), wall.face())) end++;
+                    int width = end - start;
+                    String variant = switch (type) {
+                        case GROUND, UPPER, PAVILION -> width >= 5 ? "_" + variant(wall, start, end) : "_solid";
+                        case BRIDGE -> width == 1 ? "_solid" : "";
+                        default -> "";
+                    };
+                    var anchor = wall.at(start).step(wall.face(), 3);
+                    paste(type.template + variant + "_" + width, anchor.x(), storey.floor(), anchor.z(), wall.face());
+                    start = end;
+                }
+            }
+            if (storey.floor() >= UPPER) {
+                // The parapet sill closes the joint where two projecting cornices meet.
+                for (var wall : runs) roofEdge(wall, storey.floor() + LEVEL_STEP);
+            }
+            for (var rect : storey.deck()) {
+                for (int z = rect.minZ(); z < rect.maxZ(); z++) {
+                    for (int x = rect.minX(); x < rect.maxX(); x++) {
+                        for (int dx : new int[]{-1, 1}) {
+                            for (int dz : new int[]{-1, 1}) {
+                                if (storey.contains(x + dx, z) || storey.contains(x, z + dz)
+                                        || storey.contains(x + dx, z + dz)) continue;
+                                String corner = switch (storey.floor()) {
+                                    case BASEMENT -> "retaining_corner";
+                                    case 0 -> "corner_double";
+                                    default -> "corner";
+                                };
+                                paste(corner, x + dx, storey.floor(), z + dz, Facing.NORTH);
+                                if (storey.floor() == 0) {
+                                    paste("plinth", x + 2 * dx, 0, z + dz, Facing.NORTH);
+                                    paste("plinth", x + dx, 0, z + 2 * dz, Facing.NORTH);
+                                    paste("plinth", x + 2 * dx, 0, z + 2 * dz, Facing.NORTH);
+                                }
+                                if (storey.floor() >= UPPER) {
+                                    paste("roof_edge_1", x + dx, storey.floor() + LEVEL_STEP, z + dz, Facing.NORTH);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        private static void closeReturns(Storey storey, Wall wall, boolean[] solid) {
+            var before = wall.at(-1).step(wall.face(), 1);
+            var after = wall.at(wall.length()).step(wall.face(), 1);
+            // A perpendicular pier projects up to three blocks into a concave corner.
+            for (int i = 0; i < Math.min(3, wall.length()); i++) {
+                if (storey.contains(before.x(), before.z())) solid[i] = true;
+                if (storey.contains(after.x(), after.z())) solid[wall.length() - 1 - i] = true;
+            }
+        }
+
+        private void roofEdge(Wall wall, int roof) {
+            for (int offset = 0; offset < wall.length();) {
+                int width = span(wall.length() - offset);
+                var anchor = wall.at(offset).step(wall.face(), 1);
+                paste("roof_edge_" + width, anchor.x(), roof, anchor.z(), wall.face());
+                offset += width;
+            }
+        }
+
+        private String variant(Wall wall, int start, int end) {
+            var a = wall.at(start);
+            var b = wall.at(end - 1);
+            int x = (a.x() + b.x()) / 2;
+            int sumZ = a.z() + b.z();
+            int foldedZ = Math.min(sumZ, 2 * (DEPTH - 1) - sumZ) / 2;
+            var face = wall.face();
+            int strip = face.dx == 0 ? x / 22 : foldedZ / 22;
+            int line = face.dx == 0 ? foldedZ : x;
+            int side = sumZ > 2 * AXIS && face.dz != 0 ? face.opposite().ordinal() : face.ordinal();
+            long key = BlockPos.asLong(strip, side, line);
+            int choice = (int) RandomSupport.mixStafford13(layout.seed ^ key ^ 0x47ae31c2e5294301L) & 7;
+            return switch (choice) {
+                case 0, 1, 2 -> "glass";
+                case 3, 4, 5 -> "slots";
+                default -> "fins";
+            };
+        }
+
+        private void columns(Storey base, Storey upper) {
+            for (var wall : walls(base)) {
+                var piers = piers(wall, base);
+                for (int offset = 0; offset < wall.length(); offset++) {
+                    if (!piers[offset]) continue;
+                    var at = wall.at(offset);
+                    if (upper != null && !edge(upper, at.x(), at.z(), wall.face())) continue;
+                    var anchor = at.step(wall.face(), upper == null ? 3 : 4);
+                    paste(upper == null ? "pavilion_column" : "column", anchor.x(), base.floor(), anchor.z(), wall.face());
+                }
+            }
+        }
+
+        private static ArrayList<Wall> walls(Storey storey) {
+            var walls = new ArrayList<Wall>();
+            for (var face : Facing.values()) {
+                var along = tangent(face);
+                for (var rect : storey.deck()) {
+                    for (int z = rect.minZ(); z < rect.maxZ(); z++) {
+                        for (int x = rect.minX(); x < rect.maxX(); x++) {
+                            if (!edge(storey, x, z, face) || edge(storey, x - along.dx, z - along.dz, face)) continue;
+                            int count = 1;
+                            while (edge(storey, x + count * along.dx, z + count * along.dz, face)) count++;
+                            walls.add(new Wall(new Point(x, z), face, count));
+                        }
+                    }
+                }
+            }
+            return walls;
+        }
+
+        private static boolean[] piers(Wall wall, Storey openings) {
+            int last = wall.length() - 1;
+            var piers = new boolean[wall.length()];
+            if (openings.floor() == BASEMENT) return piers;
+            int bays = Math.max(1, (wall.length() + 4) / 10);
+            for (int i = 0; i <= bays / 2; i++) {
+                int offset = i * last / bays;
+                piers[offset] = piers[last - offset] = true;
+            }
+            for (int offset = 0; offset <= last; offset++) {
+                if (!opening(openings, wall, offset)) continue;
+                piers[offset] = false;
+                for (int direction : new int[]{-1, 1}) {
+                    int jamb = offset + direction;
+                    if (jamb < 0 || jamb > last || opening(openings, wall, jamb)) continue;
+                    piers[jamb] = true;
+                    int neighbor = jamb + direction;
+                    if (neighbor > 0 && neighbor < last) piers[neighbor] = false;
+                }
+            }
+            return piers;
+        }
+
+        private static boolean opening(Storey storey, Wall wall, int offset) {
+            var at = wall.at(offset);
+            return exteriorOpening(storey, at.x(), at.z(), wall.face());
+        }
+
+        private static boolean edge(Storey storey, int x, int z, Facing face) {
+            return storey.contains(x, z) && !storey.contains(x + face.dx, z + face.dz);
+        }
+
+        private static Panel panel(Storey storey, Point at, Facing face) {
+            int floor = storey.floor();
+            if (floor == BASEMENT) return Panel.RETAINING;
+            if (exteriorOpening(storey, at.x(), at.z(), face)) return Panel.ENTRY;
+            return switch (floor) {
+                case 0 -> Panel.GROUND;
+                case UPPER -> BRIDGE.contains(at.x(), at.z()) ? Panel.BRIDGE : Panel.UPPER;
+                default -> Panel.PAVILION;
+            };
+        }
+
+        private void courtyard() {
+            tile("snow", COURT, 0);
+            int start = layout.labBounds.minX() - layout.labPoint(0, 0).x();
+            int end = layout.labBounds.maxX() - layout.labPoint(0, 0).x();
+            tile("paving", new Rect(start, AXIS - 2, end, AXIS + 3), 0);
+            tile("paving", new Rect(COURT_DOOR - 2, 40, COURT_DOOR + 3, 89), 0);
+            var features = level.registryAccess().registryOrThrow(Registries.CONFIGURED_FEATURE);
+            var generator = level.getChunkSource().getGenerator();
+            for (int x : new int[]{58, 76}) {
+                for (int z : new int[]{48, DEPTH - 53}) {
+                    paste("planter", x, 1, z, Facing.NORTH);
+                    var root = layout.labBlock(x + 5, 2, z + 3);
+                    var tree = features.getHolderOrThrow(x == 58 ? TreeFeatures.SPRUCE : TreeFeatures.PINE).value();
+                    if (!tree.place(level, generator, RandomSource.create(layout.seed ^ root.asLong()), root)) {
+                        throw new IllegalStateException("Could not place the laboratory spruce at " + root);
+                    }
+                    paste("copper_light", x, 2, z, Facing.NORTH);
+                }
+            }
+        }
+
+        private void stairs(int floor, Room room) {
+            String name = switch (room.use()) {
+                case SPIRAL -> floor == BASEMENT || floor == 0 ? "spiral" : null;
+                case MAIN -> floor < ROOF ? "stair" : null;
+                case UPPER -> floor == UPPER ? "stair" : null;
+                default -> null;
+            };
+            if (name == null) return;
+            var rect = room.bounds();
+            int x = (rect.minX() + rect.maxX() - 9) / 2;
+            int z = (rect.minZ() + rect.maxZ() - 9) / 2;
+            paste(name, x, floor, z, Facing.NORTH);
+        }
+
+        private void illuminate(Storey storey) {
+            int floor = storey.floor();
+            int ceiling = floor + CEILING_OFFSET;
+            var floorLights = new ArrayList<Point>();
+            var ceilingLights = new ArrayList<Point>();
+            for (var aisle : aisles(floor)) {
+                for (int step = 0; step <= aisle.length(); step += LIGHT_SPACING) {
+                    var at = aisle.at(step);
+                    if (!storey.contains(at.x(), at.z()) || !hallFixtureClear(floor, at)
+                            || !spaced(at, floorLights, LIGHT_SPACING)) continue;
+                    paste("glowstone", at.x(), floor, at.z(), Facing.NORTH);
+                    floorLights.add(at);
+                }
+                for (var pair : aisle.ceilingPairs()) {
+                    if (!spaced(pair.start(), ceilingLights, CEILING_LIGHT_PITCH - 1)
+                            || !spaced(pair.end(), ceilingLights, CEILING_LIGHT_PITCH - 1)) continue;
+                    if (ceilingPair(ceiling, pair)) {
+                        ceilingLights.add(pair.start());
+                        ceilingLights.add(pair.end());
+                    }
+                }
+            }
+            for (var room : storey.rooms()) {
+                for (var pair : room.ceilingPairs()) ceilingPair(ceiling, pair);
+            }
+        }
+
+        private boolean ceilingPair(int ceiling, Aisle pair) {
+            var start = pair.start();
+            var end = pair.end();
+            if (!ceilingMaterial(start, ceiling) || !ceilingMaterial(end, ceiling)) return false;
+            var face = start.x() == end.x() ? Facing.EAST : Facing.NORTH;
+            paste("ceiling_pair", Math.min(start.x(), end.x()), ceiling, Math.min(start.z(), end.z()), face);
+            return true;
+        }
+
+        private boolean ceilingMaterial(Point at, int ceiling) {
+            return level.getBlockState(layout.labBlock(at.x(), ceiling, at.z())).is(Blocks.LIGHT_GRAY_CONCRETE);
+        }
+
+        private static boolean spaced(Point at, ArrayList<Point> lights, int pitch) {
+            for (var other : lights) {
+                if (Math.abs(other.x() - at.x()) + Math.abs(other.z() - at.z()) < pitch) return false;
+            }
+            return true;
+        }
+
+        private boolean hallFixtureClear(int floor, Point at) {
+            var pos = layout.labBlock(at.x(), floor, at.z());
+            return level.isEmptyBlock(pos.above()) && level.getBlockState(pos).isFaceSturdy(level, pos, Direction.UP);
+        }
+
+        private void tile(String name, Rect area, int floor) {
+            for (int z = area.minZ(); z < area.maxZ();) {
+                int depth = span(area.maxZ() - z);
+                for (int x = area.minX(); x < area.maxX();) {
+                    int width = span(area.maxX() - x);
+                    paste(name + "_" + width + "_" + depth, x, floor, z, Facing.NORTH);
+                    x += width;
+                }
+                z += depth;
+            }
+        }
+
+        private static int span(int remaining) { return Integer.highestOneBit(Math.min(16, remaining)); }
+
+        private void paste(String name, int x, int y, int z, Facing facing) {
+            var template = templates.computeIfAbsent(name, key -> level.getStructureManager()
+                    .get(Craftov.id("snow/facility/lab/" + key))
+                    .orElseThrow(() -> new IllegalStateException("Missing laboratory piece " + key)));
+            var anchor = layout.labBlock(x, y, z);
+            Rotation rotation = ArenaWorld.rotation(facing);
+            var settings = new StructurePlaceSettings().setRotation(rotation).setIgnoreEntities(true).setKnownShape(true);
+            if (!template.placeInWorld(level, anchor, anchor, settings, random, Block.UPDATE_CLIENTS)) {
+                throw new IllegalStateException("Could not place laboratory piece " + name + " at " + anchor);
+            }
+        }
+    }
+
+    private static Facing tangent(Facing outward) { return Facing.values()[(outward.ordinal() + 1) % 4]; }
+
+    private SnowArchitecture() {}
 }

@@ -154,7 +154,7 @@ final class FieldOperations {
                     new Target(Operations.SNOW_SUPPLY, Operations.SNOW_SUPPLY, Action.TAKE, Operations.SNOW_SUPPLY));
         }
         if (pending(Operations.SNOW_SAMPLES)) {
-            setTarget(snow.questPoint(SnowLayout.Model.COLD),
+            setTarget(snow.samplePoint(),
                     new Target(Operations.SNOW_SAMPLES, Operations.SNOW_SAMPLES, Action.TAKE, Operations.SNOW_SAMPLES));
         }
         if (pending(Operations.SNOW_RESCUE_LOG)) {

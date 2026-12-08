@@ -38,31 +38,6 @@ SENTRY_MOUNTS = {
     "crop_greenhouse": [(8, 6, 8, SOUTH), (22, 4, 3, SOUTH), (36, 6, 9, WEST), (18, 4, 24, NORTH)],
     "ice_drill": [(32, 12, 7, WEST), (22, 12, 14, NORTH)],
 
-    # Laboratory. Face across the rooms or down their own aisles, with each mount below its storey's ceiling.
-    "reception": [(2, 6, 4, EAST), (14, 6, 8, WEST), (7, 6, 12, NORTH)],
-    "sorting": [(11, 6, 2, SOUTH), (2, 6, 8, EAST), (14, 6, 11, WEST)],
-    "airlock": [(2, 6, 5, EAST), (14, 6, 5, WEST), (3, 6, 11, EAST)],
-    "changing": [(7, 6, 4, SOUTH), (14, 6, 9, WEST), (7, 6, 12, NORTH)],
-    "triage": [(2, 6, 8, EAST), (9, 6, 12, NORTH)],
-    "pretreatment": [(11, 6, 2, SOUTH), (7, 6, 9, NORTH), (11, 6, 12, NORTH)],
-    "cold": [(7, 6, 2, SOUTH), (10, 6, 12, NORTH)],
-    "workshop": [(9, 6, 2, SOUTH), (14, 6, 8, WEST), (7, 6, 12, NORTH)],
-    "security": [(14, 6, 4, WEST), (2, 6, 8, EAST), (14, 6, 10, WEST)],
-    "containment": [(5, 6, 2, SOUTH), (11, 6, 2, SOUTH)],
-    "observation": [(2, 6, 2, EAST), (14, 6, 4, WEST)],
-    "archive": [(5, 6, 2, SOUTH), (9, 4, 9, NORTH), (7, 4, 13, NORTH)],
-    "data": [(7, 6, 2, SOUTH), (10, 6, 12, NORTH)],
-    "microscopy": [(14, 6, 4, WEST), (2, 6, 8, EAST), (14, 6, 10, WEST)],
-    "chemistry": [(3, 6, 2, SOUTH), (14, 6, 9, WEST), (7, 6, 12, NORTH)],
-    "thermal": [(2, 6, 4, EAST), (14, 6, 6, WEST)],
-    "materials": [(14, 6, 4, WEST), (2, 6, 8, EAST), (5, 6, 12, NORTH)],
-    "growth": [(7, 6, 2, SOUTH), (4, 6, 8, EAST), (14, 6, 9, WEST)],
-    "office": [(11, 6, 2, SOUTH), (2, 6, 8, EAST), (14, 6, 10, WEST)],
-    "power": [(7, 6, 1, SOUTH), (13, 6, 9, WEST), (7, 6, 13, NORTH)],
-    "exchanger": [(9, 6, 1, SOUTH), (11, 6, 7, WEST), (7, 6, 13, NORTH)],
-    "refrigeration": [(5, 6, 1, SOUTH), (12, 6, 8, WEST), (11, 6, 13, NORTH)],
-    "effluent": [(13, 6, 6, WEST), (6, 6, 13, EAST)],
-    "sealed_storage": [(5, 6, 1, SOUTH), (3, 6, 8, EAST), (13, 6, 10, WEST)],
 }
 
 CEILINGS = {

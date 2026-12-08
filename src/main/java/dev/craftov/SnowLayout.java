@@ -24,12 +24,7 @@ final class SnowLayout {
         HEATING_PLANT(41, 31), CRAWLER_SHOP(39, 31, 2), FUEL_FARM(43, 32),
         CROP_GREENHOUSE(41, 27), ICE_DRILL(35, 27, 6),
         DEPLOYMENT(25, 21), NORTHWEST_EXIT(23, 19), SOUTHEAST_EXIT(25, 23),
-        LAKE_STATION(35, 27), FIELD_STATION(35, 27), RESEARCH_STATION(35, 27),
-        RECEPTION(17, 15), SORTING(17, 15), AIRLOCK(17, 15), CHANGING(17, 15), TRIAGE(17, 15),
-        PRETREATMENT(17, 15), COLD(17, 15), WORKSHOP(17, 15), SECURITY(17, 15), CONTAINMENT(17, 15),
-        OBSERVATION(17, 7), ARCHIVE(17, 15), DATA(17, 15), MICROSCOPY(17, 15), CHEMISTRY(17, 15),
-        THERMAL(17, 15), MATERIALS(17, 15), GROWTH(17, 15), OFFICE(17, 15), POWER(17, 15),
-        EXCHANGER(17, 15), REFRIGERATION(17, 15), EFFLUENT(17, 15), SEALED_STORAGE(17, 15);
+        LAKE_STATION(35, 27), FIELD_STATION(35, 27), RESEARCH_STATION(35, 27);
 
         final Footprint size;
         final int belowGrade;
@@ -61,7 +56,6 @@ final class SnowLayout {
     }
 
     record Station(Module headhouse, Point track, Facing travel, Facing platform) {}
-    record Link(Point first, Point second, int floor) {}
     record Peak(Point center, int radius, int height) {}
     enum FeatureKind { SPRUCE, BIRCH, TALL_BIRCH, LAND_ICE, LAKE_ICE }
     record Feature(Point center, int height, int radius, FeatureKind kind) {
@@ -69,7 +63,6 @@ final class SnowLayout {
     }
 
     private record Site(String code, int region, Model model, int crates) {}
-    private record Room(Model model, int column, boolean north, int storey, int crates) {}
 
     private static final List<Site> OUTPOSTS = List.of(
             new Site("P01", 0, Model.LAKE_PATROL, 7), new Site("P02", 0, Model.SOUTH_PATROL, 7),
@@ -89,22 +82,6 @@ final class SnowLayout {
             new Site("L02", 2, Model.COLD_TRIAL, 16), new Site("L03", 2, Model.HILL_OBSERVATORY, 15),
             new Site("L04", 2, Model.QUARANTINE_SHOP, 15), new Site("L05", 2, Model.SAMPLE_YARD, 16),
             new Site("L06", 2, Model.CROP_GREENHOUSE, 14), new Site("L07", 2, Model.ICE_DRILL, 14));
-    private static final List<Room> LAB = List.of(
-            new Room(Model.CONTAINMENT, 4, true, 0, 8),
-            new Room(Model.RECEPTION, 0, true, 0, 5), new Room(Model.CHANGING, 1, true, 0, 5),
-            new Room(Model.PRETREATMENT, 0, false, 0, 6), new Room(Model.COLD, 3, true, 0, 10),
-            new Room(Model.SORTING, 2, true, 0, 6), new Room(Model.AIRLOCK, 1, false, 0, 4),
-            new Room(Model.TRIAGE, 2, false, 0, 5), new Room(Model.WORKSHOP, 3, false, 0, 6),
-            new Room(Model.SECURITY, 4, false, 0, 6),
-            new Room(Model.ARCHIVE, 0, true, 1, 5), new Room(Model.DATA, 1, true, 1, 5),
-            new Room(Model.MICROSCOPY, 2, true, 1, 5), new Room(Model.CHEMISTRY, 3, true, 1, 6),
-            new Room(Model.OBSERVATION, 4, true, 1, 4), new Room(Model.THERMAL, 0, false, 1, 4),
-            new Room(Model.MATERIALS, 1, false, 1, 5), new Room(Model.GROWTH, 2, false, 1, 5),
-            new Room(Model.OFFICE, 3, false, 1, 5),
-            new Room(Model.POWER, 0, true, -1, 4), new Room(Model.EXCHANGER, 1, true, -1, 4),
-            new Room(Model.REFRIGERATION, 2, true, -1, 5), new Room(Model.EFFLUENT, 3, true, -1, 5),
-            new Room(Model.SEALED_STORAGE, 4, true, -1, 6));
-
     final long seed;
     final SnowRings rings;
     final Point lab;
@@ -113,9 +90,8 @@ final class SnowLayout {
     final List<Module> extractions;
     final List<Module> outposts;
     final List<Module> service;
-    final List<Module> rooms;
+    final SnowLaboratory.Plan laboratory;
     final List<Station> stations;
-    final List<Link> links;
     final List<Peak> peaks;
     final List<Point> traps;
     final List<Point> lakeOpenings;
@@ -161,11 +137,11 @@ final class SnowLayout {
         var drives = new ArrayList<SnowRoads.Drive>();
 
         lab = rings.site("L01");
-        labBounds = new Rect(lab.x() - 80, lab.z() - 54, lab.x() + 80, lab.z() + 54);
+        labBounds = new Rect(lab.x() - 80, lab.z() - 70, lab.x() + 80, lab.z() + 71);
         if (!available(labBounds.expand(4), 2)) throw new UnusableLayout("Laboratory parcel crosses terrain or a wall");
         reserve(labBounds);
-        drives.add(new SnowRoads.Drive(labPoint(420, 500), Facing.WEST, 2));
-        drives.add(new SnowRoads.Drive(labPoint(579, 500), Facing.EAST, 2));
+        drives.add(new SnowRoads.Drive(new Point(labBounds.minX(), lab.z()), Facing.WEST, 2));
+        drives.add(new SnowRoads.Drive(new Point(labBounds.maxX() - 1, lab.z()), Facing.EAST, 2));
         deployment = site(new Site("D", 0, Model.DEPLOYMENT, 0), drives);
         extractions = List.of(site(new Site("E1", 0, Model.NORTHWEST_EXIT, 0), drives),
                 site(new Site("E2", 2, Model.SOUTHEAST_EXIT, 0), drives));
@@ -189,24 +165,7 @@ final class SnowLayout {
         outposts = OUTPOSTS.stream().map(site -> site(site, drives)).toList();
         service = RESEARCH.stream().map(site -> site(site, drives)).toList();
 
-        var roomPlans = new ArrayList<Module>();
-        var connectors = new ArrayList<Link>();
-        for (var room : LAB) {
-            int x = 480 + room.column % 3 * 17;
-            int spine = room.column < 3 ? 476 : 526;
-            int z = switch (room.model) {
-                case CONTAINMENT -> spine - 5;
-                case OBSERVATION -> spine - 3;
-                default -> spine + (room.north ? -5 : 5) + random.nextInt(-1, 2);
-            };
-            int y = FLOOR + room.storey * 8;
-            var front = room.north ? Facing.SOUTH : Facing.NORTH;
-            var module = new Module(room.model, labPoint(x, z), front, y, room.crates);
-            roomPlans.add(module);
-            connectors.add(new Link(module.door.step(front, 1), labPoint(x, spine + (room.north ? -2 : 2)), y));
-        }
-        rooms = List.copyOf(roomPlans);
-        links = List.copyOf(connectors);
+        laboratory = SnowLaboratory.plan(seed);
         for (var path : new SnowRoads(this).connect(drives)) {
             for (var point : RaidRoutes.raster(path.points())) {
                 stripe(point, path.width() / 2, (byte) (path.width() == 7 ? 2 : 1));
@@ -292,7 +251,18 @@ final class SnowLayout {
     }
 
     Point labPoint(int x, int z) {
-        return new Point(lab.x() + x - 500, lab.z() + z - 500);
+        return new Point(lab.x() + x - SnowLaboratory.WIDTH / 2, lab.z() + z - SnowLaboratory.AXIS);
+    }
+
+    net.minecraft.core.BlockPos labBlock(int x, int y, int z) {
+        var point = labPoint(x, z);
+        return new net.minecraft.core.BlockPos(point.x(), FLOOR + y, point.z());
+    }
+
+    Rect labRect(Rect local) {
+        var corner = labPoint(0, 0);
+        return new Rect(corner.x() + local.minX(), corner.z() + local.minZ(),
+                corner.x() + local.maxX(), corner.z() + local.maxZ());
     }
 
     int region(int x, int z) { return rings.region(x, z); }
@@ -599,8 +569,7 @@ final class SnowLayout {
     int crateCount() {
         return stations.stream().mapToInt(s -> s.headhouse.crates).sum()
                 + outposts.stream().mapToInt(Module::crates).sum()
-                + service.stream().mapToInt(Module::crates).sum()
-                + rooms.stream().mapToInt(Module::crates).sum();
+                + service.stream().mapToInt(Module::crates).sum() + 2;
     }
 
     double grain(int x, int z) {

@@ -28,7 +28,7 @@ public final class SnowLayoutCheck {
         }
         var stationPositions = List.of(new HashSet<RaidLayout.Point>(), new HashSet<RaidLayout.Point>(),
                 new HashSet<RaidLayout.Point>());
-        var compositions = new HashSet<List<Module>>();
+        var compositions = new HashSet<SnowLaboratory.Plan>();
         var potCounts = new HashSet<Integer>();
         int[] eligibleSentryBuildings = new int[3];
         int[] selectedSentryBuildings = new int[3];
@@ -59,37 +59,19 @@ public final class SnowLayoutCheck {
                     require(!bounds.overlaps(other.bounds()), seed, "Site collision " + site + " with " + other);
                 }
             }
-            require(snow.crateCount() == 544, seed, "Incorrect original container quota");
+            require(snow.crateCount() == 417, seed, "Incorrect original container quota");
             var outside = snow.outposts.stream().filter(module -> snow.region(module.door().x(), module.door().z()) == 0).toList();
             var supply = snow.outposts.stream().filter(module -> snow.region(module.door().x(), module.door().z()) == 1).toList();
             require(outside.size() == 14 && outside.stream().mapToInt(Module::crates).sum()
                     + snow.stations.getFirst().headhouse().crates() == 162, seed, "Incomplete outer supply routes");
-            checkCrates(lootMarkers, archiveMarkers, List.of(outside, supply, snow.service, snow.rooms), seed);
+            checkCrates(lootMarkers, archiveMarkers, List.of(outside, supply, snow.service), seed);
             require(snow.traps.size() >= 14 && snow.traps.size() <= 20, seed, "Incorrect number of traps");
             require(snow.works.size() == 12, seed, "Missing planned defense works");
             for (var work : snow.works) {
                 require(snow.clear(work.center(), 3) && snow.region(work.center().x(), work.center().z()) == work.region(),
                         seed, "Defense work blocks a road or overlaps a landmark: " + work);
             }
-            require(snow.rooms.size() == 24 && snow.rooms.stream().map(Module::model).distinct().count() == 24,
-                    seed, "Incomplete laboratory room catalogue");
-            require(snow.rooms.stream().filter(room -> room.floor() == FLOOR).count() == 10
-                    && snow.rooms.stream().filter(room -> room.floor() == FLOOR + 8).count() == 9
-                    && snow.rooms.stream().filter(room -> room.floor() == FLOOR - 8).count() == 5,
-                    seed, "Incorrect research storeys");
-            require(snow.rooms.getFirst().model() == Model.CONTAINMENT, seed, "Missing Boss room");
-            for (int index = 0; index < snow.rooms.size(); index++) {
-                var room = snow.rooms.get(index);
-                var bounds = room.bounds();
-                var link = snow.links.get(index);
-                require(snow.labBounds.contains(bounds.minX(), bounds.minZ()) && snow.labBounds.contains(bounds.maxX() - 1, bounds.maxZ() - 1),
-                        seed, "Room outside inner walls " + room);
-                require(link.first().equals(room.door().step(room.front(), 1)) && link.floor() == room.floor(),
-                        seed, "Corridor misses room " + room);
-                for (var other : snow.rooms.subList(index + 1, snow.rooms.size())) {
-                    require(room.floor() != other.floor() || !bounds.overlaps(other.bounds()), seed, "Room collision " + room);
-                }
-            }
+            checkLaboratory(snow, connected, seed);
             require(snow.peak(snow.peaks.getFirst().center().x(), snow.peaks.getFirst().center().z()), seed, "Missing peak");
             require(snow.lake(232, 342), seed, "Missing lake");
             for (var spot : FishingSpots.plan(RaidDestination.SNOW, layout)) {
@@ -114,10 +96,10 @@ public final class SnowLayoutCheck {
             }
             require(snow.railDistance(snow.track.minX() - 2, snow.track.minZ() - 2) == 2,
                     seed, "Tunnel loses walking clearance at corner");
-            if (i >= 0) compositions.add(snow.rooms);
+            if (i >= 0) compositions.add(snow.laboratory);
             if (i % 16 == 0) {
                 var repeat = SnowLayout.generate(seed).snow();
-                require(snow.rooms.equals(repeat.rooms) && snow.stations.equals(repeat.stations)
+                require(snow.laboratory.equals(repeat.laboratory) && snow.stations.equals(repeat.stations)
                         && snow.traps.equals(repeat.traps) && snow.outposts.equals(repeat.outposts)
                         && snow.features.equals(repeat.features)
                         && snow.rings.outer.equals(repeat.rings.outer) && snow.rings.inner.equals(repeat.rings.inner), seed, "Layout is not deterministic");
@@ -138,10 +120,47 @@ public final class SnowLayoutCheck {
         System.out.println("Validated 131 Frostfield layouts, ring portals, sentry lanes and building probabilities, roads, laboratory corridors, metro, wildlife and loot.");
     }
 
+    private static void checkLaboratory(SnowLayout snow, boolean[] connected, long seed) {
+        for (int x : new int[]{snow.labBounds.minX(), snow.labBounds.maxX() - 1}) {
+            require(connected[snow.lab.z() * EDGE + x], seed, "Road misses laboratory approach");
+        }
+        var floors = snow.laboratory.storeys();
+        require(floors.stream().map(SnowLaboratory.Storey::floor).toList().equals(List.of(-11, 0, 11, 22)),
+                seed, "Wrong laboratory floor heights");
+        require(floors.getFirst().contains(60, SnowLaboratory.AXIS)
+                        && !floors.get(1).contains(12, SnowLaboratory.AXIS)
+                        && floors.get(2).contains(12, SnowLaboratory.AXIS),
+                seed, "Basement, open courtyard or elevated link is missing");
+        var spans = List.of(9, 19);
+        for (var floor : floors) {
+            var rooms = floor.rooms();
+            for (int i = 0; i < rooms.size(); i++) {
+                var room = rooms.get(i);
+                var box = room.bounds();
+                require(spans.contains(box.maxX() - box.minX()) && spans.contains(box.maxZ() - box.minZ()),
+                        seed, "Invalid laboratory module " + room);
+                require(floor.contains(box.minX(), box.minZ()) && floor.contains(box.maxX() - 1, box.maxZ() - 1),
+                        seed, "Laboratory room lies outside its floor");
+                var access = room.door().step(room.facing(), 1);
+                require((floor.contains(access.x(), access.z())
+                                || floor.floor() == SnowLaboratory.ROOF && (SnowLaboratory.TERRACE.contains(access.x(), access.z())
+                                    || SnowLaboratory.TERRACE.contains(access.x(), SnowLaboratory.DEPTH - 1 - access.z())))
+                                && rooms.stream().noneMatch(other -> other.bounds().contains(access.x(), access.z())),
+                        seed, "Room entrance does not open onto circulation " + room);
+                require(rooms.subList(i + 1, rooms.size()).stream().noneMatch(other -> box.overlaps(other.bounds())),
+                        seed, "Laboratory rooms overlap");
+                if (floor.floor() >= 0) {
+                    require(rooms.stream().anyMatch(other -> other.bounds().equals(room.mirror().bounds())),
+                            seed, "Surface laboratory rooms lost their mirrored footprint");
+                }
+            }
+        }
+    }
+
     private static void checkCrates(JsonObject markers, JsonObject archiveMarkers, List<List<Module>> areas, long seed) {
         var positions = new HashSet<BlockPos>();
-        int[] expectedGeneral = {4, 3, 4, 5};
-        int[] expectedMaterial = {1, 6, 3, 3};
+        int[] expectedGeneral = {4, 3, 4};
+        int[] expectedMaterial = {1, 6, 3};
         for (int area = 0; area < areas.size(); area++) {
             int general = 0;
             int material = 0;
@@ -174,7 +193,6 @@ public final class SnowLayoutCheck {
         safe.add(snow.deployment);
         snow.stations.forEach(station -> safe.add(station.headhouse()));
         var buildings = new ArrayList<>(sites);
-        buildings.addAll(snow.rooms);
         for (var module : buildings) {
             if (safe.contains(module)) {
                 require(!module.model().supportsSentries(), snow.seed, "Safe building permits sentries: " + module.model());

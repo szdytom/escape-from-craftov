@@ -1,4 +1,6 @@
 {
+  "craftov:white_concrete_slab": {"type": "Slab", "color": "#cfd5d6"},
+  "craftov:white_concrete_stairs": {"type": "Stair", "color": "#cfd5d6"},
   "searchable_crates:loot_crate": {"type": "Slab", "color": "#167889"},
   "searchable_crates:tactical_crate": {"type": "Slab", "color": "#36393d"},
   "searchable_crates:material_crate": {"type": "Slab", "color": "#a1814d"},

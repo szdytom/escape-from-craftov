@@ -25,6 +25,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.FishingHook;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -33,6 +34,9 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CropBlock;
+import net.minecraft.world.level.block.SlabBlock;
+import net.minecraft.world.level.block.StairBlock;
+import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
@@ -46,6 +50,7 @@ import net.neoforged.neoforge.event.ModifyDefaultComponentsEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import org.slf4j.Logger;
@@ -56,6 +61,12 @@ public final class Craftov {
     static final Logger LOG = LogUtils.getLogger();
     private static final RaidServer GAME = new RaidServer();
     private static final TagKey<Block> ALLOTMENT_CROPS = TagKey.create(Registries.BLOCK, id("allotment_crops"));
+    private static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(ID);
+    static final DeferredBlock<SlabBlock> WHITE_CONCRETE_SLAB = BLOCKS.register("white_concrete_slab",
+            () -> new SlabBlock(BlockBehaviour.Properties.ofLegacyCopy(Blocks.WHITE_CONCRETE)));
+    static final DeferredBlock<StairBlock> WHITE_CONCRETE_STAIRS = BLOCKS.register("white_concrete_stairs",
+            () -> new StairBlock(Blocks.WHITE_CONCRETE.defaultBlockState(),
+                    BlockBehaviour.Properties.ofLegacyCopy(Blocks.WHITE_CONCRETE)));
     private static final DeferredRegister<Item> ITEMS = DeferredRegister.create(Registries.ITEM, ID);
     static final DeferredHolder<Item, Item> CINDER_KEY = ITEMS.register("cinder_key",
             () -> new Item(new Item.Properties().stacksTo(1).fireResistant()));
@@ -100,6 +111,9 @@ public final class Craftov {
         OrnamentGuns.register(modBus);
         GunDurability.register(modBus);
         modBus.addListener(RaidSentries::registerCapabilities);
+        BLOCKS.register(modBus);
+        ITEMS.register("white_concrete_slab", () -> new BlockItem(WHITE_CONCRETE_SLAB.get(), new Item.Properties()));
+        ITEMS.register("white_concrete_stairs", () -> new BlockItem(WHITE_CONCRETE_STAIRS.get(), new Item.Properties()));
         ITEMS.register(modBus);
         modBus.addListener((FMLCommonSetupEvent event) -> event.enqueueWork(() ->
                 RefinedStorageApi.INSTANCE.getStorageTypeRegistry().register(id("stack_disk"), StackDiskStorage.TYPE)));

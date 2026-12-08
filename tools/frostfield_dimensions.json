@@ -36,40 +36,5 @@
     "lake_station": {"size": [35, 18, 27], "floor": 0, "body": [29, 14, 23], "door": [5, 4], "bay": 7, "eave": 2},
     "field_station": {"size": [35, 17, 27], "floor": 0, "body": [29, 12, 22], "door": [7, 5], "bay": 8, "eave": 2},
     "research_station": {"size": [35, 21, 27], "floor": 0, "body": [27, 15, 23], "door": [5, 4], "bay": 7, "eave": 1}
-  },
-  "laboratory": {
-    "parcel": [160, 108],
-    "shell": [86, 26, 105],
-    "road_grade": 76,
-    "floor_offsets": [0, 8, -8],
-    "main_aisle_clear_width": 5,
-    "side_aisle_clear_width": 4,
-    "stairs_clear_width": 4,
-    "rooms": {
-      "reception":       {"floor": 1, "size": [17, 8, 15]},
-      "sorting":         {"floor": 1, "size": [17, 8, 15]},
-      "airlock":         {"floor": 1, "size": [17, 8, 15]},
-      "changing":        {"floor": 1, "size": [17, 8, 15]},
-      "triage":          {"floor": 1, "size": [17, 8, 15]},
-      "pretreatment":    {"floor": 1, "size": [17, 8, 15]},
-      "cold":            {"floor": 1, "size": [17, 8, 15]},
-      "workshop":        {"floor": 1, "size": [17, 8, 15]},
-      "security":        {"floor": 1, "size": [17, 8, 15]},
-      "containment":     {"floor": 1, "size": [17, 16, 15]},
-      "observation":     {"floor": 2, "size": [17, 8, 7]},
-      "archive":         {"floor": 2, "size": [17, 8, 15]},
-      "data":            {"floor": 2, "size": [17, 8, 15]},
-      "microscopy":      {"floor": 2, "size": [17, 8, 15]},
-      "chemistry":       {"floor": 2, "size": [17, 8, 15]},
-      "thermal":         {"floor": 2, "size": [17, 8, 15]},
-      "materials":       {"floor": 2, "size": [17, 8, 15]},
-      "growth":          {"floor": 2, "size": [17, 8, 15]},
-      "office":          {"floor": 2, "size": [17, 8, 15]},
-      "power":           {"floor": -1, "size": [17, 8, 15]},
-      "exchanger":       {"floor": -1, "size": [17, 8, 15]},
-      "refrigeration":   {"floor": -1, "size": [17, 8, 15]},
-      "effluent":        {"floor": -1, "size": [17, 8, 15]},
-      "sealed_storage":  {"floor": -1, "size": [17, 8, 15]}
-    }
   }
 }

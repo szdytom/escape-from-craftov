@@ -7,6 +7,8 @@
   "hud.craftov.open_loot_bag": "[%s] 搜刮战利品包",
   "container.craftov.armory_cache": "保税军械库物资箱",
   "container.craftov.safe": "保险箱",
+  "block.craftov.white_concrete_slab": "白色混凝土台阶",
+  "block.craftov.white_concrete_stairs": "白色混凝土楼梯",
   "entity.craftov.raider": "货场枪手",
   "entity.craftov.gunner.yard_lookout": "园区瞭望员",
   "entity.craftov.gunner.freight_patrol": "货运巡逻员",
