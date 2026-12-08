@@ -220,6 +220,22 @@ def water_faces(position, placed):
             yield WATER_TEXTURE, points, face_uv((0, 0, 16, 16))
 
 
+def skeleton_skull_faces(position, properties):
+    # Standing skulls use the skeleton entity texture instead of a block model.
+    x, y, z = position
+    center = Vector((x + 0.5, z + 0.5, y))
+    rotation = Matrix.Rotation(int(properties.get("rotation", "0")) * math.tau / 16, 3, "Z")
+    atlas = {
+        "north": (8, 8, 16, 16), "east": (0, 8, 8, 16),
+        "south": (24, 8, 32, 16), "west": (16, 8, 24, 16),
+        "up": (8, 0, 16, 8), "down": (16, 0, 24, 8),
+    }
+    for direction, rect in atlas.items():
+        corners = preview_quad(position, direction, (4, 0, 4), (12, 8, 12))
+        points = [tuple(center + rotation @ (Vector(point) - center)) for point in corners]
+        yield "minecraft:entity/skeleton/skeleton", points, face_uv(rect, 64, 32)
+
+
 def conduit_faces(position, placed, view, elevation):
     frame_blocks = ("minecraft:prismarine", "minecraft:prismarine_bricks",
                     "minecraft:dark_prismarine", "minecraft:sea_lantern")
@@ -259,6 +275,9 @@ def faces(assets, position, state, placed, view, elevation):
         return
     if name == "minecraft:conduit":
         yield from conduit_faces(position, placed, view, elevation)
+        return
+    if name == "minecraft:skeleton_skull":
+        yield from skeleton_skull_faces(position, state.get("Properties", {}))
         return
     properties = tuple(sorted(state.get("Properties", {}).items()))
     for variant in assets.variants(name, properties):
@@ -498,7 +517,7 @@ def visible_art(pack, size, placed, paintings, view):
 
 
 def main():
-    root, client_path, pack_path, temporary, room, mode, view, elevation, rear_facade, cut_ceiling = (
+    root, client_path, pack_path, temporary, room, mode, view, elevation, rear_facade, cut_ceiling, cut_walls = (
         sys.argv[sys.argv.index("--") + 1:])
     project, temporary = Path(root), Path(temporary)
     with ZipFile(pack_path) as pack:
@@ -524,6 +543,11 @@ def main():
     markers.extend(candidate_markers(room, placed, crate_candidates, mounts))
     if cut_ceiling == "1":
         placed = {pos: state for pos, state in placed.items() if pos[1] < size[1] - 1}
+    if cut_walls == "1":
+        front_x = 0 if view.endswith("w") else size[0] - 1
+        front_z = 0 if view.startswith("n") else size[2] - 1
+        placed = {pos: state for pos, state in placed.items()
+                  if pos[1] <= 1 or (pos[0] != front_x and pos[2] != front_z)}
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene

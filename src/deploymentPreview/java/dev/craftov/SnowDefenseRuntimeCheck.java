@@ -144,6 +144,7 @@ final class SnowDefenseRuntimeCheck {
                     case "window_library" -> verifyWindowLibrary(level, layout, routeProbe, slot);
                     case "melon_room", "pumpkin_room" -> verifyWindowCropRoom(level, layout, routeProbe, slot, name);
                     case "warehouse_i" -> verifyWarehouse(level, layout, routeProbe, slot);
+                    case "evil_altar" -> verifyRoomLight(level, layout, slot, "Evil Altar", 5);
                     default -> {}
                 }
                 Craftov.LOG.info("Validated room {} on floor {} at {}, facing {}", name, slot.floor(),
@@ -227,7 +228,7 @@ final class SnowDefenseRuntimeCheck {
                     "Crop room wall equipment is missing its lit bulb at " + device);
         }
         Craftov.LOG.info("Validated {} on floor {} at {}, facing {}", template, slot.floor(), room.bounds(), room.facing());
-        verifyRoomLight(level, layout, slot, "Crop room");
+        verifyRoomLight(level, layout, slot, "Crop room", 8);
     }
 
     private static void verifyWarehouse(ServerLevel level, SnowLayout layout, net.minecraft.world.entity.Mob routeProbe,
@@ -262,11 +263,12 @@ final class SnowDefenseRuntimeCheck {
                         "Warehouse rear window is blocked at " + window);
             }
         }
-        verifyRoomLight(level, layout, slot, "Warehouse");
+        verifyRoomLight(level, layout, slot, "Warehouse", 8);
         Craftov.LOG.info("Validated {} warehouse on floor {} at {}", interior ? "interior" : "window-side", floor, room.bounds());
     }
 
-    private static void verifyRoomLight(ServerLevel level, SnowLayout layout, SnowArchitecture.RoomSlot slot, String roomName) {
+    private static void verifyRoomLight(ServerLevel level, SnowLayout layout, SnowArchitecture.RoomSlot slot,
+                                        String roomName, int requiredLight) {
         var bounds = slot.room().bounds();
         var min = layout.labBlock(bounds.minX(), slot.floor() + 1, bounds.minZ());
         var max = layout.labBlock(bounds.maxX() - 1, slot.floor() + SnowLaboratory.CLEAR_HEIGHT, bounds.maxZ() - 1);
@@ -291,7 +293,7 @@ final class SnowDefenseRuntimeCheck {
                 darkest = pos.immutable();
             }
         }
-        require(minimum >= 8, roomName + " block light is " + minimum + " at " + darkest);
+        require(minimum >= requiredLight, roomName + " block light is " + minimum + " at " + darkest);
         Craftov.LOG.info("Validated {} block light: minimum {} at {}", roomName, minimum, darkest);
     }
 
