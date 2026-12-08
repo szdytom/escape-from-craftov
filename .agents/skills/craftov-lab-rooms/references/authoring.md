@@ -1,0 +1,35 @@
+# 制作与装配
+
+## 独立房型模块
+
+使用小写 ASCII 下划线命名，模块名就是房型 ID。例如 [室内图书室](../../../../tools/frostfield_lab_rooms/small_library.py) 和 [地下餐厅](../../../../tools/frostfield_lab_rooms/dining_hall.py)。以 `_` 开头的模块用于放包内共享实现，例如两间图书室共用的吊灯。
+
+- `SIZE = (width, height, depth)` 是 NBT 边界，包含地面和房型最高一层方块。共用尺寸和材质常量见 [实验室材质](../../../../tools/frostfield_lab_materials.py)。
+- `build(piece)` 用 `piece.block` 和 `piece.box` 写方块及方块状态，并返回按箱型分组的坐标。例如 `{"food": ((0, 1, 3),), "archive": ((8, 1, 1),)}`。其他现有类型有 `general`、`material`、`tactical` 和 `ammo`。预览会在候选位置标记箱型。箱体预留可站立、接近和开箱的空间。
+- `SENTRY_MOUNTS` 可登记多个 `(x, y, z, facing)`。挂点本身及其下方一格要留空，上方一格要有可挂载的实体天花板。使用楼体天花板时，NBT 声明的高度也要包含 `y=10`。方向字符串用 `north`、`east`、`south`、`west`。避开灯具、家具和入口头顶。
+- `PAINTINGS` 可登记若干 `{"pos": (x, y, z), "facing": "east", "variant": "minecraft:cotan"}`。点位是画占用的空气格内的定位点，方向朝向房间。核对整个画幅及其背后的墙面。绘制脚本读取所有房型的挂画元数据，实机目前由餐厅专用逻辑放置。
+
+保持稀疏模板。未写入的位置保留楼体的既有方块，通过显式空气块开出需要清除的局部。墙体、层间板和外窗由楼体提供。在模板边缘放墙饰时，为门洞和侧窗预留空间。
+
+## 构建与预览
+
+从 worktree 根目录运行。生成结果在该 worktree 的 `build/generated/craftovPacks/craftov_world.zip`。每张图用有房型 ID 和视角的文件名，便于同一任务反复修订。
+
+```sh
+./gradlew buildDatapacks
+python3 tools/render_lab_room.py small_library \
+  --client-jar /path/to/1.21.1.jar --view nw --elevation 30 \
+  --output build/previews/small_library-isometric.png
+python3 tools/render_lab_room.py small_library \
+  --client-jar /path/to/1.21.1.jar --view ne --elevation 64 \
+  --output build/previews/small_library-overhead.png
+```
+
+- 用 `--cut-ceiling` 打开顶面挡住的视野，保留灯具外观和动线。靠窗可用 `--rear-facade ground_glass_9` 展示现有外墙模块。对照修改前后时可沿用同一相机角度。`--no-markers` 可另出一张纯结构图。
+- 检查图片里的入口、台面支撑、照明、通路、候选点和装饰是否清楚。遇到遮挡先换相机或剖切角度。安装依赖和参数见 [房间预览](../../../../docs/development.md#中心实验室房间预览)。
+- 用户在 QQ 提供参考时，可用 `qqbot history --direction in --limit 20` 找到对应消息，从状态为 `ready` 的附件取得 `localPath`。发图使用 `qqbot send --file /absolute/path/to/preview.png --caption '房型及视角'`，检查返回的 `ok`。遇到 `SEND_UNKNOWN` 时先查发送记录，避免重复发送。若当前环境用其他 QQ 工具，按该工具的实际能力交付。
+
+## 入池与实机检查
+
+- `SnowLaboratory` 负责格位、楼层和房型选择，`SnowArchitecture` 负责放置模板及检查实际外窗，`SnowArena` 负责已接入的战利品、哨戒和挂画部署。纯房型稿通过 Python 模块独立构建和渲染。候选标记会先进入数据包，实际部署需要对应 Java 逻辑使用它。
+- 入池时校验尺寸、方向和楼层，确认装配后家具、外窗、板面灯和箱位相容。运行 `./gradlew checkSnowLayouts`，再用 `./gradlew runDeploymentPreview -PverifySnowDefense=<seed>` 查对应种子的装配。用目标版本客户端检查进入、照明、挂画、开箱或活动空间时，注明截图种子和房型位置。

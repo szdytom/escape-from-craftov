@@ -50,7 +50,7 @@
 
 ## 中心实验室房间预览
 
-房型在 [实验室模板生成脚本](../tools/frostfield_lab_pieces.py) 中定义。给候选战利品箱登记箱型和房间局部坐标，给候选自动哨戒登记挂点和朝向。预览从场景包的 `snow_lab_loot.json` 和 `snow_sentry_mounts.json` 读取候选数据，供设计检查及后续部署逻辑使用。坐标和朝向均可随模板旋转换算。
+房型各自定义在 `tools/frostfield_lab_rooms/<id>.py`，例如 [地下餐厅](../tools/frostfield_lab_rooms/dining_hall.py)。构建会自动收录其中的房型模块。候选箱位、哨戒挂点和挂画都用房间局部坐标，随模板旋转。独立设计、预览和入池流程见 [中心实验室房型技能](../.agents/skills/craftov-lab-rooms/SKILL.md)。
 
 用 [房间渲染脚本](../tools/render_lab_room.py) 从实际生成的 NBT 和同版本客户端资源输出透明 PNG。需要 Blender、Pillow，以及可由 Fontconfig 找到的中文字体。也可用 `--font` 指定字体文件。将 `small_library` 换成对应模板名即可预览其他房型。用 `--view` 选择观察方位，例如 `--view ne` 从东北侧看。加 `--no-markers` 可输出纯结构图。
 
