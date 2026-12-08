@@ -293,15 +293,14 @@ final class SnowSurface {
             set(chunk, x, RAIL, z, Blocks.RAIL.defaultBlockState().setValue(RailBlock.SHAPE, shape));
             return;
         }
-        int stationDistance = layout.stations.stream().mapToInt(station -> Math.abs(station.track().x() - x)
-                + Math.abs(station.track().z() - z)).min().orElseThrow();
-        if (stationDistance == 5) {
-            set(chunk, x, RAIL, z, Blocks.RAIL.defaultBlockState().setValue(RailBlock.SHAPE, shape));
+        if (layout.stations.stream().anyMatch(station -> station.track().x() == x && station.track().z() == z)) {
+            set(chunk, x, RAIL - 1, z, Blocks.SAND.defaultBlockState());
+            set(chunk, x, RAIL, z, Blocks.CACTUS.defaultBlockState());
+            set(chunk, x, RAIL + 1, z, Blocks.CACTUS.defaultBlockState());
             return;
         }
-        boolean brake = stationDistance < 5;
-        if (!brake) set(chunk, x, RAIL - 1, z, Blocks.REDSTONE_BLOCK.defaultBlockState());
+        set(chunk, x, RAIL - 1, z, Blocks.REDSTONE_BLOCK.defaultBlockState());
         set(chunk, x, RAIL, z, Blocks.POWERED_RAIL.defaultBlockState().setValue(PoweredRailBlock.SHAPE, shape)
-                .setValue(PoweredRailBlock.POWERED, !brake));
+                .setValue(PoweredRailBlock.POWERED, true));
     }
 }

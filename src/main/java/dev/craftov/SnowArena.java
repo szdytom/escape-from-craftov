@@ -1015,7 +1015,6 @@ final class SnowArena {
     }
 
     void tick(ServerLevel level) {
-        metros.forEach(metro -> metro.tick(level));
         gates.forEach(gate -> gate.tick(level));
     }
 
@@ -1100,11 +1099,6 @@ final class SnowArena {
 
     List<BlockPos> reinforcementRoute(int group, int slot) {
         return SnowDefense.reserveRoute(layout, group, slot);
-    }
-
-    boolean control(ServerLevel level, BlockPos pos) {
-        for (var metro : metros) if (metro.start(level, pos)) return true;
-        return false;
     }
 
     boolean reserveCrate(BlockPos pos) { return pos.equals(bossCache); }

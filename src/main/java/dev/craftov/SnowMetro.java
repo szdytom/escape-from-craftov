@@ -7,6 +7,7 @@ import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.vehicle.Minecart;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -17,9 +18,12 @@ import net.minecraft.world.level.block.PoweredRailBlock;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.RailShape;
+import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.event.VanillaGameEvent;
 
 import static dev.craftov.SnowLayout.*;
 
@@ -27,7 +31,6 @@ final class SnowMetro {
     private final Station station;
     private final AABB stairwellShell;
     private final Map<BlockPos, BlockState> damagedStairs = new LinkedHashMap<>();
-    private int departureTicks;
 
     record StairDefense(List<BlockPos> guards, BlockPos sentry, AABB lane, AABB upperApproach, Direction facing) {}
 
@@ -105,7 +108,7 @@ final class SnowMetro {
                 replace(level, at(along, FLOOR, side), Blocks.REINFORCED_DEEPSLATE);
             }
         }
-        // Keep through trains running, but close the only passage from the platform into the shaft.
+        // Keep the platform accessible from the tracks while sealing the passage into the shaft.
         for (int along = 10; along <= 11; along++) {
             for (int y = RAIL; y < RAIL + 4; y++) {
                 replace(level, at(along, y, 14), Blocks.REINFORCED_DEEPSLATE);
@@ -127,36 +130,23 @@ final class SnowMetro {
         damagedStairs.clear();
     }
 
-    boolean start(ServerLevel level, BlockPos button) {
-        if (!button.equals(at(-3, RAIL + 1, 3))) return false;
-        power(level, true);
-        departureTicks = 36;
-        var start = at(-5, RAIL, 0);
-        var end = at(5, RAIL + 2, 0);
-        var bounds = new AABB(start).minmax(new AABB(end));
-        for (var cart : level.getEntitiesOfClass(Minecart.class, bounds,
-                entity -> entity.isVehicle() && entity.getDeltaMovement().horizontalDistanceSqr() < 0.02)) {
-            var travel = station.travel();
-            cart.setDeltaMovement(travel.dx * 0.35, 0, travel.dz * 0.35);
-            cart.hurtMarked = true;
-        }
-        return true;
-    }
+    static void depart(VanillaGameEvent event) {
+        if (!event.getVanillaEvent().equals(GameEvent.ENTITY_MOUNT)
+                || !(event.getCause() instanceof ServerPlayer player) || !(player.getVehicle() instanceof Minecart cart)
+                || !Craftov.onSnowMetroTrack(event.getLevel(), cart.blockPosition())
+                || cart.getDeltaMovement().horizontalDistanceSqr() >= 0.01) return;
 
-    void tick(ServerLevel level) {
-        if (departureTicks > 0 && --departureTicks == 0) power(level, false);
-    }
+        var level = event.getLevel();
+        var pos = cart.blockPosition();
+        var rail = level.getBlockState(pos);
+        if (!rail.is(Blocks.POWERED_RAIL) || !rail.getValue(PoweredRailBlock.POWERED)) return;
 
-    private void power(ServerLevel level, boolean on) {
-        for (int a = -4; a <= 4; a++) {
-            var rail = at(a, RAIL, 0);
-            var state = level.getBlockState(rail);
-            if (state.is(Blocks.POWERED_RAIL)) {
-                level.setBlock(rail.below(), (on ? Blocks.REDSTONE_BLOCK : Blocks.SMOOTH_STONE).defaultBlockState(),
-                        Block.UPDATE_CLIENTS);
-                level.setBlock(rail, state.setValue(PoweredRailBlock.POWERED, on), Block.UPDATE_CLIENTS);
-            }
-        }
+        // A cactus can't kick-start a powered rail like a full block can.
+        var direction = rail.getValue(PoweredRailBlock.SHAPE) == RailShape.EAST_WEST ? Direction.EAST : Direction.SOUTH;
+        if (level.getBlockState(pos.relative(direction)).is(Blocks.CACTUS)) direction = direction.getOpposite();
+        else if (!level.getBlockState(pos.relative(direction.getOpposite())).is(Blocks.CACTUS)) return;
+        cart.setDeltaMovement(direction.getStepX() * 0.35, 0, direction.getStepZ() * 0.35);
+        cart.hurtMarked = true;
     }
 
     BlockPos at(int along, int y, int side) {

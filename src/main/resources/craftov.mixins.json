@@ -30,7 +30,8 @@
     "GunSmithTableMixin",
     "QuestStatusesMixin",
     "ExperienceOrbMixin",
-    "ThrownExperienceBottleMixin"
+    "ThrownExperienceBottleMixin",
+    "VehicleEntityMixin"
   ],
   "client": [
     "ClientDaylightMixin",

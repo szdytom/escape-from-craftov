@@ -166,6 +166,7 @@ public final class Craftov {
         bus.addListener(game::startExplosion);
         bus.addListener(game::detonate);
         bus.addListener(game::entityJoin);
+        bus.addListener(SnowMetro::depart);
         bus.addListener(game::tickWildlife);
         bus.addListener(game::repairEquipment);
         bus.addListener(game::finishedAnvilWork);
@@ -279,6 +280,10 @@ public final class Craftov {
 
     public static boolean dropBottledExperience(ServerLevel level, Vec3 position) {
         return GAME.dropBottledExperience(level, position);
+    }
+
+    public static boolean onSnowMetroTrack(Level level, BlockPos pos) {
+        return level.dimension().equals(RaidDestination.SNOW.dimension) && pos.getY() == SnowLayout.RAIL;
     }
 
     private static DeferredHolder<Item, Item> fishingBook(String id) {

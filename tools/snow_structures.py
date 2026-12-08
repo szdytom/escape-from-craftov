@@ -194,8 +194,6 @@ def metro_platform(s):
         tread(along, rail + 4, 13, 22, LAMP if along == 10 else TRIM)
 
     block(1, rail, 4, "chest")
-    block(-3, rail, 3, "stripped_spruce_log")
-    block(-3, rail + 1, 3, "stone_button", face="floor")
     for along in (-10, 8):
         block(along, rail + 1, 2, FRAME)
         block(along, rail, 2, "stripped_spruce_log")

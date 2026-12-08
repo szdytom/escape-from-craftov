@@ -591,11 +591,6 @@ final class RaidServer {
                 consume(event);
                 return;
             }
-            if (event.getHand() == InteractionHand.MAIN_HAND && raid.snow.control(arena, pos)) {
-                consume(event);
-                arena.getBlockState(pos).useWithoutItem(arena, player, event.getHitVec());
-                return;
-            }
         }
         if (pos.equals(raid.site.wardenCache()) && !raid.wardenCacheUnlocked) {
             consume(event);
