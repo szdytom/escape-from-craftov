@@ -1,5 +1,7 @@
 """Reusable empty laboratory construction pieces, with panels facing north."""
 
+from frostfield_sentries import WEST, sentry_mounts
+
 CLEAR = 9
 CEILING_Y = CLEAR + 1
 PITCH = CEILING_Y + 1
@@ -17,7 +19,7 @@ PANE = "light_gray_stained_glass_pane"
 COPPER_LIGHT = "waxed_copper_bulb"
 
 
-def build_laboratory_pieces(world, structure):
+def build_laboratory_pieces(world, structure, encode_json):
     def save(name, piece):
         world[f"data/craftov/structure/snow/facility/lab/{name}.nbt"] = piece.encode()
 
@@ -116,6 +118,13 @@ def build_laboratory_pieces(world, structure):
     piece = structure(9, PITCH + 4, 9)
     spiral(piece)
     save("spiral", piece)
+
+    piece = structure(CLEAR, CEILING_Y + 1, CLEAR)
+    loot = small_library(piece)
+    save("rooms/small_library", piece)
+    world["data/craftov/craftov/snow_lab_loot.json"] = encode_json({"small_library": loot})
+    mounts = ((6, CEILING_Y - 1, 2, WEST),)
+    return {"small_library": sentry_mounts(piece, "small_library", mounts, shared_ceiling={CEILING_Y: CEILING})}
 
 
 def plinth(piece, end, z):
@@ -221,3 +230,46 @@ def spiral(piece):
         for z in (7, 8):
             tread(piece, 6 - step, 9 + step, z, "west")
     piece.box(3, 1, 3, 4, PITCH, 4, YELLOW)
+
+
+def small_library(piece):
+    # The centered entrance is north. The shared shell supplies the walls and ceiling.
+    shelf_start = 2
+    piece.box(0, 0, 0, 8, 0, 8, WHITE)
+    piece.box(2, 0, 2, 6, 0, 6, "oak_planks")
+    piece.box(3, 0, 3, 5, 0, 6, "green_wool")
+
+    for x in (0, 4, 8):
+        piece.box(x, 1, 8, x, 7, 8, WHITE if x != 4 else "spruce_planks")
+    for start in (1, 5):
+        piece.box(start, 1, 8, start + 2, 1, 8, "stripped_spruce_wood", axis="x")
+        piece.box(start, shelf_start, 8, start + 2, 7, 8, "bookshelf")
+        piece.block(start + 1, shelf_start, 8, "chiseled_bookshelf", facing="north")
+        piece.block(start + 1, 6, 8, "chiseled_bookshelf", facing="north")
+    piece.box(0, 8, 8, 8, 8, 8, WHITE_SLAB, type="bottom")
+    piece.box(4, 1, 7, 4, 7, 7, "ladder", facing="north")
+
+    piece.box(8, 1, 2, 8, 1, 7, "spruce_planks")
+    piece.box(8, shelf_start, 3, 8, 4, 6, "bookshelf")
+    piece.box(8, shelf_start, 3, 8, shelf_start, 4, "chiseled_bookshelf", facing="west")
+    piece.box(8, 5, 3, 8, 5, 6, WHITE_SLAB, type="bottom")
+    for z in (2, 7):
+        piece.block(8, 2, z, WHITE)
+    piece.block(8, 3, 2, "potted_azalea_bush")
+    piece.block(8, 3, 7, "lantern")
+
+    for x, end in ((3, "west"), (5, "east")):
+        piece.block(x, 1, 4, "spruce_stairs", facing=end, half="top")
+        piece.block(x, 1, 5, "dark_oak_stairs", facing="south")
+    piece.block(4, 1, 4, "spruce_slab", type="top")
+    piece.block(4, 2, 4, "lantern")
+    piece.block(1, 1, 6, "lectern", facing="north")
+
+    piece.block(4, CEILING_Y, 4, CEILING)
+    piece.box(4, 8, 4, 4, 9, 4, "dark_oak_fence")
+    for x in range(2, 7):
+        piece.block(x, 7, 4, "dark_oak_fence", east=str(x < 6).lower(), west=str(x > 2).lower())
+    for x in (2, 4, 6):
+        piece.block(x, 6, 4, "lantern", hanging="true")
+
+    return {"food": ((0, 1, 3),), "archive": ((8, 1, 1),)}

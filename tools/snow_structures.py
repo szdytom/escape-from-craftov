@@ -188,10 +188,9 @@ def build_facilities(world, structure):
 
 def build_snow(world, structure, encode_json):
     build_facilities(world, structure)
-    build_laboratory_pieces(world, structure)
+    mounts_by_model = build_laboratory_pieces(world, structure, encode_json)
     models = {}
     archives = {}
-    mounts_by_model = {}
     ground = BUILDERS | INDUSTRIAL | RESEARCH | TRANSPORT | OUTER_SITES | SUPPLY_SITES | INNER_SITES
     if ground.keys() != DIMENSIONS["ground"].keys():
         raise ValueError("Frostfield blueprint catalogue and templates have different entries")

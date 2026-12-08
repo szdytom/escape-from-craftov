@@ -33,7 +33,7 @@ final class SnowLaboratory {
     private static final Rect SPIRAL = new Rect(16, 50, 25, 59);
     private static final List<Rect> GROUND = List.of(NORTH, mirror(NORTH), EAST, WEST, mirror(WEST));
 
-    enum Use { EMPTY, SAMPLE, COMMAND, SPIRAL, MAIN, UPPER }
+    enum Use { EMPTY, SAMPLE, COMMAND, SPIRAL, MAIN, UPPER, SMALL_LIBRARY }
 
     record Room(Rect bounds, Facing facing, Point door, Use use) {
         Point center() {
@@ -59,6 +59,17 @@ final class SnowLaboratory {
         boolean contains(int x, int z) {
             for (var area : deck) if (area.contains(x, z)) return true;
             return false;
+        }
+
+        boolean isInterior(Room room) {
+            var box = room.bounds();
+            for (int x = box.minX(); x < box.maxX(); x++) {
+                if (!contains(x, box.minZ() - 1) || !contains(x, box.maxZ())) return false;
+            }
+            for (int z = box.minZ(); z < box.maxZ(); z++) {
+                if (!contains(box.minX() - 1, z) || !contains(box.maxX(), z)) return false;
+            }
+            return true;
         }
     }
 
@@ -90,7 +101,30 @@ final class SnowLaboratory {
         var upperRoom = new Cells(stairs, 0, 2, 1);
         var ground = surface(new Random(seed ^ 0x937f211bL), 0, null);
         var upper = surface(new Random(seed ^ 0x193f291fL), UPPER, upperRoom);
+        var rooms = new Random(seed ^ 0x5a35cbd1L);
+        if (rooms.nextBoolean()) {
+            var furnished = smallLibrary(ground, rooms);
+            if (furnished == ground) upper = smallLibrary(upper, rooms);
+            ground = furnished;
+        } else {
+            var furnished = smallLibrary(upper, rooms);
+            if (furnished == upper) ground = smallLibrary(ground, rooms);
+            upper = furnished;
+        }
         return new Plan(List.of(lower(new Random(seed ^ 0x436df077L)), ground, upper, roof(upperRoom)));
+    }
+
+    private static Storey smallLibrary(Storey storey, Random random) {
+        var candidates = storey.rooms().stream()
+                .filter(room -> room.use() == Use.EMPTY && storey.isInterior(room))
+                .filter(room -> room.bounds().maxX() - room.bounds().minX() == PITCH - 1
+                        && room.bounds().maxZ() - room.bounds().minZ() == PITCH - 1)
+                .toList();
+        if (candidates.isEmpty()) return storey;
+        var chosen = candidates.get(random.nextInt(candidates.size()));
+        var rooms = new ArrayList<>(storey.rooms());
+        rooms.set(rooms.indexOf(chosen), new Room(chosen.bounds(), chosen.facing(), chosen.door(), Use.SMALL_LIBRARY));
+        return new Storey(storey.floor(), storey.deck(), List.copyOf(rooms));
     }
 
     private static Storey surface(Random random, int floor, Cells upperRoom) {

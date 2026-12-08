@@ -49,8 +49,9 @@ CEILINGS = {
 }
 
 
-def sentry_mounts(model, name):
-    mounts = SENTRY_MOUNTS.get(name, ())
+def sentry_mounts(model, name, mounts=None, *, shared_ceiling=None):
+    mounts = SENTRY_MOUNTS.get(name, ()) if mounts is None else mounts
+    shared_ceiling = {} if shared_ceiling is None else shared_ceiling
     positions = {(x, y, z) for x, y, z, _ in mounts}
     if len(positions) != len(mounts):
         raise ValueError((name, "duplicate sentry mount"))
@@ -58,7 +59,8 @@ def sentry_mounts(model, name):
     for x, y, z in positions:
         if not (0 <= x < w and 3 <= y < h - 1 and 0 <= z < d):
             raise ValueError((name, (x, y, z), "sentry mount outside template"))
-        ceiling = model.blocks.get((x, y + 1, z), ("air",))[0]
+        support = (shared_ceiling.get(y + 1, "air"),)
+        ceiling = model.blocks.get((x, y + 1, z), support)[0]
         if any(model.blocks.get((x, height, z), ("air",))[0] != "air" for height in (y, y - 1)):
             raise ValueError((name, (x, y, z), "blocked sentry mount"))
         if ceiling not in CEILINGS:

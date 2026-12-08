@@ -1,0 +1,363 @@
+"""Blender entry point used by render_lab_room.py."""
+
+import gzip
+import io
+import json
+import math
+import struct
+import sys
+from functools import cache
+from pathlib import Path
+from zipfile import ZipFile
+
+import bpy
+from bpy_extras.object_utils import world_to_camera_view
+from mathutils import Matrix, Vector
+
+
+CRATE_BLOCKS = {
+    "ammo": "ammo_crate",
+    "archive": "archive_crate",
+    "food": "food_crate",
+    "general": "loot_crate",
+    "material": "material_crate",
+}
+DIRECTIONS = {"north": (0, -1), "east": (1, 0), "south": (0, 1), "west": (-1, 0)}
+DEFAULT_STATES = {"axis": "y", "facing": "north", "half": "bottom", "shape": "straight", "type": "bottom"}
+BLOCK_CENTER = Vector((8, 8, 8))
+
+
+def read_structure(data):
+    source = io.BytesIO(gzip.decompress(data))
+
+    def number(fmt):
+        return struct.unpack(">" + fmt, source.read(struct.calcsize(fmt)))[0]
+
+    def string():
+        return source.read(number("H")).decode("utf-8")
+
+    def read(tag):
+        if tag == 1:
+            return number("b")
+        if tag == 3:
+            return number("i")
+        if tag == 8:
+            return string()
+        if tag == 9:
+            element, count = number("B"), number("i")
+            return [read(element) for _ in range(count)]
+        if tag == 10:
+            result = {}
+            while child := number("B"):
+                key = string()
+                result[key] = read(child)
+            return result
+        raise ValueError(f"Unsupported NBT tag {tag} in generated room template")
+
+    if number("B") != 10:
+        raise ValueError("Expected a structure NBT compound")
+    string()
+    return read(10)
+
+
+def qualified(resource):
+    return resource if ":" in resource else f"minecraft:{resource}"
+
+
+class Assets:
+    def __init__(self, project, client, temporary):
+        self.client = client
+        self.temporary = temporary
+        self.mod_sources = {
+            "craftov": project / "src/main/resources",
+            "searchable_crates": project / "searchable-crates/src/main/resources",
+        }
+
+    def read(self, category, resource, suffix):
+        namespace, path = qualified(resource).split(":", 1)
+        asset = f"assets/{namespace}/{category}/{path}.{suffix}"
+        if namespace == "minecraft":
+            return self.client.read(asset)
+        return (self.mod_sources[namespace] / asset).read_bytes()
+
+    @cache
+    def model(self, resource):
+        child = json.loads(self.read("models", resource, "json"))
+        if "parent" not in child:
+            return child
+        parent = self.model(qualified(child["parent"]))
+        return {**parent, **child, "textures": {**parent.get("textures", {}), **child.get("textures", {})}}
+
+    @cache
+    def variants(self, resource, properties):
+        explicit = dict(properties)
+        values = {**DEFAULT_STATES, **explicit}
+        state = json.loads(self.read("blockstates", resource, "json"))
+        if "multipart" in state:
+            return [first_model(part["apply"]) for part in state["multipart"] if matches(part.get("when", {}), values)]
+        candidates = []
+        for conditions, variant in state["variants"].items():
+            requirements = dict(part.split("=") for part in conditions.split(",") if part)
+            if matches(requirements, values):
+                return [first_model(variant)]
+            if matches({key: val for key, val in requirements.items() if key in explicit}, values):
+                candidates.append(variant)
+        if candidates:
+            return [first_model(candidates[0])]
+        raise ValueError(f"No block model variant for {resource} {dict(properties)}")
+
+    @cache
+    def material(self, texture):
+        texture = qualified(texture)
+        namespace, resource = texture.split(":", 1)
+        path = self.temporary / "textures" / namespace / (resource + ".png")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(self.read("textures", texture, "png"))
+        material = bpy.data.materials.new(texture)
+        material.use_nodes = True
+        nodes, links = material.node_tree.nodes, material.node_tree.links
+        image = nodes.new("ShaderNodeTexImage")
+        image.image = bpy.data.images.load(str(path))
+        image.interpolation = "Closest"
+        shader = nodes.get("Principled BSDF")
+        shader.inputs["Roughness"].default_value = 0.94
+        shader.inputs["Specular IOR Level"].default_value = 0.17
+        links.new(image.outputs["Color"], shader.inputs["Base Color"])
+        links.new(image.outputs["Alpha"], shader.inputs["Alpha"])
+        if texture.endswith("/lantern"):
+            links.new(image.outputs["Color"], shader.inputs["Emission Color"])
+            shader.inputs["Emission Strength"].default_value = 0.22
+        return material
+
+
+def first_model(variants):
+    return variants[0] if isinstance(variants, list) else variants
+
+
+def matches(requirements, values):
+    if "OR" in requirements:
+        return any(matches(part, values) for part in requirements["OR"])
+    if "AND" in requirements:
+        return all(matches(part, values) for part in requirements["AND"])
+    return all(values.get(key, "false") in choices.split("|") for key, choices in requirements.items())
+
+
+def face_geometry(direction, low, high):
+    x, y, z = low
+    X, Y, Z = high
+    return {
+        "north": ([(X, Y, z), (x, Y, z), (x, y, z), (X, y, z)], (16 - X, 16 - Y, 16 - x, 16 - y)),
+        "south": ([(x, Y, Z), (X, Y, Z), (X, y, Z), (x, y, Z)], (x, 16 - Y, X, 16 - y)),
+        "west": ([(x, Y, z), (x, Y, Z), (x, y, Z), (x, y, z)], (z, 16 - Y, Z, 16 - y)),
+        "east": ([(X, Y, Z), (X, Y, z), (X, y, z), (X, y, Z)], (16 - Z, 16 - Y, 16 - z, 16 - y)),
+        "up": ([(x, Y, z), (X, Y, z), (X, Y, Z), (x, Y, Z)], (x, z, X, Z)),
+        "down": ([(x, y, Z), (X, y, Z), (X, y, z), (x, y, z)], (x, 16 - Z, X, 16 - z)),
+    }[direction]
+
+
+def texture_name(reference, textures):
+    while reference.startswith("#"):
+        reference = textures[reference[1:]]
+    return qualified(reference)
+
+
+def faces(assets, position, state):
+    properties = tuple(sorted(state.get("Properties", {}).items()))
+    for variant in assets.variants(state["Name"], properties):
+        model = assets.model(qualified(variant["model"]))
+        yaw = Matrix.Rotation(-math.radians(variant.get("y", 0)), 3, "Y")
+        pitch = Matrix.Rotation(-math.radians(variant.get("x", 0)), 3, "X")
+        matrix = yaw @ pitch
+        for element in model.get("elements", []):
+            rotation = element.get("rotation")
+            if rotation:
+                center = Vector(rotation["origin"])
+                angle, axis = math.radians(rotation["angle"]), rotation["axis"]
+                rotate = Matrix.Rotation(angle, 3, axis.upper())
+                scale = Vector([1 if axis == direction else 1 / math.cos(angle) for direction in "xyz"])
+            for direction, face in element["faces"].items():
+                corners, default_uv = face_geometry(direction, element["from"], element["to"])
+                corners = [Vector(corner) for corner in corners]
+                if rotation:
+                    corners = [center + rotate @ (point - center) for point in corners]
+                    if rotation.get("rescale"):
+                        corners = [center + (point - center) * scale for point in corners]
+                corners = [(matrix @ (point - BLOCK_CENTER) + BLOCK_CENTER) / 16 + Vector(position)
+                           for point in corners]
+                # Minecraft is Y-up. Blender is Z-up.
+                points = [(point.x, point.z, point.y) for point in corners]
+                u, v, U, V = face.get("uv", default_uv)
+                uv = [(u / 16, 1 - v / 16), (U / 16, 1 - v / 16), (U / 16, 1 - V / 16), (u / 16, 1 - V / 16)]
+                turns = (face.get("rotation", 0) // 90) % 4
+                yield texture_name(face["texture"], model.get("textures", {})), points, uv[-turns:] + uv[:-turns]
+
+
+def add_geometry(scene, assets, placed):
+    batches = {}
+    for position, state in placed.items():
+        unique_faces = set()
+        for texture, points, uv in faces(assets, position, state):
+            # Some vanilla plants model both sides of a flat leaf as coincident faces.
+            key = texture, tuple(sorted(points))
+            if key in unique_faces:
+                continue
+            unique_faces.add(key)
+            vertices, polygons, uvs = batches.setdefault(texture, ([], [], []))
+            polygons.append(tuple(range(len(vertices), len(vertices) + 4)))
+            vertices.extend(points)
+            uvs.extend(uv)
+
+    for texture, (vertices, polygons, uvs) in batches.items():
+        mesh = bpy.data.meshes.new(texture)
+        mesh.from_pydata(vertices, [], polygons)
+        uv_layer = mesh.uv_layers.new()
+        for loop, uv in zip(uv_layer.data, uvs):
+            loop.uv = uv
+        obj = bpy.data.objects.new(texture, mesh)
+        scene.collection.objects.link(obj)
+        mesh.materials.append(assets.material(texture))
+    return [point for vertices, _, _ in batches.values() for point in vertices]
+
+
+def marker_models(room, placed, loot, mounts, size):
+    width, _, depth = size
+    markers = []
+
+    def empty(pos):
+        return placed.get(pos, {}).get("Name", "minecraft:air") == "minecraft:air"
+
+    for kind, points in loot.items():
+        for x, y, z in points:
+            pos = (x, y, z)
+            if not empty(pos):
+                raise ValueError(f"{room} has a blocked {kind} candidate at {pos}")
+            edges = [(x, "east"), (width - 1 - x, "west"), (z, "south"), (depth - 1 - z, "north")]
+            facing = min(edges, key=lambda edge: edge[0])[1]
+            if kind in CRATE_BLOCKS:
+                placed[pos] = {
+                    "Name": f"searchable_crates:{CRATE_BLOCKS[kind]}",
+                    "Properties": {"facing": facing},
+                }
+            markers.append({"kind": kind, "point": (x + 0.5, z + 0.5, y + 0.62)})
+    for mount in mounts:
+        x, y, z = mount["pos"]
+        if not empty((x, y, z)):
+            raise ValueError(f"{room} has a blocked sentry candidate at {(x, y, z)}")
+        dx, dz = DIRECTIONS[mount["facing"]]
+        x, z = x + 0.5, z + 0.5
+        markers.append({
+            "kind": "sentry",
+            "point": (x, z, y + 0.4),
+            "support": (x, z, y + 1),
+            "tile": [(x + ox, z + oz, y + 1) for ox, oz in
+                     ((-0.43, -0.43), (0.43, -0.43), (0.43, 0.43), (-0.43, 0.43))],
+            "facing": (x + 1.25 * dx, z + 1.25 * dz, y + 0.4),
+        })
+    return markers
+
+
+def area_light(scene, name, position, target, size, power, color):
+    data = bpy.data.lights.new(name, "AREA")
+    light = bpy.data.objects.new(name, data)
+    scene.collection.objects.link(light)
+    light.location = position
+    light.rotation_euler = (Vector(target) - light.location).to_track_quat("-Z", "Y").to_euler()
+    data.size = size
+    data.energy = power
+    data.color = color
+
+
+def setup_camera(scene, points, markers, view):
+    offset = Vector((-16 if view.endswith("w") else 16, -16 if view.startswith("n") else 16, 13.1))
+    orientation = (-offset).to_track_quat("-Z", "Y")
+    right, up, back = (orientation @ Vector(axis) for axis in ((1, 0, 0), (0, 1, 0), (0, 0, 1)))
+
+    bounds = [Vector(point) for point in points]
+    for marker in markers:
+        bounds.append(Vector(marker["point"]))
+        if marker["kind"] == "sentry":
+            bounds.extend(Vector(point) for point in (*marker["tile"], marker["facing"]))
+    axes = [[point.dot(axis) for point in bounds] for axis in (right, up, back)]
+    center = sum((axis * ((min(values) + max(values)) / 2) for axis, values in zip((right, up, back), axes)),
+                 Vector((0, 0, 0)))
+    width = max(axes[0]) - min(axes[0])
+    height = max(axes[1]) - min(axes[1])
+    aspect = scene.render.resolution_x / scene.render.resolution_y
+    camera = bpy.data.objects.new("Room camera", bpy.data.cameras.new("Room camera"))
+    scene.collection.objects.link(camera)
+    camera.location = center + back * (max(axes[2]) - min(axes[2]) + offset.length)
+    camera.rotation_euler = orientation.to_euler()
+    camera.data.type = "ORTHO"
+    camera.data.ortho_scale = max(width / aspect, height) * 1.09
+    scene.camera = camera
+    bpy.context.view_layer.update()
+    return camera
+
+
+def render(scene, points, markers, size, temporary, view):
+    scene.render.engine = "CYCLES"
+    scene.cycles.samples = 24
+    scene.cycles.use_denoising = True
+    scene.cycles.transparent_max_bounces = 16
+    scene.render.film_transparent = True
+    scene.render.resolution_x = 1440
+    scene.render.resolution_y = 1540
+    scene.render.resolution_percentage = 100
+    scene.render.image_settings.file_format = "PNG"
+    scene.render.image_settings.color_mode = "RGBA"
+    scene.view_settings.view_transform = "Standard"
+    scene.view_settings.look = "None"
+    scene.world = bpy.data.worlds.new("Neutral ambient light")
+    scene.world.use_nodes = True
+    background = scene.world.node_tree.nodes["Background"]
+    background.inputs["Color"].default_value = (0.68, 0.73, 0.82, 1)
+    background.inputs["Strength"].default_value = 0.50
+
+    width, height, depth = size
+    scale = max(width / 9, depth / 9, height / 11)
+    target = Vector((width / 2, depth / 2, 1))
+    area_light(scene, "Studio key", target + Vector((-10, -7, 14)) * scale,
+               target, 13 * scale, 2610 * scale ** 2, (1.0, 0.94, 0.84))
+    area_light(scene, "Room fill", target + Vector((5, -10, 8)) * scale,
+               target, 11 * scale, 1150 * scale ** 2, (0.83, 0.90, 1.0))
+    camera = setup_camera(scene, points, markers, view)
+
+    def project(point):
+        projected = world_to_camera_view(scene, camera, Vector(point))
+        return [round(scene.render.resolution_x * projected.x), round(scene.render.resolution_y * (1 - projected.y))]
+
+    projected = []
+    for marker in markers:
+        entry = {"kind": marker["kind"], "point": project(marker["point"])}
+        if marker["kind"] == "sentry":
+            entry.update(support=project(marker["support"]), facing=project(marker["facing"]),
+                         tile=[project(point) for point in marker["tile"]])
+        projected.append(entry)
+    (temporary / "markers.json").write_text(json.dumps(projected), encoding="utf-8")
+    scene.render.filepath = str(temporary / "room.png")
+    bpy.ops.render.render(write_still=True)
+
+
+def main():
+    root, client_path, pack_path, temporary, room, mode, view = sys.argv[sys.argv.index("--") + 1:]
+    project, temporary = Path(root), Path(temporary)
+    with ZipFile(pack_path) as pack:
+        structure = read_structure(pack.read(f"data/craftov/structure/snow/facility/lab/rooms/{room}.nbt"))
+        loot = json.loads(pack.read("data/craftov/craftov/snow_lab_loot.json")).get(room, {}) if mode == "marked" else {}
+        mounts = json.loads(pack.read("data/craftov/craftov/snow_sentry_mounts.json")).get(room, []) if mode == "marked" else []
+    states = structure["palette"]
+    placed = {tuple(block["pos"]): states[block["state"]] for block in structure["blocks"]
+              if states[block["state"]]["Name"] not in ("minecraft:air", "minecraft:structure_void")}
+    markers = marker_models(room, placed, loot, mounts, structure["size"])
+
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    scene = bpy.context.scene
+    with ZipFile(client_path) as client:
+        points = add_geometry(scene, Assets(project, client, temporary), placed)
+    if not points:
+        raise ValueError(f"{room} has no renderable blocks")
+    render(scene, points, markers, structure["size"], temporary, view)
+
+
+if __name__ == "__main__":
+    main()

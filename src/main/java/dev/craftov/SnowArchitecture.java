@@ -75,9 +75,20 @@ final class SnowArchitecture {
             columns(ground, storeys.get(2));
             columns(storeys.getLast(), null);
             for (var storey : storeys) {
-                for (var room : storey.rooms()) stairs(storey.floor(), room);
+                for (var room : storey.rooms()) {
+                    if (room.use() == Use.SMALL_LIBRARY) smallLibrary(storey.floor(), room);
+                    else stairs(storey.floor(), room);
+                }
                 illuminate(storey);
             }
+        }
+
+        private void smallLibrary(int floor, Room room) {
+            var box = room.bounds();
+            var face = room.facing();
+            int x = face == Facing.EAST || face == Facing.SOUTH ? box.maxX() - 1 : box.minX();
+            int z = face == Facing.SOUTH || face == Facing.WEST ? box.maxZ() - 1 : box.minZ();
+            paste("rooms/small_library", x, floor, z, face);
         }
 
         private void partitions(Storey storey, Rect room) {
@@ -322,6 +333,7 @@ final class SnowArchitecture {
                 }
             }
             for (var room : storey.rooms()) {
+                if (room.use() == Use.SMALL_LIBRARY) continue;
                 for (var pair : room.ceilingPairs()) ceilingPair(ceiling, pair);
             }
         }

@@ -56,6 +56,23 @@ final class SnowDefenseRuntimeCheck {
                 var door = room.door();
                 require(RaidEncounters.isWalkable(level, layout.labBlock(door.x(), storey.floor() + 1, door.z())),
                         "Blocked laboratory door " + room + " on floor " + storey.floor());
+                if (room.use() == SnowLaboratory.Use.SMALL_LIBRARY) {
+                    var center = room.center();
+                    var ladder = center.step(room.facing().opposite(), 3);
+                    for (int y = 1; y <= 7; y++) {
+                        var pos = layout.labBlock(ladder.x(), storey.floor() + y, ladder.z());
+                        require(level.getBlockState(pos).is(Blocks.LADDER) && level.getBlockState(pos).canSurvive(level, pos),
+                                "Unsupported library ladder at " + pos);
+                    }
+                    var arm = RaidLayout.Facing.values()[(room.facing().ordinal() + 1) % 4];
+                    for (int offset : new int[]{-2, 0, 2}) {
+                        var fixture = center.step(arm, offset);
+                        var pos = layout.labBlock(fixture.x(), storey.floor() + 6, fixture.z());
+                        var state = level.getBlockState(pos);
+                        require(state.is(Blocks.LANTERN) && state.canSurvive(level, pos),
+                                "Unsupported hanging lantern at " + pos);
+                    }
+                }
             }
         }
         var routeProbe = EntityType.VILLAGER.create(level);

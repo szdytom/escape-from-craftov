@@ -132,6 +132,8 @@ public final class SnowLayoutCheck {
                         && floors.get(2).contains(12, SnowLaboratory.AXIS),
                 seed, "Basement, open courtyard or elevated link is missing");
         var spans = List.of(9, 19);
+        int libraries = 0;
+        boolean libraryFits = false;
         for (var floor : floors) {
             var rooms = floor.rooms();
             for (int i = 0; i < rooms.size(); i++) {
@@ -149,12 +151,22 @@ public final class SnowLayoutCheck {
                         seed, "Room entrance does not open onto circulation " + room);
                 require(rooms.subList(i + 1, rooms.size()).stream().noneMatch(other -> box.overlaps(other.bounds())),
                         seed, "Laboratory rooms overlap");
+                boolean surface = floor.floor() == 0 || floor.floor() == SnowLaboratory.UPPER;
+                boolean interiorCell = surface && floor.isInterior(room)
+                        && box.maxX() - box.minX() == 9 && box.maxZ() - box.minZ() == 9;
+                if (room.use() == SnowLaboratory.Use.SMALL_LIBRARY) {
+                    require(interiorCell, seed, "Library must occupy an interior 1x1 on 1F or 2F");
+                    libraries++;
+                }
+                if (interiorCell && (room.use() == SnowLaboratory.Use.EMPTY
+                        || room.use() == SnowLaboratory.Use.SMALL_LIBRARY)) libraryFits = true;
                 if (floor.floor() >= 0) {
                     require(rooms.stream().anyMatch(other -> other.bounds().equals(room.mirror().bounds())),
                             seed, "Surface laboratory rooms lost their mirrored footprint");
                 }
             }
         }
+        require(libraries == (libraryFits ? 1 : 0), seed, "Library selection skipped or reused an interior slot");
     }
 
     private static void checkCrates(JsonObject markers, JsonObject archiveMarkers, List<List<Module>> areas, long seed) {

@@ -708,7 +708,8 @@ final class SnowArena {
             var groups = new ArrayList<GuardPosts>();
             for (var storey : layout.laboratory.storeys()) {
                 for (var room : storey.rooms()) {
-                    if (room.use() != SnowLaboratory.Use.EMPTY && room.use() != SnowLaboratory.Use.SAMPLE) continue;
+                    if (room.use() != SnowLaboratory.Use.EMPTY && room.use() != SnowLaboratory.Use.SAMPLE
+                            && room.use() != SnowLaboratory.Use.SMALL_LIBRARY) continue;
                     int area = storey.floor() < 0 ? 3 : storey.floor() > 0 ? 2
                             : room.center().x() < 35 ? 0 : 1;
                     if (area != sector) continue;
