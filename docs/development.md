@@ -54,6 +54,8 @@
 
 用 [房间渲染脚本](../tools/render_lab_room.py) 从实际生成的 NBT 和同版本客户端资源输出透明 PNG。需要 Blender、Pillow，以及可由 Fontconfig 找到的中文字体。也可用 `--font` 指定字体文件。将 `small_library` 换成对应模板名即可预览其他房型。用 `--view` 选择观察方位，例如 `--view ne` 从东北侧看。加 `--no-markers` 可输出纯结构图。
 
+预览靠窗的 `window_library` 时，可用 `--rear-facade ground_glass_9 --elevation 64` 展示后侧外墙模块的内表面，并从书架上方看清窗边桌椅。
+
 ```sh
 ./gradlew buildDatapacks
 python3 tools/render_lab_room.py small_library \

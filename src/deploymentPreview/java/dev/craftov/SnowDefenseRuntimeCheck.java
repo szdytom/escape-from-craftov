@@ -64,19 +64,13 @@ final class SnowDefenseRuntimeCheck {
                         require(level.getBlockState(pos).is(Blocks.LADDER) && level.getBlockState(pos).canSurvive(level, pos),
                                 "Unsupported library ladder at " + pos);
                     }
-                    var arm = RaidLayout.Facing.values()[(room.facing().ordinal() + 1) % 4];
-                    for (int offset : new int[]{-2, 0, 2}) {
-                        var fixture = center.step(arm, offset);
-                        var pos = layout.labBlock(fixture.x(), storey.floor() + 6, fixture.z());
-                        var state = level.getBlockState(pos);
-                        require(state.is(Blocks.LANTERN) && state.canSurvive(level, pos),
-                                "Unsupported hanging lantern at " + pos);
-                    }
+                    verifyLibraryChandelier(level, layout, storey.floor(), room);
                 }
             }
         }
         var routeProbe = EntityType.VILLAGER.create(level);
         require(routeProbe != null, "Could not create laboratory path probe");
+        verifyWindowLibrary(level, layout, routeProbe);
         for (int z : new int[]{54, SnowLaboratory.DEPTH - 55}) {
             var basement = layout.labBlock(13, SnowLaboratory.BASEMENT + 1, z);
             var ground = layout.labBlock(13, 1, z);
@@ -104,6 +98,44 @@ final class SnowDefenseRuntimeCheck {
         }
         verifyLaboratoryFinishes(level, layout);
         Craftov.LOG.info("Validated laboratory doors, courtyard and exterior entrances, spirals, bridge, roof paths and finishes");
+    }
+
+    private static void verifyWindowLibrary(ServerLevel level, SnowLayout layout, net.minecraft.world.entity.Mob routeProbe) {
+        var slot = SnowArchitecture.windowLibrary(level, layout);
+        if (slot == null) return;
+        var room = slot.room();
+        int floor = slot.floor();
+        var rear = room.facing().opposite();
+        var across = RaidLayout.Facing.values()[(rear.ordinal() + 1) % 4];
+        var center = room.center();
+        var desk = center.step(rear, 4);
+        require(level.getBlockState(layout.labBlock(desk.x(), floor + 1, desk.z())).is(Blocks.OAK_SLAB),
+                "Window library desk is missing at rear wall");
+        for (int side : new int[]{-1, 1}) {
+            var seat = center.step(rear, 3).step(across, side);
+            var shelves = center.step(rear, -1).step(across, side * 4);
+            require(level.getBlockState(layout.labBlock(seat.x(), floor + 1, seat.z())).is(Blocks.SPRUCE_STAIRS)
+                            && level.getBlockState(layout.labBlock(shelves.x(), floor + 2, shelves.z())).is(Blocks.BOOKSHELF),
+                    "Window library is missing a chair or side bookshelf");
+        }
+        var door = room.door();
+        var reading = center.step(rear, 2);
+        requireRoute(routeProbe, layout.labBlock(door.x(), floor + 1, door.z()),
+                layout.labBlock(reading.x(), floor + 1, reading.z()));
+        verifyLibraryChandelier(level, layout, floor, room);
+        Craftov.LOG.info("Validated window library on floor {} at {}", floor, room.bounds());
+    }
+
+    private static void verifyLibraryChandelier(ServerLevel level, SnowLayout layout, int floor, SnowLaboratory.Room room) {
+        var arm = RaidLayout.Facing.values()[(room.facing().ordinal() + 1) % 4];
+        for (int offset : new int[]{-2, 0, 2}) {
+            var fixture = room.center().step(arm, offset);
+            var pos = layout.labBlock(fixture.x(), floor + 6, fixture.z());
+            var state = level.getBlockState(pos);
+            require(state.is(Blocks.LANTERN) && state.getValue(net.minecraft.world.level.block.LanternBlock.HANGING)
+                            && state.canSurvive(level, pos),
+                    "Unsupported hanging lantern at " + pos);
+        }
     }
 
     private static void verifyCourtyardEntrances(ServerLevel level, SnowLayout layout,

@@ -31,6 +31,39 @@ final class SnowArchitecture {
                 RandomSource.create(anchor.asLong()));
     }
 
+    record RoomSlot(int floor, Room room) {}
+
+    static RoomSlot windowLibrary(ServerLevel level, SnowLayout layout) {
+        var candidates = new ArrayList<RoomSlot>();
+        for (var storey : layout.laboratory.storeys()) {
+            if (storey.floor() != 0 && storey.floor() != UPPER) continue;
+            for (var room : storey.rooms()) {
+                if (room.use() != Use.EMPTY || !room.singleCell()) continue;
+                var rear = room.facing().opposite();
+                var across = tangent(rear);
+                if (!storey.hasExteriorWall(room, rear) || storey.hasExteriorWall(room, across)
+                        || storey.hasExteriorWall(room, across.opposite())) continue;
+                // Match the installed glass at seated eye height across the desk.
+                var sill = room.door().step(rear, room.bounds().maxX() - room.bounds().minX() + 1);
+                if (hasDeskWindow(level, layout, storey.floor(), sill, across)) {
+                    candidates.add(new RoomSlot(storey.floor(), room));
+                }
+            }
+        }
+        return candidates.isEmpty() ? null : candidates.get(RandomSource.create(layout.seed ^ 0x42272c9fL)
+                .nextInt(candidates.size()));
+    }
+
+    private static boolean hasDeskWindow(ServerLevel level, SnowLayout layout, int floor, Point at, Facing across) {
+        for (int offset = -1; offset <= 1; offset++) {
+            var point = at.step(across, offset);
+            if (!level.getBlockState(layout.labBlock(point.x(), floor + 3, point.z())).is(Blocks.LIGHT_GRAY_STAINED_GLASS_PANE)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private enum Panel {
         GROUND("ground"), UPPER("upper"), BRIDGE("bridge"), PAVILION("pavilion"),
         ENTRY("entry"), RETAINING("retaining");
@@ -74,21 +107,24 @@ final class SnowArchitecture {
             }
             columns(ground, storeys.get(2));
             columns(storeys.getLast(), null);
+            var library = windowLibrary(level, layout);
             for (var storey : storeys) {
+                var windowRoom = library != null && library.floor() == storey.floor() ? library.room() : null;
                 for (var room : storey.rooms()) {
-                    if (room.use() == Use.SMALL_LIBRARY) smallLibrary(storey.floor(), room);
+                    if (room.use() == Use.SMALL_LIBRARY) furnish("small_library", storey.floor(), room);
+                    else if (room == windowRoom) furnish("window_library", storey.floor(), room);
                     else stairs(storey.floor(), room);
                 }
-                illuminate(storey);
+                illuminate(storey, windowRoom);
             }
         }
 
-        private void smallLibrary(int floor, Room room) {
+        private void furnish(String name, int floor, Room room) {
             var box = room.bounds();
             var face = room.facing();
             int x = face == Facing.EAST || face == Facing.SOUTH ? box.maxX() - 1 : box.minX();
             int z = face == Facing.SOUTH || face == Facing.WEST ? box.maxZ() - 1 : box.minZ();
-            paste("rooms/small_library", x, floor, z, face);
+            paste("rooms/" + name, x, floor, z, face);
         }
 
         private void partitions(Storey storey, Rect room) {
@@ -310,7 +346,7 @@ final class SnowArchitecture {
             paste(name, x, floor, z, Facing.NORTH);
         }
 
-        private void illuminate(Storey storey) {
+        private void illuminate(Storey storey, Room windowRoom) {
             int floor = storey.floor();
             int ceiling = floor + CEILING_OFFSET;
             var floorLights = new ArrayList<Point>();
@@ -333,7 +369,7 @@ final class SnowArchitecture {
                 }
             }
             for (var room : storey.rooms()) {
-                if (room.use() == Use.SMALL_LIBRARY) continue;
+                if (room.use() == Use.SMALL_LIBRARY || room == windowRoom) continue;
                 for (var pair : room.ceilingPairs()) ceilingPair(ceiling, pair);
             }
         }

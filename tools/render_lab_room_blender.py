@@ -267,8 +267,9 @@ def area_light(scene, name, position, target, size, power, color):
     data.color = color
 
 
-def setup_camera(scene, points, markers, view):
-    offset = Vector((-16 if view.endswith("w") else 16, -16 if view.startswith("n") else 16, 13.1))
+def setup_camera(scene, points, markers, view, elevation):
+    height = math.hypot(16, 16) * math.tan(math.radians(elevation))
+    offset = Vector((-16 if view.endswith("w") else 16, -16 if view.startswith("n") else 16, height))
     orientation = (-offset).to_track_quat("-Z", "Y")
     right, up, back = (orientation @ Vector(axis) for axis in ((1, 0, 0), (0, 1, 0), (0, 0, 1)))
 
@@ -294,7 +295,7 @@ def setup_camera(scene, points, markers, view):
     return camera
 
 
-def render(scene, points, markers, size, temporary, view):
+def render(scene, points, markers, size, temporary, view, elevation):
     scene.render.engine = "CYCLES"
     scene.cycles.samples = 24
     scene.cycles.use_denoising = True
@@ -320,7 +321,7 @@ def render(scene, points, markers, size, temporary, view):
                target, 13 * scale, 2610 * scale ** 2, (1.0, 0.94, 0.84))
     area_light(scene, "Room fill", target + Vector((5, -10, 8)) * scale,
                target, 11 * scale, 1150 * scale ** 2, (0.83, 0.90, 1.0))
-    camera = setup_camera(scene, points, markers, view)
+    camera = setup_camera(scene, points, markers, view, elevation)
 
     def project(point):
         projected = world_to_camera_view(scene, camera, Vector(point))
@@ -338,17 +339,30 @@ def render(scene, points, markers, size, temporary, view):
     bpy.ops.render.render(write_still=True)
 
 
+def structure_blocks(structure):
+    states = structure["palette"]
+    return {tuple(block["pos"]): states[block["state"]] for block in structure["blocks"]
+            if states[block["state"]]["Name"] not in ("minecraft:air", "minecraft:structure_void")}
+
+
 def main():
-    root, client_path, pack_path, temporary, room, mode, view = sys.argv[sys.argv.index("--") + 1:]
+    root, client_path, pack_path, temporary, room, mode, view, elevation, rear_facade = sys.argv[sys.argv.index("--") + 1:]
     project, temporary = Path(root), Path(temporary)
     with ZipFile(pack_path) as pack:
         structure = read_structure(pack.read(f"data/craftov/structure/snow/facility/lab/rooms/{room}.nbt"))
         loot = json.loads(pack.read("data/craftov/craftov/snow_lab_loot.json")).get(room, {}) if mode == "marked" else {}
         mounts = json.loads(pack.read("data/craftov/craftov/snow_sentry_mounts.json")).get(room, []) if mode == "marked" else []
-    states = structure["palette"]
-    placed = {tuple(block["pos"]): states[block["state"]] for block in structure["blocks"]
-              if states[block["state"]]["Name"] not in ("minecraft:air", "minecraft:structure_void")}
-    markers = marker_models(room, placed, loot, mounts, structure["size"])
+        facade = read_structure(pack.read(f"data/craftov/structure/snow/facility/lab/{rear_facade}.nbt")) if rear_facade else None
+    size = structure["size"]
+    placed = structure_blocks(structure)
+    if facade:
+        width, height, depth = size
+        if facade["size"][0] != width:
+            raise ValueError(f"Rear facade {rear_facade} does not match the room width")
+        for (x, y, z), state in structure_blocks(facade).items():
+            if z == facade["size"][2] - 1 and y < height:
+                placed[width - 1 - x, y, depth] = state
+    markers = marker_models(room, placed, loot, mounts, size)
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
@@ -356,7 +370,7 @@ def main():
         points = add_geometry(scene, Assets(project, client, temporary), placed)
     if not points:
         raise ValueError(f"{room} has no renderable blocks")
-    render(scene, points, markers, structure["size"], temporary, view)
+    render(scene, points, markers, size, temporary, view, float(elevation))
 
 
 if __name__ == "__main__":

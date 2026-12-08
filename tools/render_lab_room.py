@@ -29,6 +29,13 @@ def room_id(value):
     return value
 
 
+def camera_elevation(value):
+    degrees = float(value)
+    if not 0 < degrees < 90:
+        raise argparse.ArgumentTypeError("Camera elevation must be between 0 and 90 degrees")
+    return degrees
+
+
 def label_font(font_path):
     if font_path is not None:
         return ImageFont.truetype(font_path, 36)
@@ -138,6 +145,8 @@ def main():
     parser.add_argument("--font", type=Path, help="Chinese label font. Defaults to the Fontconfig Chinese sans-serif")
     parser.add_argument("--view", choices=("nw", "ne", "sw", "se"), default="nw",
                         help="Camera corner in the room template")
+    parser.add_argument("--elevation", type=camera_elevation, default=30, help="Camera elevation in degrees")
+    parser.add_argument("--rear-facade", type=room_id, help="Show the inside face of a laboratory panel behind the room")
     parser.add_argument("--no-markers", action="store_true", help="Render the room geometry alone")
     args = parser.parse_args()
     for path in (args.client_jar, args.world_pack):
@@ -149,7 +158,7 @@ def main():
             args.blender, "--background", "--factory-startup", "--python-exit-code", "1",
             "--python", str(Path(__file__).with_name("render_lab_room_blender.py").resolve()), "--",
             str(ROOT), str(args.client_jar.resolve()), str(args.world_pack.resolve()), str(temporary),
-            args.room, "plain" if args.no_markers else "marked", args.view,
+            args.room, "plain" if args.no_markers else "marked", args.view, str(args.elevation), args.rear_facade or "",
         ], check=True)
         write_png(temporary, args.output, args.font)
     print(args.output)

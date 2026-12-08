@@ -1,6 +1,6 @@
 """Reusable empty laboratory construction pieces, with panels facing north."""
 
-from frostfield_sentries import WEST, sentry_mounts
+from frostfield_sentries import SOUTH, WEST, sentry_mounts
 
 CLEAR = 9
 CEILING_Y = CLEAR + 1
@@ -119,12 +119,18 @@ def build_laboratory_pieces(world, structure, encode_json):
     spiral(piece)
     save("spiral", piece)
 
-    piece = structure(CLEAR, CEILING_Y + 1, CLEAR)
-    loot = small_library(piece)
-    save("rooms/small_library", piece)
-    world["data/craftov/craftov/snow_lab_loot.json"] = encode_json({"small_library": loot})
-    mounts = ((6, CEILING_Y - 1, 2, WEST),)
-    return {"small_library": sentry_mounts(piece, "small_library", mounts, shared_ceiling={CEILING_Y: CEILING})}
+    loot, sentries = {}, {}
+    rooms = (
+        ("small_library", small_library, (6, CEILING_Y - 1, 2, WEST)),
+        ("window_library", window_library, (4, CEILING_Y - 1, 2, SOUTH)),
+    )
+    for name, furnish, mount in rooms:
+        piece = structure(CLEAR, CEILING_Y + 1, CLEAR)
+        loot[name] = furnish(piece)
+        sentries[name] = sentry_mounts(piece, name, (mount,), shared_ceiling={CEILING_Y: CEILING})
+        save(f"rooms/{name}", piece)
+    world["data/craftov/craftov/snow_lab_loot.json"] = encode_json(loot)
+    return sentries
 
 
 def plinth(piece, end, z):
@@ -264,7 +270,12 @@ def small_library(piece):
     piece.block(4, 1, 4, "spruce_slab", type="top")
     piece.block(4, 2, 4, "lantern")
     piece.block(1, 1, 6, "lectern", facing="north")
+    library_chandelier(piece)
 
+    return {"food": ((0, 1, 3),), "archive": ((8, 1, 1),)}
+
+
+def library_chandelier(piece):
     piece.block(4, CEILING_Y, 4, CEILING)
     piece.box(4, 8, 4, 4, 9, 4, "dark_oak_fence")
     for x in range(2, 7):
@@ -272,4 +283,28 @@ def small_library(piece):
     for x in (2, 4, 6):
         piece.block(x, 6, 4, "lantern", hanging="true")
 
-    return {"food": ((0, 1, 3),), "archive": ((8, 1, 1),)}
+
+def window_library(piece):
+    # The north door opens onto an aisle between shelves, with the existing window to the south.
+    piece.box(0, 0, 0, 8, 0, 8, WHITE)
+    piece.box(1, 0, 6, 7, 0, 8, "oak_planks")
+    piece.box(3, 0, 6, 5, 0, 7, "cyan_wool")
+
+    for x, face in ((0, "east"), (8, "west")):
+        piece.box(x, 1, 2, x, 5, 2, WHITE)
+        piece.box(x, 1, 6, x, 5, 6, WHITE)
+        piece.box(x, 1, 3, x, 1, 5, "stripped_oak_wood", axis="z")
+        piece.box(x, 2, 3, x, 5, 5, "bookshelf")
+        piece.block(x, 2, 4, "chiseled_bookshelf", facing=face)
+        piece.box(x, 6, 2, x, 6, 6, WHITE_SLAB, type="bottom")
+
+    for x, end in ((2, "west"), (6, "east")):
+        piece.block(x, 1, 8, "oak_stairs", facing=end, half="top")
+    piece.box(3, 1, 8, 5, 1, 8, "oak_slab", type="top")
+    for x in (3, 5):
+        piece.block(x, 1, 7, "spruce_stairs", facing="north")
+    piece.block(2, 2, 8, "potted_fern")
+    piece.block(6, 2, 8, "lantern")
+    library_chandelier(piece)
+
+    return {"food": ((0, 1, 1),), "archive": ((8, 1, 1),)}

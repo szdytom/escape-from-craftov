@@ -36,6 +36,10 @@ final class SnowLaboratory {
     enum Use { EMPTY, SAMPLE, COMMAND, SPIRAL, MAIN, UPPER, SMALL_LIBRARY }
 
     record Room(Rect bounds, Facing facing, Point door, Use use) {
+        boolean singleCell() {
+            return bounds.maxX() - bounds.minX() == PITCH - 1 && bounds.maxZ() - bounds.minZ() == PITCH - 1;
+        }
+
         Point center() {
             return new Point((bounds.minX() + bounds.maxX()) / 2, (bounds.minZ() + bounds.maxZ()) / 2);
         }
@@ -62,14 +66,26 @@ final class SnowLaboratory {
         }
 
         boolean isInterior(Room room) {
-            var box = room.bounds();
-            for (int x = box.minX(); x < box.maxX(); x++) {
-                if (!contains(x, box.minZ() - 1) || !contains(x, box.maxZ())) return false;
-            }
-            for (int z = box.minZ(); z < box.maxZ(); z++) {
-                if (!contains(box.minX() - 1, z) || !contains(box.maxX(), z)) return false;
+            for (var side : Facing.values()) {
+                if (hasExteriorWall(room, side)) return false;
             }
             return true;
+        }
+
+        boolean hasExteriorWall(Room room, Facing side) {
+            var box = room.bounds();
+            if (side.dx == 0) {
+                int z = side == Facing.NORTH ? box.minZ() - 1 : box.maxZ();
+                for (int x = box.minX(); x < box.maxX(); x++) {
+                    if (!contains(x, z)) return true;
+                }
+            } else {
+                int x = side == Facing.WEST ? box.minX() - 1 : box.maxX();
+                for (int z = box.minZ(); z < box.maxZ(); z++) {
+                    if (!contains(x, z)) return true;
+                }
+            }
+            return false;
         }
     }
 
@@ -116,9 +132,7 @@ final class SnowLaboratory {
 
     private static Storey smallLibrary(Storey storey, Random random) {
         var candidates = storey.rooms().stream()
-                .filter(room -> room.use() == Use.EMPTY && storey.isInterior(room))
-                .filter(room -> room.bounds().maxX() - room.bounds().minX() == PITCH - 1
-                        && room.bounds().maxZ() - room.bounds().minZ() == PITCH - 1)
+                .filter(room -> room.use() == Use.EMPTY && room.singleCell() && storey.isInterior(room))
                 .toList();
         if (candidates.isEmpty()) return storey;
         var chosen = candidates.get(random.nextInt(candidates.size()));
