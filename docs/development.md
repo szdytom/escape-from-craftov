@@ -56,6 +56,8 @@
 
 预览靠窗的 `window_library` 时，可用 `--rear-facade ground_glass_9 --elevation 64` 展示后侧外墙模块的内表面，并从书架上方看清窗边桌椅。
 
+预览带完整顶面的房型时，可用 `--cut-ceiling` 暂时去除最高一层方块，查看下方的平面布置、灯具和候选点。
+
 ```sh
 ./gradlew buildDatapacks
 python3 tools/render_lab_room.py small_library \

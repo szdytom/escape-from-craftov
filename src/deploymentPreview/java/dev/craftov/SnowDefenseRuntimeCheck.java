@@ -71,6 +71,7 @@ final class SnowDefenseRuntimeCheck {
         var routeProbe = EntityType.VILLAGER.create(level);
         require(routeProbe != null, "Could not create laboratory path probe");
         verifyWindowLibrary(level, layout, routeProbe);
+        verifyDiningHall(level, layout, routeProbe);
         for (int z : new int[]{54, SnowLaboratory.DEPTH - 55}) {
             var basement = layout.labBlock(13, SnowLaboratory.BASEMENT + 1, z);
             var ground = layout.labBlock(13, 1, z);
@@ -135,6 +136,82 @@ final class SnowDefenseRuntimeCheck {
             require(state.is(Blocks.LANTERN) && state.getValue(net.minecraft.world.level.block.LanternBlock.HANGING)
                             && state.canSurvive(level, pos),
                     "Unsupported hanging lantern at " + pos);
+        }
+    }
+
+    private static void verifyDiningHall(ServerLevel level, SnowLayout layout, net.minecraft.world.entity.Mob routeProbe) {
+        for (var room : layout.laboratory.storeys().getFirst().rooms()) {
+            if (room.use() != SnowLaboratory.Use.DINING_HALL) continue;
+            var center = room.center();
+            var rear = room.facing().opposite();
+            var across = RaidLayout.Facing.values()[(rear.ordinal() + 1) % 4];
+            int floor = SnowLaboratory.BASEMENT;
+            for (int side : new int[]{-1, 1}) {
+                var counter = center.step(rear, 6).step(across, side * 5);
+                require(level.getBlockState(layout.labBlock(counter.x(), floor + 1, counter.z())).is(Blocks.SMOOTH_QUARTZ),
+                        "Missing laboratory serving counter");
+            }
+            var kitchen = center.step(rear, 8);
+            var door = room.door();
+            var entrance = layout.labBlock(door.x(), floor + 1, door.z());
+            var service = layout.labBlock(kitchen.x(), floor + 1, kitchen.z());
+            for (int side : new int[]{-3, 3}) {
+                var vestibule = center.step(rear, -7).step(across, side);
+                var turn = layout.labBlock(vestibule.x(), floor + 1, vestibule.z());
+                var aisle = center.step(rear, -3).step(across, side);
+                var bypass = layout.labBlock(aisle.x(), floor + 1, aisle.z());
+                requireRoute(routeProbe, entrance, turn);
+                requireRoute(routeProbe, turn, bypass);
+                requireRoute(routeProbe, bypass, service);
+            }
+            for (var cover : List.of(center.step(rear, -7), center.step(rear, -3), center.step(rear, -2).step(across, 5),
+                    center.step(rear, -1).step(across, -5))) {
+                var base = layout.labBlock(cover.x(), floor + 1, cover.z());
+                require(level.getBlockState(base).is(Blocks.WHITE_CONCRETE)
+                                && level.getBlockState(base.above()).is(Blocks.GRAY_CONCRETE),
+                        "Dining hall cover must stand at least two blocks high");
+            }
+            for (var candle : List.of(center.step(rear, -5).step(across, 5), center.step(rear, 2).step(across, -4))) {
+                var at = layout.labBlock(candle.x(), floor + 2, candle.z());
+                var state = level.getBlockState(at);
+                require(state.getBlock() instanceof net.minecraft.world.level.block.CandleBlock
+                                && state.getValue(net.minecraft.world.level.block.CandleBlock.LIT) && state.canSurvive(level, at),
+                        "Missing supported candle on a dining table at " + at);
+            }
+            for (var planter : List.of(center.step(rear, -4).step(across, -5), center.step(rear, 1).step(across, 4))) {
+                var at = layout.labBlock(planter.x(), floor + 2, planter.z());
+                var state = level.getBlockState(at);
+                require(state.getBlock() instanceof net.minecraft.world.level.block.FlowerPotBlock && state.canSurvive(level, at),
+                        "Missing supported plant pot on a dining table at " + at);
+            }
+            int ceiling = floor + SnowLaboratory.CEILING_OFFSET - 1;
+            for (int offset : new int[]{-4, 4}) {
+                var chandelier = center.step(rear, offset);
+                require(level.getBlockState(layout.labBlock(chandelier.x(), ceiling, chandelier.z()))
+                                .is(Blocks.WAXED_WEATHERED_CUT_COPPER), "Missing chandelier mount in the dining ceiling");
+                for (var direction : RaidLayout.Facing.values()) {
+                    var arm = chandelier.step(direction, 3);
+                    var pos = layout.labBlock(arm.x(), floor + 6, arm.z());
+                    var state = level.getBlockState(pos);
+                    require(state.is(Blocks.LANTERN) && state.getValue(net.minecraft.world.level.block.LanternBlock.HANGING)
+                                    && state.canSurvive(level, pos),
+                            "Unsupported dining hall lantern at " + pos);
+                }
+            }
+            require(level.getBlockState(layout.labBlock(center.x(), ceiling, center.z())).is(Blocks.WAXED_WEATHERED_COPPER_GRATE)
+                            && level.getBlockState(layout.labBlock(center.x(), ceiling + 1, center.z()))
+                                    .is(Blocks.LIGHT_GRAY_CONCRETE),
+                    "Missing independent dining ceiling below the laboratory ceiling");
+            var stove = center.step(rear, 9).step(across, 4);
+            var guard = stove.step(room.facing(), 1);
+            var fire = level.getBlockState(layout.labBlock(stove.x(), floor + 1, stove.z()));
+            require(fire.is(Blocks.CAMPFIRE) && fire.getValue(net.minecraft.world.level.block.CampfireBlock.LIT)
+                            && level.getBlockState(layout.labBlock(guard.x(), floor + 1, guard.z())).is(Blocks.IRON_BARS),
+                    "Missing guarded campfire at the dining hall stove");
+            var paintings = SnowArena.diningPaintings(level, layout);
+            require(paintings.size() == 2 && paintings.stream().allMatch(painting -> painting.survives()),
+                    "Dining hall artwork must fit the side walls");
+            Craftov.LOG.info("Validated basement dining vestibule, bypasses, fixtures and wall art at {}", room.bounds());
         }
     }
 

@@ -20,6 +20,7 @@ MARKERS = {
     "general": ("综合箱", "#745133"),
     "material": ("材料箱", "#455f75"),
     "sentry": ("自动哨戒候选", "#51478c"),
+    "tactical": ("战术箱", "#535d41"),
 }
 
 
@@ -80,6 +81,7 @@ def place_labels(canvas, markers, font):
         for index, (anchor, marker) in enumerate(entries):
             kind = marker["kind"]
             title, color = MARKERS.get(kind, (kind.replace("_", " "), "#455f75"))
+            title = marker.get("label", title)
             box_width = math.ceil(font.getlength(title)) + 34
             remaining = len(entries) - index
             y = min(anchor[1] - 46, canvas.height - 16 - remaining * 70)
@@ -147,6 +149,7 @@ def main():
                         help="Camera corner in the room template")
     parser.add_argument("--elevation", type=camera_elevation, default=30, help="Camera elevation in degrees")
     parser.add_argument("--rear-facade", type=room_id, help="Show the inside face of a laboratory panel behind the room")
+    parser.add_argument("--cut-ceiling", action="store_true", help="Expose the room by removing the ceiling layer")
     parser.add_argument("--no-markers", action="store_true", help="Render the room geometry alone")
     args = parser.parse_args()
     for path in (args.client_jar, args.world_pack):
@@ -159,6 +162,7 @@ def main():
             "--python", str(Path(__file__).with_name("render_lab_room_blender.py").resolve()), "--",
             str(ROOT), str(args.client_jar.resolve()), str(args.world_pack.resolve()), str(temporary),
             args.room, "plain" if args.no_markers else "marked", args.view, str(args.elevation), args.rear_facade or "",
+            str(int(args.cut_ceiling)),
         ], check=True)
         write_png(temporary, args.output, args.font)
     print(args.output)

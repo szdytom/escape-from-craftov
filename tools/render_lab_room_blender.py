@@ -21,6 +21,7 @@ CRATE_BLOCKS = {
     "food": "food_crate",
     "general": "loot_crate",
     "material": "material_crate",
+    "tactical": "tactical_crate",
 }
 DIRECTIONS = {"north": (0, -1), "east": (1, 0), "south": (0, 1), "west": (-1, 0)}
 DEFAULT_STATES = {"axis": "y", "facing": "north", "half": "bottom", "shape": "straight", "type": "bottom"}
@@ -119,15 +120,40 @@ class Assets:
         image = nodes.new("ShaderNodeTexImage")
         image.image = bpy.data.images.load(str(path))
         image.interpolation = "Closest"
+        frame = self.animation_frame(texture, *image.image.size)
+        if frame is not None:
+            coords = nodes.new("ShaderNodeTexCoord")
+            mapping = nodes.new("ShaderNodeVectorMath")
+            mapping.operation = "MULTIPLY_ADD"
+            mapping.inputs[1].default_value, mapping.inputs[2].default_value = frame
+            links.new(coords.outputs["UV"], mapping.inputs[0])
+            links.new(mapping.outputs["Vector"], image.inputs["Vector"])
         shader = nodes.get("Principled BSDF")
         shader.inputs["Roughness"].default_value = 0.94
         shader.inputs["Specular IOR Level"].default_value = 0.17
         links.new(image.outputs["Color"], shader.inputs["Base Color"])
         links.new(image.outputs["Alpha"], shader.inputs["Alpha"])
-        if texture.endswith("/lantern"):
+        if texture.endswith(("/lantern", "/campfire_fire")):
             links.new(image.outputs["Color"], shader.inputs["Emission Color"])
             shader.inputs["Emission Strength"].default_value = 0.22
         return material
+
+    def animation_frame(self, texture, width, height):
+        try:
+            animation = json.loads(self.read("textures", texture, "png.mcmeta")).get("animation")
+        except (KeyError, FileNotFoundError):
+            return None
+        if animation is None:
+            return None
+        side = min(width, height)
+        frame_width = animation.get("width", width if "height" in animation else side)
+        frame_height = animation.get("height", height if "width" in animation else side)
+        frame = (animation.get("frames") or [0])[0]
+        index = frame["index"] if isinstance(frame, dict) else frame
+        columns = width // frame_width
+        row, column = divmod(index, columns)
+        return ((frame_width / width, frame_height / height, 1),
+                (column * frame_width / width, 1 - (row + 1) * frame_height / height, 0))
 
 
 def first_model(variants):
@@ -192,7 +218,25 @@ def faces(assets, position, state):
                 yield texture_name(face["texture"], model.get("textures", {})), points, uv[-turns:] + uv[:-turns]
 
 
-def add_geometry(scene, assets, placed):
+def painting_faces(assets, paintings):
+    for painting in paintings:
+        namespace, variant = qualified(painting["variant"]).split(":", 1)
+        art = json.loads(assets.client.read(f"data/{namespace}/painting_variant/{variant}.json"))
+        namespace, texture = qualified(art["asset_id"]).split(":", 1)
+        width, height = art["width"], art["height"]
+        dx, dz = DIRECTIONS[painting["facing"]]
+        x, y, z = (coordinate + 0.5 for coordinate in painting["pos"])
+        x -= dx * 7 / 16
+        z -= dz * 7 / 16
+        x += dz * (0.5 if width % 2 == 0 else 0)
+        z -= dx * (0.5 if width % 2 == 0 else 0)
+        y += 0.5 if height % 2 == 0 else 0
+        points = [(x + dz * horizontal * width, z - dx * horizontal * width, y + vertical * height)
+                  for horizontal, vertical in ((-0.5, 0.5), (0.5, 0.5), (0.5, -0.5), (-0.5, -0.5))]
+        yield f"{namespace}:painting/{texture}", points, [(0, 1), (1, 1), (1, 0), (0, 0)]
+
+
+def add_geometry(scene, assets, placed, paintings):
     batches = {}
     for position, state in placed.items():
         unique_faces = set()
@@ -206,6 +250,12 @@ def add_geometry(scene, assets, placed):
             polygons.append(tuple(range(len(vertices), len(vertices) + 4)))
             vertices.extend(points)
             uvs.extend(uv)
+
+    for texture, points, uv in painting_faces(assets, paintings):
+        vertices, polygons, uvs = batches.setdefault(texture, ([], [], []))
+        polygons.append(tuple(range(len(vertices), len(vertices) + 4)))
+        vertices.extend(points)
+        uvs.extend(uv)
 
     for texture, (vertices, polygons, uvs) in batches.items():
         mesh = bpy.data.meshes.new(texture)
@@ -239,7 +289,7 @@ def marker_models(room, placed, loot, mounts, size):
                     "Properties": {"facing": facing},
                 }
             markers.append({"kind": kind, "point": (x + 0.5, z + 0.5, y + 0.62)})
-    for mount in mounts:
+    for index, mount in enumerate(mounts, start=1):
         x, y, z = mount["pos"]
         if not empty((x, y, z)):
             raise ValueError(f"{room} has a blocked sentry candidate at {(x, y, z)}")
@@ -247,6 +297,7 @@ def marker_models(room, placed, loot, mounts, size):
         x, z = x + 0.5, z + 0.5
         markers.append({
             "kind": "sentry",
+            **({"label": f"哨戒候选 {index}"} if len(mounts) > 1 else {}),
             "point": (x, z, y + 0.4),
             "support": (x, z, y + 1),
             "tile": [(x + ox, z + oz, y + 1) for ox, oz in
@@ -330,6 +381,8 @@ def render(scene, points, markers, size, temporary, view, elevation):
     projected = []
     for marker in markers:
         entry = {"kind": marker["kind"], "point": project(marker["point"])}
+        if "label" in marker:
+            entry["label"] = marker["label"]
         if marker["kind"] == "sentry":
             entry.update(support=project(marker["support"]), facing=project(marker["facing"]),
                          tile=[project(point) for point in marker["tile"]])
@@ -345,16 +398,44 @@ def structure_blocks(structure):
             if states[block["state"]]["Name"] not in ("minecraft:air", "minecraft:structure_void")}
 
 
+def visible_art(pack, size, placed, paintings, view):
+    camera_dx = -1 if view.endswith("w") else 1
+    camera_dz = -1 if view.startswith("n") else 1
+    visible = []
+    width, height, depth = size
+    for painting in paintings:
+        x, y, z = painting["pos"]
+        dx, dz = DIRECTIONS[painting["facing"]]
+        if dx * camera_dx + dz * camera_dz <= 0:
+            continue
+        visible.append(painting)
+        wall_x, wall_z = x - dx, z - dz
+        if 0 <= wall_x < width and 0 <= wall_z < depth:
+            continue
+        length = depth if dx else width
+        panel = read_structure(pack.read(f"data/craftov/structure/snow/facility/lab/partition_{length}.nbt"))
+        center = z if dx else x
+        for (index, row, _), state in structure_blocks(panel).items():
+            if abs(index - center) <= 2 and row < min(y + 3, height):
+                pos = (wall_x, row, index) if dx else (index, row, wall_z)
+                placed[pos] = state
+    return visible
+
+
 def main():
-    root, client_path, pack_path, temporary, room, mode, view, elevation, rear_facade = sys.argv[sys.argv.index("--") + 1:]
+    root, client_path, pack_path, temporary, room, mode, view, elevation, rear_facade, cut_ceiling = (
+        sys.argv[sys.argv.index("--") + 1:])
     project, temporary = Path(root), Path(temporary)
     with ZipFile(pack_path) as pack:
         structure = read_structure(pack.read(f"data/craftov/structure/snow/facility/lab/rooms/{room}.nbt"))
+        paintings_path = "data/craftov/craftov/snow_lab_paintings.json"
+        paintings = json.loads(pack.read(paintings_path)).get(room, []) if paintings_path in pack.namelist() else []
         loot = json.loads(pack.read("data/craftov/craftov/snow_lab_loot.json")).get(room, {}) if mode == "marked" else {}
         mounts = json.loads(pack.read("data/craftov/craftov/snow_sentry_mounts.json")).get(room, []) if mode == "marked" else []
         facade = read_structure(pack.read(f"data/craftov/structure/snow/facility/lab/{rear_facade}.nbt")) if rear_facade else None
-    size = structure["size"]
-    placed = structure_blocks(structure)
+        size = structure["size"]
+        placed = structure_blocks(structure)
+        paintings = visible_art(pack, size, placed, paintings, view)
     if facade:
         width, height, depth = size
         if facade["size"][0] != width:
@@ -363,11 +444,13 @@ def main():
             if z == facade["size"][2] - 1 and y < height:
                 placed[width - 1 - x, y, depth] = state
     markers = marker_models(room, placed, loot, mounts, size)
+    if cut_ceiling == "1":
+        placed = {pos: state for pos, state in placed.items() if pos[1] < size[1] - 1}
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     with ZipFile(client_path) as client:
-        points = add_geometry(scene, Assets(project, client, temporary), placed)
+        points = add_geometry(scene, Assets(project, client, temporary), placed, paintings)
     if not points:
         raise ValueError(f"{room} has no renderable blocks")
     render(scene, points, markers, size, temporary, view, float(elevation))

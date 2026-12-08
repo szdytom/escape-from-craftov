@@ -33,11 +33,12 @@ final class SnowLaboratory {
     private static final Rect SPIRAL = new Rect(16, 50, 25, 59);
     private static final List<Rect> GROUND = List.of(NORTH, mirror(NORTH), EAST, WEST, mirror(WEST));
 
-    enum Use { EMPTY, SAMPLE, COMMAND, SPIRAL, MAIN, UPPER, SMALL_LIBRARY }
+    enum Use { EMPTY, SAMPLE, COMMAND, SPIRAL, MAIN, UPPER, SMALL_LIBRARY, DINING_HALL }
 
     record Room(Rect bounds, Facing facing, Point door, Use use) {
-        boolean singleCell() {
-            return bounds.maxX() - bounds.minX() == PITCH - 1 && bounds.maxZ() - bounds.minZ() == PITCH - 1;
+        boolean square(int cells) {
+            int size = PITCH * cells - 1;
+            return bounds.maxX() - bounds.minX() == size && bounds.maxZ() - bounds.minZ() == size;
         }
 
         Point center() {
@@ -132,12 +133,16 @@ final class SnowLaboratory {
 
     private static Storey smallLibrary(Storey storey, Random random) {
         var candidates = storey.rooms().stream()
-                .filter(room -> room.use() == Use.EMPTY && room.singleCell() && storey.isInterior(room))
+                .filter(room -> room.use() == Use.EMPTY && room.square(1) && storey.isInterior(room))
                 .toList();
+        return furnish(storey, candidates, Use.SMALL_LIBRARY, random);
+    }
+
+    private static Storey furnish(Storey storey, List<Room> candidates, Use use, Random random) {
         if (candidates.isEmpty()) return storey;
         var chosen = candidates.get(random.nextInt(candidates.size()));
         var rooms = new ArrayList<>(storey.rooms());
-        rooms.set(rooms.indexOf(chosen), new Room(chosen.bounds(), chosen.facing(), chosen.door(), Use.SMALL_LIBRARY));
+        rooms.set(rooms.indexOf(chosen), new Room(chosen.bounds(), chosen.facing(), chosen.door(), use));
         return new Storey(storey.floor(), storey.deck(), List.copyOf(rooms));
     }
 
@@ -186,7 +191,9 @@ final class SnowLaboratory {
             rooms.addAll(south ? branch.stream().map(Room::mirror).toList() : branch);
         }
         rooms.add(room(new Rect(0, 60, 9, 69), Facing.EAST, Use.EMPTY));
-        return new Storey(BASEMENT, List.of(LOWER), List.copyOf(rooms));
+        var storey = new Storey(BASEMENT, List.of(LOWER), List.copyOf(rooms));
+        var candidates = rooms.stream().filter(room -> room.use() == Use.EMPTY && room.square(2)).toList();
+        return furnish(storey, candidates, Use.DINING_HALL, random);
     }
 
     private static Storey roof(Cells upperRoom) {

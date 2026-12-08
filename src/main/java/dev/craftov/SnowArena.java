@@ -28,13 +28,16 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.decoration.ItemFrame;
+import net.minecraft.world.entity.decoration.Painting;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeverBlock;
+import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -425,6 +428,38 @@ final class SnowArena {
                 default -> { }
             }
         }
+        for (var painting : diningPaintings(level, layout)) {
+            if (level.getEntitiesOfClass(Painting.class, painting.getBoundingBox()).isEmpty()
+                    && !level.addFreshEntity(painting)) {
+                throw new IllegalStateException("Could not place dining room painting at " + painting.blockPosition());
+            }
+        }
+    }
+
+    static List<Painting> diningPaintings(ServerLevel level, SnowLayout layout) {
+        var room = layout.laboratory.storeys().getFirst().rooms().stream()
+                .filter(candidate -> candidate.use() == SnowLaboratory.Use.DINING_HALL).findFirst();
+        if (room.isEmpty()) return List.of();
+        var origin = SnowArchitecture.roomOrigin(room.get());
+        var anchor = layout.labBlock(origin.x(), SnowLaboratory.BASEMENT, origin.z());
+        var rotation = ArenaWorld.rotation(room.get().facing());
+        var result = new ArrayList<Painting>();
+        try {
+            var registry = level.registryAccess().registryOrThrow(Registries.PAINTING_VARIANT);
+            for (var entry : RaidConfig.read(level.getServer(), "snow_lab_paintings").getAsJsonArray("dining_hall")) {
+                var art = entry.getAsJsonObject();
+                var pos = art.getAsJsonArray("pos");
+                var offset = new BlockPos(pos.get(0).getAsInt(), pos.get(1).getAsInt(), pos.get(2).getAsInt());
+                var position = anchor.offset(StructureTemplate.transform(offset, Mirror.NONE, rotation, BlockPos.ZERO));
+                var direction = rotation.rotate(Direction.byName(art.get("facing").getAsString()));
+                var variant = ResourceKey.create(Registries.PAINTING_VARIANT,
+                        ResourceLocation.parse(art.get("variant").getAsString()));
+                result.add(new Painting(level, position, direction, registry.getHolderOrThrow(variant)));
+            }
+        } catch (IOException error) {
+            throw new IllegalStateException("Could not load the dining room paintings", error);
+        }
+        return result;
     }
 
     private static void wallDisplay(ServerLevel level, Module module, int x, int y, int z, Direction facing,
@@ -709,7 +744,7 @@ final class SnowArena {
             for (var storey : layout.laboratory.storeys()) {
                 for (var room : storey.rooms()) {
                     if (room.use() != SnowLaboratory.Use.EMPTY && room.use() != SnowLaboratory.Use.SAMPLE
-                            && room.use() != SnowLaboratory.Use.SMALL_LIBRARY) continue;
+                            && room.use() != SnowLaboratory.Use.SMALL_LIBRARY && room.use() != SnowLaboratory.Use.DINING_HALL) continue;
                     int area = storey.floor() < 0 ? 3 : storey.floor() > 0 ? 2
                             : room.center().x() < 35 ? 0 : 1;
                     if (area != sector) continue;

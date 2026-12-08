@@ -33,12 +33,20 @@ final class SnowArchitecture {
 
     record RoomSlot(int floor, Room room) {}
 
+    static Point roomOrigin(Room room) {
+        var box = room.bounds();
+        var face = room.facing();
+        int x = face == Facing.EAST || face == Facing.SOUTH ? box.maxX() - 1 : box.minX();
+        int z = face == Facing.SOUTH || face == Facing.WEST ? box.maxZ() - 1 : box.minZ();
+        return new Point(x, z);
+    }
+
     static RoomSlot windowLibrary(ServerLevel level, SnowLayout layout) {
         var candidates = new ArrayList<RoomSlot>();
         for (var storey : layout.laboratory.storeys()) {
             if (storey.floor() != 0 && storey.floor() != UPPER) continue;
             for (var room : storey.rooms()) {
-                if (room.use() != Use.EMPTY || !room.singleCell()) continue;
+                if (room.use() != Use.EMPTY || !room.square(1)) continue;
                 var rear = room.facing().opposite();
                 var across = tangent(rear);
                 if (!storey.hasExteriorWall(room, rear) || storey.hasExteriorWall(room, across)
@@ -112,6 +120,7 @@ final class SnowArchitecture {
                 var windowRoom = library != null && library.floor() == storey.floor() ? library.room() : null;
                 for (var room : storey.rooms()) {
                     if (room.use() == Use.SMALL_LIBRARY) furnish("small_library", storey.floor(), room);
+                    else if (room.use() == Use.DINING_HALL) furnish("dining_hall", storey.floor(), room);
                     else if (room == windowRoom) furnish("window_library", storey.floor(), room);
                     else stairs(storey.floor(), room);
                 }
@@ -120,11 +129,8 @@ final class SnowArchitecture {
         }
 
         private void furnish(String name, int floor, Room room) {
-            var box = room.bounds();
-            var face = room.facing();
-            int x = face == Facing.EAST || face == Facing.SOUTH ? box.maxX() - 1 : box.minX();
-            int z = face == Facing.SOUTH || face == Facing.WEST ? box.maxZ() - 1 : box.minZ();
-            paste("rooms/" + name, x, floor, z, face);
+            var origin = roomOrigin(room);
+            paste("rooms/" + name, origin.x(), floor, origin.z(), room.facing());
         }
 
         private void partitions(Storey storey, Rect room) {

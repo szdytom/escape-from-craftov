@@ -134,6 +134,8 @@ public final class SnowLayoutCheck {
         var spans = List.of(9, 19);
         int libraries = 0;
         boolean libraryFits = false;
+        int diningHalls = 0;
+        boolean diningFits = false;
         for (var floor : floors) {
             var rooms = floor.rooms();
             for (int i = 0; i < rooms.size(); i++) {
@@ -152,14 +154,20 @@ public final class SnowLayoutCheck {
                 require(rooms.subList(i + 1, rooms.size()).stream().noneMatch(other -> box.overlaps(other.bounds())),
                         seed, "Laboratory rooms overlap");
                 boolean surface = floor.floor() == 0 || floor.floor() == SnowLaboratory.UPPER;
-                boolean interiorCell = surface && floor.isInterior(room)
-                        && box.maxX() - box.minX() == 9 && box.maxZ() - box.minZ() == 9;
+                boolean interiorCell = surface && floor.isInterior(room) && room.square(1);
                 if (room.use() == SnowLaboratory.Use.SMALL_LIBRARY) {
                     require(interiorCell, seed, "Library must occupy an interior 1x1 on 1F or 2F");
                     libraries++;
                 }
                 if (interiorCell && (room.use() == SnowLaboratory.Use.EMPTY
                         || room.use() == SnowLaboratory.Use.SMALL_LIBRARY)) libraryFits = true;
+                boolean basementSquare = floor.floor() == SnowLaboratory.BASEMENT && room.square(2);
+                if (room.use() == SnowLaboratory.Use.DINING_HALL) {
+                    require(basementSquare, seed, "Dining hall must occupy a 2x2 in the basement");
+                    diningHalls++;
+                }
+                if (basementSquare && (room.use() == SnowLaboratory.Use.EMPTY
+                        || room.use() == SnowLaboratory.Use.DINING_HALL)) diningFits = true;
                 if (floor.floor() >= 0) {
                     require(rooms.stream().anyMatch(other -> other.bounds().equals(room.mirror().bounds())),
                             seed, "Surface laboratory rooms lost their mirrored footprint");
@@ -167,6 +175,7 @@ public final class SnowLayoutCheck {
             }
         }
         require(libraries == (libraryFits ? 1 : 0), seed, "Library selection skipped or reused an interior slot");
+        require(diningHalls == (diningFits ? 1 : 0), seed, "Dining hall selection skipped or reused a basement slot");
     }
 
     private static void checkCrates(JsonObject markers, JsonObject archiveMarkers, List<List<Module>> areas, long seed) {

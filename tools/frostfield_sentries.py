@@ -44,7 +44,7 @@ CEILINGS = {
     "cyan_terracotta", "dark_oak_planks", "deepslate_bricks", "gray_concrete", "light_gray_concrete",
     "oak_planks", "polished_andesite", "polished_deepslate", "red_terracotta", "sea_lantern",
     "shroomlight", "smooth_quartz", "smooth_stone", "spruce_log", "spruce_planks",
-    "stone_bricks", "stripped_spruce_log", "waxed_copper_block", "white_concrete",
+    "stone_bricks", "stripped_spruce_log", "waxed_copper_block", "waxed_weathered_cut_copper", "white_concrete",
     "yellow_terracotta",
 }
 
