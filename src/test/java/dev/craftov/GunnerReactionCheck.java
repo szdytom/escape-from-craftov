@@ -61,6 +61,7 @@ public final class GunnerReactionCheck {
         checkAutomaticSuppression();
         checkAutomaticFire();
         checkWarningShots();
+        checkSnowDirectFire();
         System.out.println("Validated gunner hearing, footsteps, contact priority, reaction, ammunition loot budgets, suppression aim, automatic fire, warning shots and sentry DPS.");
     }
 
@@ -112,6 +113,17 @@ public final class GunnerReactionCheck {
                 "A gunner can renew a slot and keep it across shots");
         require(firstPlayer.available(41, 121, gunner -> true),
                 "A gunner that stops attempting shots releases their slot");
+
+        var snow = new GunnerFireSlots<Integer>(true);
+        require(snow.claim(1, 100, gunner -> true) && snow.claim(2, 100, gunner -> true)
+                        && snow.claim(3, 100, gunner -> true, true),
+                "Frostfield admits two primary shooters and another suppression source");
+        require(!snow.claim(3, 100, gunner -> true) && !snow.claim(4, 100, gunner -> true, true),
+                "The third source cannot use direct fire, and there is no fourth slot");
+        require(snow.claim(3, 101, gunner -> gunner != 1)
+                        && snow.claim(4, 101, gunner -> true, true)
+                        && !snow.claim(4, 101, gunner -> true),
+                "The extra source can move into a vacated primary spot without growing the budget");
     }
 
     private static void checkPlayerHearing() {
@@ -402,6 +414,30 @@ public final class GunnerReactionCheck {
         warnings.forShot("first", 218, () -> 0);
         warnings.clear();
         require(!warnings.tracking("first"), "Clearing a sentry's contacts must discard the opening progress");
+    }
+
+    private static void checkSnowDirectFire() {
+        double near = GunnerFire.snowDirectShare(3, 0.25, 0.60);
+        double mid = GunnerFire.snowDirectShare(15, 0.25, 0.60);
+        double far = GunnerFire.snowDirectShare(30, 0.25, 0.60);
+        require(near == 0.60 && Math.abs(mid - 0.425) < 1e-9 && far == 0.25,
+                "Frostfield direct share must interpolate between its close and distant values");
+
+        var warnings = new WarningShots<String>();
+        var contact = warnings.forShot("player", 0, () -> 0.5, true);
+        require(contact.directShare(near) == near && contact.wantsDirect(near) && !contact.wantsDirect(far),
+                "Frostfield soldiers and sentries must apply distance to the first shot");
+        contact.fired(near, true);
+        var returning = warnings.forShot("player", 40, () -> 0.9, true);
+        require(returning != contact && returning.directShare(far) == far && returning.wantsDirect(far),
+                "Frostfield must also use the full share when a target returns after losing contact");
+
+        var fire = new GunnerFire(true);
+        int limit = GunnerFire.snowDirectLimit(64, 3, near);
+        require(limit == 10, "The close-range direct-fire limit must allow the calculated share for a fast gun");
+        for (int i = 0; i < limit; i++) fire.fired(i * 64L, 64, GunnerFire.Burst.NONE, true);
+        require(!fire.hasDirectSlot(999, limit) && fire.hasDirectSlot(1000, limit),
+                "Frostfield must track more than eight direct rounds in its firing window");
     }
 
     private static void checkAmmoBudgets() {

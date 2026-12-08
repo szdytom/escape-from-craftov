@@ -15,6 +15,7 @@ import net.minecraft.world.phys.Vec3;
 final class RaidExplosives {
     static final String LAUNCHED_TNT = "craftov_launched_tnt";
     private static final String LAUNCHED_FIREBALL = "craftov_launched_fireball";
+    private static final String SNOW_FIREBALL = "craftov_snow_fireball";
     private static final String BOMBER_EXPLOSIVE = "craftov_bomber_explosive";
     private static final String SENTRY_ROCKET = "craftov_sentry_rocket";
     static final float SENTRY_ROCKET_DAMAGE = 14.0F;
@@ -45,6 +46,24 @@ final class RaidExplosives {
         if (!level.addFreshEntity(fireball)) return false;
         level.playSound(null, shooter.blockPosition(), SoundEvents.CROSSBOW_SHOOT, SoundSource.PLAYERS, 1, 0.75F);
         return true;
+    }
+
+    static boolean launchSnowFireball(LivingEntity shooter, Vec3 target) {
+        var level = shooter.level();
+        var muzzle = shooter.getEyePosition().add(0, -0.15, 0);
+        var direction = target.subtract(muzzle).normalize();
+        var fireball = new LargeFireball(level, shooter, direction, 1);
+        fireball.setPos(muzzle.x, muzzle.y, muzzle.z);
+        fireball.setDeltaMovement(direction.scale(0.65));
+        fireball.getPersistentData().putBoolean(LAUNCHED_FIREBALL, true);
+        fireball.getPersistentData().putBoolean(SNOW_FIREBALL, true);
+        if (!level.addFreshEntity(fireball)) return false;
+        level.playSound(null, shooter.blockPosition(), SoundEvents.CROSSBOW_SHOOT, SoundSource.HOSTILE, 1, 0.75F);
+        return true;
+    }
+
+    static boolean isSnowFireball(Entity entity) {
+        return entity instanceof LargeFireball && entity.getPersistentData().getBoolean(SNOW_FIREBALL);
     }
 
     static boolean isLaunchedFireball(Entity entity) {

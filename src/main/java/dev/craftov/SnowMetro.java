@@ -17,6 +17,8 @@ import net.minecraft.world.level.block.PoweredRailBlock;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
 import net.minecraft.world.phys.AABB;
 
@@ -26,6 +28,8 @@ final class SnowMetro {
     private final Station station;
     private final Map<BlockPos, BlockState> damagedStairs = new LinkedHashMap<>();
     private int departureTicks;
+
+    record StairDefense(List<BlockPos> guards, BlockPos sentry, AABB lane, AABB upperApproach, Direction facing) {}
 
     SnowMetro(Station station) {
         this.station = station;
@@ -51,6 +55,43 @@ final class SnowMetro {
             loot.add(at(a, RAIL, 11));
         }
         return List.copyOf(loot);
+    }
+
+    StairDefense defendResearchExit(ServerLevel level) {
+        // On the street side of the upper flight. The landing below its first turn stays behind solid stone.
+        for (int along = -17; along <= -12; along++) {
+            for (int side = 16; side <= 24; side++) {
+                SnowDefense.set(level, at(along, FLOOR + 2, side), Blocks.POLISHED_DEEPSLATE);
+                for (int y = 3; y <= 6; y++) SnowDefense.set(level, at(along, FLOOR + y, side), Blocks.AIR);
+                if (along == -12 && side != 18 && side != 21) {
+                    SnowDefense.set(level, at(along, FLOOR + 3, side), Blocks.STONE_BRICKS);
+                }
+            }
+        }
+        for (int side : new int[]{16, 24}) {
+            SnowDefense.set(level, at(-15, FLOOR + 1, side), Blocks.STONE_BRICKS);
+            SnowDefense.set(level, at(-15, FLOOR, side + (side == 16 ? -1 : 1)), Blocks.STONE_BRICKS);
+            SnowDefense.set(level, at(-15, FLOOR + 2, side), Blocks.AIR);
+        }
+        for (int[] pocket : new int[][]{{-8, 18}, {-5, 22}}) {
+            int base = FLOOR - (pocket[0] + 10) / 2;
+            for (int y = 1; y <= 3; y++) {
+                SnowDefense.set(level, at(pocket[0], base + y, pocket[1]), Blocks.STONE_BRICKS);
+            }
+        }
+        var sentry = at(-12, FLOOR + 3, 21);
+        SnowDefense.set(level, sentry.above(), Blocks.STONE_BRICKS);
+        var lane = new AABB(at(-11, FLOOR - 5, 18)).minmax(new AABB(at(-3, FLOOR + 2, 22)));
+        var approach = new AABB(at(-20, FLOOR, 13)).minmax(new AABB(at(-10, FLOOR + 5, 27)));
+        var guards = List.of(at(-13, FLOOR + 3, 17), at(-13, FLOOR + 3, 22),
+                at(-15, FLOOR + 3, 18), at(-15, FLOOR + 3, 22), at(-16, FLOOR + 3, 20));
+        var facing = Direction.getNearest(station.travel().dx, 0, station.travel().dz);
+        return new StairDefense(guards, sentry, lane, approach, facing);
+    }
+
+    boolean researchStairwell(Vec3 point) {
+        var lower = new AABB(at(-12, RAIL - 1, 13));
+        return lower.minmax(new AABB(at(12, FLOOR + 3, 23))).contains(point);
     }
 
     void damageStairs(ServerLevel level) {

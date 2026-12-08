@@ -1,10 +1,10 @@
 package dev.craftov;
 
 enum RaidStaffing {
-    SOLO(new Sites(16, 26, 32, 10), new Sites(36, 28, 22, 34), 3),
-    DUO(new Sites(21, 30, 35, 10), new Sites(47, 35, 28, 36), 4),
-    TRIO(new Sites(22, 32, 36, 10), new Sites(50, 38, 30, 38), 4),
-    FULL(new Sites(23, 34, 37, 10), new Sites(53, 41, 32, 40), 4);
+    SOLO(new Sites(16, 26, 32, 10), new Sites(92, 85, 101, 42), 3),
+    DUO(new Sites(21, 30, 35, 10), new Sites(115, 100, 123, 52), 4),
+    TRIO(new Sites(22, 32, 36, 10), new Sites(135, 122, 135, 58), 4),
+    FULL(new Sites(23, 34, 37, 10), new Sites(150, 135, 150, 65), 4);
 
     record Sites(int outer, int middle, int deep, int interior) {
         int forRole(RaidLayout.Role role) {

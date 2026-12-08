@@ -7,6 +7,7 @@ import java.util.Random;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -30,7 +31,8 @@ public final class CinderSentries {
         SNOW_WALL(6, 9, 25, 1.0, List.of("snow_wall")),
         SNOW_GATE(9, 12, 24, 1.0, List.of("snow_gate")),
         SNOW_MACHINE_GUN(14, 18, 30, 0.95, List.of("snow_pkm")),
-        SNOW_ROCKET(0, 0, 24, 1.0, List.of("snow_rpg"));
+        SNOW_ROCKET(0, 0, 24, 1.0, List.of("snow_rpg")),
+        SNOW_STAIR(4, 6, 32, 1.4, List.of("snow_stair"));
 
         final double farDps;
         final double nearDps;
@@ -115,6 +117,7 @@ public final class CinderSentries {
             case SNOW_GATE -> 76;
             case SNOW_MACHINE_GUN -> 128;
             case SNOW_ROCKET -> 84;
+            case SNOW_STAIR -> 76;
             default -> defaultHealth;
         };
     }
@@ -127,13 +130,36 @@ public final class CinderSentries {
         defense.put("Lane", lane.save());
     }
 
+    static void configureStair(TurretEntity turret, SnowMetro.StairDefense stair) {
+        var position = stair.sentry();
+        var anchor = new RaidLayout.Point(position.getX(), position.getZ());
+        configure(turret, Tier.SNOW_STAIR, stair.facing(), RaidLayout.Rect.between(anchor, anchor).expand(32));
+        var defense = turret.getPersistentData().getCompound(DEFENSE);
+        var lane = stair.lane();
+        var coordinates = new CompoundTag();
+        coordinates.putDouble("MinX", lane.minX);
+        coordinates.putDouble("MinY", lane.minY);
+        coordinates.putDouble("MinZ", lane.minZ);
+        coordinates.putDouble("MaxX", lane.maxX);
+        coordinates.putDouble("MaxY", lane.maxY);
+        coordinates.putDouble("MaxZ", lane.maxZ);
+        defense.put("Stair", coordinates);
+    }
+
+    public static boolean snow(TurretEntity turret) {
+        var tier = tier(turret);
+        return tier != null && tier.ordinal() >= Tier.SNOW_PATROL.ordinal();
+    }
+
+    public static boolean stair(TurretEntity turret) { return tier(turret) == Tier.SNOW_STAIR; }
+
     static boolean wallSalvage(TurretEntity turret) {
         return tier(turret) == Tier.SNOW_WALL;
     }
 
     static boolean lightSnowSalvage(TurretEntity turret) {
         var tier = tier(turret);
-        return tier == Tier.SNOW_PATROL || tier == Tier.SNOW_SUPPLY || tier == Tier.SNOW_RESEARCH;
+        return tier == Tier.SNOW_PATROL || tier == Tier.SNOW_SUPPLY || tier == Tier.SNOW_RESEARCH || tier == Tier.SNOW_STAIR;
     }
 
     public static boolean rocket(TurretEntity turret) {
@@ -169,6 +195,11 @@ public final class CinderSentries {
 
         var defense = turret.getPersistentData().getCompound(DEFENSE);
         var tier = tier(turret);
+        if (defense.contains("Stair")) {
+            var bounds = defense.getCompound("Stair");
+            return new AABB(bounds.getDouble("MinX"), bounds.getDouble("MinY"), bounds.getDouble("MinZ"),
+                    bounds.getDouble("MaxX"), bounds.getDouble("MaxY"), bounds.getDouble("MaxZ")).contains(target.position());
+        }
         if (defense.contains("Lane")) {
             return SnowWallSentries.Lane.contains(defense.getCompound("Lane"), target.getX(), target.getZ())
                     && target.getY() - turret.getY() >= -13 && target.getY() - turret.getY() <= 4;

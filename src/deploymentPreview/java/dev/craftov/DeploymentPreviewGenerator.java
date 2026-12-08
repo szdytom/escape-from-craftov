@@ -16,8 +16,10 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 @EventBusSubscriber(modid = Craftov.ID)
 public final class DeploymentPreviewGenerator {
-    private static final long SEED = 42L;
-    private static final List<RaidDestination> MAPS = List.of(RaidDestination.values());
+    private static final boolean VERIFY_SNOW = System.getProperty("craftov.verifySnowDefense") != null;
+    private static final long SEED = Long.getLong("craftov.verifySnowDefense", 42L);
+    private static final List<RaidDestination> MAPS = VERIFY_SNOW ? List.of(RaidDestination.SNOW)
+            : List.of(RaidDestination.values());
     private static final List<String> BOUNDS = new ArrayList<>();
     private static RaidConfig config;
     private static Manufacturing manufacturing;
@@ -60,7 +62,8 @@ public final class DeploymentPreviewGenerator {
         var supplies = new ManufacturingLoot(manufacturing, TeamData.get(server.overworld()), destination, layout, SEED, Set.of());
         if (destination == RaidDestination.SNOW) {
             var snow = new SnowArena(layout.snow(), SnowArena.Catalog.load(server), config.rules());
-            snow.assemble(level, layout, 1, false, supplies.archiveRecipes(), Set.of());
+            var site = snow.assemble(level, layout, VERIFY_SNOW ? 4 : 1, false, supplies.archiveRecipes(), Set.of());
+            if (VERIFY_SNOW) SnowDefenseRuntimeCheck.verify(level, snow, layout.snow(), site);
             // mcmap renders blocks, so interior item frames are unnecessary.
         } else {
             ArenaWorld.placeSites(level, config, destination, layout, SEED, 1, ArenaWorld.ArmoryPrize.NONE,

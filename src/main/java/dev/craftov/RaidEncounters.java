@@ -22,9 +22,31 @@ final class RaidEncounters {
     private record Group(List<BlockPos> positions, List<BlockPos> route, int floor, Garrison garrison,
                          RaidLayout.Point entrance) {}
     enum Duty { REGULAR, BELL_SENTRY, BRIDGE_GUARD, BRIDGE_SENTRY, FURNACE_WARDEN, WARDEN_ESCORT, BOMBER, MERCENARY,
-        SNOW_PATROL, SNOW_FACILITY, SNOW_INNER, SNOW_BREACHER, SNOW_OBSERVER, SNOW_COMMANDER;
+        SNOW_PATROL, SNOW_FACILITY, SNOW_INNER, SNOW_BREACHER, SNOW_OBSERVER, SNOW_COMMANDER,
+        SNOW_STAIR, SNOW_FIREBALL, SNOW_LAB, SNOW_LAB_CLOSE, SNOW_LAB_SUPPORT, SNOW_LAB_HEAVY, SNOW_LAB_LEADER;
 
         boolean snow() { return ordinal() >= SNOW_PATROL.ordinal(); }
+        boolean laboratory() { return this == SNOW_COMMANDER || ordinal() >= SNOW_LAB.ordinal(); }
+        boolean elite() { return ordinal() >= SNOW_LAB_CLOSE.ordinal(); }
+
+        int snowSkin() {
+            return switch (this) {
+                case SNOW_STAIR, SNOW_FIREBALL -> 0;
+                case SNOW_LAB, SNOW_LAB_SUPPORT, SNOW_LAB_HEAVY -> 2;
+                case SNOW_LAB_CLOSE -> 3;
+                case SNOW_LAB_LEADER -> 4;
+                default -> snow() ? ordinal() - SNOW_PATROL.ordinal() : -1;
+            };
+        }
+
+        float snowBulletResistance() {
+            return switch (this) {
+                case SNOW_LAB -> 0.10F;
+                case SNOW_LAB_CLOSE, SNOW_LAB_LEADER -> 0.20F;
+                case SNOW_LAB_SUPPORT, SNOW_LAB_HEAVY, SNOW_COMMANDER -> 0.25F;
+                default -> 0;
+            };
+        }
     }
 
     record Encounter(RaidConfig.Enemy profile, YardGunner.Faction faction, BlockPos pos, List<BlockPos> route,
@@ -60,6 +82,7 @@ final class RaidEncounters {
         }
 
         int valueLootRolls() {
+            if (duty.snow() && !duty.elite() && duty != Duty.SNOW_COMMANDER && Math.floorMod(group + 3 * pos.getX() + pos.getZ() + pos.getY(), 4) != 0) return 0;
             return armorySupport || duty == Duty.FURNACE_WARDEN || duty == Duty.SNOW_COMMANDER ? 2 : 1;
         }
     }

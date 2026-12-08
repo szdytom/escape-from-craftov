@@ -122,6 +122,7 @@ final class SnowLayout {
     final Point fishingShedHole;
     final Point lakeRescueHole;
     final List<Feature> features;
+    final List<SnowDefense.Work> works;
     private final SnowLandscape landscape;
     final Rect track;
     private final byte[] road = new byte[EDGE * EDGE];
@@ -281,6 +282,7 @@ final class SnowLayout {
         landscape.addTrees(details);
         landscape.addLakeIce(details);
         features = List.copyOf(details);
+        works = SnowDefense.works(this);
     }
 
     String siteName(Module module) {

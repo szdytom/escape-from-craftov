@@ -337,6 +337,7 @@ final class FieldOperations {
                     return true;
                 }
                 if (target.document.equals("wrong_manifest")) completed.add(target.label);
+                if (target.document.equals(Operations.SNOW_SAMPLES)) Craftov.snowSampleTaken(pos);
             }
             case DELIVER -> {
                 if (!deliverDocument(target.document, player)) {

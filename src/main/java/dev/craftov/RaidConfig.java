@@ -435,12 +435,16 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
                 loadRules(rules, npcLoot), Map.copyOf(profiles), Map.copyOf(archives));
     }
 
-    static Gun snowGun(Stack stack, WeaponStyle style, FireMode mode, int spare) {
+    static Gun snowGun(Stack stack, WeaponStyle style, FireMode mode, int spare, int magazineCap) {
         var gun = new JsonObject();
         gun.addProperty("gun", stack.id().toString());
         gun.addProperty("style", style.name());
         gun.addProperty("fire_mode", mode.name());
         gun.addProperty("max_spare_ammo", spare);
+        if (magazineCap > 0) {
+            int capacity = TimelessAPI.getCommonGunIndex(stack.id()).orElseThrow().getGunData().getAmmoAmount();
+            gun.addProperty("magazine", Math.min(capacity, magazineCap));
+        }
         return (Gun) weapon(gun, true);
     }
 

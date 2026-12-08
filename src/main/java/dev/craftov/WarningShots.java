@@ -33,9 +33,13 @@ final class WarningShots<T> {
     }
 
     Engagement forShot(T target, long tick, DoubleSupplier initialCredit) {
+        return forShot(target, tick, initialCredit, false);
+    }
+
+    Engagement forShot(T target, long tick, DoubleSupplier initialCredit, boolean immediateDirectShare) {
         var engagement = engagements.get(target);
         if (engagement == null || engagement.expired(tick)) {
-            engagement = new Engagement(initialCredit.getAsDouble());
+            engagement = new Engagement(initialCredit.getAsDouble(), immediateDirectShare);
             engagements.put(target, engagement);
         }
         engagement.lastSeen = tick;
@@ -51,8 +55,9 @@ final class WarningShots<T> {
         private long lastSeen;
         private int rounds;
 
-        private Engagement(double initialCredit) {
+        private Engagement(double initialCredit, boolean immediateDirectShare) {
             directCredit = initialCredit;
+            rounds = immediateDirectShare ? ROUNDS_BEFORE_FULL_SHARE : 0;
         }
 
         private boolean expired(long tick) {

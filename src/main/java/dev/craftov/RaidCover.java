@@ -114,6 +114,7 @@ final class RaidCover {
                 if (detail.kind() != SnowLayout.FeatureKind.LAKE_ICE) protectFeature(detail.center(), 4);
             }
             for (var trap : snow.traps) protect(Rect.between(trap, trap).expand(7));
+            for (var work : snow.works) protect(Rect.between(work.center(), work.center()).expand(5));
         }
         for (int z = 1; z < edge - 1; z++) {
             for (int x = 1; x < edge - 1; x++) {

@@ -66,6 +66,11 @@ public final class SnowLayoutCheck {
                     + snow.stations.getFirst().headhouse().crates() == 162, seed, "Incomplete outer supply routes");
             checkCrates(lootMarkers, archiveMarkers, List.of(outside, supply, snow.service, snow.rooms), seed);
             require(snow.traps.size() >= 14 && snow.traps.size() <= 20, seed, "Incorrect number of traps");
+            require(snow.works.size() == 12, seed, "Missing planned defense works");
+            for (var work : snow.works) {
+                require(snow.clear(work.center(), 3) && snow.region(work.center().x(), work.center().z()) == work.region(),
+                        seed, "Defense work blocks a road or overlaps a landmark: " + work);
+            }
             require(snow.rooms.size() == 24 && snow.rooms.stream().map(Module::model).distinct().count() == 24,
                     seed, "Incomplete laboratory room catalogue");
             require(snow.rooms.stream().filter(room -> room.floor() == FLOOR).count() == 10
@@ -118,6 +123,7 @@ public final class SnowLayoutCheck {
                         && snow.rings.outer.equals(repeat.rings.outer) && snow.rings.inner.equals(repeat.rings.inner), seed, "Layout is not deterministic");
                 require(SnowArena.sentryBuildings(snow).equals(SnowArena.sentryBuildings(repeat)),
                         seed, "Building sentry selection is not deterministic");
+                require(snow.works.equals(repeat.works), seed, "Work placement is not deterministic");
             }
         }
         require(stationPositions.stream().allMatch(positions -> positions.size() >= 4), 0, "Station location never varied");

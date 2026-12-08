@@ -70,6 +70,7 @@ final class RaidTraps {
         for (var module : layout.service) protectedAreas.add(module.bounds().expand(8));
         for (var station : layout.stations) protectedAreas.add(station.headhouse().bounds().expand(8));
         for (var pit : layout.traps) protectedAreas.add(RaidLayout.Rect.between(pit, pit).expand(5));
+        for (var work : layout.works) protectedAreas.add(RaidLayout.Rect.between(work.center(), work.center()).expand(7));
 
         var random = new Random(layout.seed ^ 0xC7A970FL);
         int roadCount = random.nextInt(15, 26);

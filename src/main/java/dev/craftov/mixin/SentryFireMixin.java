@@ -17,6 +17,8 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Constant;
+import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -66,10 +68,18 @@ abstract class SentryFireMixin implements NpcSuppressionShot {
         }
     }
 
+    @ModifyConstant(method = "tickLockOn", constant = @Constant(intValue = 20, ordinal = 1))
+    private int craftov$shortenSnowLock(int original) {
+        var turret = (TurretEntity) (Object) this;
+        if (CinderSentries.stair(turret)) return 6;
+        return CinderSentries.snow(turret) && !CinderSentries.rocket(turret) ? 10 : original;
+    }
+
     @Inject(method = "customServerAiStep", at = @At("TAIL"))
     private void craftov$trackSentryTarget(CallbackInfo callback) {
-        if (craftov$sentryFire == null) return;
         var turret = (TurretEntity) (Object) this;
+        if (craftov$sentryFire == null && CinderSentries.stair(turret)) craftov$sentryFire = new SentryFire();
+        if (craftov$sentryFire == null) return;
         craftov$sentryFire.track(turret, BrainUtils.getTargetOfEntity(turret));
     }
 

@@ -1,5 +1,7 @@
 package dev.craftov;
 
+import net.minecraft.util.Mth;
+
 final class GunnerFire {
     private static final int SWEEP_PERCENT = 35;
     private static final int TICK_MILLIS = 50;
@@ -7,6 +9,8 @@ final class GunnerFire {
     private static final int READY_TICKS = 3;
     private static final double MAX_DIRECT_SHARE = 0.40;
     private static final int DIRECT_WINDOW_MILLIS = 1000;
+    private static final int SNOW_CLOSE_DISTANCE = 6;
+    private static final int SNOW_FAR_DISTANCE = 24;
 
     enum Style {
         SWEEP, BURSTS;
@@ -40,9 +44,18 @@ final class GunnerFire {
 
     private long nextShot;
     private int shotsInBurst;
-    private final long[] directShots = new long[(int) (DIRECT_WINDOW_MILLIS / TICK_MILLIS * MAX_DIRECT_SHARE)];
+    private final long[] directShots;
     private int nextDirectIndex;
     private int directShotCount;
+
+    GunnerFire() {
+        this(false);
+    }
+
+    GunnerFire(boolean snow) {
+        int ticksInWindow = DIRECT_WINDOW_MILLIS / TICK_MILLIS;
+        directShots = new long[snow ? ticksInWindow : (int) (ticksInWindow * MAX_DIRECT_SHARE)];
+    }
 
     boolean ready(long now) {
         return now >= nextShot;
@@ -80,6 +93,19 @@ final class GunnerFire {
         nextShot = now + 1;
     }
 
+    static double snowDirectShare(double distance, double farShare, double closeShare) {
+        double progress = (distance - SNOW_CLOSE_DISTANCE) / (SNOW_FAR_DISTANCE - SNOW_CLOSE_DISTANCE);
+        return Mth.clampedLerp(closeShare, farShare, progress);
+    }
+
+    static int snowDirectLimit(long interval, int legacyBurst, double share) {
+        return Math.min(DIRECT_WINDOW_MILLIS / TICK_MILLIS, directLimit(interval, legacyBurst, share));
+    }
+
+    private static int directLimit(long interval, int legacyBurst, double share) {
+        return Math.max(legacyBurst, (int) Math.ceil(DIRECT_WINDOW_MILLIS * share / interval));
+    }
+
     static MagazinePlan magazinePlan(int magazine, long interval, Burst burst, long legacyInterval,
                                      int legacyShotTicks, int legacyBurst, int legacyReloadTicks,
                                      double legacyDamageRatio) {
@@ -95,7 +121,6 @@ final class GunnerFire {
         int reload = Math.clamp(maximumReload, MIN_RELOAD_TICKS, legacyReloadTicks);
         long cycle = firingTime + (reload + READY_TICKS) * TICK_MILLIS;
         double share = Math.min(MAX_DIRECT_SHARE, cycle / directCycle);
-        int directLimit = Math.max(legacyBurst, (int) Math.ceil(DIRECT_WINDOW_MILLIS * share / interval));
-        return new MagazinePlan(reload, share, directLimit);
+        return new MagazinePlan(reload, share, directLimit(interval, legacyBurst, share));
     }
 }

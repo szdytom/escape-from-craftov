@@ -13,10 +13,12 @@ public final class RaidExperience {
     static int amount(RaidEncounters.Duty duty, RaidConfig.Threat threat) {
         return switch (duty) {
             case FURNACE_WARDEN -> 5;
-            case SNOW_COMMANDER -> 7;
+            case SNOW_COMMANDER -> 10;
+            case SNOW_LAB_HEAVY, SNOW_LAB_SUPPORT -> 5;
+            case SNOW_LAB_CLOSE, SNOW_LAB_LEADER -> 4;
             case SNOW_BREACHER, SNOW_OBSERVER -> 4;
             case BELL_SENTRY, BRIDGE_GUARD, WARDEN_ESCORT, BOMBER, MERCENARY -> 2;
-            case REGULAR, BRIDGE_SENTRY, SNOW_PATROL, SNOW_FACILITY, SNOW_INNER -> switch (threat) {
+            case REGULAR, BRIDGE_SENTRY, SNOW_PATROL, SNOW_FACILITY, SNOW_INNER, SNOW_STAIR, SNOW_FIREBALL, SNOW_LAB -> switch (threat) {
                 case LOOKOUT, PATROL -> 1;
                 case WARDEN, MARKSMAN -> 2;
             };

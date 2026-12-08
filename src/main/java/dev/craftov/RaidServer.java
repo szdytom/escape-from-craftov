@@ -30,6 +30,7 @@ import it.unimi.dsi.fastutil.Pair;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -87,6 +88,7 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LeverBlock;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -96,6 +98,7 @@ import net.neoforged.neoforge.event.AnvilUpdateEvent;
 import net.neoforged.neoforge.event.entity.player.AnvilRepairEvent;
 import net.neoforged.neoforge.event.OnDatapackSyncEvent;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import net.neoforged.neoforge.event.entity.ProjectileImpactEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
@@ -175,10 +178,10 @@ final class RaidServer {
         final Map<UUID, Member> members = new LinkedHashMap<>();
         final Map<UUID, RaidEncounters.Encounter> enemies = new LinkedHashMap<>();
         final Set<UUID> disabledSentries = new HashSet<>();
-        final Map<UUID, GunnerFireSlots<YardGunner>> fireSlots = new LinkedHashMap<>();
+        final Map<UUID, GunnerFireSlots<Mob>> fireSlots = new LinkedHashMap<>();
         final List<RaidEncounters.Encounter> pendingEncounters = new ArrayList<>();
-        final Map<Integer, List<RaidEncounters.Encounter>> pendingMercenaries = new LinkedHashMap<>();
-        final Map<Integer, YardGunner.MercenarySquad> mercenarySquads = new LinkedHashMap<>();
+        final Map<Integer, List<RaidEncounters.Encounter>> pendingSquads = new LinkedHashMap<>();
+        final Map<Integer, YardGunner.GunnerSquad> gunnerSquads = new LinkedHashMap<>();
         ArenaPreparation preparation;
         final List<UUID> squad;
         int progressNotice;
@@ -197,7 +200,17 @@ final class RaidServer {
         SnowArena snow;
         RaidWildlife wildlife;
         CinderBlazes blazes;
+        final Map<UUID, List<BlockPos>> snowRallyPosts = new HashMap<>();
+        long snowStairStart;
+        long snowStairLast = Long.MIN_VALUE;
         boolean snowSecondPhase;
+        boolean snowEscortLost;
+        Vec3 snowContact;
+        long snowLastResponse;
+        final Set<Integer> snowResponded = new HashSet<>();
+        long snowAlarmAt;
+        boolean snowAlarmSent;
+        final Map<Integer, Long> snowReinforcements = new LinkedHashMap<>();
 
         Raid(long seed, RaidDestination destination, List<UUID> squad) {
             this.seed = seed;
@@ -548,6 +561,21 @@ final class RaidServer {
         }
         if (!isActive(player)) return;
         if (raid.snow != null) {
+            if (raid.snow.alarmPanel(pos)) {
+                consume(event);
+                if (event.getHand() == InteractionHand.MAIN_HAND) {
+                    if (!raid.snowAlarmSent && !raid.snow.alarmCut()) {
+                        raid.snow.cutAlarm();
+                        arena.setBlock(pos, arena.getBlockState(pos).setValue(LeverBlock.POWERED, true), Block.UPDATE_ALL);
+                    }
+                    player.displayClientMessage(Component.translatable(raid.snowAlarmSent
+                            ? "message.craftov.snow_alarm_sent" : "message.craftov.snow_alarm_cut"), true);
+                }
+                return;
+            }
+            if (raid.snow.reserveCrate(pos) && !raid.snow.cacheLocked(pos) && event.getHand() == InteractionHand.MAIN_HAND) {
+                snowContact(Vec3.atCenterOf(pos));
+            }
             if (raid.snow.cacheLocked(pos)) {
                 consume(event);
                 if (event.getHand() == InteractionHand.MAIN_HAND) {
@@ -840,6 +868,13 @@ final class RaidServer {
             event.setCanceled(true);
             return;
         }
+        if (RaidExplosives.isSnowFireball(event.getSource().getDirectEntity())) {
+            if (!snowFireballTarget(event.getEntity())) {
+                event.setCanceled(true);
+                return;
+            }
+            event.setAmount(Math.min(event.getAmount(), 4.0F));
+        }
         if (RaidExplosives.isLaunchedFireball(event.getSource().getDirectEntity())
                 && (raid == null || raid.site == null || event.getEntity().level() != arena
                         || protectedFromExplosive(event.getEntity().position()))) {
@@ -879,6 +914,11 @@ final class RaidServer {
             }
             if (bonus > 0) event.setAmount(event.getAmount() * (1 + bonus / 100F));
         }
+        if (raid != null && raid.snow != null && event.getEntity() instanceof YardGunner victim
+                && event.getSource().is(com.tacz.guns.init.ModDamageTypes.BULLETS_TAG)) {
+            var encounter = raid.enemies.get(victim.getUUID());
+            if (encounter != null) event.setAmount(event.getAmount() * (1 - encounter.duty().snowBulletResistance()));
+        }
         if (event.getEntity() instanceof YardGunner victim && event.getSource().getEntity() instanceof YardGunner shooter) {
             if (!victim.isFriendlyTo(shooter)) {
                 // Keep skirmishes local long enough for the squad to encounter them.
@@ -914,6 +954,9 @@ final class RaidServer {
                 && (shooter instanceof YardGunner || shooter instanceof ServerPlayer member && isActive(member))) {
             RaidWildlife.gunfire(arena, shooter.position());
         }
+        if (raid != null && raid.snow != null && shooter.level() == arena
+                && (shooter instanceof YardGunner || shooter instanceof TurretEntity
+                || shooter instanceof ServerPlayer member && isActive(member))) snowContact(shooter.position());
         if (!(shooter instanceof ServerPlayer player)) return;
         var gun = event.getGunItemStack();
         var attachments = IGunOperator.fromLivingEntity(player).getCacheProperty();
@@ -945,7 +988,8 @@ final class RaidServer {
         var groups = new HashSet<Integer>();
         var garrisons = new LinkedHashMap<RaidEncounters.Garrison, List<YardGunner>>();
         for (YardGunner enemy : listeners) {
-            if (enemy.fortressPost() != null) continue;
+            if (enemy.fortressPost() != null || raid.snow != null && raid.snowContact != null
+                    && enemy.snowLaboratory()) continue;
             if (enemy.isBridgeSentry()) {
                 enemy.hearShot(shot);
                 continue;
@@ -1513,6 +1557,7 @@ final class RaidServer {
         if (raid == null || !(event.getEntity() instanceof YardGunner gunner)) return;
         var encounter = raid.enemies.remove(gunner.getUUID());
         if (encounter == null) return;
+        raid.snowRallyPosts.remove(gunner.getUUID());
         Entity killer = event.getSource().getEntity();
         if (encounter.duty() == RaidEncounters.Duty.WARDEN_ESCORT && !raid.wardenRetreat) {
             raid.wardenRetreat = true;
@@ -1524,6 +1569,7 @@ final class RaidServer {
         }
 
         if (encounter.duty() == RaidEncounters.Duty.SNOW_COMMANDER) raid.snow.defeat();
+        else if (raid.snow != null && encounter.group() == SnowDefense.COMMAND) raid.snowEscortLost = true;
         var loot = new ArrayList<ItemStack>();
         var weapon = gunner.primaryWeapon();
         var loadout = encounter.profile().weaponFor(weapon);
@@ -1540,8 +1586,12 @@ final class RaidServer {
             raid.operations.kill(encounter, gunner.blockPosition(), direct instanceof EntityKineticBullet bullet ? bullet.getGunId() : null);
         }
         if (loadout instanceof RaidConfig.Gun gun) {
-            rules().addLoot(loot, gun.lootAmmo(weapon, gunner.getRandom()));
-        } else if (loadout instanceof RaidConfig.Crossbow && gunner.carriedArrows().isEmpty()) {
+            if (!encounter.duty().snow() || encounter.duty().elite()
+                    || encounter.duty() == RaidEncounters.Duty.SNOW_COMMANDER) {
+                rules().addLoot(loot, gun.lootAmmo(weapon, gunner.getRandom()));
+            }
+        } else if (loadout instanceof RaidConfig.Crossbow && encounter.duty() != RaidEncounters.Duty.SNOW_FIREBALL
+                && gunner.carriedArrows().isEmpty()) {
             // Pre-loadout saves fired ordinary arrows and did not store a bundle in the inventory.
             rules().addLoot(loot, new ItemStack(Items.ARROW, RaidConfig.crossbowArrowBudget(gunner.getRandom())));
         }
@@ -1637,6 +1687,18 @@ final class RaidServer {
         player.displayClientMessage(notice, true);
     }
 
+    void snowFireballImpact(ProjectileImpactEvent event) {
+        var projectile = event.getProjectile();
+        if (projectile.level().isClientSide() || !RaidExplosives.isSnowFireball(projectile)) return;
+        event.setCanceled(true);
+        var impact = event.getRayTraceResult().getLocation();
+        if (raid != null && raid.snow != null && projectile.level() == arena
+                && raid.snow.fireballTarget(impact) && !protectedFromExplosive(impact)) {
+            arena.explode(projectile, impact.x, impact.y, impact.z, 1.0F, false, Level.ExplosionInteraction.NONE);
+        }
+        projectile.discard();
+    }
+
     void startExplosion(ExplosionEvent.Start event) {
         if (!raidExplosive(event.getExplosion().getDirectSourceEntity())) return;
         if (raid == null || raid.site == null || event.getLevel() != arena
@@ -1651,6 +1713,12 @@ final class RaidServer {
             return;
         }
         var explosive = event.getExplosion().getDirectSourceEntity();
+        if (RaidExplosives.isSnowFireball(explosive)) {
+            event.getAffectedBlocks().clear();
+            event.getAffectedEntities().removeIf(entity -> !(entity instanceof ServerPlayer player) || !snowFireballTarget(player));
+            return;
+        }
+        if (raid.snow != null) snowContact(event.getExplosion().center());
         if (RaidExplosives.isSentryRocket(explosive)) {
             event.getAffectedBlocks().clear();
             event.getAffectedEntities().removeIf(entity -> !(entity instanceof ServerPlayer player)
@@ -1685,7 +1753,8 @@ final class RaidServer {
             }
         }
         for (BlockPos pos : affectedBlocks) {
-            if (protectedFromExplosive(Vec3.atCenterOf(pos)) || raid.operations.isTarget(pos)) continue;
+            if (protectedFromExplosive(Vec3.atCenterOf(pos)) || raid.operations.isTarget(pos)
+                    || raid.snow != null && raid.snow.alarmPanel(pos)) continue;
             var state = arena.getBlockState(pos);
             if (state.is(UNBREACHABLE) || SearchableCrates.isCrate(state)) continue;
             boolean destroyed = state.is(Blocks.DECORATED_POT) ? RaidPots.shatter(arena, pos, state, explosive)
@@ -1723,8 +1792,12 @@ final class RaidServer {
                 if (encounter == null) event.setCanceled(true);
                 else {
                     gunner.equip(encounter, false);
-                    var mercenaries = raid.mercenarySquads.get(encounter.group());
-                    if (mercenaries != null) mercenaries.attach(gunner);
+                    var squad = raid.gunnerSquads.get(encounter.group());
+                    if (squad != null) attachSquadMember(squad, gunner, encounter);
+                    if (raid.snowContact != null && encounter.duty().laboratory()) applySnowAlert(gunner, encounter);
+                    var rally = raid.snowRallyPosts.get(gunner.getUUID());
+                    if (rally != null) gunner.snowMoveTo(rally, !encounter.duty().laboratory());
+                    if (raid.snowSecondPhase && encounter.duty() == RaidEncounters.Duty.SNOW_COMMANDER) gunner.orderRetreat();
                     if (raid.wardenRetreat) gunner.orderRetreat();
                 }
             }
@@ -1906,9 +1979,26 @@ final class RaidServer {
         return member != null && member.status == Status.ALIVE;
     }
 
-    GunnerFireSlots<YardGunner> fireSlots(ServerPlayer target) {
-        if (!isActive(target) || raid.squad.size() < 2) return null;
-        return raid.fireSlots.computeIfAbsent(target.getUUID(), unused -> new GunnerFireSlots<>());
+    GunnerFireSlots<Mob> fireSlots(ServerPlayer target) {
+        if (!isActive(target) || raid.snow == null && raid.squad.size() < 2) return null;
+        return raid.fireSlots.computeIfAbsent(target.getUUID(), unused -> new GunnerFireSlots<>(raid.snow != null));
+    }
+
+    int snowStairPhase() {
+        if (raid == null || raid.snow == null) return -1;
+        long now = arena.getGameTime();
+        if (raid.snowStairLast == Long.MIN_VALUE || now - raid.snowStairLast > 100) raid.snowStairStart = now;
+        raid.snowStairLast = now;
+        return (int) ((now - raid.snowStairStart) % 70);
+    }
+
+    boolean snowStairTarget(LivingEntity target) {
+        return raid != null && raid.snow != null && raid.snow.stairTarget(target.position());
+    }
+
+    boolean snowFireballTarget(LivingEntity target) {
+        return raid != null && raid.snow != null && target instanceof ServerPlayer player && isActive(player)
+                && raid.snow.fireballTarget(target.position()) && !protectedFromExplosive(target.position());
     }
 
     boolean lavaFishing(FishingHook hook) {
@@ -2165,8 +2255,8 @@ final class RaidServer {
             next.wildlife = new RaidWildlife(next.destination, layout, next.seed);
             if (next.serviceBridge != null) next.map = next.map.withServiceBridge(layout.terrain(), next.serviceBridge);
             for (var encounter : site.encounters()) {
-                if (encounter.duty() == RaidEncounters.Duty.MERCENARY) {
-                    next.pendingMercenaries.computeIfAbsent(encounter.group(), unused -> new ArrayList<>()).add(encounter);
+                if (encounter.duty() == RaidEncounters.Duty.MERCENARY || encounter.duty().snow()) {
+                    next.pendingSquads.computeIfAbsent(encounter.group(), unused -> new ArrayList<>()).add(encounter);
                 } else {
                     next.pendingEncounters.add(encounter);
                 }
@@ -2230,16 +2320,19 @@ final class RaidServer {
     }
 
     private void activateEncounters() {
-        if (raid.pendingEncounters.isEmpty() && raid.pendingMercenaries.isEmpty()) return;
+        if (raid.pendingEncounters.isEmpty() && raid.pendingSquads.isEmpty()) return;
         var active = arena.players().stream().filter(this::isActive).toList();
         if (active.isEmpty()) return;
-        var squads = raid.pendingMercenaries.values().iterator();
+        var squads = raid.pendingSquads.values().iterator();
         while (squads.hasNext()) {
             var squad = squads.next();
             var anchor = Vec3.atBottomCenterOf(squad.getFirst().pos());
-            if (active.stream().noneMatch(player -> player.distanceToSqr(anchor) < 112 * 112)
+            int group = squad.getFirst().group();
+            boolean called = raid.snowReinforcements.containsKey(group)
+                    || raid.snowContact != null && squad.getFirst().duty().laboratory();
+            if ((!called && active.stream().noneMatch(player -> player.distanceToSqr(anchor) < 112 * 112))
                     || squad.stream().anyMatch(encounter -> !arena.isPositionEntityTicking(encounter.pos()))) continue;
-            if (activateMercenaries(squad)) squads.remove();
+            if (activateSquad(squad)) squads.remove();
         }
         var pending = raid.pendingEncounters.iterator();
         while (pending.hasNext()) {
@@ -2256,8 +2349,8 @@ final class RaidServer {
         }
     }
 
-    private boolean activateMercenaries(List<RaidEncounters.Encounter> encounters) {
-        var squad = new YardGunner.MercenarySquad();
+    private boolean activateSquad(List<RaidEncounters.Encounter> encounters) {
+        var squad = new YardGunner.GunnerSquad();
         var spawned = new ArrayList<YardGunner>();
         for (var encounter : encounters) {
             var gunner = encounter.create(arena);
@@ -2269,11 +2362,21 @@ final class RaidServer {
         }
         for (int i = 0; i < spawned.size(); i++) {
             var gunner = spawned.get(i);
-            squad.attach(gunner);
-            raid.enemies.put(gunner.getUUID(), encounters.get(i));
+            var encounter = encounters.get(i);
+            attachSquadMember(squad, gunner, encounter);
+            if (encounter.duty() == RaidEncounters.Duty.SNOW_STAIR) gunner.faceSnowStairs(raid.snow.stairDefense().facing());
+            raid.enemies.put(gunner.getUUID(), encounter);
+            if (raid.snowContact != null && encounter.duty().laboratory()) applySnowAlert(gunner, encounter);
+            if (raid.snowSecondPhase && encounter.duty() == RaidEncounters.Duty.SNOW_COMMANDER) gunner.orderRetreat();
         }
-        raid.mercenarySquads.put(encounters.getFirst().group(), squad);
+        raid.gunnerSquads.put(encounters.getFirst().group(), squad);
         return true;
+    }
+
+    private static void attachSquadMember(YardGunner.GunnerSquad squad, YardGunner gunner,
+                                          RaidEncounters.Encounter encounter) {
+        squad.attach(gunner, encounter.garrison() == null && !encounter.duty().laboratory()
+                && encounter.duty() != RaidEncounters.Duty.SNOW_STAIR);
     }
 
     private void activateTrader() {
@@ -2291,18 +2394,126 @@ final class RaidServer {
         }
     }
 
+    void snowSampleTaken(BlockPos pos) {
+        if (raid != null && raid.snow != null) snowContact(Vec3.atCenterOf(pos));
+    }
+
+    private void snowContact(Vec3 point) {
+        if (!raid.snow.laboratory(point)) return;
+        boolean first = raid.snowContact == null;
+        if (first) {
+            raid.snowContact = point;
+            raid.snowAlarmAt = arena.getGameTime() + SnowDefense.REINFORCEMENT_CALL_TICKS;
+            raid.snow.laboratoryAlarm(arena, false);
+            notifySnowAlarm("message.craftov.snow_alert");
+            for (var entry : raid.enemies.entrySet()) {
+                if (entry.getValue().duty().laboratory() && arena.getEntity(entry.getKey()) instanceof YardGunner guard) {
+                    applySnowAlert(guard, entry.getValue());
+                }
+            }
+        }
+        if (first || arena.getGameTime() >= raid.snowLastResponse + 60) {
+            raid.snowLastResponse = arena.getGameTime();
+            respondToSnowContact(point, first);
+        }
+    }
+
+    private record SnowGuard(YardGunner gunner, RaidEncounters.Encounter encounter) {}
+
+    private void respondToSnowContact(Vec3 point, boolean first) {
+        var nearby = new ArrayList<SnowGuard>();
+        for (var entry : raid.enemies.entrySet()) {
+            var encounter = entry.getValue();
+            if (!encounter.duty().laboratory() || encounter.group() == SnowDefense.COMMAND) continue;
+            if (!(arena.getEntity(entry.getKey()) instanceof YardGunner guard) || !guard.isAlive()
+                    || Math.abs(guard.getY() - point.y) > 4 || guard.distanceToSqr(point) > 28 * 28) continue;
+            nearby.add(new SnowGuard(guard, encounter));
+        }
+        if (nearby.isEmpty()) return;
+        nearby.sort(Comparator.comparingDouble(guard -> guard.gunner.distanceToSqr(point)));
+        int contactGroup = nearby.getFirst().encounter.group();
+        if (!raid.snowResponded.add(contactGroup)) return;
+        nearby.stream().filter(member -> member.encounter.group() == contactGroup && member.gunner.canScoutGunfire())
+                .findFirst().ifPresent(member -> member.gunner.hearGarrisonShot(point, true));
+        if (!first && nearby.stream().noneMatch(member -> member.encounter.duty() == RaidEncounters.Duty.SNOW_LAB_LEADER)) return;
+        int neighbor = nearby.stream().mapToInt(member -> member.encounter.group()).filter(group -> group != contactGroup)
+                .findFirst().orElse(contactGroup);
+        int slot = 0;
+        for (var member : nearby) {
+            if (neighbor == contactGroup || member.encounter.group() != neighbor || slot >= 2) continue;
+            var destination = raid.snow.laboratoryWatchPost(arena, member.encounter, slot++);
+            raid.snowRallyPosts.put(member.gunner.getUUID(), List.of(destination));
+            member.gunner.snowMoveTo(List.of(destination), false);
+        }
+    }
+
+    private void notifySnowAlarm(String message) {
+        for (var player : arena.players()) {
+            if (isActive(player) && raid.snow.laboratory(player.position())) {
+                player.displayClientMessage(Component.translatable(message), true);
+            }
+        }
+    }
+
+    private void applySnowAlert(YardGunner guard, RaidEncounters.Encounter encounter) {
+        boolean near = encounter.pos().distSqr(BlockPos.containing(raid.snowContact)) <= 16 * 16
+                && Math.abs(encounter.pos().getY() - raid.snowContact.y) <= 4;
+        guard.snowAlert(raid.snowContact, near);
+    }
+
     private void tickSnow() {
         raid.snow.tick(arena);
+        if (raid.snowContact != null && !raid.snowAlarmSent && !raid.snow.alarmCut()
+                && arena.getGameTime() >= raid.snowAlarmAt) {
+            raid.snowAlarmSent = true;
+            raid.snow.laboratoryAlarm(arena, true);
+            notifySnowAlarm("message.craftov.snow_alarm_sent");
+            raid.snowReinforcements.put(SnowDefense.WEST_RESERVE, raid.snowAlarmAt + SnowDefense.FIRST_REINFORCEMENT_TICKS);
+            raid.snowReinforcements.put(SnowDefense.EAST_RESERVE, raid.snowAlarmAt + SnowDefense.SECOND_REINFORCEMENT_TICKS);
+        }
+        if (raid.snowAlarmSent && arena.getGameTime() % 10 == 0) sendSnowReinforcements();
         if (raid.snowSecondPhase) return;
         for (var entry : raid.enemies.entrySet()) {
             if (entry.getValue().duty() == RaidEncounters.Duty.SNOW_COMMANDER
-                    && arena.getEntity(entry.getKey()) instanceof YardGunner boss
-                    && boss.isAlive() && boss.getHealth() <= boss.getMaxHealth() / 2) {
+                    && arena.getEntity(entry.getKey()) instanceof YardGunner boss && boss.isAlive()
+                    && (raid.snowEscortLost || boss.getHealth() <= boss.getMaxHealth() * 0.65F)) {
                 raid.snowSecondPhase = true;
                 raid.snow.phaseTwo(arena);
                 boss.orderRetreat();
+                int slot = 0;
+                for (var escort : raid.enemies.entrySet()) {
+                    if (escort.getValue().group() == SnowDefense.COMMAND && !escort.getKey().equals(entry.getKey())
+                            && arena.getEntity(escort.getKey()) instanceof YardGunner guard && guard.isAlive()) {
+                        var destination = raid.snow.escortPost(arena, escort.getValue().pos(), slot++);
+                        raid.snowRallyPosts.put(escort.getKey(), List.of(destination));
+                        guard.snowMoveTo(List.of(destination), false);
+                    }
+                }
                 return;
             }
+        }
+    }
+
+    private void sendSnowReinforcements() {
+        var orders = raid.snowReinforcements.entrySet().iterator();
+        while (orders.hasNext()) {
+            var order = orders.next();
+            if (arena.getGameTime() < order.getValue() || raid.pendingSquads.containsKey(order.getKey())) continue;
+            int slot = 0;
+            boolean unloaded = false;
+            for (var entry : raid.enemies.entrySet()) {
+                if (entry.getValue().group() != order.getKey()) continue;
+                if (!(arena.getEntity(entry.getKey()) instanceof YardGunner guard)) {
+                    unloaded = true;
+                    continue;
+                }
+                if (!guard.isAlive()) continue;
+                int position = slot++;
+                var destination = raid.snowRallyPosts.computeIfAbsent(entry.getKey(),
+                        unused -> raid.snow.reinforcementRoute(order.getKey(), position));
+                guard.snowMoveTo(destination, true);
+            }
+            if (!unloaded) orders.remove();
         }
     }
 

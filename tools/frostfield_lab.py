@@ -427,6 +427,9 @@ def containment(s):
     s.box(4, 10, 14, 12, 11, 14, "glass")
     for x in (5, 8, 11):
         s.block(x, 12, 14, LAMP)
+    # The commander can withdraw behind staggered blast baffles on either side of the aisle.
+    s.box(7, 1, 7, 10, 3, 7, PANEL)
+    s.box(5, 1, 10, 8, 3, 10, PANEL)
     return markers(((1,2),(2,2),(3,2),(13,2),(14,2),(15,2),(4,12),(12,12)),
                    ((8,0),(8,4),(8,8),(8,12)),((8,4),(8,12)))
 

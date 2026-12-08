@@ -35,6 +35,8 @@
 
 发布构建也会开启一个临时本地开发服务器，以种子 42 生成三张出击地图，再由 mcmap 渲染预览并嵌入 Core JAR。预览图写入 `build/generated/deploymentPreviews/`。发布构建需要 Pillow、CMake、C++ 编译器以及 PNG、zlib、fmt、spdlog 的开发库。可单独运行 `python3 tools/install_mcmap.py` 将固定版本的 mcmap 编译到 `.tools/`，也可设置 `MCMAP` 指向已有的 mcmap 可执行文件。只生成预览时运行 `./gradlew renderDeploymentPreviews`。
 
+运行 `./gradlew runDeploymentPreview -PverifySnowDefense=42` 可在开发服务器生成指定种子的寒原场景，验证四档编制、永久岗点、楼梯哨戒视线、主管转移和增援路径。四人交战的首轮擦弹、掉落和服务器帧耗需要用 G36K／SKS 配装在标准服务器上实测。
+
 单独构建附属模组：
 
 ```sh

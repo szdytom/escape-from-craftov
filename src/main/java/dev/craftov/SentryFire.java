@@ -16,10 +16,12 @@ import com.tacz.guns.api.entity.ShootResult;
 import com.tacz.guns.api.item.IGun;
 import com.tacz.guns.util.AttachmentDataUtils;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.tslat.smartbrainlib.util.BrainUtils;
 
 public final class SentryFire {
     private static final ResourceLocation UZI = ResourceLocation.fromNamespaceAndPath("tacz", "uzi");
@@ -56,13 +58,25 @@ public final class SentryFire {
         }
         long now = turret.level().getGameTime();
         warningShots.forgetExpired(now, contact -> WarningShots.contactEnded(contact, turret.level()));
+        if (CinderSentries.stair(turret) && target instanceof Player player && turret.isValidTarget(player)
+                && turret.getSensing().hasLineOfSight(player)) Craftov.snowStairPhase();
         if (target instanceof Player player && warningShots.tracking(player)
                 && turret.isValidTarget(player) && turret.getSensing().hasLineOfSight(player)) {
             warningShots.observe(player, now);
         }
     }
 
+    static boolean keepsFireSlot(TurretEntity turret, LivingEntity target) {
+        return turret.isAlive() && !Craftov.isSentryDisabled(turret) && turret.isEnabled()
+                && BrainUtils.getTargetOfEntity(turret) == target && turret.isValidTarget(target)
+                && turret.getSensing().hasLineOfSight(target);
+    }
+
     public ShootResult shoot(TurretEntity turret, IGunOperator operator, Player target) {
+        int stairPhase = CinderSentries.stair(turret) ? Craftov.snowStairPhase() : -1;
+        if (stairPhase >= 0 && (stairPhase < 6 || stairPhase >= 34)) return ShootResult.COOL_DOWN;
+        boolean snow = CinderSentries.snow(turret);
+        var slots = snow && target instanceof ServerPlayer player ? Craftov.fireSlots(player) : null;
         var stack = turret.getGunStack();
         var gun = IGun.getIGunOrNull(stack);
         if (gun == null) return ShootResult.NOT_GUN;
@@ -113,11 +127,20 @@ public final class SentryFire {
             directShare = SentryDamageBudget.buildingDirectShare(tier, distance, damage, shotTicks + reloadTicksPerRound);
         }
 
-        var engagement = warningShots.forShot(target, turret.level().getGameTime(), turret.getRandom()::nextDouble);
+        if (snow) {
+            double farShare = Math.min(directShare, CinderSentries.stair(turret) ? 0.16 : 0.30);
+            directShare = GunnerFire.snowDirectShare(distance, farShare, 0.50);
+        }
+        var engagement = warningShots.forShot(target, turret.level().getGameTime(), turret.getRandom()::nextDouble, snow);
         double share = engagement.directShare(directShare);
         boolean direct = engagement.wantsDirect(share);
+        if (direct && slots != null && !slots.available(turret, turret.level().getGameTime(),
+                source -> Craftov.keepsFireSlot(source, target))) direct = false;
         Vec3 direction = direct ? path.direction(torso, 0, 0) : null;
-        if (direction == null) direction = path.suppressionDirection();
+        if (direction == null) {
+            if (slots != null) direct = false;
+            direction = path.suppressionDirection();
+        }
         if (direction == null) {
             // Budget the skipped round's share of reload time, even though no ammo was spent.
             nextDecisionTick = turret.tickCount + shotTicks + (int) Math.ceil(reloadTicksPerRound);
@@ -125,6 +148,8 @@ public final class SentryFire {
             return ShootResult.UNKNOWN_FAIL;
         }
 
+        if (slots != null && !slots.claim(turret, turret.level().getGameTime(),
+                source -> Craftov.keepsFireSlot(source, target), !direct)) return ShootResult.COOL_DOWN;
         float pitch = (float) -Math.toDegrees(Math.atan2(direction.y, direction.horizontalDistance()));
         float yaw = (float) Math.toDegrees(Math.atan2(direction.z, direction.x)) - 90;
         ShootResult result = operator.shoot(() -> pitch, () -> yaw);
@@ -162,6 +187,11 @@ public final class SentryFire {
             }
         }
         if (now < rocketWarningUntil) return ShootResult.COOL_DOWN;
+        if (target instanceof ServerPlayer player) {
+            var slots = Craftov.fireSlots(player);
+            if (slots != null && !slots.claim(turret, turret.level().getGameTime(),
+                    source -> Craftov.keepsFireSlot(source, target))) return ShootResult.COOL_DOWN;
+        }
         float pitch = (float) -Math.toDegrees(Math.atan2(direction.y, direction.horizontalDistance()));
         float yaw = (float) Math.toDegrees(Math.atan2(direction.z, direction.x)) - 90;
         var result = operator.shoot(() -> pitch, () -> yaw);

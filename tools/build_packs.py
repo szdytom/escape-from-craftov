@@ -807,6 +807,7 @@ def sentry_loadouts(gameplay):
         "snow_qbz": ("qbz_191", 30),
         "snow_pkm": ("pkm", 30),
         "snow_wall": ("hk_mp5a5", 25),
+        "snow_stair": ("vector45", 32),
         "snow_gate": ("mk18", 24),
         "snow_rpg": ("rpg7", 24),
     }

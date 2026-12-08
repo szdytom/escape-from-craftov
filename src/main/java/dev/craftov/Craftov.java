@@ -21,6 +21,8 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.TagKey;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.FishingHook;
 import net.minecraft.world.item.Item;
@@ -149,6 +151,7 @@ public final class Craftov {
         bus.addListener(RaidPots::bulletHit);
         bus.addListener(Craftov::harvestTrap);
         bus.addListener(game::placeBlock);
+        bus.addListener(game::snowFireballImpact);
         bus.addListener(game::damage);
         bus.addListener(game::enemyHit);
         bus.addListener(game::combatDamage);
@@ -226,9 +229,22 @@ public final class Craftov {
         return GAME.isSentryDisabled(turret);
     }
 
-    static GunnerFireSlots<YardGunner> fireSlots(ServerPlayer target) {
+    static GunnerFireSlots<Mob> fireSlots(ServerPlayer target) {
         return GAME.fireSlots(target);
     }
+
+    static boolean keepsFireSlot(Mob source, LivingEntity target) {
+        if (source instanceof YardGunner gunner) return gunner.keepsFireSlot(target);
+        return source instanceof TurretEntity turret && SentryFire.keepsFireSlot(turret, target);
+    }
+
+    static boolean snowStairTarget(LivingEntity target) { return GAME.snowStairTarget(target); }
+
+    static int snowStairPhase() { return GAME.snowStairPhase(); }
+
+    static boolean snowFireballTarget(LivingEntity target) { return GAME.snowFireballTarget(target); }
+
+    static void snowSampleTaken(BlockPos pos) { GAME.snowSampleTaken(pos); }
 
     public static boolean canLoadCrossbowExplosive(Player player, ItemStack ammo) {
         if (!ammo.is(Items.TNT) && !ammo.is(FIREBALL.get())) return false;

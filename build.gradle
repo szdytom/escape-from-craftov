@@ -299,7 +299,10 @@ tasks.named('processResources') {
 
 def previewWorld = previewServerDir.map { it.dir('world') }
 def previewManifest = previewServerDir.map { it.file('preview-maps.txt') }
+def snowDefenseSeed = providers.gradleProperty('verifySnowDefense')
 def generatePreviewWorld = tasks.named('runDeploymentPreview') {
+    inputs.property 'snowDefenseSeed', snowDefenseSeed.orElse('')
+    if (snowDefenseSeed.isPresent()) systemProperty 'craftov.verifySnowDefense', snowDefenseSeed.get()
     inputs.files(sourceSets.main.output, sourceSets.deploymentPreview.output)
     inputs.files(configurations.runtimeClasspath)
     outputs.dir previewWorld
