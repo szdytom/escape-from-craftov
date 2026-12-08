@@ -28,7 +28,7 @@ import static dev.craftov.SnowLaboratory.*;
 final class SnowArchitecture {
     private static final String[] CROP_WALL_DEVICES = {"crop_camera_rack", "crop_sample_analyzer", "crop_control_panel"};
     private static final List<String> BASEMENT_ROOMS = List.of("warehouse_iii", "conduit_laboratory",
-            "sculk_laboratory", "beacon_laboratory");
+            "sculk_laboratory", "beacon_laboratory", "shooting_training_room");
     private static final List<String> INTERIOR_ROOMS = List.of("office_ii", "warehouse_ii", "tiered_classroom");
     private static final List<String> WINDOW_ROOMS = List.of("office_i", "bamboo_room", "wide_window_library",
             "wheat_room", "carrot_room", "potato_room", "amethyst_optics_laboratory", "brewing_lab",
