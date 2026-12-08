@@ -73,25 +73,39 @@ class Structure:
             "is_waxed": (1, 1),
         }, facing=facing, waterlogged="false")
 
-    def encode(self):
-        palette = []
+    def encode(self, *alternatives):
+        for alternate in alternatives:
+            if alternate.size != self.size or alternate.blocks.keys() != self.blocks.keys():
+                raise ValueError("Structure palettes must share their dimensions and block positions")
+        palettes = [[] for _ in range(1 + len(alternatives))]
         indexes = {}
         blocks = []
         for pos, (block, properties, nbt_data) in self.blocks.items():
             assert all(0 <= p < bound for p, bound in zip(pos, self.size)), pos
-            key = (block, tuple(sorted(properties.items())))
+            states = [(block, properties)]
+            for alternate in alternatives:
+                alt_block, alt_properties, alt_nbt = alternate.blocks[pos]
+                if alt_nbt != nbt_data:
+                    raise ValueError(f"Structure palettes must share block entity data at {pos}")
+                states.append((alt_block, alt_properties))
+            key = tuple((name, tuple(sorted(props.items()))) for name, props in states)
             if key not in indexes:
-                indexes[key] = len(palette)
-                state = {"Name": (8, block if ":" in block else "minecraft:" + block)}
-                if properties:
-                    state["Properties"] = (10, {name: (8, value) for name, value in properties.items()})
-                palette.append(state)
+                indexes[key] = len(indexes)
+                for palette, (name, props) in zip(palettes, states):
+                    state = {"Name": (8, name if ":" in name else "minecraft:" + name)}
+                    if props:
+                        state["Properties"] = (10, {name: (8, value) for name, value in props.items()})
+                    palette.append(state)
             entry = {"pos": (9, (3, pos)), "state": (3, indexes[key])}
             if nbt_data:
                 entry["nbt"] = (10, nbt_data)
             blocks.append(entry)
-        root = {"DataVersion": (3, DATA_VERSION), "size": (9, (3, self.size)),
-                "palette": (9, (10, palette)), "blocks": (9, (10, blocks)), "entities": (9, (10, []))}
+        root = {"DataVersion": (3, DATA_VERSION), "size": (9, (3, self.size))}
+        if alternatives:
+            root["palettes"] = (9, (9, [(10, palette) for palette in palettes]))
+        else:
+            root["palette"] = (9, (10, palettes[0]))
+        root.update(blocks=(9, (10, blocks)), entities=(9, (10, [])))
         return gzip.compress(b"\x0a\x00\x00" + nbt(10, root), mtime=0)
 
 
@@ -1180,7 +1194,7 @@ def build(destination, world_preset=None):
     protected_blocks = ["bedrock", "light", "chest", "trapped_chest", "ender_chest", "barrel",
                         "hopper", "dispenser", "dropper", "furnace", "blast_furnace", "smoker", "brewing_stand"]
     gameplay["data/craftov/tags/block/unbreachable.json"] = {
-        "values": ["minecraft:" + block for block in protected_blocks] + ["#minecraft:shulker_boxes"]
+        "values": ["minecraft:" + block for block in protected_blocks] + ["#minecraft:shulker_boxes", "tacz:statue"]
     }
     breach_objective_blocks = ["oak_planks", "spruce_planks", "birch_planks", "glass", "bricks",
                                "yellow_concrete", "blue_concrete", "green_concrete", "gray_concrete",

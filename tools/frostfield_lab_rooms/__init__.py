@@ -20,7 +20,14 @@ def build_laboratory_rooms(world, structure, encode_json):
         art = getattr(room, "PAINTINGS", ())
         if art:
             paintings[name] = art
-        world[f"data/craftov/structure/snow/facility/lab/rooms/{name}.nbt"] = piece.encode()
+        alternatives = []
+        for build in getattr(room, "ALTERNATE_PALETTES", ()):
+            variant = structure(*room.SIZE)
+            if build(variant) != loot[name]:
+                raise ValueError(f"{name} palettes must share their loot positions")
+            sentry_mounts(variant, name, mounts, shared_ceiling={CEILING_Y: CEILING})
+            alternatives.append(variant)
+        world[f"data/craftov/structure/snow/facility/lab/rooms/{name}.nbt"] = piece.encode(*alternatives)
 
     world["data/craftov/craftov/snow_lab_loot.json"] = encode_json(loot)
     world["data/craftov/craftov/snow_lab_paintings.json"] = encode_json(paintings)

@@ -133,7 +133,7 @@ class Assets:
         shader.inputs["Specular IOR Level"].default_value = 0.17
         links.new(image.outputs["Color"], shader.inputs["Base Color"])
         links.new(image.outputs["Alpha"], shader.inputs["Alpha"])
-        if texture.endswith(("/lantern", "/campfire_fire")):
+        if texture.endswith(("/lantern", "/campfire_fire", "copper_bulb_lit")):
             links.new(image.outputs["Color"], shader.inputs["Emission Color"])
             shader.inputs["Emission Strength"].default_value = 0.22
         return material
@@ -307,6 +307,11 @@ def marker_models(room, placed, loot, mounts, size):
     return markers
 
 
+def barrel_markers(placed):
+    return [{"kind": "barrel", "point": (x + 0.5, z + 0.5, y + 0.85)}
+            for (x, y, z), state in placed.items() if state["Name"] == "searchable_crates:loot_barrel"]
+
+
 def area_light(scene, name, position, target, size, power, color):
     data = bpy.data.lights.new(name, "AREA")
     light = bpy.data.objects.new(name, data)
@@ -393,7 +398,7 @@ def render(scene, points, markers, size, temporary, view, elevation):
 
 
 def structure_blocks(structure):
-    states = structure["palette"]
+    states = structure["palettes"][0] if "palettes" in structure else structure["palette"]
     return {tuple(block["pos"]): states[block["state"]] for block in structure["blocks"]
             if states[block["state"]]["Name"] not in ("minecraft:air", "minecraft:structure_void")}
 
@@ -444,6 +449,8 @@ def main():
             if z == facade["size"][2] - 1 and y < height:
                 placed[width - 1 - x, y, depth] = state
     markers = marker_models(room, placed, loot, mounts, size)
+    if mode == "marked":
+        markers.extend(barrel_markers(placed))
     if cut_ceiling == "1":
         placed = {pos: state for pos, state in placed.items() if pos[1] < size[1] - 1}
 

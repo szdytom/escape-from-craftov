@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 MARKERS = {
     "ammo": ("弹药箱", "#535d41"),
     "archive": ("资料箱", "#256d65"),
+    "barrel": ("可搜索木桶", "#8b4c25"),
     "food": ("食品箱", "#9a462b"),
     "general": ("综合箱", "#745133"),
     "material": ("材料箱", "#455f75"),
