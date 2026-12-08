@@ -265,6 +265,35 @@ def skeleton_skull_faces(position, properties):
         yield "minecraft:entity/skeleton/skeleton", points, face_uv(rect, 64, 32)
 
 
+def single_chest_faces(position, facing):
+    x, y, z = position
+    center = Vector((x + 0.5, z + 0.5, y))
+    dx, dz = DIRECTIONS[facing]
+    rotation = Matrix.Rotation(math.atan2(dx, -dz), 3, "Z")
+    # The closed chest model shares one texture atlas across the box, lid, and latch.
+    parts = (
+        ((1, 0, 1), (15, 9, 15), {
+            "north": (42, 34, 56, 43), "east": (0, 34, 14, 43),
+            "south": (14, 34, 28, 43), "west": (28, 34, 42, 43),
+            "down": (14, 19, 28, 33),
+        }),
+        ((1, 9, 1), (15, 14, 15), {
+            "north": (42, 14, 56, 19), "east": (0, 14, 14, 19),
+            "south": (14, 14, 28, 19), "west": (28, 14, 42, 19),
+            "up": (28, 0, 42, 14),
+        }),
+        ((7, 7, 0), (9, 11, 1), {
+            "north": (4, 1, 6, 5), "east": (0, 1, 1, 5),
+            "west": (3, 1, 4, 5), "up": (3, 0, 5, 1), "down": (1, 0, 3, 1),
+        }),
+    )
+    for low, high, atlas in parts:
+        for direction, rect in atlas.items():
+            corners = preview_quad(position, direction, low, high)
+            points = [tuple(center + rotation @ (Vector(point) - center)) for point in corners]
+            yield "minecraft:entity/chest/normal", points, face_uv(rect, 64, 64)
+
+
 def conduit_faces(position, placed, view, elevation):
     frame_blocks = ("minecraft:prismarine", "minecraft:prismarine_bricks",
                     "minecraft:dark_prismarine", "minecraft:sea_lantern")
@@ -299,6 +328,7 @@ def conduit_faces(position, placed, view, elevation):
 
 def faces(assets, position, state, placed, view, elevation):
     name = state["Name"]
+    state_properties = state.get("Properties", {})
     if name == "minecraft:water":
         yield from water_faces(position, placed)
         return
@@ -306,9 +336,12 @@ def faces(assets, position, state, placed, view, elevation):
         yield from conduit_faces(position, placed, view, elevation)
         return
     if name == "minecraft:skeleton_skull":
-        yield from skeleton_skull_faces(position, state.get("Properties", {}))
+        yield from skeleton_skull_faces(position, state_properties)
         return
-    properties = tuple(sorted(state.get("Properties", {}).items()))
+    if name == "minecraft:chest" and state_properties.get("type", "single") == "single":
+        yield from single_chest_faces(position, state_properties.get("facing", "north"))
+        return
+    properties = tuple(sorted(state_properties.items()))
     for variant in assets.variants(name, properties):
         model = assets.model(qualified(variant["model"]))
         yaw = Matrix.Rotation(-math.radians(variant.get("y", 0)), 3, "Y")
