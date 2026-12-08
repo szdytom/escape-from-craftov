@@ -213,10 +213,39 @@ def face_uv(rect, width=16, height=16):
             (right / width, 1 - bottom / height), (u / width, 1 - bottom / height)]
 
 
+def water_height(position, placed):
+    state = placed.get(position, {})
+    if not has_water(state):
+        return -1.0 if state else 0.0
+    if has_water(placed.get(offset(position, (0, 1, 0)), {})):
+        return 1.0
+    level = int(state.get("Properties", {}).get("level", "0"))
+    return (8 - level if level < 8 else 8) / 9
+
+
 def water_faces(position, placed):
+    center = water_height(position, placed)
+    corners = {}
+    for dx, dz in product((-1, 1), repeat=2):
+        sides = (water_height(offset(position, (dx, 0, 0)), placed),
+                 water_height(offset(position, (0, 0, dz)), placed))
+        heights = [center, *sides]
+        if max(sides) > 0:
+            heights.append(water_height(offset(position, (dx, 0, dz)), placed))
+        weights = [10 if height >= 0.8 else int(height >= 0) for height in heights]
+        corners[dx, dz] = 1.0 if 1.0 in heights else sum(
+            height * weight for height, weight in zip(heights, weights)) / sum(weights)
+
+    x, y, z = position
     for direction, displacement in FACE_OFFSETS.items():
         if not has_water(placed.get(offset(position, displacement), {})):
-            points = preview_quad(position, direction, (0.03,) * 3, (15.97,) * 3)
+            quad, _ = face_geometry(direction, (0.03,) * 3, (15.97,) * 3)
+            points = []
+            for u, v, w in quad:
+                if v > 8:
+                    corner = (1 if u > 8 else -1, 1 if w > 8 else -1)
+                    v = 15.97 * corners[corner]
+                points.append((x + u / 16, z + w / 16, y + v / 16))
             yield WATER_TEXTURE, points, face_uv((0, 0, 16, 16))
 
 
@@ -517,8 +546,8 @@ def visible_art(pack, size, placed, paintings, view):
 
 
 def main():
-    root, client_path, pack_path, temporary, room, mode, view, elevation, rear_facade, cut_ceiling, cut_walls = (
-        sys.argv[sys.argv.index("--") + 1:])
+    (root, client_path, pack_path, temporary, room, mode, view, elevation, rear_facade,
+     cut_ceiling, cut_walls, left_partition) = sys.argv[sys.argv.index("--") + 1:]
     project, temporary = Path(root), Path(temporary)
     with ZipFile(pack_path) as pack:
         structure = read_structure(pack.read(f"data/craftov/structure/snow/facility/lab/rooms/{room}.nbt"))
@@ -532,6 +561,13 @@ def main():
         size = structure["size"]
         placed = structure_blocks(structure)
         paintings = visible_art(pack, size, placed, paintings, view)
+        if left_partition == "1":
+            path = f"data/craftov/structure/snow/facility/lab/partition_{size[2]}.nbt"
+            partition = structure_blocks(read_structure(pack.read(path)))
+            placed.update({(-1, y, x): state for (x, y, _), state in partition.items()})
+            if facade:
+                placed.update({(-1, y, size[2]): state for (x, y, _), state in partition.items()
+                               if x == size[2] - 1})
     if facade:
         width, height, depth = size
         if facade["size"][0] != width:

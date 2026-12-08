@@ -146,6 +146,7 @@ def main():
                         help="Camera corner in the room template")
     parser.add_argument("--elevation", type=camera_elevation, default=30, help="Camera elevation in degrees")
     parser.add_argument("--rear-facade", type=room_id, help="Show the inside face of a laboratory panel behind the room")
+    parser.add_argument("--left-partition", action="store_true", help="Show the original laboratory partition on the west side")
     parser.add_argument("--cut-ceiling", action="store_true", help="Expose the room by removing the ceiling layer")
     parser.add_argument("--cut-walls", action="store_true", help="Cut the two foreground wall edges above the first row")
     parser.add_argument("--no-markers", action="store_true", help="Render the room geometry alone")
@@ -160,7 +161,7 @@ def main():
             "--python", str(Path(__file__).with_name("render_lab_room_blender.py").resolve()), "--",
             str(ROOT), str(args.client_jar.resolve()), str(args.world_pack.resolve()), str(temporary),
             args.room, "plain" if args.no_markers else "marked", args.view, str(args.elevation), args.rear_facade or "",
-            str(int(args.cut_ceiling)), str(int(args.cut_walls)),
+            str(int(args.cut_ceiling)), str(int(args.cut_walls)), str(int(args.left_partition)),
         ], check=True)
         write_png(temporary, args.output, args.font)
     print(args.output)
