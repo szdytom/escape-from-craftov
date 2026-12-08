@@ -146,6 +146,7 @@ final class SnowDefenseRuntimeCheck {
                     case "warehouse_i" -> verifyWarehouse(level, layout, routeProbe, slot);
                     case "conference_room_i" -> verifyRoomLight(level, layout, slot, "Conference Room I", 8);
                     case "evil_altar" -> verifyRoomLight(level, layout, slot, "Evil Altar", 5);
+                    case "office_iv" -> verifyOfficeIV(level, layout, routeProbe, slot);
                     default -> {}
                 }
                 Craftov.LOG.info("Validated room {} on floor {} at {}, facing {}", name, slot.floor(),
@@ -154,6 +155,41 @@ final class SnowDefenseRuntimeCheck {
         } catch (IOException error) {
             throw new IllegalStateException("Could not verify Frostfield room markers", error);
         }
+    }
+
+    private static void verifyOfficeIV(ServerLevel level, SnowLayout layout, net.minecraft.world.entity.Mob routeProbe,
+                                       SnowArchitecture.RoomSlot slot) {
+        var room = slot.room();
+        var door = room.door();
+        var rear = room.facing().opposite();
+        var across = RaidLayout.Facing.values()[(rear.ordinal() + 1) % 4];
+        var screen = door.step(rear, 3);
+        var inside = screen.step(rear, 1);
+        int y = slot.floor() + 1;
+        var entrance = layout.labBlock(door.x(), y, door.z());
+        var destination = layout.labBlock(inside.x(), y, inside.z());
+        for (int offset = -1; offset <= 1; offset++) {
+            var point = screen.step(across, offset);
+            for (int lift = 0; lift < 3; lift++) {
+                var pos = layout.labBlock(point.x(), y + lift, point.z());
+                require(level.getBlockState(pos).isCollisionShapeFullBlock(level, pos),
+                        "Office IV vestibule has a gap at " + pos);
+            }
+        }
+        for (int side : new int[]{-1, 1}) {
+            var near = screen.step(across, 2 * side);
+            var far = screen.step(across, 3 * side);
+            var turn = layout.labBlock(near.x(), y, near.z());
+            require(RaidEncounters.isWalkable(level, turn)
+                            && RaidEncounters.isWalkable(level, layout.labBlock(far.x(), y, far.z())),
+                    "Office IV vestibule needs a two-block bypass at " + turn);
+            requireRoute(routeProbe, entrance, turn);
+            requireRoute(routeProbe, turn, destination);
+        }
+        var paintings = SnowArena.laboratoryPaintings(level, layout, Map.of(slot, "office_iv"));
+        require(paintings.size() == 2 && paintings.stream().allMatch(painting -> painting.survives()),
+                "Office IV artwork must fit the rear wall");
+        verifyRoomLight(level, layout, slot, "Office IV", 8);
     }
 
     private static void verifyWindowLibrary(ServerLevel level, SnowLayout layout, net.minecraft.world.entity.Mob routeProbe,
@@ -367,7 +403,8 @@ final class SnowDefenseRuntimeCheck {
             require(fire.is(Blocks.CAMPFIRE) && fire.getValue(net.minecraft.world.level.block.CampfireBlock.LIT)
                             && level.getBlockState(layout.labBlock(guard.x(), floor + 1, guard.z())).is(Blocks.IRON_BARS),
                     "Missing guarded campfire at the dining hall stove");
-            var paintings = SnowArena.diningPaintings(level, layout);
+            var paintings = SnowArena.laboratoryPaintings(level, layout,
+                    Map.of(new SnowArchitecture.RoomSlot(floor, room), "dining_hall"));
             require(paintings.size() == 2 && paintings.stream().allMatch(painting -> painting.survives()),
                     "Dining hall artwork must fit the side walls");
             Craftov.LOG.info("Validated basement dining vestibule, bypasses, fixtures and wall art at {}", room.bounds());

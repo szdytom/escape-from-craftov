@@ -430,36 +430,41 @@ final class SnowArena {
                 default -> { }
             }
         }
-        for (var painting : diningPaintings(level, layout)) {
+        for (var painting : laboratoryPaintings(level, layout, laboratoryRooms)) {
             if (level.getEntitiesOfClass(Painting.class, painting.getBoundingBox()).isEmpty()
                     && !level.addFreshEntity(painting)) {
-                throw new IllegalStateException("Could not place dining room painting at " + painting.blockPosition());
+                throw new IllegalStateException("Could not place laboratory painting at " + painting.blockPosition());
             }
         }
     }
 
-    static List<Painting> diningPaintings(ServerLevel level, SnowLayout layout) {
-        var room = layout.laboratory.storeys().getFirst().rooms().stream()
-                .filter(candidate -> candidate.use() == SnowLaboratory.Use.DINING_HALL).findFirst();
-        if (room.isEmpty()) return List.of();
-        var origin = SnowArchitecture.roomOrigin(room.get());
-        var anchor = layout.labBlock(origin.x(), SnowLaboratory.BASEMENT, origin.z());
-        var rotation = ArenaWorld.rotation(room.get().facing());
+    static List<Painting> laboratoryPaintings(ServerLevel level, SnowLayout layout,
+                                              Map<SnowArchitecture.RoomSlot, String> rooms) {
+        if (rooms.isEmpty()) return List.of();
         var result = new ArrayList<Painting>();
         try {
+            var artworks = RaidConfig.read(level.getServer(), "snow_lab_paintings");
             var registry = level.registryAccess().registryOrThrow(Registries.PAINTING_VARIANT);
-            for (var entry : RaidConfig.read(level.getServer(), "snow_lab_paintings").getAsJsonArray("dining_hall")) {
-                var art = entry.getAsJsonObject();
-                var pos = art.getAsJsonArray("pos");
-                var offset = new BlockPos(pos.get(0).getAsInt(), pos.get(1).getAsInt(), pos.get(2).getAsInt());
-                var position = anchor.offset(StructureTemplate.transform(offset, Mirror.NONE, rotation, BlockPos.ZERO));
-                var direction = rotation.rotate(Direction.byName(art.get("facing").getAsString()));
-                var variant = ResourceKey.create(Registries.PAINTING_VARIANT,
-                        ResourceLocation.parse(art.get("variant").getAsString()));
-                result.add(new Painting(level, position, direction, registry.getHolderOrThrow(variant)));
+            for (var furnished : rooms.entrySet()) {
+                var artwork = artworks.getAsJsonArray(furnished.getValue());
+                if (artwork == null) continue;
+                var slot = furnished.getKey();
+                var origin = SnowArchitecture.roomOrigin(slot.room());
+                var anchor = layout.labBlock(origin.x(), slot.floor(), origin.z());
+                var rotation = ArenaWorld.rotation(slot.room().facing());
+                for (var entry : artwork) {
+                    var art = entry.getAsJsonObject();
+                    var pos = art.getAsJsonArray("pos");
+                    var offset = new BlockPos(pos.get(0).getAsInt(), pos.get(1).getAsInt(), pos.get(2).getAsInt());
+                    var position = anchor.offset(StructureTemplate.transform(offset, Mirror.NONE, rotation, BlockPos.ZERO));
+                    var direction = rotation.rotate(Direction.byName(art.get("facing").getAsString()));
+                    var variant = ResourceKey.create(Registries.PAINTING_VARIANT,
+                            ResourceLocation.parse(art.get("variant").getAsString()));
+                    result.add(new Painting(level, position, direction, registry.getHolderOrThrow(variant)));
+                }
             }
         } catch (IOException error) {
-            throw new IllegalStateException("Could not load the dining room paintings", error);
+            throw new IllegalStateException("Could not load the laboratory paintings", error);
         }
         return result;
     }
