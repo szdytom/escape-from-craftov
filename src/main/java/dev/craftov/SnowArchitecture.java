@@ -33,7 +33,7 @@ final class SnowArchitecture {
             "evil_altar");
     private static final List<String> WINDOW_ROOMS = List.of("office_i", "bamboo_room", "wide_window_library",
             "wheat_room", "carrot_room", "potato_room", "amethyst_optics_laboratory", "brewing_lab",
-            "railway_laboratory", "weapon_showroom");
+            "railway_laboratory", "weapon_showroom", "conference_room_i");
 
     static Map<RoomSlot, String> laboratory(ServerLevel level, SnowLayout layout) {
         return new Assembly(level, layout).build();

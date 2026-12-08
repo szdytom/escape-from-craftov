@@ -144,6 +144,7 @@ final class SnowDefenseRuntimeCheck {
                     case "window_library" -> verifyWindowLibrary(level, layout, routeProbe, slot);
                     case "melon_room", "pumpkin_room" -> verifyWindowCropRoom(level, layout, routeProbe, slot, name);
                     case "warehouse_i" -> verifyWarehouse(level, layout, routeProbe, slot);
+                    case "conference_room_i" -> verifyRoomLight(level, layout, slot, "Conference Room I", 8);
                     case "evil_altar" -> verifyRoomLight(level, layout, slot, "Evil Altar", 5);
                     default -> {}
                 }
