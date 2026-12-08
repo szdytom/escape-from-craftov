@@ -62,11 +62,13 @@ class Structure:
                 for x in range(x1, x2 + 1):
                     self.block(x, y, z, block, **properties)
 
-    def sign(self, x, y, z, title, subtitle="", facing="south", *, preserve_text=False):
+    def sign(self, x, y, z, title, subtitle="", facing="south", *, preserve_text=False, font=None):
+        messages = [json.dumps({"text": text, "font": font} if font and text else text)
+                    for text in ("", title, subtitle, "")]
         data = {
             "id": (8, "minecraft:sign"),
             "front_text": (10, {
-                "messages": (9, (8, [json.dumps(text) for text in ("", title, subtitle, "")])),
+                "messages": (9, (8, messages)),
                 "color": (8, "black"),
                 "has_glowing_text": (1, 1),
             }),
@@ -100,7 +102,7 @@ class Structure:
                         state["Properties"] = (10, {name: (8, value) for name, value in props.items()})
                     palette.append(state)
             entry = {"pos": (9, (3, pos)), "state": (3, indexes[key])}
-            if nbt_data:
+            if nbt_data is not None:
                 entry["nbt"] = (10, nbt_data)
             blocks.append(entry)
         root = {"DataVersion": (3, DATA_VERSION), "size": (9, (3, self.size))}
