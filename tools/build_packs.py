@@ -855,6 +855,10 @@ def snow_supply_loot(gameplay):
         gameplay[f"data/craftov/loot_table/snow/{name}_general.json"] = general
         gameplay[f"data/craftov/loot_table/snow/{name}_material.json"] = loot_table(materials, 2, ())
 
+    gameplay["data/craftov/loot_table/snow/research_tactical.json"] = loot_table(
+        common, 1, ((1.0, ("iron_boots", "iron_helmet")),),
+    )
+
 
 def barrel_loot(gameplay, district):
     profiles = {

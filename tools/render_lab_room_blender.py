@@ -390,12 +390,17 @@ def marker_models(room, placed, loot, mounts, size):
     return markers
 
 
-def block_markers(placed):
-    markers = {"searchable_crates:loot_barrel": ("barrel", 0.85), "minecraft:conduit": ("conduit", 0.77)}
+def placed_block_markers(placed):
+    kinds = {f"searchable_crates:{block}": kind for kind, block in CRATE_BLOCKS.items()}
+    kinds["searchable_crates:loot_barrel"] = "barrel"
+    kinds["minecraft:conduit"] = "conduit"
+    heights = {"barrel": 0.85, "conduit": 0.77}
+    markers = []
     for (x, y, z), state in placed.items():
-        if state["Name"] in markers:
-            kind, height = markers[state["Name"]]
-            yield {"kind": kind, "point": (x + 0.5, z + 0.5, y + height)}
+        if kind := kinds.get(state["Name"]):
+            height = heights.get(kind, 0.62)
+            markers.append({"kind": kind, "point": (x + 0.5, z + 0.5, y + height)})
+    return markers
 
 
 def area_light(scene, name, position, target, size, power, color):
@@ -534,9 +539,8 @@ def main():
         for (x, y, z), state in structure_blocks(facade).items():
             if z == facade["size"][2] - 1 and y < height:
                 placed[width - 1 - x, y, depth] = state
-    markers = marker_models(room, placed, loot, mounts, size)
-    if mode == "marked":
-        markers.extend(block_markers(placed))
+    markers = placed_block_markers(placed) if mode == "marked" else []
+    markers.extend(marker_models(room, placed, loot, mounts, size))
     if cut_ceiling == "1":
         placed = {pos: state for pos, state in placed.items() if pos[1] < size[1] - 1}
 
