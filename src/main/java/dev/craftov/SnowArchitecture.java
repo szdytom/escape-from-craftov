@@ -28,12 +28,19 @@ import static dev.craftov.SnowLaboratory.*;
 final class SnowArchitecture {
     private static final String[] CROP_WALL_DEVICES = {"crop_camera_rack", "crop_sample_analyzer", "crop_control_panel"};
     private static final List<String> BASEMENT_ROOMS = List.of("warehouse_iii", "conduit_laboratory",
-            "sculk_laboratory", "beacon_laboratory", "shooting_training_room");
+            "sculk_laboratory", "beacon_laboratory", "shooting_training_room", "copper_oxidation_laboratory",
+            "herobrine_laboratory", "rail_duplication_laboratory", "spawner_observation_room");
     private static final List<String> INTERIOR_ROOMS = List.of("office_ii", "office_iv", "warehouse_ii", "tiered_classroom",
-            "evil_altar");
+            "evil_altar", "frozen_nether_laboratory", "geology_laboratory",
+            "large_warehouse_i", "large_warehouse_ii", "nether_reactor_altar");
     private static final List<String> WINDOW_ROOMS = List.of("office_i", "bamboo_room", "wide_window_library",
             "wheat_room", "carrot_room", "potato_room", "amethyst_optics_laboratory", "brewing_lab",
-            "railway_laboratory", "weapon_showroom", "conference_room_i");
+            "railway_laboratory", "weapon_showroom", "conference_room_i", "ancient_plant_room",
+            "lush_cave_ecology_chamber", "observation_station", "office_iii");
+    private static final List<String> INTERIOR_OR_WINDOW_ROOMS = List.of("nether_portal_laboratory", "redstone_dice",
+            "redstone_laboratory_i", "redstone_laboratory_ii", "redstone_laboratory_iii");
+    private static final List<String> BASEMENT_OR_INTERIOR_ROOMS = List.of("conference_room_ii",
+            "villager_trading_hall", "villager_trading_hall_ii");
 
     static Map<RoomSlot, String> laboratory(ServerLevel level, SnowLayout layout) {
         return new Assembly(level, layout).build();
@@ -269,6 +276,15 @@ final class SnowArchitecture {
                 }
             }
             var selection = new Random(layout.seed ^ 0xe1cd4edefc4afc27L);
+            var surface = new ArrayList<>(interiors);
+            surface.addAll(windows);
+            fillRooms(INTERIOR_OR_WINDOW_ROOMS, surface, furnished, selection);
+            var windowless = new ArrayList<>(basement);
+            windowless.addAll(interiors);
+            fillRooms(BASEMENT_OR_INTERIOR_ROOMS, windowless, furnished, selection);
+            var compatible = new ArrayList<>(surface);
+            compatible.addAll(basement);
+            fillRooms(List.of("tnt_duplication_laboratory"), compatible, furnished, selection);
             fillRooms(WINDOW_ROOMS, windows, furnished, selection);
             fillRooms(INTERIOR_ROOMS, interiors, furnished, selection);
             fillRooms(BASEMENT_ROOMS, basement, furnished, selection);

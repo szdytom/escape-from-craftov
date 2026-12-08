@@ -1,4 +1,4 @@
-"""Basement trading hall with two banks of independent redstone booths."""
+"""Windowless trading hall with two banks of independent redstone booths."""
 
 from frostfield_lab_materials import BASE, CEILING, CEILING_Y, CLEAR, GRAY, WHITE
 
