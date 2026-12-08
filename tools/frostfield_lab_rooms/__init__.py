@@ -5,9 +5,11 @@ from pkgutil import iter_modules
 
 from frostfield_lab_materials import CEILING, CEILING_Y
 from frostfield_sentries import sentry_mounts
+from ._gourd_room import build_crop_wall_devices
 
 
 def build_laboratory_rooms(world, structure, encode_json):
+    build_crop_wall_devices(world, structure)
     loot, sentries, paintings = {}, {}, {}
     names = sorted(entry.name for entry in iter_modules(__path__)
                    if not entry.ispkg and not entry.name.startswith("_"))

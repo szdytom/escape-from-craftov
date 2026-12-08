@@ -3,13 +3,18 @@ package dev.craftov;
 import java.util.ArrayDeque;
 import java.util.HashSet;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CopperBulbBlock;
 import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.state.properties.Half;
@@ -71,6 +76,7 @@ final class SnowDefenseRuntimeCheck {
         var routeProbe = EntityType.VILLAGER.create(level);
         require(routeProbe != null, "Could not create laboratory path probe");
         verifyWindowLibrary(level, layout, routeProbe);
+        verifyWindowCropRoom(level, layout, routeProbe);
         verifyDiningHall(level, layout, routeProbe);
         for (int z : new int[]{54, SnowLaboratory.DEPTH - 55}) {
             var basement = layout.labBlock(13, SnowLaboratory.BASEMENT + 1, z);
@@ -137,6 +143,76 @@ final class SnowDefenseRuntimeCheck {
                             && state.canSurvive(level, pos),
                     "Unsupported hanging lantern at " + pos);
         }
+    }
+
+    private static void verifyWindowCropRoom(ServerLevel level, SnowLayout layout, net.minecraft.world.entity.Mob routeProbe) {
+        var slot = SnowArchitecture.windowCropRoom(level, layout);
+        if (slot == null) return;
+        var room = slot.room();
+        var center = room.center();
+        var rear = room.facing().opposite();
+        var across = RaidLayout.Facing.values()[(rear.ordinal() + 1) % 4];
+        int y = slot.floor() + 1;
+        var entrance = layout.labBlock(room.door().x(), y, room.door().z());
+        var aisle = center.step(rear, 3);
+        requireRoute(routeProbe, entrance, layout.labBlock(aisle.x(), y, aisle.z()));
+        var template = SnowArchitecture.cropTemplate(layout.seed);
+        var fruit = template.equals("pumpkin_room") ? Blocks.PUMPKIN : Blocks.MELON;
+        var stem = fruit == Blocks.PUMPKIN ? Blocks.ATTACHED_PUMPKIN_STEM : Blocks.ATTACHED_MELON_STEM;
+        for (int side : new int[]{-1, 1}) {
+            var cabinet = center.step(rear, -2).step(across, 5 * side);
+            for (int offset = -1; offset <= 1; offset++) {
+                var at = cabinet.step(across, offset);
+                var base = layout.labBlock(at.x(), y, at.z());
+                require(level.getBlockState(base).isCollisionShapeFullBlock(level, base)
+                                && level.getBlockState(base.above()).isCollisionShapeFullBlock(level, base.above()),
+                        "Crop room cabinet must provide full two-block cover at " + base);
+            }
+            var bypass = center.step(rear, -1).step(across, 8 * side);
+            requireRoute(routeProbe, entrance, layout.labBlock(bypass.x(), y, bypass.z()));
+            var bed = center.step(rear, 1).step(across, 5 * side);
+            var crop = layout.labBlock(bed.x(), y + 1, bed.z());
+            var plant = bed.step(rear, 1);
+            var pos = layout.labBlock(plant.x(), y + 1, plant.z());
+            var state = level.getBlockState(pos);
+            require(level.getBlockState(crop).is(fruit) && state.is(stem) && state.canSurvive(level, pos),
+                    "Crop room fruit or attached stem is missing at " + crop);
+            var device = center.step(across, 9 * side);
+            var bulb = level.getBlockState(layout.labBlock(device.x(), y + 4, device.z()));
+            require(bulb.is(Blocks.WAXED_COPPER_BULB) && bulb.getValue(CopperBulbBlock.LIT),
+                    "Crop room wall equipment is missing its lit bulb at " + device);
+        }
+        Craftov.LOG.info("Validated {} on floor {} at {}, facing {}", template, slot.floor(), room.bounds(), room.facing());
+        verifyCropRoomLight(level, layout, slot);
+    }
+
+    private static void verifyCropRoomLight(ServerLevel level, SnowLayout layout, SnowArchitecture.RoomSlot slot) {
+        var bounds = slot.room().bounds();
+        var min = layout.labBlock(bounds.minX(), slot.floor() + 1, bounds.minZ());
+        var max = layout.labBlock(bounds.maxX() - 1, slot.floor() + SnowLaboratory.CLEAR_HEIGHT, bounds.maxZ() - 1);
+        var engine = level.getChunkSource().getLightEngine();
+        var settled = CompletableFuture.allOf(ChunkPos.rangeClosed(new ChunkPos(min.offset(-1, 0, -1)),
+                        new ChunkPos(max.offset(1, 0, 1)))
+                .map(chunk -> engine.waitForPendingTasks(chunk.x, chunk.z)).toArray(CompletableFuture[]::new))
+                .orTimeout(30, TimeUnit.SECONDS);
+        level.getServer().managedBlock(() -> {
+            engine.tryScheduleUpdate();
+            return settled.isDone();
+        });
+        settled.join();
+
+        int minimum = 15;
+        BlockPos darkest = min;
+        for (var pos : BlockPos.betweenClosed(min, max)) {
+            if (level.getBlockState(pos).getLightBlock(level, pos) >= 15) continue;
+            int light = level.getBrightness(LightLayer.BLOCK, pos);
+            if (light < minimum) {
+                minimum = light;
+                darkest = pos.immutable();
+            }
+        }
+        require(minimum >= 8, "Crop room block light is " + minimum + " at " + darkest);
+        Craftov.LOG.info("Validated crop room block light: minimum {} at {}", minimum, darkest);
     }
 
     private static void verifyDiningHall(ServerLevel level, SnowLayout layout, net.minecraft.world.entity.Mob routeProbe) {

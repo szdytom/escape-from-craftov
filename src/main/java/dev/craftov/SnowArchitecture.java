@@ -22,6 +22,8 @@ import static dev.craftov.RaidLayout.Rect;
 import static dev.craftov.SnowLaboratory.*;
 
 final class SnowArchitecture {
+    private static final String[] CROP_WALL_DEVICES = {"crop_camera_rack", "crop_sample_analyzer", "crop_control_panel"};
+
     static void laboratory(ServerLevel level, SnowLayout layout) {
         new Assembly(level, layout).build();
     }
@@ -53,7 +55,7 @@ final class SnowArchitecture {
                         || storey.hasExteriorWall(room, across.opposite())) continue;
                 // Match the installed glass at seated eye height across the desk.
                 var sill = room.door().step(rear, room.bounds().maxX() - room.bounds().minX() + 1);
-                if (hasDeskWindow(level, layout, storey.floor(), sill, across)) {
+                if (hasWindow(level, layout, storey.floor(), sill, across)) {
                     candidates.add(new RoomSlot(storey.floor(), room));
                 }
             }
@@ -62,7 +64,52 @@ final class SnowArchitecture {
                 .nextInt(candidates.size()));
     }
 
-    private static boolean hasDeskWindow(ServerLevel level, SnowLayout layout, int floor, Point at, Facing across) {
+    static RoomSlot windowCropRoom(ServerLevel level, SnowLayout layout) {
+        var candidates = new ArrayList<RoomSlot>();
+        for (var storey : layout.laboratory.storeys()) {
+            if (storey.floor() != 0 && storey.floor() != UPPER) continue;
+            for (var room : storey.rooms()) {
+                if (room.use() != Use.EMPTY) continue;
+                var rear = room.facing().opposite();
+                var across = tangent(rear);
+                var bounds = room.bounds();
+                int width = bounds.maxX() - bounds.minX();
+                int depth = bounds.maxZ() - bounds.minZ();
+                if ((rear.dz == 0 ? depth : width) != 19 || (rear.dz == 0 ? width : depth) != 9) continue;
+                var center = room.center();
+                if (!room.door().equals(center.step(room.facing(), 5)) || !storey.hasExteriorWall(room, rear)) continue;
+                if (!hasEquipmentWall(level, layout, storey.floor(), center, across, rear)
+                        || !hasEquipmentWall(level, layout, storey.floor(), center, across.opposite(), rear)) continue;
+                var sill = center.step(rear, 5);
+                // The two beds sit five blocks to either side of the center aisle.
+                if (hasWindow(level, layout, storey.floor(), sill.step(across, -5), across)
+                        || hasWindow(level, layout, storey.floor(), sill.step(across, 5), across)) {
+                    candidates.add(new RoomSlot(storey.floor(), room));
+                }
+            }
+        }
+        if (candidates.isEmpty()) return null;
+        var random = RandomSource.create(RandomSupport.mixStafford13(layout.seed ^ 0x51bdd2efL));
+        return candidates.get(random.nextInt(candidates.size()));
+    }
+
+    static String cropTemplate(long seed) {
+        return (RandomSupport.mixStafford13(seed ^ 0x3762ea19L) & 1) == 0 ? "pumpkin_room" : "melon_room";
+    }
+
+    private static boolean hasEquipmentWall(ServerLevel level, SnowLayout layout, int floor, Point center,
+                                            Facing side, Facing rear) {
+        var wall = center.step(side, 10);
+        var inward = Direction.fromDelta(-side.dx, 0, -side.dz);
+        for (int offset = -1; offset <= 1; offset++) {
+            var at = wall.step(rear, offset);
+            var pos = layout.labBlock(at.x(), floor + 3, at.z());
+            if (!level.getBlockState(pos).isFaceSturdy(level, pos, inward)) return false;
+        }
+        return true;
+    }
+
+    private static boolean hasWindow(ServerLevel level, SnowLayout layout, int floor, Point at, Facing across) {
         for (int offset = -1; offset <= 1; offset++) {
             var point = at.step(across, offset);
             if (!level.getBlockState(layout.labBlock(point.x(), floor + 3, point.z())).is(Blocks.LIGHT_GRAY_STAINED_GLASS_PANE)) {
@@ -116,12 +163,15 @@ final class SnowArchitecture {
             columns(ground, storeys.get(2));
             columns(storeys.getLast(), null);
             var library = windowLibrary(level, layout);
+            var crops = windowCropRoom(level, layout);
             for (var storey : storeys) {
                 var windowRoom = library != null && library.floor() == storey.floor() ? library.room() : null;
+                var cropRoom = crops != null && crops.floor() == storey.floor() ? crops.room() : null;
                 for (var room : storey.rooms()) {
                     if (room.use() == Use.SMALL_LIBRARY) furnish("small_library", storey.floor(), room);
                     else if (room.use() == Use.DINING_HALL) furnish("dining_hall", storey.floor(), room);
                     else if (room == windowRoom) furnish("window_library", storey.floor(), room);
+                    else if (room == cropRoom) furnishCropRoom(storey.floor(), room);
                     else stairs(storey.floor(), room);
                 }
                 illuminate(storey, windowRoom);
@@ -131,6 +181,20 @@ final class SnowArchitecture {
         private void furnish(String name, int floor, Room room) {
             var origin = roomOrigin(room);
             paste("rooms/" + name, origin.x(), floor, origin.z(), room.facing());
+        }
+
+        private void furnishCropRoom(int floor, Room room) {
+            furnish(cropTemplate(layout.seed), floor, room);
+            var rear = room.facing().opposite();
+            var across = tangent(room.facing());
+            var center = room.center();
+            var devices = RandomSource.create(RandomSupport.mixStafford13(layout.seed ^ 0x683534b3L));
+            int first = devices.nextInt(CROP_WALL_DEVICES.length);
+            int second = (first + 1 + devices.nextInt(CROP_WALL_DEVICES.length - 1)) % CROP_WALL_DEVICES.length;
+            var left = center.step(across, -9).step(rear, 1);
+            var right = center.step(across, 9).step(rear, -1);
+            paste(CROP_WALL_DEVICES[first], left.x(), floor + 3, left.z(), across.opposite());
+            paste(CROP_WALL_DEVICES[second], right.x(), floor + 3, right.z(), across);
         }
 
         private void partitions(Storey storey, Rect room) {
