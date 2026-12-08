@@ -62,8 +62,8 @@ class Structure:
                 for x in range(x1, x2 + 1):
                     self.block(x, y, z, block, **properties)
 
-    def sign(self, x, y, z, title, subtitle="", facing="south"):
-        self.block(x, y, z, "oak_wall_sign", {
+    def sign(self, x, y, z, title, subtitle="", facing="south", *, preserve_text=False):
+        data = {
             "id": (8, "minecraft:sign"),
             "front_text": (10, {
                 "messages": (9, (8, [json.dumps(text) for text in ("", title, subtitle, "")])),
@@ -71,7 +71,10 @@ class Structure:
                 "has_glowing_text": (1, 1),
             }),
             "is_waxed": (1, 1),
-        }, facing=facing, waterlogged="false")
+        }
+        if preserve_text:
+            data["craftov:preserve_sign_text"] = (1, 1)
+        self.block(x, y, z, "oak_wall_sign", data, facing=facing, waterlogged="false")
 
     def encode(self, *alternatives):
         for alternate in alternatives:

@@ -31,7 +31,8 @@ final class DecorativeSigns {
         public StructureTemplate.StructureBlockInfo process(LevelReader world, BlockPos origin, BlockPos reference,
                 StructureTemplate.StructureBlockInfo local, StructureTemplate.StructureBlockInfo placed,
                 StructurePlaceSettings placement, StructureTemplate template) {
-            if (!(placed.state().getBlock() instanceof SignBlock) || placed.nbt() == null) return placed;
+            if (!(placed.state().getBlock() instanceof SignBlock) || placed.nbt() == null
+                    || placed.nbt().getBoolean("craftov:preserve_sign_text")) return placed;
             var data = placed.nbt().copy();
             decorateSide(data, FRONT, world.registryAccess());
             decorateSide(data, BACK, world.registryAccess());
