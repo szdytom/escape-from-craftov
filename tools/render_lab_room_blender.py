@@ -7,6 +7,7 @@ import math
 import struct
 import sys
 from functools import cache
+from itertools import product
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -24,8 +25,11 @@ CRATE_BLOCKS = {
     "tactical": "tactical_crate",
 }
 DIRECTIONS = {"north": (0, -1), "east": (1, 0), "south": (0, 1), "west": (-1, 0)}
+FACE_OFFSETS = {direction: (dx, 0, dz) for direction, (dx, dz) in DIRECTIONS.items()}
+FACE_OFFSETS.update(up=(0, 1, 0), down=(0, -1, 0))
 DEFAULT_STATES = {"axis": "y", "facing": "north", "half": "bottom", "shape": "straight", "type": "bottom"}
 BLOCK_CENTER = Vector((8, 8, 8))
+WATER_TEXTURE = "minecraft:block/water_still"
 
 
 def read_structure(data):
@@ -133,7 +137,17 @@ class Assets:
         shader.inputs["Specular IOR Level"].default_value = 0.17
         links.new(image.outputs["Color"], shader.inputs["Base Color"])
         links.new(image.outputs["Alpha"], shader.inputs["Alpha"])
-        if texture.endswith(("/lantern", "/campfire_fire", "copper_bulb_lit")):
+        if texture == WATER_TEXTURE:
+            tint = nodes.new("ShaderNodeMixRGB")
+            tint.blend_type = "MULTIPLY"
+            tint.inputs[0].default_value = 1
+            tint.inputs[2].default_value = (0.055, 0.27, 0.65, 1)
+            links.new(image.outputs["Color"], tint.inputs[1])
+            links.new(tint.outputs[0], shader.inputs["Base Color"])
+            shader.inputs["Alpha"].default_value = 0.22
+            links.remove(shader.inputs["Alpha"].links[0])
+        if texture.endswith(("/lantern", "/sea_lantern", "/campfire_fire", "copper_bulb_lit",
+                             "/conduit/closed_eye", "/conduit/open_eye")):
             links.new(image.outputs["Color"], shader.inputs["Emission Color"])
             shader.inputs["Emission Strength"].default_value = 0.22
         return material
@@ -187,9 +201,75 @@ def texture_name(reference, textures):
     return qualified(reference)
 
 
-def faces(assets, position, state):
+def offset(position, displacement):
+    return tuple(a + b for a, b in zip(position, displacement))
+
+
+def has_water(state):
+    return state.get("Name") == "minecraft:water" or state.get("Properties", {}).get("waterlogged") == "true"
+
+
+def preview_quad(position, direction, low, high):
+    corners, _ = face_geometry(direction, low, high)
+    x, y, z = position
+    return [(x + u / 16, z + w / 16, y + v / 16) for u, v, w in corners]
+
+
+def face_uv(rect, width=16, height=16):
+    u, v, right, bottom = rect
+    return [(u / width, 1 - v / height), (right / width, 1 - v / height),
+            (right / width, 1 - bottom / height), (u / width, 1 - bottom / height)]
+
+
+def water_faces(position, placed):
+    for direction, displacement in FACE_OFFSETS.items():
+        if not has_water(placed.get(offset(position, displacement), {})):
+            points = preview_quad(position, direction, (0.03,) * 3, (15.97,) * 3)
+            yield WATER_TEXTURE, points, face_uv((0, 0, 16, 16))
+
+
+def conduit_faces(position, placed, view, elevation):
+    frame_blocks = ("minecraft:prismarine", "minecraft:prismarine_bricks",
+                    "minecraft:dark_prismarine", "minecraft:sea_lantern")
+    frame_size = sum(placed.get(offset(position, delta), {}).get("Name") in frame_blocks
+                     for delta in product(range(-2, 3), repeat=3)
+                     if 0 in delta and max(map(abs, delta)) == 2)
+    active = frame_size >= 16 and all(has_water(placed.get(offset(position, delta), {}))
+                                      for delta in product(range(-1, 2), repeat=3))
+    size = 8 if active else 6
+    shell = "cage" if active else "base"
+    low, high = ((8 - size / 2,) * 3, (8 + size / 2,) * 3)
+    atlas = {
+        "west": (0, size, size, 2 * size), "north": (size, size, 2 * size, 2 * size),
+        "east": (2 * size, size, 3 * size, 2 * size), "south": (3 * size, size, 4 * size, 2 * size),
+        "up": (size, 0, 2 * size, size), "down": (2 * size, 0, 3 * size, size),
+    }
+    for direction, rect in atlas.items():
+        yield f"minecraft:entity/conduit/{shell}", preview_quad(position, direction, low, high), face_uv(rect, 32, 16)
+
+    if active:
+        toward = Vector((-1 if view.endswith("w") else 1, -1 if view.startswith("n") else 1,
+                         math.sqrt(2) * math.tan(math.radians(elevation)))).normalized()
+        right = Vector((0, 0, 1)).cross(toward).normalized() / 6
+        up = toward.cross(right)
+        x, y, z = position
+        center = Vector((x + 0.5, z + 0.5, y + 0.5))
+        points = [tuple(center + horizontal * right + vertical * up)
+                  for horizontal, vertical in ((-1, 1), (1, 1), (1, -1), (-1, -1))]
+        eye = "open_eye" if frame_size == 42 else "closed_eye"
+        yield f"minecraft:entity/conduit/{eye}", points, face_uv((0, 0, 8, 8))
+
+
+def faces(assets, position, state, placed, view, elevation):
+    name = state["Name"]
+    if name == "minecraft:water":
+        yield from water_faces(position, placed)
+        return
+    if name == "minecraft:conduit":
+        yield from conduit_faces(position, placed, view, elevation)
+        return
     properties = tuple(sorted(state.get("Properties", {}).items()))
-    for variant in assets.variants(state["Name"], properties):
+    for variant in assets.variants(name, properties):
         model = assets.model(qualified(variant["model"]))
         yaw = Matrix.Rotation(-math.radians(variant.get("y", 0)), 3, "Y")
         pitch = Matrix.Rotation(-math.radians(variant.get("x", 0)), 3, "X")
@@ -202,6 +282,10 @@ def faces(assets, position, state):
                 rotate = Matrix.Rotation(angle, 3, axis.upper())
                 scale = Vector([1 if axis == direction else 1 / math.cos(angle) for direction in "xyz"])
             for direction, face in element["faces"].items():
+                if name.endswith((":glass", "_glass")):
+                    neighbor = placed.get(offset(position, FACE_OFFSETS[direction]), {})
+                    if neighbor.get("Name") == name:
+                        continue
                 corners, default_uv = face_geometry(direction, element["from"], element["to"])
                 corners = [Vector(corner) for corner in corners]
                 if rotation:
@@ -212,8 +296,7 @@ def faces(assets, position, state):
                            for point in corners]
                 # Minecraft is Y-up. Blender is Z-up.
                 points = [(point.x, point.z, point.y) for point in corners]
-                u, v, U, V = face.get("uv", default_uv)
-                uv = [(u / 16, 1 - v / 16), (U / 16, 1 - v / 16), (U / 16, 1 - V / 16), (u / 16, 1 - V / 16)]
+                uv = face_uv(face.get("uv", default_uv))
                 turns = (face.get("rotation", 0) // 90) % 4
                 yield texture_name(face["texture"], model.get("textures", {})), points, uv[-turns:] + uv[:-turns]
 
@@ -236,11 +319,11 @@ def painting_faces(assets, paintings):
         yield f"{namespace}:painting/{texture}", points, [(0, 1), (1, 1), (1, 0), (0, 0)]
 
 
-def add_geometry(scene, assets, placed, paintings):
+def add_geometry(scene, assets, placed, paintings, view, elevation):
     batches = {}
     for position, state in placed.items():
         unique_faces = set()
-        for texture, points, uv in faces(assets, position, state):
+        for texture, points, uv in faces(assets, position, state, placed, view, elevation):
             # Some vanilla plants model both sides of a flat leaf as coincident faces.
             key = texture, tuple(sorted(points))
             if key in unique_faces:
@@ -307,9 +390,12 @@ def marker_models(room, placed, loot, mounts, size):
     return markers
 
 
-def barrel_markers(placed):
-    return [{"kind": "barrel", "point": (x + 0.5, z + 0.5, y + 0.85)}
-            for (x, y, z), state in placed.items() if state["Name"] == "searchable_crates:loot_barrel"]
+def block_markers(placed):
+    markers = {"searchable_crates:loot_barrel": ("barrel", 0.85), "minecraft:conduit": ("conduit", 0.77)}
+    for (x, y, z), state in placed.items():
+        if state["Name"] in markers:
+            kind, height = markers[state["Name"]]
+            yield {"kind": kind, "point": (x + 0.5, z + 0.5, y + height)}
 
 
 def area_light(scene, name, position, target, size, power, color):
@@ -450,14 +536,14 @@ def main():
                 placed[width - 1 - x, y, depth] = state
     markers = marker_models(room, placed, loot, mounts, size)
     if mode == "marked":
-        markers.extend(barrel_markers(placed))
+        markers.extend(block_markers(placed))
     if cut_ceiling == "1":
         placed = {pos: state for pos, state in placed.items() if pos[1] < size[1] - 1}
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     with ZipFile(client_path) as client:
-        points = add_geometry(scene, Assets(project, client, temporary), placed, paintings)
+        points = add_geometry(scene, Assets(project, client, temporary), placed, paintings, view, float(elevation))
     if not points:
         raise ValueError(f"{room} has no renderable blocks")
     render(scene, points, markers, size, temporary, view, float(elevation))
