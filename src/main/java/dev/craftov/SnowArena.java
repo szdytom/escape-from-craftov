@@ -298,17 +298,21 @@ final class SnowArena {
         placedCrates.addAll(placeArchives(level, archiveRecipes));
         RaidMusic.stock(level, RaidDestination.SNOW, raidLayout, layout.seed, placedCrates);
 
-        if (metroRepair) metros.getFirst().damageStairs(level);
+        var researchMetro = metros.getLast();
+        stairs = researchMetro.defendResearchExit(level);
         if (objectives.contains(Operations.METRO_REPAIR)) {
-            questPoint(level, layout.stations.getFirst().headhouse());
+            questPoint(level, layout.stations.getLast().headhouse());
             questPoint(level, site(Model.SNOWPLOW));
             level.setBlock(metroConsole().above(), Blocks.RED_STAINED_GLASS.defaultBlockState(), Block.UPDATE_CLIENTS);
         }
+        if (metroRepair) researchMetro.damageStairs(level);
         if (objectives.contains(Operations.SNOW_SUPPLY)) questPoint(level, site(Model.CRAWLER_SHOP));
         if (objectives.contains(Operations.SNOW_SAMPLES)) questPoint(level, coldRoom);
+        if (objectives.contains(Operations.SNOW_RESCUE_LOG)) questPoint(level, site(Model.LAKE_RESCUE));
+        if (objectives.contains(Operations.SNOW_WEATHER_READING)) questPoint(level, site(Model.SOUTH_WEATHER));
+        if (objectives.contains(Operations.SNOW_RADIO_CHECK)) questPoint(level, site(Model.RADIO_RELAY));
         questPoint(level, site(Model.GRIT_SHELTER));
 
-        stairs = metros.getLast().defendResearchExit(level);
         SnowDefense.buildLaboratoryDrives(level, layout);
         for (var work : layout.works) work.build(level);
         installAlarmPanel(level);
@@ -341,11 +345,14 @@ final class SnowArena {
     }
 
     BlockPos questPoint(Model model) { return questPoints.get(model); }
-    BlockPos metroConsole() { return questPoint(Model.LAKE_STATION); }
+    BlockPos metroConsole() { return questPoint(Model.RESEARCH_STATION); }
+    Point lakesideMetroEntrance() { return layout.stations.getFirst().headhouse().door(); }
     BlockPos traderPosition() { return questPoint(Model.GRIT_SHELTER); }
 
+    boolean protectsDamagedStairs(BlockPos pos) { return metros.getLast().protectsDamagedStairs(pos); }
+
     void repairMetro(ServerLevel level) {
-        metros.getFirst().repair(level);
+        metros.getLast().repair(level);
         level.setBlock(metroConsole().above(), Blocks.LIME_STAINED_GLASS.defaultBlockState(), Block.UPDATE_CLIENTS);
     }
 

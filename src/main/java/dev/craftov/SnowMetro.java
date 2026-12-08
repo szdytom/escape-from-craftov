@@ -17,15 +17,15 @@ import net.minecraft.world.level.block.PoweredRailBlock;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 import static dev.craftov.SnowLayout.*;
 
 final class SnowMetro {
     private final Station station;
+    private final AABB stairwellShell;
     private final Map<BlockPos, BlockState> damagedStairs = new LinkedHashMap<>();
     private int departureTicks;
 
@@ -33,6 +33,7 @@ final class SnowMetro {
 
     SnowMetro(Station station) {
         this.station = station;
+        stairwellShell = new AABB(at(-12, RAIL - 1, 13)).minmax(new AABB(at(12, FLOOR, 24)));
     }
 
     List<BlockPos> build(ServerLevel level) {
@@ -99,11 +100,21 @@ final class SnowMetro {
             for (int offset = 2; offset <= 6; offset++) {
                 replace(level, at(-10 + offset, FLOOR - (offset + 1) / 2, side), Blocks.AIR);
             }
-            // Close the street-side entry while the stair flight is missing.
-            for (int y = FLOOR + 1; y <= FLOOR + 2; y++) {
-                replace(level, at(-11, y, side), Blocks.IRON_BARS);
+            // Seal the opening from above. A broken flight alone can still be climbed or jumped into.
+            for (int along = -10; along <= -1; along++) {
+                replace(level, at(along, FLOOR, side), Blocks.REINFORCED_DEEPSLATE);
             }
         }
+        // Keep through trains running, but close the only passage from the platform into the shaft.
+        for (int along = 10; along <= 11; along++) {
+            for (int y = RAIL; y < RAIL + 4; y++) {
+                replace(level, at(along, y, 14), Blocks.REINFORCED_DEEPSLATE);
+            }
+        }
+    }
+
+    boolean protectsDamagedStairs(BlockPos pos) {
+        return !damagedStairs.isEmpty() && stairwellShell.contains(Vec3.atCenterOf(pos));
     }
 
     private void replace(ServerLevel level, BlockPos position, Block damage) {

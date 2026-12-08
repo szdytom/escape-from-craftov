@@ -428,6 +428,7 @@ final class RaidServer {
                     if (raid.snow != null && raid.site.layout().snow().peak(player.getBlockX(), player.getBlockZ())) {
                         move(player, arena, member.lastSafe, GameType.ADVENTURE);
                     }
+                    if (raid.snow != null) raid.operations.rideMetro(player);
                     if (passiveExhaustion > 0 && !player.isSpectator()) player.causeFoodExhaustion(passiveExhaustion);
                     if (player.onGround() && !player.isInLava()) member.lastSafe = player.position();
                     recover(player, member);
@@ -1754,7 +1755,7 @@ final class RaidServer {
         }
         for (BlockPos pos : affectedBlocks) {
             if (protectedFromExplosive(Vec3.atCenterOf(pos)) || raid.operations.isTarget(pos)
-                    || raid.snow != null && raid.snow.alarmPanel(pos)) continue;
+                    || raid.snow != null && (raid.snow.alarmPanel(pos) || raid.snow.protectsDamagedStairs(pos))) continue;
             var state = arena.getBlockState(pos);
             if (state.is(UNBREACHABLE) || SearchableCrates.isCrate(state)) continue;
             boolean destroyed = state.is(Blocks.DECORATED_POT) ? RaidPots.shatter(arena, pos, state, explosive)

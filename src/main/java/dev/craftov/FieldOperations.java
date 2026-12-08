@@ -14,6 +14,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.TagKey;
+import net.minecraft.world.entity.vehicle.Minecart;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.CustomData;
@@ -138,6 +139,10 @@ final class FieldOperations {
     }
 
     private void snow() {
+        if (pending(Operations.SNOW_METRO_RIDE)) {
+            var entrance = snow.lakesideMetroEntrance();
+            objectiveSites.add(marker(entrance.x(), entrance.z(), Operations.SNOW_METRO_RIDE));
+        }
         if (pending(Operations.METRO_REPAIR)) {
             setTarget(snow.questPoint(SnowLayout.Model.SNOWPLOW),
                     new Target("snow_stair_kit", Operations.METRO_REPAIR, Action.TAKE, "snow_stair_kit"));
@@ -152,10 +157,32 @@ final class FieldOperations {
             setTarget(snow.questPoint(SnowLayout.Model.COLD),
                     new Target(Operations.SNOW_SAMPLES, Operations.SNOW_SAMPLES, Action.TAKE, Operations.SNOW_SAMPLES));
         }
+        if (pending(Operations.SNOW_RESCUE_LOG)) {
+            setTarget(snow.questPoint(SnowLayout.Model.LAKE_RESCUE),
+                    new Target(Operations.SNOW_RESCUE_LOG, Operations.SNOW_RESCUE_LOG, Action.TAKE,
+                            Operations.SNOW_RESCUE_LOG));
+        }
+        if (pending(Operations.SNOW_WEATHER_READING)) {
+            setTarget(snow.questPoint(SnowLayout.Model.SOUTH_WEATHER),
+                    new Target(Operations.SNOW_WEATHER_READING, Operations.SNOW_WEATHER_READING, Action.RECORD, ""));
+        }
+        if (pending(Operations.SNOW_RADIO_CHECK)) {
+            setTarget(snow.questPoint(SnowLayout.Model.RADIO_RELAY),
+                    new Target(Operations.SNOW_RADIO_CHECK, Operations.SNOW_RADIO_CHECK, Action.RECORD, ""));
+        }
     }
 
     boolean pending(String objective) {
         return pending.contains(objective);
+    }
+
+    void rideMetro(ServerPlayer player) {
+        if (!pending(Operations.SNOW_METRO_RIDE) || !(player.getVehicle() instanceof Minecart cart)
+                || cart.getBlockY() != SnowLayout.RAIL || cart.getDeltaMovement().horizontalDistanceSqr() < 0.01) return;
+        if (completed.add(Operations.SNOW_METRO_RIDE)) {
+            player.sendSystemMessage(Component.translatable("quest.craftov.field_logged",
+                    QuestBook.objective(Operations.SNOW_METRO_RIDE)));
+        }
     }
 
     void blastSentry() {

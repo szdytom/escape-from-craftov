@@ -46,6 +46,10 @@ final class Operations {
     static final String SENTRY_BLAST = "sentry_blast";
     static final String DANCE_WITH_FIRE = "dance_with_fire";
     static final String CROSSBOW_FIREBALL = "crossbow_fireball";
+    static final String SNOW_METRO_RIDE = "snow_metro_ride";
+    static final String SNOW_RESCUE_LOG = "snow_rescue_log";
+    static final String SNOW_RADIO_CHECK = "snow_radio_check";
+    static final String SNOW_WEATHER_READING = "snow_weather_reading";
     static final String SENTRY_BYPASS = "sentry_bypass_trial";
     static final String SENTRY_ENTHUSIAST = "sentry_enthusiast";
     static final ResourceLocation STATUE = ResourceLocation.fromNamespaceAndPath("tacz", "statue");
@@ -219,9 +223,16 @@ final class Operations {
         sideBranch(CROSSBOW_FIREBALL, SIDE_CINDER, 168, 148, Items.FIRE_CHARGE, DANCE_WITH_FIRE,
                 inRaid(CROSSBOW_FIREBALL, 1, Items.FIRE_CHARGE));
 
-        add(SENTRY_BYPASS, SIDE_SNOW, 0, 0, Items.REDSTONE, List.of(SNOW_SUPPLY), 4000, List.of(),
+        add(SNOW_METRO_RIDE, SIDE_SNOW, 0, 56, Items.MINECART, List.of(), 0, List.of(),
+                field(RaidDestination.SNOW, SNOW_METRO_RIDE, Items.MINECART));
+        add(SNOW_RESCUE_LOG, SIDE_SNOW, 56, 0, Items.WRITABLE_BOOK, List.of(SNOW_METRO_RIDE), 3000, List.of(),
+                field(RaidDestination.SNOW, SNOW_RESCUE_LOG, Items.WRITABLE_BOOK));
+        add(SNOW_RADIO_CHECK, SIDE_SNOW, 56, 56, Items.COMPASS, List.of(SNOW_METRO_RIDE), 4500, List.of(),
+                field(RaidDestination.SNOW, SNOW_WEATHER_READING, Items.PAPER),
+                field(RaidDestination.SNOW, SNOW_RADIO_CHECK, Items.COMPASS));
+        add(SENTRY_BYPASS, SIDE_SNOW, 56, 112, Items.REDSTONE, List.of(SNOW_METRO_RIDE, SNOW_SUPPLY), 4000, List.of(),
                 field(RaidDestination.SNOW, SENTRY_BYPASS, Items.REDSTONE));
-        add(SENTRY_ENTHUSIAST, SIDE_SNOW, 56, 0, Items.CLOCK, List.of(SENTRY_BYPASS), 230_400,
+        add(SENTRY_ENTHUSIAST, SIDE_SNOW, 112, 112, Items.CLOCK, List.of(SENTRY_BYPASS), 230_400,
                 supplies(new RaidConfig.Stack(RaidConfig.Kind.ITEM, STATUE, 1)), true,
                 cost(SENTRY_ENTHUSIAST, 128, Items.CLOCK));
 
@@ -289,6 +300,7 @@ final class Operations {
 
     static boolean ready(TeamData team, Order order, UUID player) {
         if (order.group().equals(SIDE_CINDER) && !team.cinderUnlocked) return false;
+        if (order.group().equals(SIDE_SNOW) && !complete(team, FINAL)) return false;
         // An old save may have finished a later job before its new prerequisites.
         return PREREQUISITES.get(order.id()).stream().allMatch(dep -> complete(team, dep, player));
     }

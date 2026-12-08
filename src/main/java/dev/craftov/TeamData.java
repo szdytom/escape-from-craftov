@@ -18,6 +18,7 @@ import net.minecraft.world.level.saveddata.SavedData;
 final class TeamData extends SavedData {
     private static final int SAVE_FORMAT = 1;
     private static final String RAID_EXPERIENCE_KEY = "magicPoints"; // Keep the existing save key.
+    private static final String SNOW_RESEARCH_METRO_PROGRESS = "snowResearchMetroProgress";
     private static final Factory<TeamData> FACTORY = new Factory<>(TeamData::new, TeamData::load, null);
 
     final Set<UUID> inFlight = new LinkedHashSet<>();
@@ -149,9 +150,8 @@ final class TeamData extends SavedData {
             state.objective(null, "cinder_dispatch_record", 1);
             state.objective(null, Operations.CINDER_DISPATCH, 1);
         }
-        if (state.snowExtracted && !root.getBoolean("snowMetroProgress")
-                && Operations.complete(state, Operations.FINAL)) {
-            state.objective(null, Operations.METRO_REPAIR, 1);
+        if (!root.getBoolean(SNOW_RESEARCH_METRO_PROGRESS) && Operations.complete(state, Operations.FINAL)) {
+            state.resetSnowQuestProgress();
         }
         if (root.contains("legacyVendorTier", Tag.TAG_INT)) {
             state.legacyVendorTier = Math.clamp(root.getInt("legacyVendorTier"), 0, Operations.VENDOR_MILESTONES.size());
@@ -179,6 +179,16 @@ final class TeamData extends SavedData {
         for (Tag entry : root.getList("clearOnLogin", Tag.TAG_INT_ARRAY)) state.clearOnLogin.add(NbtUtils.loadUUID(entry));
 
         return state;
+    }
+
+    private void resetSnowQuestProgress() {
+        for (var order : Operations.orders()) {
+            if (order.group().equals(Operations.SIDE_SNOW) || order.group().equals(Operations.MAIN)
+                    && order.objectives().stream().anyMatch(objective -> objective.destinations().contains(RaidDestination.SNOW))) {
+                order.objectives().forEach(objective -> objectives.remove(objective.id()));
+            }
+        }
+        setDirty();
     }
 
     private void migrateSideQuests() {
@@ -251,7 +261,7 @@ final class TeamData extends SavedData {
         root.putBoolean("cinderUnlocked", cinderUnlocked);
         root.putBoolean("snowExtracted", snowExtracted);
         root.putBoolean("wardenCacheOpened", openedWardenCache());
-        root.putBoolean("snowMetroProgress", true);
+        root.putBoolean(SNOW_RESEARCH_METRO_PROGRESS, true);
         var recipes = new ListTag();
         learnedRecipes.forEach(id -> recipes.add(StringTag.valueOf(id)));
         root.put("learnedRecipes", recipes);

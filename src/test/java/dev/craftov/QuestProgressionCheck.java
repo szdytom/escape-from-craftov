@@ -45,6 +45,8 @@ public final class QuestProgressionCheck {
         checkCinderSideQuests();
         checkFireballRewardAndTutorial();
         checkFrostfieldMainline();
+        checkFrostfieldMigration();
+        checkFrostfieldSideQuests();
         checkSentryQuests();
         checkAmmoReplicationBranch();
         checkOldSave();
@@ -67,7 +69,7 @@ public final class QuestProgressionCheck {
         checkAdvancedLoadTraining();
         checkLoadTrainingCostMigration();
         checkSafeTraining();
-        System.out.printf("Validated two side jobs per map across %d reachable states, optional branches, "
+        System.out.printf("Validated side jobs across %d reachable states, optional branches, "
                         + "shop unlocks, legacy progress, and personal training.%n",
                 states);
     }
@@ -128,7 +130,8 @@ public final class QuestProgressionCheck {
                 long next = state | bit;
                 if (visited.add(next)) queue.add(next);
             }
-            require(activeYardSides <= 2 && activeCinderSides <= 2, "More than two active side jobs per map for state " + state);
+            require(activeYardSides <= 2 && activeCinderSides <= 2,
+                    "More than two active main side jobs in the Yard or Cinder for state " + state);
         }
         require(visited.contains((1L << orders.size()) - 1), "Some shared quests cannot be completed");
         return visited.size();
@@ -449,7 +452,7 @@ public final class QuestProgressionCheck {
         finish(team, Operations.order(Operations.FINAL));
         require(Operations.ready(team, Operations.order(Operations.METRO_REPAIR), null)
                         && !Operations.ready(team, Operations.order(Operations.SNOW_SUPPLY), null),
-                "Frostfield begins with the lakeside repair");
+                "Frostfield begins with the research station repair");
         finish(team, Operations.order(Operations.METRO_REPAIR));
         require(Operations.ready(team, Operations.order(Operations.SNOW_SUPPLY), null)
                         && !Operations.ready(team, Operations.order(Operations.SNOW_SAMPLES), null),
@@ -457,19 +460,77 @@ public final class QuestProgressionCheck {
         finish(team, Operations.order(Operations.SNOW_SUPPLY));
         require(Operations.ready(team, Operations.order(Operations.SNOW_SAMPLES), null),
                 "The supply run opens the core sampling assignment");
+    }
 
+    private static void checkFrostfieldMigration() {
         var legacy = new TeamData();
-        finishWithPrerequisites(legacy, Operations.order(Operations.ARMORY));
-        finishWithPrerequisites(legacy, Operations.order("cinder_survey"));
-        finish(legacy, Operations.order(Operations.FINAL));
+        finishWithPrerequisites(legacy, Operations.order(Operations.SNOW_SAMPLES));
+        finishWithPrerequisites(legacy, Operations.order(Operations.SENTRY_BYPASS));
+        finish(legacy, Operations.order(Operations.SNOW_RESCUE_LOG));
+        legacy.objective(null, Operations.SNOW_WEATHER_READING, 1);
+        legacy.objective(null, Operations.SENTRY_ENTHUSIAST, 17);
+        finishWithPrerequisites(legacy, Operations.order(Operations.FISH_SHED));
         legacy.snowExtracted = true;
+        legacy.funds = 42_000;
+        legacy.learnedRecipes.add(RaidRewards.BYPASS_RECIPE);
+        var player = UUID.randomUUID();
+        legacy.objective(player, RaidRewards.SNOW_CLAIM, 1);
+        legacy.objective(player, "carry_4_iron", 20);
         var tag = legacy.save(new CompoundTag(), RegistryAccess.EMPTY);
-        tag.remove("snowMetroProgress");
+        tag.remove("snowResearchMetroProgress");
+        tag.putBoolean("snowMetroProgress", true);
         var migrated = TeamData.load(tag, RegistryAccess.EMPTY);
-        require(Operations.complete(migrated, Operations.CINDER_DISPATCH)
-                        && Operations.complete(migrated, Operations.METRO_REPAIR)
-                        && Operations.ready(migrated, Operations.order(Operations.SNOW_SUPPLY), null),
-                "Existing Frostfield teams retain travel access and can continue the new mainline");
+        var snowQuests = List.of(Operations.METRO_REPAIR, Operations.SNOW_SUPPLY, Operations.SNOW_SAMPLES,
+                Operations.SNOW_METRO_RIDE, Operations.SNOW_RESCUE_LOG, Operations.SNOW_RADIO_CHECK,
+                Operations.SENTRY_BYPASS, Operations.SENTRY_ENTHUSIAST);
+        require(migrated.isDirty() && snowQuests.stream().map(Operations::order).flatMap(order -> order.objectives().stream())
+                        .allMatch(objective -> migrated.objective(null, objective.id()) == 0)
+                        && Operations.ready(migrated, Operations.order(Operations.METRO_REPAIR), null)
+                        && activeSideIds(migrated, Operations.SIDE_SNOW, true).equals(Set.of(Operations.SNOW_METRO_RIDE)),
+                "The upgrade must clear complete and partial Frostfield quests and reopen their starting jobs");
+        require(Operations.complete(migrated, Operations.FINAL) && Operations.complete(migrated, Operations.FISH_SHED)
+                        && migrated.snowExtracted && migrated.funds == 42_000
+                        && migrated.learnedRecipes.contains(RaidRewards.BYPASS_RECIPE)
+                        && migrated.objective(player, RaidRewards.SNOW_CLAIM) == 1
+                        && migrated.objective(player, "carry_4_iron") == 20,
+                "The migration must preserve map access, first extraction, fishing, funds, recipes, vouchers and training");
+        finish(migrated, Operations.order(Operations.METRO_REPAIR));
+        finishWithPrerequisites(migrated, Operations.order(Operations.SNOW_RESCUE_LOG));
+        var reloaded = TeamData.load(migrated.save(new CompoundTag(), RegistryAccess.EMPTY), RegistryAccess.EMPTY);
+        require(Operations.complete(reloaded, Operations.METRO_REPAIR)
+                        && Operations.complete(reloaded, Operations.SNOW_RESCUE_LOG),
+                "New research station and side quest progress must survive a subsequent load");
+    }
+
+    private static void checkFrostfieldSideQuests() {
+        var team = new TeamData();
+        var metroRide = Operations.order(Operations.SNOW_METRO_RIDE);
+        var rescueLog = Operations.order(Operations.SNOW_RESCUE_LOG);
+        var radioCheck = Operations.order(Operations.SNOW_RADIO_CHECK);
+        var player = UUID.randomUUID();
+        require(QuestBook.statuses(team, player).get(metroRide.questId()) == QuestStatus.LOCKED
+                        && !Operations.pendingSharedObjectives(team).contains(metroRide.id()),
+                "The minecart job must stay hidden until Frostfield opens");
+        finishWithPrerequisites(team, Operations.order(Operations.FINAL));
+        require(QuestBook.statuses(team, player).get(metroRide.questId()) == QuestStatus.IN_PROGRESS
+                        && activeSideIds(team, Operations.SIDE_SNOW, true).equals(Set.of(metroRide.id()))
+                        && Operations.pendingSharedObjectives(team).containsAll(Set.of(Operations.METRO_REPAIR, metroRide.id())),
+                "The first Frostfield raid must offer the minecart job alongside the metro repair");
+        finish(team, metroRide);
+        var readings = Set.of(Operations.SNOW_WEATHER_READING, Operations.SNOW_RADIO_CHECK);
+        require(activeSideIds(team, Operations.SIDE_SNOW, true).equals(Set.of(rescueLog.id(), radioCheck.id()))
+                        && Operations.pendingSharedObjectives(team).containsAll(readings),
+                "The ride must open both perimeter quests without requiring the metro repair");
+        finishWithPrerequisites(team, Operations.order(Operations.SNOW_SUPPLY));
+        require(activeSideIds(team, Operations.SIDE_SNOW, true)
+                        .equals(Set.of(rescueLog.id(), radioCheck.id(), Operations.SENTRY_BYPASS)),
+                "The sentry bypass must open independently of both perimeter quests");
+        team.objective(null, Operations.SNOW_WEATHER_READING, 1);
+        var reloaded = TeamData.load(team.save(new CompoundTag(), RegistryAccess.EMPTY), RegistryAccess.EMPTY);
+        var pending = Operations.pendingSharedObjectives(reloaded);
+        require(pending.contains(Operations.SNOW_RADIO_CHECK) && !pending.contains(Operations.SNOW_WEATHER_READING)
+                        && !Operations.complete(reloaded, radioCheck, null),
+                "A settled inspection site must stay recorded while the other site is pending");
     }
 
     private static void checkSentryQuests() {
@@ -485,6 +546,8 @@ public final class QuestProgressionCheck {
                 "The blast exercise must be payable for a sentry on any map");
         require(!Operations.ready(team, bypass, null), "The bypass exercise must wait for Frostfield supplies");
         finishWithPrerequisites(team, Operations.order(Operations.SNOW_SUPPLY));
+        require(!Operations.ready(team, bypass, null), "The bypass exercise must wait for the first metro ride");
+        finish(team, Operations.order(Operations.SNOW_METRO_RIDE));
         require(Operations.ready(team, bypass, null) && bypass.funds() == 4_000
                         && !Operations.ready(team, enthusiast, null), "The bypass exercise must open before the collection branch");
         finish(team, bypass);
