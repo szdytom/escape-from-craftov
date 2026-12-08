@@ -1418,7 +1418,7 @@ def build(destination, world_preset=None):
         "sell": {
             "minecraft:iron_nugget": 100, "minecraft:copper_ingot": 500, "minecraft:iron_ingot": 900,
             "minecraft:iron_block": 8100, "minecraft:gold_block": 24300,
-            "minecraft:heavy_weighted_pressure_plate": 900,
+            "minecraft:heavy_weighted_pressure_plate": 900, "minecraft:minecart": 4500,
             "minecraft:redstone": 300, "minecraft:quartz": 650, "minecraft:gold_nugget": 300,
             "minecraft:leather": 260, "minecraft:gold_ingot": 2700, "minecraft:amethyst_shard": 1600,
             "minecraft:blaze_powder": 50, "minecraft:gunpowder": 100, "minecraft:wheat": 300,
