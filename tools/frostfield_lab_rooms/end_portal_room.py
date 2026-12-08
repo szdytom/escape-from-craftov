@@ -33,7 +33,7 @@ def build(piece):
             piece.block(x, 4, z, "lantern", hanging="true")
         piece.block(x, CEILING_Y - 1, 4, "sea_lantern")
 
-    return {"archive": ((0, 1, 2),), "material": ((8, 1, 6),)}
+    return ((0, 1, 2), (8, 1, 6))
 
 
 def portal_frame(piece):

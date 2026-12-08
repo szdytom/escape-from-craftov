@@ -24,7 +24,7 @@ def build(piece):
     entry_wall(piece)
     room_lighting(piece)
 
-    return {"archive": ((0, 1, 3),), "material": ((8, 1, 10),)}
+    return ((0, 1, 3), (8, 1, 10))
 
 
 def conduit_tank(piece):

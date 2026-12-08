@@ -1,8 +1,12 @@
 package dev.craftov;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
@@ -23,9 +27,15 @@ import static dev.craftov.SnowLaboratory.*;
 
 final class SnowArchitecture {
     private static final String[] CROP_WALL_DEVICES = {"crop_camera_rack", "crop_sample_analyzer", "crop_control_panel"};
+    private static final List<String> BASEMENT_ROOMS = List.of("warehouse_iii", "conduit_laboratory",
+            "sculk_laboratory", "beacon_laboratory");
+    private static final List<String> INTERIOR_ROOMS = List.of("office_ii", "warehouse_ii", "tiered_classroom");
+    private static final List<String> WINDOW_ROOMS = List.of("office_i", "bamboo_room", "wide_window_library",
+            "wheat_room", "carrot_room", "potato_room", "amethyst_optics_laboratory", "brewing_lab",
+            "railway_laboratory", "weapon_showroom");
 
-    static void laboratory(ServerLevel level, SnowLayout layout) {
-        new Assembly(level, layout).build();
+    static Map<RoomSlot, String> laboratory(ServerLevel level, SnowLayout layout) {
+        return new Assembly(level, layout).build();
     }
 
     static void place(ServerLevel level, String name, BlockPos anchor, StructurePlaceSettings settings) {
@@ -43,7 +53,7 @@ final class SnowArchitecture {
         return new Point(x, z);
     }
 
-    static RoomSlot windowLibrary(ServerLevel level, SnowLayout layout) {
+    private static RoomSlot windowLibrary(ServerLevel level, SnowLayout layout) {
         var candidates = new ArrayList<RoomSlot>();
         for (var storey : layout.laboratory.storeys()) {
             if (storey.floor() != 0 && storey.floor() != UPPER) continue;
@@ -59,7 +69,7 @@ final class SnowArchitecture {
                 .nextInt(candidates.size()));
     }
 
-    static RoomSlot warehouse(ServerLevel level, SnowLayout layout, RoomSlot windowLibrary) {
+    private static RoomSlot warehouse(ServerLevel level, SnowLayout layout, RoomSlot windowLibrary) {
         var candidates = new ArrayList<RoomSlot>();
         for (var storey : layout.laboratory.storeys()) {
             if (storey.floor() != 0 && storey.floor() != UPPER) continue;
@@ -82,28 +92,44 @@ final class SnowArchitecture {
         var across = tangent(rear);
         if (!storey.hasExteriorWall(room, rear) || storey.hasExteriorWall(room, across)
                 || storey.hasExteriorWall(room, across.opposite())) return false;
-        var sill = room.door().step(rear, room.bounds().maxX() - room.bounds().minX() + 1);
+        var sill = room.center().step(rear, (depth(room) + 1) / 2);
+        if (width(room) == 19) {
+            // A pier can stand behind the middle aisle, between the two window bays.
+            return hasWindow(level, layout, storey.floor(), sill.step(across, -5), across)
+                    || hasWindow(level, layout, storey.floor(), sill.step(across, 5), across);
+        }
         return hasWindow(level, layout, storey.floor(), sill, across);
     }
 
-    static RoomSlot windowCropRoom(ServerLevel level, SnowLayout layout) {
+    private static int width(Room room) {
+        var bounds = room.bounds();
+        return room.facing().dx == 0 ? bounds.maxX() - bounds.minX() : bounds.maxZ() - bounds.minZ();
+    }
+
+    private static int depth(Room room) {
+        var bounds = room.bounds();
+        return room.facing().dx == 0 ? bounds.maxZ() - bounds.minZ() : bounds.maxX() - bounds.minX();
+    }
+
+    private static boolean fits(Room room, int width, int depth) {
+        return width == width(room) && depth == depth(room)
+                && room.door().equals(room.center().step(room.facing(), (depth + 1) / 2));
+    }
+
+    private static RoomSlot windowCropRoom(ServerLevel level, SnowLayout layout) {
         var candidates = new ArrayList<RoomSlot>();
         for (var storey : layout.laboratory.storeys()) {
             if (storey.floor() != 0 && storey.floor() != UPPER) continue;
             for (var room : storey.rooms()) {
-                if (room.use() != Use.EMPTY) continue;
+                if (room.use() != Use.EMPTY || !fits(room, 19, 9)) continue;
                 var rear = room.facing().opposite();
                 var across = tangent(rear);
-                var bounds = room.bounds();
-                int width = bounds.maxX() - bounds.minX();
-                int depth = bounds.maxZ() - bounds.minZ();
-                if ((rear.dz == 0 ? depth : width) != 19 || (rear.dz == 0 ? width : depth) != 9) continue;
                 var center = room.center();
-                if (!room.door().equals(center.step(room.facing(), 5)) || !storey.hasExteriorWall(room, rear)) continue;
+                if (!storey.hasExteriorWall(room, rear)) continue;
                 if (!hasEquipmentWall(level, layout, storey.floor(), center, across, rear)
                         || !hasEquipmentWall(level, layout, storey.floor(), center, across.opposite(), rear)) continue;
-                var sill = center.step(rear, 5);
                 // The two beds sit five blocks to either side of the center aisle.
+                var sill = center.step(rear, 5);
                 if (hasWindow(level, layout, storey.floor(), sill.step(across, -5), across)
                         || hasWindow(level, layout, storey.floor(), sill.step(across, 5), across)) {
                     candidates.add(new RoomSlot(storey.floor(), room));
@@ -115,7 +141,7 @@ final class SnowArchitecture {
         return candidates.get(random.nextInt(candidates.size()));
     }
 
-    static String cropTemplate(long seed) {
+    private static String cropTemplate(long seed) {
         return (RandomSupport.mixStafford13(seed ^ 0x3762ea19L) & 1) == 0 ? "pumpkin_room" : "melon_room";
     }
 
@@ -168,7 +194,7 @@ final class SnowArchitecture {
             random = RandomSource.create(layout.seed);
         }
 
-        void build() {
+        Map<RoomSlot, String> build() {
             var storeys = layout.laboratory.storeys();
             for (var storey : storeys) {
                 for (var deck : storey.deck()) {
@@ -184,22 +210,100 @@ final class SnowArchitecture {
             }
             columns(ground, storeys.get(2));
             columns(storeys.getLast(), null);
-            var library = windowLibrary(level, layout);
-            var crops = windowCropRoom(level, layout);
-            var warehouse = warehouse(level, layout, library);
+            var furnished = selectRooms(storeys);
             for (var storey : storeys) {
-                var windowRoom = library != null && library.floor() == storey.floor() ? library.room() : null;
-                var cropRoom = crops != null && crops.floor() == storey.floor() ? crops.room() : null;
-                var warehouseRoom = warehouse != null && warehouse.floor() == storey.floor() ? warehouse.room() : null;
                 for (var room : storey.rooms()) {
-                    if (room.use() == Use.SMALL_LIBRARY) furnish("small_library", storey.floor(), room);
-                    else if (room.use() == Use.DINING_HALL) furnish("dining_hall", storey.floor(), room);
-                    else if (room == windowRoom) furnish("window_library", storey.floor(), room);
-                    else if (room == cropRoom) furnishCropRoom(storey.floor(), room);
-                    else if (room == warehouseRoom) furnish("warehouse_i", storey.floor(), room);
-                    else stairs(storey.floor(), room);
+                    var slot = new RoomSlot(storey.floor(), room);
+                    var name = furnished.get(slot);
+                    if (name == null) {
+                        stairs(slot.floor(), room);
+                    } else {
+                        furnish(name, slot.floor(), room);
+                        if (name.equals("pumpkin_room") || name.equals("melon_room")) {
+                            furnishCropDevices(slot.floor(), room);
+                        }
+                    }
                 }
-                illuminate(storey, windowRoom, warehouseRoom);
+                illuminate(storey, furnished);
+            }
+            return Collections.unmodifiableMap(furnished);
+        }
+
+        private Map<RoomSlot, String> selectRooms(List<Storey> storeys) {
+            var furnished = new LinkedHashMap<RoomSlot, String>();
+            var window = windowLibrary(level, layout);
+            var crops = windowCropRoom(level, layout);
+            var warehouse = warehouse(level, layout, window);
+            if (window != null) furnished.put(window, "window_library");
+            if (crops != null) furnished.put(crops, cropTemplate(layout.seed));
+            if (warehouse != null) furnished.put(warehouse, "warehouse_i");
+            for (var storey : storeys) {
+                for (var room : storey.rooms()) {
+                    var slot = new RoomSlot(storey.floor(), room);
+                    switch (room.use()) {
+                        case SMALL_LIBRARY -> furnished.put(slot, "small_library");
+                        case DINING_HALL -> furnished.put(slot, "dining_hall");
+                        default -> {}
+                    }
+                }
+            }
+
+            var windows = new ArrayList<RoomSlot>();
+            var interiors = new ArrayList<RoomSlot>();
+            var basement = new ArrayList<RoomSlot>();
+            var other = new ArrayList<RoomSlot>();
+            for (var storey : storeys) {
+                if (storey.floor() == ROOF) continue;
+                for (var room : storey.rooms()) {
+                    var slot = new RoomSlot(storey.floor(), room);
+                    if (room.use() != Use.EMPTY || furnished.containsKey(slot) || !clearRoomEdges(slot)) continue;
+                    other.add(slot);
+                    if (storey.floor() == BASEMENT) {
+                        basement.add(slot);
+                    } else if (storey.isInterior(room)) {
+                        interiors.add(slot);
+                    } else if (hasRearWindow(level, layout, storey, room)) {
+                        windows.add(slot);
+                    }
+                }
+            }
+            var selection = new Random(layout.seed ^ 0xe1cd4edefc4afc27L);
+            fillRooms(WINDOW_ROOMS, windows, furnished, selection);
+            fillRooms(INTERIOR_ROOMS, interiors, furnished, selection);
+            fillRooms(BASEMENT_ROOMS, basement, furnished, selection);
+            fillRooms(List.of("end_portal_room"), other, furnished, selection);
+            return furnished;
+        }
+
+        private boolean clearRoomEdges(RoomSlot slot) {
+            // A few shell partitions extend into neighboring slots where the grids meet.
+            var bounds = slot.room().bounds();
+            for (int y = slot.floor() + 1; y <= slot.floor() + 2; y++) {
+                for (int x = bounds.minX(); x < bounds.maxX(); x++) {
+                    if (!level.isEmptyBlock(layout.labBlock(x, y, bounds.minZ()))
+                            || !level.isEmptyBlock(layout.labBlock(x, y, bounds.maxZ() - 1))) return false;
+                }
+                for (int z = bounds.minZ() + 1; z < bounds.maxZ() - 1; z++) {
+                    if (!level.isEmptyBlock(layout.labBlock(bounds.minX(), y, z))
+                            || !level.isEmptyBlock(layout.labBlock(bounds.maxX() - 1, y, z))) return false;
+                }
+            }
+            return true;
+        }
+
+        private void fillRooms(List<String> pool, List<RoomSlot> slots, Map<RoomSlot, String> furnished,
+                               Random selection) {
+            var names = new ArrayList<>(pool);
+            Collections.shuffle(names, selection);
+            Collections.shuffle(slots, selection);
+            for (String name : names) {
+                var size = template("rooms/" + name).getSize();
+                for (var slot : slots) {
+                    if (!furnished.containsKey(slot) && fits(slot.room(), size.getX(), size.getZ())) {
+                        furnished.put(slot, name);
+                        break;
+                    }
+                }
             }
         }
 
@@ -208,8 +312,7 @@ final class SnowArchitecture {
             paste("rooms/" + name, origin.x(), floor, origin.z(), room.facing());
         }
 
-        private void furnishCropRoom(int floor, Room room) {
-            furnish(cropTemplate(layout.seed), floor, room);
+        private void furnishCropDevices(int floor, Room room) {
             var rear = room.facing().opposite();
             var across = tangent(room.facing());
             var center = room.center();
@@ -441,7 +544,7 @@ final class SnowArchitecture {
             paste(name, x, floor, z, Facing.NORTH);
         }
 
-        private void illuminate(Storey storey, Room windowRoom, Room warehouseRoom) {
+        private void illuminate(Storey storey, Map<RoomSlot, String> furnished) {
             int floor = storey.floor();
             int ceiling = floor + CEILING_OFFSET;
             var floorLights = new ArrayList<Point>();
@@ -464,7 +567,8 @@ final class SnowArchitecture {
                 }
             }
             for (var room : storey.rooms()) {
-                if (room.use() == Use.SMALL_LIBRARY || room == windowRoom || room == warehouseRoom) continue;
+                var name = furnished.get(new RoomSlot(floor, room));
+                if (name != null && !List.of("dining_hall", "pumpkin_room", "melon_room").contains(name)) continue;
                 for (var pair : room.ceilingPairs()) ceilingPair(ceiling, pair);
             }
         }
@@ -508,10 +612,14 @@ final class SnowArchitecture {
 
         private static int span(int remaining) { return Integer.highestOneBit(Math.min(16, remaining)); }
 
-        private void paste(String name, int x, int y, int z, Facing facing) {
-            var template = templates.computeIfAbsent(name, key -> level.getStructureManager()
+        private StructureTemplate template(String name) {
+            return templates.computeIfAbsent(name, key -> level.getStructureManager()
                     .get(Craftov.id("snow/facility/lab/" + key))
                     .orElseThrow(() -> new IllegalStateException("Missing laboratory piece " + key)));
+        }
+
+        private void paste(String name, int x, int y, int z, Facing facing) {
+            var template = template(name);
             var anchor = layout.labBlock(x, y, z);
             Rotation rotation = ArenaWorld.rotation(facing);
             var settings = new StructurePlaceSettings().setRotation(rotation).setIgnoreEntities(true).setKnownShape(true);

@@ -48,4 +48,4 @@ def build(piece):
     piece.block(11, 2, 8, "lantern")
     piece.block(16, 2, 8, "potted_azalea_bush")
 
-    return {"archive": ((1, 1, 1), (17, 1, 7)), "food": ((17, 1, 1),)}
+    return ((1, 1, 1), (17, 1, 7), (17, 1, 1))

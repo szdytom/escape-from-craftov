@@ -204,6 +204,7 @@ final class SnowArena {
     private final Map<Model, BlockPos> questPoints = new EnumMap<>(Model.class);
     private final HashSet<BlockPos> placedCrates = new HashSet<>();
     private final Map<Guard, Map<Duty, RaidConfig.Enemy>> guardProfiles = new EnumMap<>(Guard.class);
+    private Map<SnowArchitecture.RoomSlot, String> laboratoryRooms = Map.of();
     private SnowMetro.StairDefense stairs;
     private BlockPos alarmPanel;
     private List<BlockPos> alarmPanels = List.of();
@@ -228,7 +229,7 @@ final class SnowArena {
         var exits = new ArrayList<ArenaWorld.Exit>();
         var replacements = new ArrayList<List<Replacement>>();
         for (var quota : SWAP_QUOTAS) replacements.add(new ArrayList<>(quota.ammo() + quota.food()));
-        SnowArchitecture.laboratory(level, layout);
+        laboratoryRooms = SnowArchitecture.laboratory(level, layout);
         place(level, layout.deployment, placement);
         var spawns = catalog.spawns.stream().map(offset -> world(layout.deployment, offset)).toList();
         for (var module : layout.extractions) exits.add(extraction(level, module, placement));
@@ -328,6 +329,7 @@ final class SnowArena {
 
     BlockPos questPoint(Model model) { return questPoints.get(model); }
     BlockPos samplePoint() { return samplePoint; }
+    Map<SnowArchitecture.RoomSlot, String> laboratoryRooms() { return laboratoryRooms; }
     BlockPos metroConsole() { return questPoint(Model.RESEARCH_STATION); }
     Point lakesideMetroEntrance() { return layout.stations.getFirst().headhouse().door(); }
     BlockPos traderPosition() { return questPoint(Model.GRIT_SHELTER); }

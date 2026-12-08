@@ -17,7 +17,7 @@ def build(piece):
     entry_and_stage(piece, last)
     auditorium(piece, last)
     ceiling_lights(piece)
-    return {"archive": ((7, 2, 4),), "general": ((14, 4, 17),)}
+    return ((7, 2, 4), (14, 4, 17))
 
 
 def entry_and_stage(piece, last):

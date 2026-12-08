@@ -1,7 +1,7 @@
 """Windowless 1×2 laboratory with a baffled north entrance and a sculk assay alcove."""
 
 from frostfield_lab_materials import CEILING_Y, CLEAR, GRAY
-from frostfield_sentries import EAST, NORTH, SOUTH, WEST
+from frostfield_sentries import NORTH, SOUTH
 
 SIZE = (CLEAR, CEILING_Y + 1, 2 * CLEAR + 1)
 SENTRY_MOUNTS = ((4, CEILING_Y - 1, 7, SOUTH), (5, CEILING_Y - 1, 14, NORTH))
@@ -28,13 +28,7 @@ def build(piece):
     assay_alcove(piece)
     lighting(piece)
 
-    for kind, x, z, facing in (("tactical", 1, 9, EAST), ("material", 7, 14, WEST)):
-        piece.block(x, 1, z, f"searchable_crates:{kind}_crate", {
-            "id": (8, "searchable_crates:loot_crate"),
-            "LootTable": (8, f"craftov:snow/research_{kind}"),
-        }, facing=facing)
-
-    return {"archive": ((2, 1, 16),)}
+    return ((2, 1, 16), (1, 1, 9), (7, 1, 14))
 
 
 def lining(piece):

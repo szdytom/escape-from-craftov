@@ -27,7 +27,7 @@ def build(piece):
     window_benches(piece)
     room_lighting(piece)
 
-    return {"archive": ((7, 1, 0),), "material": ((16, 1, 8),)}
+    return ((7, 1, 0), (16, 1, 8))
 
 
 def track(piece):

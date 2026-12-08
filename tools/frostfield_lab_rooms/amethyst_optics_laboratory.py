@@ -57,7 +57,7 @@ def build(piece):
     sample_wall(piece)
     instrument_wall(piece, width - 1)
     room_lighting(piece)
-    return {"archive": ((16, 1, 1),), "material": ((2, 1, 2),)}
+    return ((16, 1, 1), (2, 1, 2))
 
 
 def entry_screen(piece, center):

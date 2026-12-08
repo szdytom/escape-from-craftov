@@ -59,7 +59,7 @@ def build_gourd_room(piece, fruit, stripe):
     piece.block(17, 2, 0, "flower_pot")
     piece.block(18, 1, 0, "barrel", facing="south")
 
-    return {"food": ((1, 1, 1),), "material": ((17, 1, 1),)}
+    return ((1, 1, 1), (17, 1, 1))
 
 
 def build_crop_wall_devices(world, structure):

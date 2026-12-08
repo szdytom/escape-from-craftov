@@ -32,4 +32,4 @@ def build(piece):
     piece.block(6, 2, 8, "lantern")
     library_chandelier(piece)
 
-    return {"food": ((0, 1, 1),), "archive": ((8, 1, 1),)}
+    return ((0, 1, 1), (8, 1, 1))

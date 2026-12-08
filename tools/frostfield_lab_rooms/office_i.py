@@ -42,4 +42,4 @@ def build(piece):
         piece.box(x, y + 1, z, x, CEILING_Y - 1, z, "chain", axis="y")
         piece.block(x, y, z, "sea_lantern")
 
-    return {"archive": ((8, 1, 6),), "general": ((0, 1, 2),)}
+    return ((8, 1, 6), (0, 1, 2))

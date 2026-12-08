@@ -16,14 +16,6 @@ from bpy_extras.object_utils import world_to_camera_view
 from mathutils import Matrix, Vector
 
 
-CRATE_BLOCKS = {
-    "ammo": "ammo_crate",
-    "archive": "archive_crate",
-    "food": "food_crate",
-    "general": "loot_crate",
-    "material": "material_crate",
-    "tactical": "tactical_crate",
-}
 DIRECTIONS = {"north": (0, -1), "east": (1, 0), "south": (0, 1), "west": (-1, 0)}
 FACE_OFFSETS = {direction: (dx, 0, dz) for direction, (dx, dz) in DIRECTIONS.items()}
 FACE_OFFSETS.update(up=(0, 1, 0), down=(0, -1, 0))
@@ -352,26 +344,16 @@ def add_geometry(scene, assets, placed, paintings, view, elevation):
     return [point for vertices, _, _ in batches.values() for point in vertices]
 
 
-def marker_models(room, placed, loot, mounts, size):
-    width, _, depth = size
+def candidate_markers(room, placed, crate_candidates, mounts):
     markers = []
 
     def empty(pos):
         return placed.get(pos, {}).get("Name", "minecraft:air") == "minecraft:air"
 
-    for kind, points in loot.items():
-        for x, y, z in points:
-            pos = (x, y, z)
-            if not empty(pos):
-                raise ValueError(f"{room} has a blocked {kind} candidate at {pos}")
-            edges = [(x, "east"), (width - 1 - x, "west"), (z, "south"), (depth - 1 - z, "north")]
-            facing = min(edges, key=lambda edge: edge[0])[1]
-            if kind in CRATE_BLOCKS:
-                placed[pos] = {
-                    "Name": f"searchable_crates:{CRATE_BLOCKS[kind]}",
-                    "Properties": {"facing": facing},
-                }
-            markers.append({"kind": kind, "point": (x + 0.5, z + 0.5, y + 0.62)})
+    for x, y, z in crate_candidates:
+        if not empty((x, y, z)):
+            raise ValueError(f"{room} has a blocked crate candidate at {(x, y, z)}")
+        markers.append({"kind": "crate_candidate", "point": (x + 0.5, z + 0.5, y + 0.5)})
     for index, mount in enumerate(mounts, start=1):
         x, y, z = mount["pos"]
         if not empty((x, y, z)):
@@ -391,15 +373,12 @@ def marker_models(room, placed, loot, mounts, size):
 
 
 def placed_block_markers(placed):
-    kinds = {f"searchable_crates:{block}": kind for kind, block in CRATE_BLOCKS.items()}
-    kinds["searchable_crates:loot_barrel"] = "barrel"
-    kinds["minecraft:conduit"] = "conduit"
+    kinds = {"searchable_crates:loot_barrel": "barrel", "minecraft:conduit": "conduit"}
     heights = {"barrel": 0.85, "conduit": 0.77}
     markers = []
     for (x, y, z), state in placed.items():
         if kind := kinds.get(state["Name"]):
-            height = heights.get(kind, 0.62)
-            markers.append({"kind": kind, "point": (x + 0.5, z + 0.5, y + height)})
+            markers.append({"kind": kind, "point": (x + 0.5, z + 0.5, y + heights[kind])})
     return markers
 
 
@@ -526,8 +505,10 @@ def main():
         structure = read_structure(pack.read(f"data/craftov/structure/snow/facility/lab/rooms/{room}.nbt"))
         paintings_path = "data/craftov/craftov/snow_lab_paintings.json"
         paintings = json.loads(pack.read(paintings_path)).get(room, []) if paintings_path in pack.namelist() else []
-        loot = json.loads(pack.read("data/craftov/craftov/snow_lab_loot.json")).get(room, {}) if mode == "marked" else {}
-        mounts = json.loads(pack.read("data/craftov/craftov/snow_sentry_mounts.json")).get(room, []) if mode == "marked" else []
+        crate_candidates, mounts = [], []
+        if mode == "marked":
+            crate_candidates = json.loads(pack.read("data/craftov/craftov/snow_lab_crate_candidates.json")).get(room, [])
+            mounts = json.loads(pack.read("data/craftov/craftov/snow_sentry_mounts.json")).get(room, [])
         facade = read_structure(pack.read(f"data/craftov/structure/snow/facility/lab/{rear_facade}.nbt")) if rear_facade else None
         size = structure["size"]
         placed = structure_blocks(structure)
@@ -540,7 +521,7 @@ def main():
             if z == facade["size"][2] - 1 and y < height:
                 placed[width - 1 - x, y, depth] = state
     markers = placed_block_markers(placed) if mode == "marked" else []
-    markers.extend(marker_models(room, placed, loot, mounts, size))
+    markers.extend(candidate_markers(room, placed, crate_candidates, mounts))
     if cut_ceiling == "1":
         placed = {pos: state for pos, state in placed.items() if pos[1] < size[1] - 1}
 

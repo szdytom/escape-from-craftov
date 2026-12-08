@@ -58,11 +58,8 @@ def build(piece, dressing="assay"):
         piece.block(x, 3, 3, sensor, facing=facing)
         piece.block(x, 3, 6, control, facing=facing, **properties)
 
-    return {
-        "material": ((1, 1, 0), (17, 1, 0), (0, 1, 7), (16, 1, 8)),
-        "general": ((13, 1, 0), (18, 1, 7), (2, 1, 8)),
-        "archive": ((5, 1, 0),),
-    }
+    return ((1, 1, 0), (17, 1, 0), (0, 1, 7), (16, 1, 8),
+            (13, 1, 0), (18, 1, 7), (2, 1, 8), (5, 1, 0))
 
 
 DRESSINGS = {

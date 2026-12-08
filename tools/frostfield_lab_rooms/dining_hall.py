@@ -104,8 +104,7 @@ def build(piece):
     for z in (5, 13):
         dining_chandelier(piece, z)
 
-    return {"food": ((1, 1, 18),), "general": ((17, 1, 18),),
-            "material": ((17, 1, 12),), "tactical": ((2, 1, 12),)}
+    return ((1, 1, 18), (17, 1, 18), (17, 1, 12), (2, 1, 12))
 
 
 def dining_chandelier(piece, z):

@@ -92,16 +92,12 @@ def build(piece, decor="catalog"):
         piece.block(x, CEILING_Y - 1, z, "chain", axis="y")
         piece.block(x, CEILING_Y - 2, z, COPPER_LIGHT, lit="true", powered="false")
 
-    # Dress the same shelves in each variant so the crates and firing lanes stay clear.
+    # Dress the same shelves in each variant so the candidate positions and firing lanes stay clear.
     for (x, y, z), block, properties in DRESSINGS[decor]:
         piece.block(x, y, z, block, **properties)
 
-    return {
-        "general": ((2, 1, 0), (18, 1, 6)),
-        "material": ((16, 1, 0), (0, 1, 6)),
-        "ammo": ((0, 1, 2), (11, 1, 0)),
-        "tactical": ((18, 1, 2), (7, 1, 0)),
-    }
+    return ((2, 1, 0), (18, 1, 6), (16, 1, 0), (0, 1, 6),
+            (0, 1, 2), (11, 1, 0), (18, 1, 2), (7, 1, 0))
 
 
 DRESSINGS = {

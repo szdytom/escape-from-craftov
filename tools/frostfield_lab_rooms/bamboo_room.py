@@ -35,4 +35,4 @@ def build(piece):
         piece.block(x, y, z, "lantern", hanging="true")
         piece.box(x, y + 1, z, x, CEILING_Y - 1, z, "chain", axis="y")
 
-    return {"general": ((0, 1, 1),), "material": ((8, 1, 1),)}
+    return ((0, 1, 1), (8, 1, 1))

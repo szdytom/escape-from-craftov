@@ -52,4 +52,4 @@ def build_crop_room(piece, crop, stripe):
     piece.block(14, 2, 0, "flower_pot")
     piece.block(15, 2, 0, "lantern", hanging="false")
 
-    return {"food": ((0, 1, 1),), "material": ((18, 1, 1),)}
+    return ((0, 1, 1), (18, 1, 1))

@@ -52,6 +52,10 @@
 
 房型各自定义在 `tools/frostfield_lab_rooms/<id>.py`，例如 [地下餐厅](../tools/frostfield_lab_rooms/dining_hall.py)。构建会自动收录其中的房型模块。候选箱位、哨戒挂点和挂画都用房间局部坐标，随模板旋转。独立设计、预览和入池流程见 [中心实验室房型技能](../.agents/skills/craftov-lab-rooms/SKILL.md)。
 
+实局按种子从房型池选取模板。空房间按尺寸、门向和实际外窗匹配，1F 与 2F 共用房型池，B1 使用地下房型池。开发预览验证会列出当局房型、楼层和位置。
+
+非木桶战利品箱的候选点按房型写入 `snow_lab_crate_candidates.json`，是否放箱和选择箱型由未来的全局战利品生成算法决定。可搜索木桶继续随房型 NBT 放置。
+
 用 [房间渲染脚本](../tools/render_lab_room.py) 从实际生成的 NBT 和同版本客户端资源输出透明 PNG。需要 Blender、Pillow，以及可由 Fontconfig 找到的中文字体。也可用 `--font` 指定字体文件。将 `small_library` 换成对应模板名即可预览其他房型。用 `--view` 选择观察方位，例如 `--view ne` 从东北侧看。加 `--no-markers` 可输出纯结构图。
 
 预览靠窗的 `window_library` 时，可用 `--rear-facade ground_glass_9 --elevation 64` 展示后侧外墙模块的内表面，并从书架上方看清窗边桌椅。

@@ -16,8 +16,8 @@ DRESSINGS = {
 }
 
 
-def container(piece, x, y, z, block, facing, loot_table):
-    piece.block(x, y, z, f"searchable_crates:{block}", {
+def loot_barrel(piece, x, y, z, facing, loot_table):
+    piece.block(x, y, z, "searchable_crates:loot_barrel", {
         "id": (8, "searchable_crates:loot_crate"),
         "LootTable": (8, f"craftov:snow/{loot_table}"),
     }, facing=facing)
@@ -38,11 +38,8 @@ def build(piece, dressing="assay"):
         piece.box(x, 1, 4, x, 2, 4, "stripped_spruce_wood")
         piece.box(x, 3, 3, x, 3, 5, "dark_oak_slab", type="bottom")
         for z in (3, 5):
-            container(piece, x, 1, z, "loot_barrel", facing, "research_material")
-            container(piece, x, 2, z, "loot_barrel", facing, "research_general")
-
-    container(piece, 3, 1, 8, "archive_crate", NORTH, "archive_crate")
-    container(piece, 5, 1, 8, "material_crate", NORTH, "research_material")
+            loot_barrel(piece, x, 1, z, facing, "research_material")
+            loot_barrel(piece, x, 2, z, facing, "research_general")
 
     # Wall-mounted sample columns and control panels share the same footprints in every palette.
     for (x, z, facing), (glass, instrument) in zip(
@@ -61,7 +58,7 @@ def build(piece, dressing="assay"):
         piece.box(x, y + 1, z, x, CEILING_Y - 1, z, "chain", axis="y")
         piece.block(x, y, z, "sea_lantern")
 
-    return {"general": ((0, 1, 7),), "material": ((8, 1, 2),)}
+    return ((0, 1, 7), (8, 1, 2), (3, 1, 8), (5, 1, 8))
 
 
 ALTERNATE_PALETTES = (partial(build, dressing="filtration"), partial(build, dressing="calibration"))

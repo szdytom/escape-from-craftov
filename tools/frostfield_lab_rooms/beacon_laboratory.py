@@ -26,7 +26,7 @@ def build(piece):
     cooling_manifold(piece)
     room_lighting(piece)
 
-    return {"archive": ((0, 1, 13),), "material": ((18, 1, 15),)}
+    return ((0, 1, 13), (18, 1, 15))
 
 
 def room_lighting(piece):

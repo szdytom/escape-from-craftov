@@ -5,7 +5,7 @@ from functools import partial
 from frostfield_lab_materials import BASE, CEILING_Y, CLEAR, GRAY
 from frostfield_sentries import EAST, NORTH, WEST
 
-from .warehouse_i import container
+from .warehouse_i import loot_barrel
 
 SIZE = (CLEAR, CEILING_Y + 1, CLEAR)
 SENTRY_MOUNTS = ((4, CEILING_Y - 1, 7, NORTH),)
@@ -33,11 +33,8 @@ def build(piece, dressing="receiving"):
         piece.box(left + 2, 1, z, left + 2, 2, z, "stripped_spruce_wood")
         piece.box(left + 1, 3, z, left + 3, 3, z, "spruce_slab", type="bottom")
         for x in (left + 1, left + 3):
-            container(piece, x, 1, z, "loot_barrel", NORTH, "research_general")
-            container(piece, x, 2, z, "loot_barrel", NORTH, "research_material")
-
-    container(piece, 1, 1, 8, "archive_crate", NORTH, "archive_crate")
-    container(piece, 8, 1, 4, "material_crate", WEST, "research_material")
+            loot_barrel(piece, x, 1, z, NORTH, "research_general")
+            loot_barrel(piece, x, 2, z, NORTH, "research_material")
 
     # The receiving panel and sample chamber sit against separate solid interior walls.
     glass, scanner, receiver = DRESSINGS[dressing]
@@ -57,7 +54,7 @@ def build(piece, dressing="receiving"):
         piece.box(x, y + 1, z, x, CEILING_Y - 1, z, "chain", axis="y")
         piece.block(x, y, z, "sea_lantern")
 
-    return {"general": ((0, 1, 1),), "material": ((6, 1, 8),)}
+    return ((0, 1, 1), (6, 1, 8), (1, 1, 8), (8, 1, 4))
 
 
 ALTERNATE_PALETTES = (partial(build, dressing="screening"), partial(build, dressing="sorting"))

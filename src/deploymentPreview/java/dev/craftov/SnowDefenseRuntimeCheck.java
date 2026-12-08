@@ -1,9 +1,11 @@
 package dev.craftov;
 
 import dev.searchablecrates.SearchableCrates;
+import java.io.IOException;
 import java.util.ArrayDeque;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
@@ -16,10 +18,12 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CopperBulbBlock;
+import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.state.properties.Half;
 import net.minecraft.world.level.block.state.properties.SlabType;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -34,7 +38,7 @@ final class SnowDefenseRuntimeCheck {
             verifyRoster(encounters, layout, squad);
         }
         verifyStairs(level, snow, layout);
-        verifyLaboratory(level, layout);
+        verifyLaboratory(level, layout, snow.laboratoryRooms());
         var commander = site.encounters().stream().filter(encounter -> encounter.duty() == RaidEncounters.Duty.SNOW_COMMANDER)
                 .findFirst().orElseThrow();
         var boss = commander.create(level);
@@ -56,7 +60,7 @@ final class SnowDefenseRuntimeCheck {
         Craftov.LOG.info("Validated Frostfield seed {}: 320/390/450/500 guards, stair fire lanes, commander retreat and both reserves", layout.seed);
     }
 
-    private static void verifyLaboratory(ServerLevel level, SnowLayout layout) {
+    private static void verifyLaboratory(ServerLevel level, SnowLayout layout, Map<SnowArchitecture.RoomSlot, String> rooms) {
         for (var storey : layout.laboratory.storeys()) {
             for (var room : storey.rooms()) {
                 var door = room.door();
@@ -76,9 +80,7 @@ final class SnowDefenseRuntimeCheck {
         }
         var routeProbe = EntityType.VILLAGER.create(level);
         require(routeProbe != null, "Could not create laboratory path probe");
-        verifyWindowLibrary(level, layout, routeProbe);
-        verifyWindowCropRoom(level, layout, routeProbe);
-        verifyWarehouse(level, layout, routeProbe);
+        verifyFurnishedRooms(level, layout, rooms, routeProbe);
         verifyDiningHall(level, layout, routeProbe);
         for (int z : new int[]{54, SnowLaboratory.DEPTH - 55}) {
             var basement = layout.labBlock(13, SnowLaboratory.BASEMENT + 1, z);
@@ -109,9 +111,51 @@ final class SnowDefenseRuntimeCheck {
         Craftov.LOG.info("Validated laboratory doors, courtyard and exterior entrances, spirals, bridge, roof paths and finishes");
     }
 
-    private static void verifyWindowLibrary(ServerLevel level, SnowLayout layout, net.minecraft.world.entity.Mob routeProbe) {
-        var slot = SnowArchitecture.windowLibrary(level, layout);
-        if (slot == null) return;
+    private static void verifyFurnishedRooms(ServerLevel level, SnowLayout layout,
+                                             Map<SnowArchitecture.RoomSlot, String> rooms,
+                                             net.minecraft.world.entity.Mob routeProbe) {
+        try {
+            var candidates = RaidConfig.read(level.getServer(), "snow_lab_crate_candidates");
+            var mounts = RaidConfig.read(level.getServer(), "snow_sentry_mounts");
+            for (var entry : rooms.entrySet()) {
+                var slot = entry.getKey();
+                var name = entry.getValue();
+                var room = slot.room();
+                var door = room.door();
+                var inside = door.step(room.facing().opposite(), 1);
+                requireRoute(routeProbe, layout.labBlock(door.x(), slot.floor() + 1, door.z()),
+                        layout.labBlock(inside.x(), slot.floor() + 1, inside.z()));
+                var corner = SnowArchitecture.roomOrigin(room);
+                var origin = layout.labBlock(corner.x(), slot.floor(), corner.z());
+                var rotation = ArenaWorld.rotation(room.facing());
+                var structure = Craftov.id("snow/facility/lab/rooms/" + name);
+                var size = level.getStructureManager().get(structure).orElseThrow().getSize();
+                for (var offset : SnowArena.Catalog.points(candidates, name)) {
+                    var pos = origin.offset(StructureTemplate.transform(offset, Mirror.NONE, rotation, BlockPos.ZERO));
+                    require(level.isEmptyBlock(pos) && level.isEmptyBlock(pos.above()),
+                            "Blocked crate candidate in " + name + " at " + pos + " for " + slot);
+                }
+                for (var mount : RaidConfig.sentryMounts(mounts.getAsJsonArray(name), size, structure)) {
+                    var pos = origin.offset(StructureTemplate.transform(mount.offset(), Mirror.NONE, rotation, BlockPos.ZERO));
+                    require(RaidSentries.canMount(level, pos, Direction.UP) && level.isEmptyBlock(pos.below()),
+                            "Blocked or unsupported sentry candidate in " + name + " at " + pos);
+                }
+                switch (name) {
+                    case "window_library" -> verifyWindowLibrary(level, layout, routeProbe, slot);
+                    case "melon_room", "pumpkin_room" -> verifyWindowCropRoom(level, layout, routeProbe, slot, name);
+                    case "warehouse_i" -> verifyWarehouse(level, layout, routeProbe, slot);
+                    default -> {}
+                }
+                Craftov.LOG.info("Validated room {} on floor {} at {}, facing {}", name, slot.floor(),
+                        room.bounds(), room.facing());
+            }
+        } catch (IOException error) {
+            throw new IllegalStateException("Could not verify Frostfield room markers", error);
+        }
+    }
+
+    private static void verifyWindowLibrary(ServerLevel level, SnowLayout layout, net.minecraft.world.entity.Mob routeProbe,
+                                            SnowArchitecture.RoomSlot slot) {
         var room = slot.room();
         int floor = slot.floor();
         var rear = room.facing().opposite();
@@ -147,9 +191,8 @@ final class SnowDefenseRuntimeCheck {
         }
     }
 
-    private static void verifyWindowCropRoom(ServerLevel level, SnowLayout layout, net.minecraft.world.entity.Mob routeProbe) {
-        var slot = SnowArchitecture.windowCropRoom(level, layout);
-        if (slot == null) return;
+    private static void verifyWindowCropRoom(ServerLevel level, SnowLayout layout, net.minecraft.world.entity.Mob routeProbe,
+                                             SnowArchitecture.RoomSlot slot, String template) {
         var room = slot.room();
         var center = room.center();
         var rear = room.facing().opposite();
@@ -158,7 +201,6 @@ final class SnowDefenseRuntimeCheck {
         var entrance = layout.labBlock(room.door().x(), y, room.door().z());
         var aisle = center.step(rear, 3);
         requireRoute(routeProbe, entrance, layout.labBlock(aisle.x(), y, aisle.z()));
-        var template = SnowArchitecture.cropTemplate(layout.seed);
         var fruit = template.equals("pumpkin_room") ? Blocks.PUMPKIN : Blocks.MELON;
         var stem = fruit == Blocks.PUMPKIN ? Blocks.ATTACHED_PUMPKIN_STEM : Blocks.ATTACHED_MELON_STEM;
         for (int side : new int[]{-1, 1}) {
@@ -188,9 +230,8 @@ final class SnowDefenseRuntimeCheck {
         verifyRoomLight(level, layout, slot, "Crop room");
     }
 
-    private static void verifyWarehouse(ServerLevel level, SnowLayout layout, net.minecraft.world.entity.Mob routeProbe) {
-        var slot = SnowArchitecture.warehouse(level, layout, SnowArchitecture.windowLibrary(level, layout));
-        if (slot == null) return;
+    private static void verifyWarehouse(ServerLevel level, SnowLayout layout, net.minecraft.world.entity.Mob routeProbe,
+                                        SnowArchitecture.RoomSlot slot) {
         var room = slot.room();
         int floor = slot.floor();
         var storey = layout.laboratory.storeys().stream().filter(candidate -> candidate.floor() == floor)
