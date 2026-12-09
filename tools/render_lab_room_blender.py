@@ -22,6 +22,7 @@ FACE_OFFSETS.update(up=(0, 1, 0), down=(0, -1, 0))
 DEFAULT_STATES = {"axis": "y", "facing": "north", "half": "bottom", "shape": "straight", "type": "bottom"}
 BLOCK_CENTER = Vector((8, 8, 8))
 WATER_TEXTURE = "minecraft:block/water_still"
+LAVA_TEXTURE = "minecraft:block/lava_still"
 
 
 def read_structure(data):
@@ -138,8 +139,8 @@ class Assets:
             links.new(tint.outputs[0], shader.inputs["Base Color"])
             shader.inputs["Alpha"].default_value = 0.22
             links.remove(shader.inputs["Alpha"].links[0])
-        if texture.endswith(("/lantern", "/sea_lantern", "/campfire_fire", "copper_bulb_lit",
-                             "/conduit/closed_eye", "/conduit/open_eye")):
+        if texture == LAVA_TEXTURE or texture.endswith(("/lantern", "/sea_lantern", "/campfire_fire",
+                                                        "copper_bulb_lit", "/conduit/closed_eye", "/conduit/open_eye")):
             links.new(image.outputs["Color"], shader.inputs["Emission Color"])
             shader.inputs["Emission Strength"].default_value = 0.22
         return material
@@ -213,32 +214,32 @@ def face_uv(rect, width=16, height=16):
             (right / width, 1 - bottom / height), (u / width, 1 - bottom / height)]
 
 
-def water_height(position, placed):
+def fluid_height(position, placed, contains_fluid):
     state = placed.get(position, {})
-    if not has_water(state):
+    if not contains_fluid(state):
         return -1.0 if state else 0.0
-    if has_water(placed.get(offset(position, (0, 1, 0)), {})):
+    if contains_fluid(placed.get(offset(position, (0, 1, 0)), {})):
         return 1.0
     level = int(state.get("Properties", {}).get("level", "0"))
     return (8 - level if level < 8 else 8) / 9
 
 
-def water_faces(position, placed):
-    center = water_height(position, placed)
+def fluid_faces(position, placed, contains_fluid, texture):
+    center = fluid_height(position, placed, contains_fluid)
     corners = {}
     for dx, dz in product((-1, 1), repeat=2):
-        sides = (water_height(offset(position, (dx, 0, 0)), placed),
-                 water_height(offset(position, (0, 0, dz)), placed))
+        sides = (fluid_height(offset(position, (dx, 0, 0)), placed, contains_fluid),
+                 fluid_height(offset(position, (0, 0, dz)), placed, contains_fluid))
         heights = [center, *sides]
         if max(sides) > 0:
-            heights.append(water_height(offset(position, (dx, 0, dz)), placed))
+            heights.append(fluid_height(offset(position, (dx, 0, dz)), placed, contains_fluid))
         weights = [10 if height >= 0.8 else int(height >= 0) for height in heights]
         corners[dx, dz] = 1.0 if 1.0 in heights else sum(
             height * weight for height, weight in zip(heights, weights)) / sum(weights)
 
     x, y, z = position
     for direction, displacement in FACE_OFFSETS.items():
-        if not has_water(placed.get(offset(position, displacement), {})):
+        if not contains_fluid(placed.get(offset(position, displacement), {})):
             quad, _ = face_geometry(direction, (0.03,) * 3, (15.97,) * 3)
             points = []
             for u, v, w in quad:
@@ -246,7 +247,7 @@ def water_faces(position, placed):
                     corner = (1 if u > 8 else -1, 1 if w > 8 else -1)
                     v = 15.97 * corners[corner]
                 points.append((x + u / 16, z + w / 16, y + v / 16))
-            yield WATER_TEXTURE, points, face_uv((0, 0, 16, 16))
+            yield texture, points, face_uv((0, 0, 16, 16))
 
 
 def skeleton_skull_faces(position, properties):
@@ -330,7 +331,10 @@ def faces(assets, position, state, placed, view, elevation):
     name = state["Name"]
     state_properties = state.get("Properties", {})
     if name == "minecraft:water":
-        yield from water_faces(position, placed)
+        yield from fluid_faces(position, placed, has_water, WATER_TEXTURE)
+        return
+    if name == "minecraft:lava":
+        yield from fluid_faces(position, placed, lambda neighbor: neighbor.get("Name") == name, LAVA_TEXTURE)
         return
     if name == "minecraft:conduit":
         yield from conduit_faces(position, placed, view, elevation)

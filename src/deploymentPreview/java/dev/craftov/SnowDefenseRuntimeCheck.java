@@ -161,6 +161,9 @@ final class SnowDefenseRuntimeCheck {
                     case "logistics_transport_laboratory" -> verifyRoomLight(level, layout, slot, "Logistics lab", 8);
                     case "evil_altar" -> verifyRoomLight(level, layout, slot, "Evil Altar", 5);
                     case "swamp_ecology_chamber" -> verifyRoomLight(level, layout, slot, "Swamp Ecology Chamber", 8);
+                    case "ice_spikes_ecology_chamber", "mushroom_fields_ecology_chamber", "desert_ruin_ecology_chamber",
+                            "dripstone_ecology_chamber", "basalt_delta_ecology_chamber" ->
+                            verifyRoomLight(level, layout, slot, name, 8);
                     case "office_iv" -> verifyOfficeIV(level, layout, routeProbe, slot);
                     case "ancient_plant_room_corner" -> {
                         var paintings = SnowArena.laboratoryPaintings(level, layout, Map.of(slot, name));

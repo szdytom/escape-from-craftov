@@ -32,11 +32,13 @@ final class SnowArchitecture {
             "herobrine_laboratory", "rail_duplication_laboratory", "spawner_observation_room");
     private static final List<String> INTERIOR_ROOMS = List.of("office_ii", "office_iv", "warehouse_ii", "tiered_classroom",
             "evil_altar", "frozen_nether_laboratory", "geology_laboratory",
-            "large_warehouse_i", "large_warehouse_ii", "nether_reactor_altar");
+            "large_warehouse_i", "large_warehouse_ii", "nether_reactor_altar",
+            "dripstone_ecology_chamber", "basalt_delta_ecology_chamber");
     private static final List<String> WINDOW_ROOMS = List.of("office_i", "bamboo_room", "wide_window_library",
             "wheat_room", "carrot_room", "potato_room", "amethyst_optics_laboratory", "brewing_lab",
             "railway_laboratory", "weapon_showroom", "conference_room_i", "ancient_plant_room",
-            "lush_cave_ecology_chamber", "swamp_ecology_chamber", "observation_station", "office_iii");
+            "lush_cave_ecology_chamber", "swamp_ecology_chamber", "observation_station", "office_iii",
+            "ice_spikes_ecology_chamber", "mushroom_fields_ecology_chamber", "desert_ruin_ecology_chamber");
     private static final List<String> INTERIOR_OR_WINDOW_ROOMS = List.of("nether_portal_laboratory", "redstone_dice",
             "redstone_laboratory_i", "redstone_laboratory_ii", "redstone_laboratory_iii",
             "logistics_transport_laboratory");
