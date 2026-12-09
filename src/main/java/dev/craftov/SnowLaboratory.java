@@ -33,7 +33,7 @@ final class SnowLaboratory {
     private static final Rect SPIRAL = new Rect(16, 50, 25, 59);
     private static final List<Rect> GROUND = List.of(NORTH, mirror(NORTH), EAST, WEST, mirror(WEST));
 
-    enum Use { EMPTY, SAMPLE, COMMAND, SPIRAL, MAIN, UPPER, SMALL_LIBRARY, DINING_HALL }
+    enum Use { EMPTY, CORNER, SAMPLE, COMMAND, SPIRAL, MAIN, UPPER, SMALL_LIBRARY, DINING_HALL }
 
     record Room(Rect bounds, Facing facing, Point door, Use use) {
         boolean square(int cells) {
@@ -150,7 +150,7 @@ final class SnowLaboratory {
         var rooms = new ArrayList<Room>();
         strip(rooms, random, 0, 0, 10, 1, Facing.SOUTH, true);
         var corner = new Rect(100, 0, WIDTH, 19);
-        pair(rooms, new Room(corner, Facing.WEST, new Point(99, 12), Use.EMPTY));
+        pair(rooms, new Room(corner, Facing.WEST, new Point(99, 12), Use.CORNER));
         strip(rooms, random, 100, 20, 1, 4, Facing.WEST, true);
         if (floor == UPPER) {
             rooms.add(room(new Rect(100, 60, WIDTH, 69), Facing.WEST, Use.EMPTY));

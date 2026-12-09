@@ -13,19 +13,19 @@ PAINTINGS = (
 )
 
 
-def build(piece):
+def build(piece, *, corner=False):
     piece.box(0, 0, 0, 18, 0, 8, "light_gray_concrete")
     piece.box(8, 0, 0, 10, 0, 7, GRAY)
     piece.box(0, 0, 8, 18, 0, 8, GRAY)
 
-    for left, stripe, copper in (
-        (2, "orange_terracotta", "waxed_chiseled_copper"),
-        (12, "cyan_terracotta", "waxed_weathered_chiseled_copper"),
+    for left, stripe, copper, cabinet_left, cabinet_right in (
+        (2, "orange_terracotta", "waxed_chiseled_copper", 3, 4 if corner else 5),
+        (12, "cyan_terracotta", "waxed_weathered_chiseled_copper", 14 if corner else 13, 15),
     ):
         right = left + 4
         # Two solid courses give cover while leaving both ends of each cabinet open.
-        piece.box(left + 1, 1, 2, right - 1, 1, 2, BASE)
-        piece.box(left + 1, 2, 2, right - 1, 2, 2, copper)
+        piece.box(cabinet_left, 1, 2, cabinet_right, 1, 2, BASE)
+        piece.box(cabinet_left, 2, 2, cabinet_right, 2, 2, copper)
         piece.block(left + 2, 2, 2, QUARTZ)
 
         # The recessed colors identify the beds from the dry service and window aisles.
@@ -48,7 +48,7 @@ def build(piece):
         if age >= 3:
             piece.block(x, 3, z, "pitcher_crop", age=str(age), half="upper")
 
-    instruments(piece)
+    instruments(piece, 15 if corner else 13)
 
     # Lower the fixtures to reach the floor and the upper walls from the same light source.
     for x, z in (
@@ -62,10 +62,10 @@ def build(piece):
     return ((4, 1, 7), (14, 1, 7))
 
 
-def instruments(piece):
+def instruments(piece, repeater_x):
     piece.block(3, 3, 2, "stone_button", face="floor", facing=SOUTH)
     piece.block(4, 3, 2, "comparator", facing=SOUTH)
-    piece.block(13, 3, 2, "repeater", facing=SOUTH)
+    piece.block(repeater_x, 3, 2, "repeater", facing=SOUTH)
     piece.block(14, 3, 2, "lever", face="floor", facing=SOUTH)
 
     # Stagger the equipment along the bed edges so the main aisle and both outer aisles stay open.

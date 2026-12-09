@@ -13,6 +13,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.decoration.Painting;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.LightLayer;
@@ -117,6 +118,7 @@ final class SnowDefenseRuntimeCheck {
         try {
             var candidates = RaidConfig.read(level.getServer(), "snow_lab_crate_candidates");
             var mounts = RaidConfig.read(level.getServer(), "snow_sentry_mounts");
+            var cornerNames = new HashSet<String>();
             for (var entry : rooms.entrySet()) {
                 var slot = entry.getKey();
                 var name = entry.getValue();
@@ -130,15 +132,26 @@ final class SnowDefenseRuntimeCheck {
                 var rotation = ArenaWorld.rotation(room.facing());
                 var structure = Craftov.id("snow/facility/lab/rooms/" + name);
                 var size = level.getStructureManager().get(structure).orElseThrow().getSize();
+                boolean cornerRoom = room.use() == SnowLaboratory.Use.CORNER;
+                if (cornerRoom) {
+                    require(cornerNames.add(name), "Repeated laboratory corner variant " + name);
+                    require(size.getX() == 19 && size.getZ() == 9, "Incorrect corner template size for " + name);
+                    verifyCornerApproach(level, layout, slot, routeProbe);
+                }
                 for (var offset : SnowArena.Catalog.points(candidates, name)) {
                     var pos = origin.offset(StructureTemplate.transform(offset, Mirror.NONE, rotation, BlockPos.ZERO));
                     require(level.isEmptyBlock(pos) && level.isEmptyBlock(pos.above()),
                             "Blocked crate candidate in " + name + " at " + pos + " for " + slot);
+                    if (cornerRoom) {
+                        require(RaidEncounters.isWalkable(level, pos), "Unsupported corner crate candidate at " + pos);
+                        requireRoute(routeProbe, layout.labBlock(door.x(), slot.floor() + 1, door.z()), pos);
+                    }
                 }
                 for (var mount : RaidConfig.sentryMounts(mounts.getAsJsonArray(name), size, structure)) {
                     var pos = origin.offset(StructureTemplate.transform(mount.offset(), Mirror.NONE, rotation, BlockPos.ZERO));
                     require(RaidSentries.canMount(level, pos, Direction.UP) && level.isEmptyBlock(pos.below()),
                             "Blocked or unsupported sentry candidate in " + name + " at " + pos);
+                    if (cornerRoom) verifyCornerSentryView(level, layout, slot, pos, rotation.rotate(mount.facing()));
                 }
                 switch (name) {
                     case "window_library" -> verifyWindowLibrary(level, layout, routeProbe, slot);
@@ -147,14 +160,55 @@ final class SnowDefenseRuntimeCheck {
                     case "conference_room_i" -> verifyRoomLight(level, layout, slot, "Conference Room I", 8);
                     case "evil_altar" -> verifyRoomLight(level, layout, slot, "Evil Altar", 5);
                     case "office_iv" -> verifyOfficeIV(level, layout, routeProbe, slot);
+                    case "ancient_plant_room_corner" -> {
+                        var paintings = SnowArena.laboratoryPaintings(level, layout, Map.of(slot, name));
+                        require(paintings.size() == 4 && paintings.stream().allMatch(Painting::survives),
+                                "Corner cultivation artwork must fit the front wall");
+                    }
                     default -> {}
                 }
                 Craftov.LOG.info("Validated room {} on floor {} at {}, facing {}", name, slot.floor(),
                         room.bounds(), room.facing());
             }
+            require(cornerNames.size() == 3, "Expected three laboratory corner variants, found " + cornerNames);
         } catch (IOException error) {
             throw new IllegalStateException("Could not verify Frostfield room markers", error);
         }
+    }
+
+    private static void verifyCornerApproach(ServerLevel level, SnowLayout layout,
+                                             SnowArchitecture.RoomSlot slot, net.minecraft.world.entity.Mob routeProbe) {
+        var room = slot.room();
+        var rear = room.facing().opposite();
+        var across = RaidLayout.Facing.values()[(room.facing().ordinal() + 1) % 4];
+        int y = slot.floor() + 1;
+        for (int x = -1; x <= 1; x++) {
+            for (int depth = 0; depth <= 3; depth++) {
+                var point = room.door().step(across, x).step(rear, depth);
+                var pos = layout.labBlock(point.x(), y, point.z());
+                require(RaidEncounters.isWalkable(level, pos) && level.isEmptyBlock(pos.above(2)),
+                        "Blocked corner approach at " + pos + " for " + slot);
+            }
+        }
+        var outside = room.door().step(room.facing(), 1);
+        var inside = room.door().step(rear, 3);
+        requireRoute(routeProbe, layout.labBlock(outside.x(), y, outside.z()),
+                layout.labBlock(inside.x(), y, inside.z()));
+    }
+
+    private static void verifyCornerSentryView(ServerLevel level, SnowLayout layout, SnowArchitecture.RoomSlot slot,
+                                               BlockPos mount, Direction facing) {
+        var bounds = layout.labRect(slot.room().bounds());
+        var muzzle = Vec3.atBottomCenterOf(mount).add(0, 0.6, 0);
+        var floor = new BlockPos(mount.getX(), SnowLayout.FLOOR + slot.floor() + 1, mount.getZ());
+        for (int depth = 2; depth <= 6; depth++) {
+            for (int side = -1; side <= 1; side++) {
+                var target = floor.relative(facing, depth).relative(facing.getClockWise(), side);
+                if (bounds.contains(target.getX(), target.getZ()) && RaidEncounters.isWalkable(level, target)
+                        && unobstructed(level, muzzle, Vec3.atBottomCenterOf(target).add(0, 1.62, 0))) return;
+            }
+        }
+        throw new IllegalStateException("No clear sightline from corner sentry candidate at " + mount + " for " + slot);
     }
 
     private static void verifyOfficeIV(ServerLevel level, SnowLayout layout, net.minecraft.world.entity.Mob routeProbe,

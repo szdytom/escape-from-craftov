@@ -9,15 +9,16 @@ SIZE = (2 * CLEAR + 1, CEILING_Y + 1, CLEAR)
 SENTRY_MOUNTS = ((8, CEILING_Y - 1, 6, NORTH), (10, CEILING_Y - 1, 2, SOUTH))
 
 
-def build(piece):
+def build(piece, *, corner=False):
     piece.box(0, 0, 0, 18, 0, 8, "light_gray_concrete")
     piece.box(7, 0, 0, 11, 0, 7, GRAY)
     piece.box(1, 0, 1, 17, 0, 1, GRAY)
     piece.box(1, 0, 7, 17, 0, 7, GRAY)
 
-    # Loaded racks provide five-block-long cover with a two-block bypass at each end.
+    # Shorter front ends clear both offset approaches in the corner room.
+    ends = ((6, 7),) if corner else ((2, 1), (6, 7))
     for x, facing in ((5, EAST), (13, WEST)):
-        for z, stripe in ((2, 1), (6, 7)):
+        for z, stripe in ends:
             piece.box(x, 1, z, x, 2, z, "waxed_weathered_cut_copper")
             piece.block(x, 3, z, "yellow_terracotta")
             piece.block(x, 0, stripe, YELLOW)
@@ -26,9 +27,10 @@ def build(piece):
             loot_barrel(piece, x, 1, z, facing, "research_material")
             loot_barrel(piece, x, 2, z, facing, "research_general")
 
-    for x in (2, 16):
-        piece.block(x, 1, 8, "polished_deepslate")
-        piece.block(x, 2, 8, "stripped_spruce_wood")
+    if not corner:
+        for x in (2, 16):
+            piece.block(x, 1, 8, "polished_deepslate")
+            piece.block(x, 2, 8, "stripped_spruce_wood")
     # Staggered pendants light the corners and both sides of each loaded rack.
     for x, z in ((1, 2), (17, 2), (1, 7), (17, 7), (4, 5), (14, 5),
                  (5, 1), (13, 1), (7, 7), (11, 7), (9, 2)):

@@ -41,6 +41,8 @@ final class SnowArchitecture {
             "redstone_laboratory_i", "redstone_laboratory_ii", "redstone_laboratory_iii");
     private static final List<String> BASEMENT_OR_INTERIOR_ROOMS = List.of("conference_room_ii",
             "villager_trading_hall", "villager_trading_hall_ii");
+    private static final List<String> CORNER_ROOMS = List.of("redstone_laboratory_i_corner",
+            "ancient_plant_room_corner", "warehouse_iii_corner");
 
     static Map<RoomSlot, String> laboratory(ServerLevel level, SnowLayout layout) {
         return new Assembly(level, layout).build();
@@ -245,15 +247,21 @@ final class SnowArchitecture {
             if (window != null) furnished.put(window, "window_library");
             if (crops != null) furnished.put(crops, cropTemplate(layout.seed));
             if (warehouse != null) furnished.put(warehouse, "warehouse_i");
+            var corners = new ArrayList<RoomSlot>();
             for (var storey : storeys) {
                 for (var room : storey.rooms()) {
                     var slot = new RoomSlot(storey.floor(), room);
                     switch (room.use()) {
+                        case CORNER -> corners.add(slot);
                         case SMALL_LIBRARY -> furnished.put(slot, "small_library");
                         case DINING_HALL -> furnished.put(slot, "dining_hall");
                         default -> {}
                     }
                 }
+            }
+            Collections.shuffle(corners, new Random(layout.seed ^ 0xaef5c1878af2df5fL));
+            for (int i = 0; i < Math.min(corners.size(), CORNER_ROOMS.size()); i++) {
+                furnished.put(corners.get(i), CORNER_ROOMS.get(i));
             }
 
             var windows = new ArrayList<RoomSlot>();
