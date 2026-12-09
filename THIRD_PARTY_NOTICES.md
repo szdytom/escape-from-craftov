@@ -26,6 +26,7 @@ Craftov 自有代码、数据和构建脚本的完整源码在安装包同一 Gi
 | Sodium 0.6.13，Minecraft 1.21.1 | [PolyForm Shield 1.0.0](third-party/licenses/PolyForm-Shield-1.0.0.txt) | [源码标签](https://github.com/CaffeineMC/sodium/tree/mc1.21.1-0.6.13) |
 | ImmediatelyFast 1.6.15，Minecraft 1.21.1 | [LGPL-3.0-or-later](third-party/licenses/LGPL-3.0.txt) | [对应源码及构建脚本](https://github.com/RaphiMC/ImmediatelyFast/releases/tag/v1.6.15) |
 | Iris 1.8.12，NeoForge 1.21.1 | [LGPL-3.0-only](third-party/licenses/LGPL-3.0.txt)，内嵌 `glsl-transformer` 采用 [AGPL-3.0](third-party/licenses/AGPL-3.0.txt) | [官方版本](https://modrinth.com/mod/iris/version/t3ruzodq) · [上游 Pixelmon 修复提交](https://github.com/IrisShaders/Iris/commit/b4b2c22c1587264989d746ae57423c32cf6dfcb4) |
+| Miniature Shader 2.19 | [MIT，版权归 Mateus A. Kreuch](third-party/licenses/Miniature-Shader-MIT.txt) | [官方版本](https://modrinth.com/shader/miniature-shader/version/LWmZ94RG) · [上游源码](https://github.com/mateuskreuch/minecraft-miniature-shader) |
 
 TaCZ 素材由 Serene Wave Studio、Timeless Squad 及 TaCZ 团队制作。完整 ZIP 以非商业方式分享官方未改动的 TaCZ JAR。素材继续适用原许可，公开分发改编素材或作商业用途时应另获授权。[TaCZ 署名和原版下载](https://www.curseforge.com/minecraft/mc-mods/timeless-and-classics-zero) · [CC BY-NC-ND 4.0 条款](https://creativecommons.org/licenses/by-nc-nd/4.0/legalcode)
 

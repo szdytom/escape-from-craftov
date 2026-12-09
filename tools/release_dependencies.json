@@ -98,6 +98,13 @@
       "url": "https://cdn.modrinth.com/data/YL57xq9U/versions/t3ruzodq/iris-neoforge-1.8.12%2Bmc1.21.1.jar",
       "sha256": "3e3f94d2d5cdcb8145c4385d521974aa2d8669b2cc212351f70cf06488182e83",
       "client_only": true
+    },
+    "miniature_shader": {
+      "label": "Miniature Shader",
+      "url": "https://cdn.modrinth.com/data/UaS8ROxa/versions/LWmZ94RG/miniature-shader-2.19.zip",
+      "sha256": "5f224e907657f3ffd95d37e37c27e555deef64fa56da1e13374f2c295241d7f0",
+      "path": "shaderpacks/miniature-shader-2.19.zip",
+      "client_only": true
     }
   }
 }

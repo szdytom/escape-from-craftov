@@ -31,6 +31,8 @@
 | ImmediatelyFast | 1.6.15，NeoForge 1.21.1 版 | 客户端 | [ImmediatelyFast 发布页](https://modrinth.com/mod/immediatelyfast/version/EJzmEPZV) |
 | Iris | 1.8.12，NeoForge 1.21.1 版 | 客户端 | [Iris 发布页](https://modrinth.com/mod/iris/version/t3ruzodq) |
 
+客户端随包提供 Miniature Shader 2.19，默认使用 High 预设。[Miniature Shader 发布页](https://modrinth.com/shader/miniature-shader/version/LWmZ94RG)
+
 Craftov Core 实现行动、基地菜单、共享进度和四类敌人。敌人的武器池包含 TaCZ 默认枪包的枪械，以及原版弩和箭。自研附属模组也提供源码 JAR，构建方法见[构建与发布](development.md)。
 
 ## 独立模组文档

@@ -71,7 +71,7 @@ python3 tools/render_lab_room.py small_library \
 
 ## 完整安装包
 
-先运行 `./gradlew release`，然后把 NeoForge 安装器和第三方模组的 JAR 路径传给打包脚本。下载链接和安装端见[模组清单](mods.md)。Iris 1.8.12 与 Sodium 0.6.13 配套使用。
+先运行 `./gradlew release`，然后把 NeoForge 安装器、第三方模组 JAR 和光影 ZIP 的路径传给打包脚本。下载链接和安装端见[模组清单](mods.md)。Iris 1.8.12 与 Sodium 0.6.13 配套使用。
 
 ```sh
 python3 tools/package_release.py --version 0.13.1 \
@@ -92,12 +92,13 @@ python3 tools/package_release.py --version 0.13.1 \
   --modernfix local/modernfix-neoforge-5.28.0+mc1.21.1.jar \
   --sodium local/sodium-neoforge-0.6.13+mc1.21.1.jar \
   --immediatelyfast local/ImmediatelyFast-NeoForge-1.6.15+1.21.1.jar \
-  --iris local/iris-neoforge-1.8.12+mc1.21.1.jar
+  --iris local/iris-neoforge-1.8.12+mc1.21.1.jar \
+  --miniature-shader local/miniature-shader-2.19.zip
 ```
 
 完整 ZIP 默认写到 `dist/`。下载的依赖和手动联机测试文件可放在 `local/`，Gradle 开发实例位于 `run/`；两个目录都由 Git 忽略。
 
-要在本地生成 CI 的整套附件，先运行 `./gradlew release`，再执行以下命令，并把版本换成实际构建的 Core 版本。脚本会校验 `local/` 中的上游 JAR，并用 `curl` 下载缺失或校验失败的文件。
+要在本地生成 CI 的整套附件，先运行 `./gradlew release`，再执行以下命令，并把版本换成实际构建的 Core 版本。脚本会校验 `local/` 中的上游依赖，并用 `curl` 下载缺失或校验失败的文件。
 
 ```sh
 python3 tools/build_release_assets.py --version 0.13.1 --output-dir dist/release-assets/0.13.1

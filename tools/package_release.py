@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bundle the built Craftov release and its local dependency JARs."""
+"""Bundle the built Craftov release and its local dependencies."""
 
 import argparse
 from hashlib import sha256
@@ -54,10 +54,12 @@ GUIDE_SOURCES = {
 RESOURCE_TARGETS = {
     "LICENSE": "LICENSE",
     "config/healthbars-client.toml": "config/healthbars-client.toml",
+    "config/iris.properties": "config/iris.properties",
     "config/lithium.properties": "config/lithium.properties",
     "config/pickupnotifier/pickupnotifier-client.toml": "config/pickupnotifier/pickupnotifier-client.toml",
     "config/refinedstorage-common.toml": "config/refinedstorage-common.toml",
     "config/tacz-server.toml": "config/tacz-server.toml",
+    "shaderpacks/miniature-shader-2.19.zip.txt": "shaderpacks/miniature-shader-2.19.zip.txt",
     "searchable-crates/LICENSE": "extras/searchable-crates/LICENSE",
     "craftov-weight/LICENSE-MIT": "extras/craftov-weight/LICENSE-MIT",
     "lootbeams-craftov-fork/LICENSE": "extras/lootbeams-craftov-fork/LICENSE",
@@ -73,6 +75,14 @@ for license_file in (ROOT / "third-party/licenses").glob("*.txt"):
     RESOURCE_TARGETS[relative] = relative
 
 LINK = re.compile(r"\[([^\]]+)\]\(([^)]+)\)")
+
+
+def upstream_target(key, filename):
+    return UPSTREAM[key].get("path", f"mods/{filename}")
+
+
+def upstream_extension(key):
+    return Path(UPSTREAM[key].get("path", "")).suffix or ".jar"
 
 
 def repository_path(source, target):
@@ -129,8 +139,8 @@ def install_guides(installer, dependencies):
     mods = GUIDE_SOURCES["docs/mods.md"]
     for key, source in dependencies.items():
         label = f"[{DEPENDENCY_LABELS[key]} 发布页]"
-        filename = source.name
-        guides[mods] = guides[mods].replace(label, f"[{filename}](mods/{filename}) · {label}")
+        target = upstream_target(key, source.name)
+        guides[mods] = guides[mods].replace(label, f"[{Path(target).name}]({target}) · {label}")
 
     guides["Searchable Crates.md"] += f"\n[Source JAR](extras/{CRATES}-sources.jar)\n"
     guides["Craftov Weight.md"] += f"\n[源码 JAR](extras/{WEIGHT}-sources.jar)\n"
@@ -194,10 +204,10 @@ def package(version, installer, dependencies, output):
         "world/datapacks/craftov_gameplay.zip": dist / "craftov_gameplay.zip",
     }
     binaries.update({target: ROOT / source for source, target in RESOURCE_TARGETS.items()})
-    for source in dependencies.values():
-        destination = f"mods/{source.name}"
+    for key, source in dependencies.items():
+        destination = upstream_target(key, source.name)
         if destination in binaries:
-            raise ValueError(f"Duplicate mod JAR name: {source.name}")
+            raise ValueError(f"Duplicate release path: {destination}")
         binaries[destination] = source
     for source in binaries.values():
         if not source.is_file():
@@ -224,15 +234,17 @@ def main():
     parser.add_argument("--version", required=True, help="Version built by ./gradlew release")
     parser.add_argument("--installer", required=True, type=Path, help="Local NeoForge installer JAR")
     for key, label in DEPENDENCY_LABELS.items():
-        parser.add_argument(f"--{key.replace('_', '-')}", required=True, type=Path, help=f"Local {label} mod JAR")
+        extension = upstream_extension(key)[1:].upper()
+        parser.add_argument(f"--{key.replace('_', '-')}", required=True, type=Path, help=f"Local {label} {extension}")
     parser.add_argument("--output", type=Path, help="Install archive destination (defaults to dist/)")
     args = parser.parse_args()
     if not RELEASE_VERSION.fullmatch(args.version):
         parser.error("expected a release version such as 0.7.0")
     dependencies = {key: getattr(args, key) for key in DEPENDENCY_LABELS}
-    jars = (args.installer, *dependencies.values())
-    if any(jar.suffix != ".jar" for jar in jars):
-        parser.error("The installer and mod dependencies must be JAR files")
+    for key, source in {"installer": args.installer, **dependencies}.items():
+        extension = upstream_extension(key)
+        if source.suffix != extension:
+            parser.error(f"{UPSTREAM[key]['label']} must be a {extension} file")
     try:
         output = package(args.version, args.installer, dependencies, args.output)
     except (OSError, ValueError) as error:

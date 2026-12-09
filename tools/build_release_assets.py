@@ -22,13 +22,18 @@ from package_release import (
     built_mod_jars,
     checksum,
     package,
+    upstream_extension,
+    upstream_target,
     verify_upstream,
 )
 
 
-CLIENT_CONFIGS = {
+CLIENT_OVERRIDES = {
     "config/healthbars-client.toml",
+    "config/iris.properties",
     "config/pickupnotifier/pickupnotifier-client.toml",
+    "shaderpacks/miniature-shader-2.19.zip.txt",
+    "third-party/licenses/Miniature-Shader-MIT.txt",
 }
 
 
@@ -38,8 +43,8 @@ def download(key, directory):
     if location.scheme != "https" or (key != "installer" and location.netloc != "cdn.modrinth.com"):
         raise ValueError(f"Unexpected download URL for {key}: {url}")
     filename = unquote(location.path.rsplit("/", 1)[-1])
-    if not filename.endswith(".jar") or "/" in filename or "\\" in filename:
-        raise ValueError(f"Unexpected JAR filename for {key}: {filename}")
+    if not filename.endswith(upstream_extension(key)) or "/" in filename or "\\" in filename:
+        raise ValueError(f"Unexpected download filename for {key}: {filename}")
     destination = directory / filename
     if destination.is_file():
         try:
@@ -60,18 +65,18 @@ def download(key, directory):
     return destination
 
 
-def indexed_file(key, jar):
-    with jar.open("rb") as stream:
+def indexed_file(key, source):
+    with source.open("rb") as stream:
         hashes = {"sha1": checksum(stream, sha1)}
         stream.seek(0)
         hashes["sha512"] = checksum(stream, sha512)
     entry = UPSTREAM[key]
     return {
-        "path": f"mods/{jar.name}",
+        "path": upstream_target(key, source.name),
         "hashes": hashes,
         "env": {"client": "required", "server": "unsupported" if entry.get("client_only") else "required"},
         "downloads": [entry["url"]],
-        "fileSize": jar.stat().st_size,
+        "fileSize": source.stat().st_size,
     }
 
 
@@ -82,7 +87,7 @@ def build_mrpack(version, dependencies, jars, output):
         "versionId": version,
         "name": "Escape from Craftov",
         "summary": "Created by szdytom.",
-        "files": [indexed_file(key, jar) for key, jar in dependencies.items()],
+        "files": [indexed_file(key, source) for key, source in dependencies.items()],
         "dependencies": {"minecraft": RELEASE_LOCK["minecraft"], "neoforge": RELEASE_LOCK["neoforge"]},
     }
     overrides = {}
@@ -90,9 +95,10 @@ def build_mrpack(version, dependencies, jars, output):
         layer = "client-overrides" if jar.name == f"{LOOT_BEAMS}.jar" else "overrides"
         overrides[f"{layer}/mods/{jar.name}"] = jar
     for source, target in RESOURCE_TARGETS.items():
-        if target.startswith("config/"):
-            layer = "client-overrides" if target in CLIENT_CONFIGS else "overrides"
-            overrides[f"{layer}/{target}"] = ROOT / source
+        if target in CLIENT_OVERRIDES:
+            overrides[f"client-overrides/{target}"] = ROOT / source
+        elif target.startswith("config/"):
+            overrides[f"overrides/{target}"] = ROOT / source
 
     with ZipFile(output, "w", ZIP_DEFLATED) as archive:
         archive.writestr("modrinth.index.json", json.dumps(index, indent=2) + "\n")
@@ -146,7 +152,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--version", required=True, help="Version built by ./gradlew release")
     parser.add_argument("--output-dir", required=True, type=Path, help="Directory for the release attachments")
-    parser.add_argument("--dependency-dir", type=Path, default=ROOT / "local", help="Cache for verified upstream JARs")
+    parser.add_argument("--dependency-dir", type=Path, default=ROOT / "local", help="Cache for verified upstream dependencies")
     args = parser.parse_args()
     if not RELEASE_VERSION.fullmatch(args.version):
         parser.error("expected a release version such as 1.2.3")

@@ -1,0 +1,11 @@
+# Miniature Shader 2.19 HIGH profile
+BLOCK_REFLECTIONS=5
+ENABLE_SHADOWS=true
+FLAT_LIGHTING=true
+SHADOW_ENTITY=1
+SSR_BINARY_STEPS=8
+SSR_MAX_STEPS=16
+SSR_STEP_SIZE=1.2
+shadowDistance=384.0
+shadowIntervalSize=7.0
+shadowMapResolution=4096

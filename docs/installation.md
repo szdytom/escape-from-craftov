@@ -18,9 +18,11 @@ Escape from Craftov 需要 **Minecraft Java 版 1.21.1、NeoForge 21.1.268 和 J
 
 局域网房主按客户端步骤安装。已有 Craftov 存档可以迁移仓库，升级步骤见[数据包指南](data-packs.md#更新与存档)。
 
-### 可选光影
+### 光影
 
-安装包内含 Iris。想使用光影时，把自己下载的光影包 ZIP 放进游戏实例的 `shaderpacks/`。进入世界后按 `I` 打开光影包菜单并启用，也可以从「选项 → 视频设置 → 光影包」打开菜单。安装包默认没有光影包。
+新装客户端默认启用 **Miniature Shader 2.19** 的 **High** 预设。导入 `.mrpack` 会自动下载光影并应用配置。手动使用完整安装 ZIP 时，把包内的 `shaderpacks/` 复制到实例根目录，再把 [iris.properties](../config/iris.properties) 复制到实例的 `config/`。已有 Iris 配置时，也可以保留原配置，在光影菜单手动选择 Miniature Shader 和 High。
+
+进入世界后按 `I` 打开光影包菜单，也可以从「选项 → 视频设置 → 光影包」更改画质或关闭光影。自选光影包 ZIP 可放到实例的 `shaderpacks/`。
 
 如果已有实例曾用过 Iris，可在「选项 → 控制 → 按键绑定」重置 Iris 的光影包菜单和重载光影两项，以应用整合包默认键位。`O` 和 `R` 分别用于 TaCZ 交互和换弹。
 
