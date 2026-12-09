@@ -44,7 +44,7 @@ final class SnowArchitecture {
             "redstone_laboratory_i", "redstone_laboratory_ii", "redstone_laboratory_iii",
             "logistics_transport_laboratory");
     private static final List<String> BASEMENT_OR_INTERIOR_ROOMS = List.of("conference_room_ii",
-            "villager_trading_hall", "villager_trading_hall_ii");
+            "villager_trading_hall", "villager_trading_hall_ii", "specimen_storage");
     private static final List<String> CORNER_ROOMS = List.of("redstone_laboratory_i_corner",
             "ancient_plant_room_corner", "warehouse_iii_corner", "break_room_corner");
 
