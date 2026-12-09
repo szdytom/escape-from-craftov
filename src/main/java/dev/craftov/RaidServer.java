@@ -2021,6 +2021,13 @@ final class RaidServer {
     }
 
     void unstuck(ServerPlayer player) {
+        if (player.isAlive() && !player.isSpectator() && atBase(player)) {
+            var spawn = Vec3.atBottomCenterOf(config.base().spawn());
+            player.teleportTo(base, spawn.x, spawn.y, spawn.z, player.getYRot(), player.getXRot());
+            player.setDeltaMovement(Vec3.ZERO);
+            player.resetFallDistance();
+            return;
+        }
         if (!isActive(player) || raid.site == null || !player.isAlive() || player.isSpectator()
                 || !ArenaWorld.inside(raid.destination, player.position())) {
             player.displayClientMessage(Component.translatable("message.craftov.unstuck_unavailable"), true);

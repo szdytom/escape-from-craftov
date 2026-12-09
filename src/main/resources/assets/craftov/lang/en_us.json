@@ -54,6 +54,7 @@
   "message.craftov.inventory_sort.locked_slots_unsupported": "Update Craftov on the server to sort with locked slots.",
   "button.craftov.unstuck": "Unstuck",
   "tooltip.craftov.unstuck": "Misusing this feature may harm your gameplay experience",
+  "tooltip.craftov.unstuck_base": "Return to the default spawn point in the base",
   "message.craftov.unstuck_cooldown": "Unstuck will be ready in %s seconds.",
   "message.craftov.unstuck_unavailable": "You can’t use Unstuck right now.",
   "message.craftov.unstuck_no_landing": "There’s nowhere safe to land nearby.",

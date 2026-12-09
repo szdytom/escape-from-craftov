@@ -39,6 +39,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.LogicalSide;
@@ -116,8 +117,11 @@ final class CraftovClient {
         if (!(event.getScreen() instanceof PauseScreen screen) || !screen.showsPauseMenu()) return;
         var client = Minecraft.getInstance();
         var player = client.player;
-        if (player == null || player.isSpectator() || !RaidDestination.isArena(player.level().dimension())
+        if (player == null || player.isSpectator()
                 || !NetworkRegistry.hasChannel(player.connection, RaidUnstuck.TYPE.id())) return;
+        var dimension = player.level().dimension();
+        boolean atBase = Level.OVERWORLD.equals(dimension) && hasTradePrices();
+        if (!atBase && !RaidDestination.isArena(dimension)) return;
 
         var lastButton = screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
                 .max(Comparator.comparingInt(Button::getY)).orElse(null);
@@ -128,7 +132,8 @@ final class CraftovClient {
             client.setScreen(null);
             PacketDistributor.sendToServer(RaidUnstuck.REQUEST);
         }).bounds(lastButton.getX(), y + 20 <= screen.height ? y : 12, lastButton.getWidth(), 20)
-                .tooltip(Tooltip.create(Component.translatable("tooltip.craftov.unstuck"))).build());
+                .tooltip(Tooltip.create(Component.translatable(atBase ? "tooltip.craftov.unstuck_base"
+                        : "tooltip.craftov.unstuck"))).build());
     }
 
     @SubscribeEvent
