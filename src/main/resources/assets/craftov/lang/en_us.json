@@ -739,6 +739,7 @@
   "entity.craftov.snow_stair": "Research Station Guard",
   "entity.craftov.snow_fireball": "Fireball Crossbowman",
   "entity.craftov.snow_lab": "Laboratory Guard",
+  "entity.craftov.snow_lab_guard": "Laboratory Security Guard",
   "entity.craftov.snow_lab_close": "Containment Close Guard",
   "entity.craftov.snow_lab_support": "Containment Machine Gunner",
   "entity.craftov.snow_lab_heavy": "Heavy Escort",

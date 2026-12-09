@@ -23,7 +23,7 @@ final class RaidEncounters {
                          RaidLayout.Point entrance) {}
     enum Duty { REGULAR, BELL_SENTRY, BRIDGE_GUARD, BRIDGE_SENTRY, FURNACE_WARDEN, WARDEN_ESCORT, BOMBER, MERCENARY,
         SNOW_PATROL, SNOW_FACILITY, SNOW_INNER, SNOW_BREACHER, SNOW_OBSERVER, SNOW_COMMANDER,
-        SNOW_STAIR, SNOW_FIREBALL, SNOW_LAB, SNOW_LAB_CLOSE, SNOW_LAB_SUPPORT, SNOW_LAB_HEAVY, SNOW_LAB_LEADER;
+        SNOW_STAIR, SNOW_FIREBALL, SNOW_LAB, SNOW_LAB_GUARD, SNOW_LAB_CLOSE, SNOW_LAB_SUPPORT, SNOW_LAB_HEAVY, SNOW_LAB_LEADER;
 
         boolean snow() { return ordinal() >= SNOW_PATROL.ordinal(); }
         boolean laboratory() { return this == SNOW_COMMANDER || ordinal() >= SNOW_LAB.ordinal(); }
@@ -32,7 +32,7 @@ final class RaidEncounters {
         int snowSkin() {
             return switch (this) {
                 case SNOW_STAIR, SNOW_FIREBALL -> 0;
-                case SNOW_LAB, SNOW_LAB_SUPPORT, SNOW_LAB_HEAVY -> 2;
+                case SNOW_LAB, SNOW_LAB_GUARD, SNOW_LAB_SUPPORT, SNOW_LAB_HEAVY -> 2;
                 case SNOW_LAB_CLOSE -> 3;
                 case SNOW_LAB_LEADER -> 4;
                 default -> snow() ? ordinal() - SNOW_PATROL.ordinal() : -1;

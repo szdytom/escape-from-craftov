@@ -146,6 +146,11 @@ public final class CinderSentries {
         defense.put("Stair", coordinates);
     }
 
+    static void configureRoom(TurretEntity turret, Tier tier, Direction facing, RaidLayout.Rect bounds, int floor) {
+        configure(turret, tier, facing, bounds);
+        turret.getPersistentData().getCompound(DEFENSE).putInt("RoomFloor", floor);
+    }
+
     public static boolean snow(TurretEntity turret) {
         var tier = tier(turret);
         return tier != null && tier.ordinal() >= Tier.SNOW_PATROL.ordinal();
@@ -209,7 +214,12 @@ public final class CinderSentries {
         double x = target.getX();
         double z = target.getZ();
         if (bounds.length != 4 || x < bounds[0] || z < bounds[1] || x >= bounds[2] || z >= bounds[3]) return false;
-        if (tier.ordinal() >= Tier.SNOW_PATROL.ordinal() && Math.abs(target.getY() - turret.getY()) > 5) return false;
+        if (defense.contains("RoomFloor")) {
+            int floor = defense.getInt("RoomFloor");
+            if (target.getY() < floor || target.getY() >= floor + SnowLaboratory.LEVEL_STEP) return false;
+        } else if (tier.ordinal() >= Tier.SNOW_PATROL.ordinal() && Math.abs(target.getY() - turret.getY()) > 5) {
+            return false;
+        }
 
         double dx = x - turret.getX();
         double dz = z - turret.getZ();

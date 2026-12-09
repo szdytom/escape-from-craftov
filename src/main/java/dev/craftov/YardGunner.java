@@ -402,7 +402,8 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
             case MERCENARY -> 35;
             case BRIDGE_GUARD, WARDEN_ESCORT -> 30;
             case BOMBER -> 25;
-            case REGULAR, BELL_SENTRY, BRIDGE_SENTRY, SNOW_PATROL, SNOW_FACILITY, SNOW_INNER, SNOW_STAIR, SNOW_FIREBALL, SNOW_LAB -> switch (threat) {
+            case REGULAR, BELL_SENTRY, BRIDGE_SENTRY, SNOW_PATROL, SNOW_FACILITY, SNOW_INNER, SNOW_STAIR, SNOW_FIREBALL,
+                    SNOW_LAB, SNOW_LAB_GUARD -> switch (threat) {
                 case LOOKOUT -> 10;
                 case PATROL -> 15;
                 case WARDEN, MARKSMAN -> 25;

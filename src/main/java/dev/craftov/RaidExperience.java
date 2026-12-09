@@ -18,7 +18,8 @@ public final class RaidExperience {
             case SNOW_LAB_CLOSE, SNOW_LAB_LEADER -> 4;
             case SNOW_BREACHER, SNOW_OBSERVER -> 4;
             case BELL_SENTRY, BRIDGE_GUARD, WARDEN_ESCORT, BOMBER, MERCENARY -> 2;
-            case REGULAR, BRIDGE_SENTRY, SNOW_PATROL, SNOW_FACILITY, SNOW_INNER, SNOW_STAIR, SNOW_FIREBALL, SNOW_LAB -> switch (threat) {
+            case REGULAR, BRIDGE_SENTRY, SNOW_PATROL, SNOW_FACILITY, SNOW_INNER, SNOW_STAIR, SNOW_FIREBALL,
+                    SNOW_LAB, SNOW_LAB_GUARD -> switch (threat) {
                 case LOOKOUT, PATROL -> 1;
                 case WARDEN, MARKSMAN -> 2;
             };

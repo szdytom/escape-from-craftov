@@ -37,6 +37,13 @@ final class SnowLaboratory {
     enum Use { EMPTY, CORNER, SAMPLE, COMMAND, ELEVATOR, SPIRAL, MAIN, UPPER, SMALL_LIBRARY, DINING_HALL }
 
     record Room(Rect bounds, Facing facing, Point door, Use use) {
+        boolean hasRoomGuards() {
+            return switch (use) {
+                case ELEVATOR, SPIRAL, MAIN, UPPER -> false;
+                default -> true;
+            };
+        }
+
         boolean square(int cells) {
             int size = PITCH * cells - 1;
             return bounds.maxX() - bounds.minX() == size && bounds.maxZ() - bounds.minZ() == size;

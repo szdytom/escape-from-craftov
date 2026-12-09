@@ -31,7 +31,7 @@
 | 炸弹人 | RPG-7、用于投射 TNT 的备用弩，阵亡时额外掉两块 TNT |
 | 雇佣兵 | M4A1（12%）、G36K（12%）、HK-416A5（10%）、AUG（10%）、M16A4（10%）、AK-47（10%）、81 式（10%）、SKS Tactical（10%）、UMP45（8%）、M1014（8%） |
 
-寒原各区的普通巡逻兵使用 Vector .45、P90、MP5A5、MK18 和 191 式。研究区少数观察员使用 MRAD，实验室精英另配 AA-12、FAL、G3 或 PKM。普通实验室守卫有 44–48 点生命和 10% 额外子弹抗性，精英有 60–72 点生命和 20%–25% 抗性。四人局封控主管有 240 点生命和 25% 抗性。[雇佣兵路线](../src/main/java/dev/craftov/RaidPatrols.java) · [寒原守卫配置](../src/main/java/dev/craftov/SnowArena.java)
+寒原各区的普通巡逻兵使用 Vector .45、P90、MP5A5、MK18 和 191 式。研究区少数观察员使用 MRAD，实验室精英另配 AA-12、FAL、G3 或 PKM。实验室基础编制中的普通守卫有 44–48 点生命和 10% 额外子弹抗性，精英有 60–72 点生命和 20%–25% 抗性。房间里额外部署的守卫有 22 点生命和 1 级护甲，配备 M870 或 MP5A5。四人局封控主管有 240 点生命和 25% 抗性。[雇佣兵路线](../src/main/java/dev/craftov/RaidPatrols.java) · [寒原守卫配置](../src/main/java/dev/craftov/SnowArena.java)
 
 ### 弩手附魔与药箭
 

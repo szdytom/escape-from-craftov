@@ -1,8 +1,10 @@
 package dev.craftov;
 
+import com.entropy.tacz_turrets.turret.TurretEntity;
 import dev.searchablecrates.SearchableCrates;
 import java.io.IOException;
 import java.util.ArrayDeque;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -31,16 +33,37 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.common.util.FakePlayerFactory;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 
+@EventBusSubscriber(modid = Craftov.ID)
 final class SnowDefenseRuntimeCheck {
+    private static ServerLevel sentryPreviewLevel;
+
+    @SubscribeEvent(priority = EventPriority.LOWEST, receiveCanceled = true)
+    public static void allowPreviewSentry(EntityJoinLevelEvent event) {
+        // The preview has no active raid, so the normal arena listener cancels new entities.
+        if (event.getLevel() == sentryPreviewLevel && !event.loadedFromDisk()
+                && event.getEntity() instanceof TurretEntity sentry && CinderSentries.isBuildingSentry(sentry)) {
+            event.setCanceled(false);
+        }
+    }
+
     static void verify(ServerLevel level, SnowArena snow, SnowLayout layout, ArenaWorld.Site site) {
-        int[] totals = {320, 390, 450, 500};
         for (int squad = 1; squad <= 4; squad++) {
             var encounters = squad == 4 ? site.encounters() : snow.encounters(level, site.spawn(), site.exits(), squad);
-            require(encounters.size() == totals[squad - 1], "Wrong total for squad of " + squad + ": " + encounters.size());
             verifyRoster(encounters, layout, squad);
         }
         verifyStairs(level, snow, layout);
+        sentryPreviewLevel = level;
+        try {
+            snow.laboratorySentries(level);
+        } finally {
+            sentryPreviewLevel = null;
+        }
         verifyLaboratory(level, layout, snow.laboratoryRooms(), snow.samplePoint());
         var commander = site.encounters().stream().filter(encounter -> encounter.duty() == RaidEncounters.Duty.SNOW_COMMANDER)
                 .findFirst().orElseThrow();
@@ -60,7 +83,7 @@ final class SnowDefenseRuntimeCheck {
                 guard.setPos(arrival.x, arrival.y, arrival.z);
             }
         }
-        Craftov.LOG.info("Validated Frostfield seed {}: 320/390/450/500 guards, stair fire lanes, commander retreat and both reserves", layout.seed);
+        Craftov.LOG.info("Validated Frostfield seed {}: base and room rosters, stair fire lanes, commander retreat and both reserves", layout.seed);
     }
 
     private static void verifyLaboratory(ServerLevel level, SnowLayout layout, Map<SnowArchitecture.RoomSlot, String> rooms,
@@ -127,6 +150,15 @@ final class SnowDefenseRuntimeCheck {
             var candidates = RaidConfig.read(level.getServer(), "snow_lab_crate_candidates");
             var mounts = RaidConfig.read(level.getServer(), "snow_sentry_mounts");
             var cornerNames = new HashSet<String>();
+            var sentries = new HashMap<BlockPos, TurretEntity>();
+            for (var entity : level.getAllEntities()) {
+                if (entity instanceof TurretEntity sentry) {
+                    require(sentries.putIfAbsent(sentry.blockPosition(), sentry) == null,
+                            "Overlapping laboratory sentries at " + sentry.blockPosition());
+                }
+            }
+            int deployed = sentries.size();
+            int eligible = 0;
             for (var entry : rooms.entrySet()) {
                 var slot = entry.getKey();
                 var name = entry.getValue();
@@ -155,12 +187,22 @@ final class SnowDefenseRuntimeCheck {
                         requireRoute(routeProbe, layout.labBlock(door.x(), slot.floor() + 1, door.z()), pos);
                     }
                 }
-                for (var mount : RaidConfig.sentryMounts(mounts.getAsJsonArray(name), size, structure)) {
+                var roomMounts = RaidConfig.sentryMounts(mounts.getAsJsonArray(name), size, structure);
+                if (!roomMounts.isEmpty()) eligible++;
+                int roomSentries = 0;
+                for (var mount : roomMounts) {
                     var pos = origin.offset(StructureTemplate.transform(mount.offset(), Mirror.NONE, rotation, BlockPos.ZERO));
+                    var facing = rotation.rotate(mount.facing());
                     require(RaidSentries.canMount(level, pos, Direction.UP) && level.isEmptyBlock(pos.below()),
                             "Blocked or unsupported sentry candidate in " + name + " at " + pos);
-                    if (cornerRoom) verifyCornerSentryView(level, layout, slot, pos, rotation.rotate(mount.facing()));
+                    if (cornerRoom) verifyCornerSentryView(level, layout, slot, pos, facing);
+                    var sentry = sentries.remove(pos);
+                    if (sentry != null) {
+                        roomSentries++;
+                        verifyRoomSentry(level, sentry, pos, facing, origin.getY());
+                    }
                 }
+                require(roomSentries <= 1, "Multiple sentries in " + slot);
                 switch (name) {
                     case "window_library" -> verifyWindowLibrary(level, layout, routeProbe, slot);
                     case "melon_room", "pumpkin_room" -> verifyWindowCropRoom(level, layout, routeProbe, slot, name);
@@ -186,9 +228,27 @@ final class SnowDefenseRuntimeCheck {
                         room.bounds(), room.facing());
             }
             require(cornerNames.size() == 4, "Expected four laboratory corner variants, found " + cornerNames);
+            require(sentries.isEmpty(), "Laboratory sentries outside candidate mounts: " + sentries.keySet());
+            Craftov.LOG.info("Validated {} laboratory sentries across {} eligible rooms", deployed, eligible);
         } catch (IOException error) {
             throw new IllegalStateException("Could not verify Frostfield room markers", error);
         }
+    }
+
+    private static void verifyRoomSentry(ServerLevel level, TurretEntity sentry, BlockPos pos, Direction facing, int floor) {
+        require(sentry.getAttachFace() == Direction.UP && Direction.fromYRot(sentry.getYRot()) == facing,
+                "Incorrect laboratory sentry orientation at " + pos);
+        var target = FakePlayerFactory.getMinecraft(level);
+        double x = pos.getX() + 0.5 + facing.getStepX() * 0.25;
+        double z = pos.getZ() + 0.5 + facing.getStepZ() * 0.25;
+        target.setPos(x, floor + 1, z);
+        require(CinderSentries.permitsTarget(sentry, target), "Laboratory sentry cannot target its own floor at " + pos);
+        target.setPos(x, floor + 0.5, z);
+        require(CinderSentries.permitsTarget(sentry, target), "Laboratory sentry cannot target its own floor slab at " + pos);
+        target.setPos(x, floor + SnowLaboratory.LEVEL_STEP + 1, z);
+        require(!CinderSentries.permitsTarget(sentry, target), "Laboratory sentry can target the next floor at " + pos);
+        target.setPos(x, floor - 1, z);
+        require(!CinderSentries.permitsTarget(sentry, target), "Laboratory sentry can target the floor below at " + pos);
     }
 
     private static void verifyBreakRoom(ServerLevel level, SnowLayout layout, SnowArchitecture.RoomSlot slot, String name) {
@@ -690,18 +750,38 @@ final class SnowDefenseRuntimeCheck {
     }
 
     private static void verifyRoster(List<RaidEncounters.Encounter> encounters, SnowLayout layout, int squad) {
-        var groups = encounters.stream().collect(Collectors.groupingBy(RaidEncounters.Encounter::group, Collectors.counting()));
+        var roomGuards = encounters.stream().filter(encounter -> encounter.duty() == RaidEncounters.Duty.SNOW_LAB_GUARD).toList();
+        var base = encounters.stream().filter(encounter -> encounter.duty() != RaidEncounters.Duty.SNOW_LAB_GUARD).toList();
+        var groups = base.stream().collect(Collectors.groupingBy(RaidEncounters.Encounter::group, Collectors.counting()));
         require(groups.values().stream().allMatch(size -> size >= 2 && size <= 5), "Invalid squad size");
         require(groups.get(SnowDefense.COMMAND) == 5, "Missing commander escorts");
         require(encounters.stream().map(RaidEncounters.Encounter::pos).distinct().count() == encounters.size(), "Overlapping posts");
+        require(roomGuards.stream().noneMatch(encounter -> groups.containsKey(encounter.group())), "Room guards added to existing squads");
+        var remaining = new HashSet<>(roomGuards);
+        for (var storey : layout.laboratory.storeys()) {
+            for (var room : storey.rooms()) {
+                if (!room.hasRoomGuards()) continue;
+                var bounds = layout.labRect(room.bounds());
+                var members = roomGuards.stream().filter(encounter -> encounter.pos().getY() == SnowLayout.FLOOR + storey.floor() + 1
+                        && bounds.contains(encounter.pos().getX(), encounter.pos().getZ())).toList();
+                require(members.size() == 1 || members.size() == 2, "Wrong room guard count in " + room);
+                require(members.stream().map(RaidEncounters.Encounter::group).distinct().count() == 1, "Room guards split into squads");
+                remaining.removeAll(members);
+            }
+        }
+        require(remaining.isEmpty(), "Room guards stationed outside laboratory rooms");
+        require(roomGuards.stream().allMatch(encounter -> encounter.profile().health() == 22 && encounter.profile().armor() == 1
+                && encounter.profile().weapons().stream().allMatch(weapon -> weapon.style() == RaidConfig.WeaponStyle.SMG
+                        || weapon.style() == RaidConfig.WeaponStyle.SHOTGUN)), "Incorrect room guard loadout");
         var staffing = RaidStaffing.forSquad(squad).snowSites;
         int[] expected = {staffing.outer(), staffing.middle(), staffing.deep(), staffing.interior()};
         int[] actual = new int[4];
-        for (var encounter : encounters) {
+        for (var encounter : base) {
             actual[encounter.duty().laboratory() ? 3 : layout.region(encounter.pos().getX(), encounter.pos().getZ())]++;
         }
         require(java.util.Arrays.equals(expected, actual), "Wrong regional distribution: " + java.util.Arrays.toString(actual));
         if (squad == 4) {
+            Craftov.LOG.info("Validated {} base guards and {} additional laboratory room guards", base.size(), roomGuards.size());
             long elites = encounters.stream().filter(encounter -> encounter.duty().elite()).count();
             require(elites >= 12 && elites <= 16, "Wrong number of elite guards: " + elites);
             require(groups.get(SnowDefense.STAIR) == 5 && groups.get(SnowDefense.COURTYARD) == 4

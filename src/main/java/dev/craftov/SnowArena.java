@@ -62,6 +62,7 @@ final class SnowArena {
         PATROL("MK18", "mk18", "556x45", RaidConfig.Threat.PATROL, RaidConfig.WeaponStyle.STANDARD, 24, 1),
         FACILITY("HK MK23", "hk_mk23", "45acp", RaidConfig.Threat.LOOKOUT, RaidConfig.WeaponStyle.STANDARD, 20, 1),
         SMG("MP5A5", "hk_mp5a5", "9mm", RaidConfig.Threat.PATROL, RaidConfig.WeaponStyle.SMG, 22, 1),
+        SHOTGUN("M870", "m870", "12g", RaidConfig.Threat.PATROL, RaidConfig.WeaponStyle.SHOTGUN, 22, 1),
         VECTOR("Vector", "vector45", "45acp", RaidConfig.Threat.PATROL, RaidConfig.WeaponStyle.SMG, 24, 1),
         P90("P90", "p90", "57x28", RaidConfig.Threat.PATROL, RaidConfig.WeaponStyle.SMG, 24, 1),
         RIFLE("QBZ-191", "qbz_191", "58x42", RaidConfig.Threat.WARDEN, RaidConfig.WeaponStyle.STANDARD, 28, 1),
@@ -380,6 +381,44 @@ final class SnowArena {
                 Craftov.id(stairTier.loadouts.getFirst()),
                 turret -> CinderSentries.configureStair(turret, stairs));
         wallSentries.build(level);
+        laboratorySentries(level);
+    }
+
+    void laboratorySentries(ServerLevel level) {
+        var random = new Random(layout.seed ^ 0xc75bd1b8b47915deL);
+        var tier = CinderSentries.Tier.SNOW_PATROL;
+        try {
+            var markers = RaidConfig.read(level.getServer(), "snow_sentry_mounts");
+            for (var furnished : laboratoryRooms.entrySet()) {
+                var entries = markers.getAsJsonArray(furnished.getValue());
+                if (entries == null || entries.isEmpty() || !random.nextBoolean()) continue;
+
+                var slot = furnished.getKey();
+                var structure = Craftov.id("snow/facility/lab/rooms/" + furnished.getValue());
+                var template = level.getStructureManager().get(structure).orElseThrow();
+                var origin = SnowArchitecture.roomOrigin(slot.room());
+                var anchor = layout.labBlock(origin.x(), slot.floor(), origin.z());
+                var rotation = ArenaWorld.rotation(slot.room().facing());
+                var mounts = new ArrayList<CinderSentries.Mount>();
+                for (var marker : RaidConfig.sentryMounts(entries, template.getSize(), structure)) {
+                    var pos = anchor.offset(StructureTemplate.transform(marker.offset(), Mirror.NONE, rotation, BlockPos.ZERO));
+                    if (RaidSentries.canMount(level, pos, Direction.UP) && level.isEmptyBlock(pos.below())) {
+                        mounts.add(new CinderSentries.Mount(pos, rotation.rotate(marker.facing())));
+                    }
+                }
+                if (mounts.isEmpty()) {
+                    Craftov.LOG.warn("No usable Frostfield laboratory sentry mounts in {} at {}", structure, anchor);
+                    continue;
+                }
+                var mount = mounts.get(random.nextInt(mounts.size()));
+                var bounds = layout.labRect(slot.room().bounds());
+                RaidSentries.place(level, mount.offset(), Direction.UP, mount.facing().toYRot(),
+                        Craftov.id(tier.loadouts.getFirst()),
+                        turret -> CinderSentries.configureRoom(turret, tier, mount.facing(), bounds, anchor.getY()));
+            }
+        } catch (IOException error) {
+            throw new IllegalStateException("Could not load the laboratory sentry mounts", error);
+        }
     }
 
     private CinderSentries.Tier sentryTier(Module module) {
@@ -770,7 +809,37 @@ final class SnowArena {
             nextGroup = siteSquads(level, plan, occupied, groups, count, spawn, nextGroup, 3);
             if (plan.size() - start != count) throw new IllegalStateException("Incomplete laboratory sector " + sector);
         }
+        addLaboratoryRoomGuards(level, plan, occupied, spawn, nextGroup);
         return List.copyOf(plan);
+    }
+
+    private void addLaboratoryRoomGuards(ServerLevel level, List<RaidEncounters.Encounter> plan,
+                                         HashSet<BlockPos> occupied, BlockPos spawn, int group) {
+        var random = new Random(layout.seed ^ 0x8db490660a17ad9bL);
+        for (var storey : layout.laboratory.storeys()) {
+            for (var room : storey.rooms()) {
+                if (!room.hasRoomGuards()) continue;
+                var bounds = layout.labRect(room.bounds());
+                int floor = FLOOR + storey.floor();
+                var posts = new ArrayList<BlockPos>();
+                for (int z = bounds.minZ(); z < bounds.maxZ(); z++) {
+                    for (int x = bounds.minX(); x < bounds.maxX(); x++) {
+                        var pos = new BlockPos(x, floor + 1, z);
+                        if (vacant(occupied, pos) && RaidEncounters.isWalkable(level, pos)) posts.add(pos);
+                    }
+                }
+                if (posts.isEmpty()) throw new IllegalStateException("No available laboratory guard post in " + room);
+                int count = Math.min(1 + random.nextInt(2), posts.size());
+                var garrison = new RaidEncounters.Garrison(bounds, floor);
+                for (int i = 0; i < count; i++) {
+                    var pos = posts.remove(random.nextInt(posts.size()));
+                    var guard = random.nextBoolean() ? Guard.SHOTGUN : Guard.SMG;
+                    add(level, plan, occupied, guard, Duty.SNOW_LAB_GUARD, List.of(pos), null,
+                            bounds.expand(5), spawn, garrison, group, 1);
+                }
+                group++;
+            }
+        }
     }
 
     private BlockPos labPoint(Point local, int y) {

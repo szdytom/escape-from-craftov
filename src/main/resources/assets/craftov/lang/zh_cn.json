@@ -739,6 +739,7 @@
   "entity.craftov.snow_stair": "研究站上层警卫",
   "entity.craftov.snow_fireball": "火球弩手",
   "entity.craftov.snow_lab": "实验室守卫",
+  "entity.craftov.snow_lab_guard": "实验室安保",
   "entity.craftov.snow_lab_close": "封控近卫",
   "entity.craftov.snow_lab_support": "封控机枪手",
   "entity.craftov.snow_lab_heavy": "重装护卫",
