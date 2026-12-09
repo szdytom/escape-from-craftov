@@ -1,6 +1,6 @@
 # 第三方许可与源码
 
-本清单对应 Escape from Craftov 0.14.0 完整安装包中的官方 JAR。各组件按下列许可分发。安装包保留上游 JAR 原样及其中的版权、许可和 NOTICE 文件。相关版权归各组件作者所有。
+本清单对应 Escape from Craftov 0.14.1 完整安装包中的官方 JAR。各组件按下列许可分发。安装包保留上游 JAR 原样及其中的版权、许可和 NOTICE 文件。相关版权归各组件作者所有。
 
 Craftov 自有代码、数据和构建脚本的完整源码在安装包同一 GitHub Release 的 `Source code (zip)` 中，与该 Release 的 Git 标签对应。Craftov 的 GPL 许可正文见 [LICENSE](LICENSE)。发布步骤见[构建与发布](docs/development.md#发布到-github-releases)。
 
