@@ -36,7 +36,7 @@ final class SnowArchitecture {
     private static final List<String> WINDOW_ROOMS = List.of("office_i", "bamboo_room", "wide_window_library",
             "wheat_room", "carrot_room", "potato_room", "amethyst_optics_laboratory", "brewing_lab",
             "railway_laboratory", "weapon_showroom", "conference_room_i", "ancient_plant_room",
-            "lush_cave_ecology_chamber", "observation_station", "office_iii");
+            "lush_cave_ecology_chamber", "swamp_ecology_chamber", "observation_station", "office_iii");
     private static final List<String> INTERIOR_OR_WINDOW_ROOMS = List.of("nether_portal_laboratory", "redstone_dice",
             "redstone_laboratory_i", "redstone_laboratory_ii", "redstone_laboratory_iii");
     private static final List<String> BASEMENT_OR_INTERIOR_ROOMS = List.of("conference_room_ii",

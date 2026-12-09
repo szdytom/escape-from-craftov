@@ -159,6 +159,7 @@ final class SnowDefenseRuntimeCheck {
                     case "warehouse_i" -> verifyWarehouse(level, layout, routeProbe, slot);
                     case "conference_room_i" -> verifyRoomLight(level, layout, slot, "Conference Room I", 8);
                     case "evil_altar" -> verifyRoomLight(level, layout, slot, "Evil Altar", 5);
+                    case "swamp_ecology_chamber" -> verifyRoomLight(level, layout, slot, "Swamp Ecology Chamber", 8);
                     case "office_iv" -> verifyOfficeIV(level, layout, routeProbe, slot);
                     case "ancient_plant_room_corner" -> {
                         var paintings = SnowArena.laboratoryPaintings(level, layout, Map.of(slot, name));
