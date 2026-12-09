@@ -43,6 +43,8 @@ final class SnowArchitecture {
     private static final List<String> INTERIOR_OR_WINDOW_ROOMS = List.of("nether_portal_laboratory", "redstone_dice",
             "redstone_laboratory_i", "redstone_laboratory_ii", "redstone_laboratory_iii",
             "logistics_transport_laboratory");
+    private static final List<String> EXTERIOR_FALLBACK_ROOMS = List.of("redstone_dice", "redstone_laboratory_iii",
+            "redstone_laboratory_i", "redstone_laboratory_ii");
     private static final List<String> BASEMENT_OR_INTERIOR_ROOMS = List.of("conference_room_ii",
             "villager_trading_hall", "villager_trading_hall_ii", "specimen_storage");
     private static final List<String> CORNER_ROOMS = List.of("redstone_laboratory_i_corner",
@@ -273,12 +275,14 @@ final class SnowArchitecture {
             var windows = new ArrayList<RoomSlot>();
             var interiors = new ArrayList<RoomSlot>();
             var basement = new ArrayList<RoomSlot>();
+            var exterior = new ArrayList<RoomSlot>();
             var other = new ArrayList<RoomSlot>();
             for (var storey : storeys) {
                 if (storey.floor() == ROOF) continue;
                 for (var room : storey.rooms()) {
                     var slot = new RoomSlot(storey.floor(), room);
-                    if (room.use() != Use.EMPTY || furnished.containsKey(slot) || !clearRoomEdges(slot)) continue;
+                    if (room.use() != Use.EMPTY || furnished.containsKey(slot)) continue;
+                    if (!clearRoomEdges(slot)) throw new IllegalStateException("Obstructed laboratory room: " + slot);
                     other.add(slot);
                     if (storey.floor() == BASEMENT) {
                         basement.add(slot);
@@ -286,6 +290,8 @@ final class SnowArchitecture {
                         interiors.add(slot);
                     } else if (hasRearWindow(level, layout, storey, room)) {
                         windows.add(slot);
+                    } else {
+                        exterior.add(slot);
                     }
                 }
             }
@@ -303,11 +309,18 @@ final class SnowArchitecture {
             fillRooms(INTERIOR_ROOMS, interiors, furnished, selection);
             fillRooms(BASEMENT_ROOMS, basement, furnished, selection);
             fillRooms(List.of("end_portal_room"), other, furnished, selection);
+            // Append the fixed hall so existing rooms keep their seeded crate and sentry rolls.
+            furnished.put(new RoomSlot(0, layout.laboratory.room(Use.COMMAND)), "command_hall");
+            fillRemainingRooms(windows, furnished, selection, List.of(WINDOW_ROOMS, INTERIOR_OR_WINDOW_ROOMS));
+            fillRemainingRooms(interiors, furnished, selection,
+                    List.of(INTERIOR_ROOMS, INTERIOR_OR_WINDOW_ROOMS, BASEMENT_OR_INTERIOR_ROOMS));
+            fillRemainingRooms(basement, furnished, selection, List.of(BASEMENT_ROOMS, BASEMENT_OR_INTERIOR_ROOMS));
+            fillRemainingRooms(exterior, furnished, selection, List.of(EXTERIOR_FALLBACK_ROOMS));
             return furnished;
         }
 
         private boolean clearRoomEdges(RoomSlot slot) {
-            // A few shell partitions extend into neighboring slots where the grids meet.
+            // Check that the shell has left the template footprint clear.
             var bounds = slot.room().bounds();
             for (int y = slot.floor() + 1; y <= slot.floor() + 2; y++) {
                 for (int x = bounds.minX(); x < bounds.maxX(); x++) {
@@ -335,6 +348,20 @@ final class SnowArchitecture {
                         break;
                     }
                 }
+            }
+        }
+
+        private void fillRemainingRooms(List<RoomSlot> slots, Map<RoomSlot, String> furnished,
+                                        Random selection, List<List<String>> pools) {
+            var names = pools.stream().flatMap(List::stream).toList();
+            for (var slot : slots) {
+                if (furnished.containsKey(slot)) continue;
+                var matches = names.stream().filter(name -> {
+                    var size = template("rooms/" + name).getSize();
+                    return fits(slot.room(), size.getX(), size.getZ());
+                }).toList();
+                if (matches.isEmpty()) throw new IllegalStateException("No compatible laboratory room for " + slot);
+                furnished.put(slot, matches.get(selection.nextInt(matches.size())));
             }
         }
 

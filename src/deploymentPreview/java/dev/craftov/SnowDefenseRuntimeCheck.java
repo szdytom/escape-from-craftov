@@ -72,6 +72,11 @@ final class SnowDefenseRuntimeCheck {
         require(boss.getMaxHealth() == 240, "Wrong commander health");
         var retreat = boss.getNavigation().createPath(commander.objective(), 0);
         require(retreat != null && retreat.canReach(), "Commander cannot reach the second position");
+        var hall = layout.laboratory.room(SnowLaboratory.Use.COMMAND);
+        var hallSlot = new SnowArchitecture.RoomSlot(0, hall);
+        require("command_hall".equals(snow.laboratoryRooms().get(hallSlot)), "Missing command hall on 1F");
+        requireRoute(boss, layout.labBlock(hall.door().x(), 1, hall.door().z()), commander.pos());
+        verifyCommandHallAlarm(level, snow, layout, hall);
         for (int group : new int[]{SnowDefense.WEST_RESERVE, SnowDefense.EAST_RESERVE}) {
             var encounter = site.encounters().stream().filter(member -> member.group() == group).findFirst().orElseThrow();
             var guard = encounter.create(level);
@@ -86,10 +91,32 @@ final class SnowDefenseRuntimeCheck {
         Craftov.LOG.info("Validated Frostfield seed {}: base and room rosters, stair fire lanes, commander retreat and both reserves", layout.seed);
     }
 
+    private static void verifyCommandHallAlarm(ServerLevel level, SnowArena snow, SnowLayout layout, SnowLaboratory.Room hall) {
+        var alarmGlass = hall.ceilingPairs().stream()
+                .flatMap(pair -> java.util.stream.Stream.of(pair.start(), pair.end()))
+                .map(point -> layout.labBlock(point.x(), SnowLaboratory.CEILING_OFFSET, point.z()))
+                .filter(pos -> level.getBlockState(pos).is(Blocks.SEA_LANTERN))
+                .map(BlockPos::below).toList();
+        require(alarmGlass.size() == 4, "Expected four command hall alarm lights");
+        for (var pos : alarmGlass) require(level.isEmptyBlock(pos), "Blocked command hall alarm light at " + pos);
+        snow.phaseTwo(level);
+        try {
+            for (var pos : alarmGlass) {
+                require(level.getBlockState(pos).is(Blocks.RED_STAINED_GLASS), "Command hall alarm did not turn red at " + pos);
+            }
+        } finally {
+            for (var pos : alarmGlass) level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+        }
+    }
+
     private static void verifyLaboratory(ServerLevel level, SnowLayout layout, Map<SnowArchitecture.RoomSlot, String> rooms,
                                          BlockPos samplePoint) {
         for (var storey : layout.laboratory.storeys()) {
             for (var room : storey.rooms()) {
+                if (storey.floor() != SnowLaboratory.ROOF && room.use() == SnowLaboratory.Use.EMPTY) {
+                    var slot = new SnowArchitecture.RoomSlot(storey.floor(), room);
+                    require(rooms.containsKey(slot), "Unfurnished laboratory room " + slot);
+                }
                 var door = room.door();
                 require(RaidEncounters.isWalkable(level, layout.labBlock(door.x(), storey.floor() + 1, door.z())),
                         "Blocked laboratory door " + room + " on floor " + storey.floor());
