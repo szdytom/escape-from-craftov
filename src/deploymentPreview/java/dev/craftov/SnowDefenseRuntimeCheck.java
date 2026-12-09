@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -169,6 +170,7 @@ final class SnowDefenseRuntimeCheck {
                             "dripstone_ecology_chamber", "basalt_delta_ecology_chamber" ->
                             verifyRoomLight(level, layout, slot, name, 8);
                     case "office_iv" -> verifyOfficeIV(level, layout, routeProbe, slot);
+                    case "break_room_corner" -> verifyBreakRoom(level, layout, slot, name);
                     case "ancient_plant_room_corner" -> {
                         var paintings = SnowArena.laboratoryPaintings(level, layout, Map.of(slot, name));
                         require(paintings.size() == 4 && paintings.stream().allMatch(Painting::survives),
@@ -179,10 +181,26 @@ final class SnowDefenseRuntimeCheck {
                 Craftov.LOG.info("Validated room {} on floor {} at {}, facing {}", name, slot.floor(),
                         room.bounds(), room.facing());
             }
-            require(cornerNames.size() == 3, "Expected three laboratory corner variants, found " + cornerNames);
+            require(cornerNames.size() == 4, "Expected four laboratory corner variants, found " + cornerNames);
         } catch (IOException error) {
             throw new IllegalStateException("Could not verify Frostfield room markers", error);
         }
+    }
+
+    private static void verifyBreakRoom(ServerLevel level, SnowLayout layout, SnowArchitecture.RoomSlot slot, String name) {
+        var bounds = slot.room().bounds();
+        int y = slot.floor() + 3;
+        int sideZ = bounds.minZ() == 0 ? bounds.minZ() - 1 : bounds.maxZ();
+        var pane = Blocks.LIGHT_GRAY_STAINED_GLASS_PANE;
+        boolean rearWindow = IntStream.range(bounds.minZ(), bounds.maxZ())
+                .anyMatch(z -> level.getBlockState(layout.labBlock(bounds.maxX(), y, z)).is(pane));
+        boolean sideWindow = IntStream.range(bounds.minX(), bounds.maxX())
+                .anyMatch(x -> level.getBlockState(layout.labBlock(x, y, sideZ)).is(pane));
+        require(rearWindow && sideWindow, "Break room needs windows on both exterior walls");
+        var paintings = SnowArena.laboratoryPaintings(level, layout, Map.of(slot, name));
+        require(paintings.size() == 2 && paintings.stream().allMatch(Painting::survives),
+                "Break room artwork must fit the dividers");
+        verifyRoomLight(level, layout, slot, "Break room", 8);
     }
 
     private static void verifyCornerApproach(ServerLevel level, SnowLayout layout,
