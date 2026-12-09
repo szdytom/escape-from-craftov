@@ -87,13 +87,13 @@ final class SnowDefenseRuntimeCheck {
         require(routeProbe != null, "Could not create laboratory path probe");
         verifyFurnishedRooms(level, layout, rooms, routeProbe);
         verifyDiningHall(level, layout, routeProbe);
-        for (int z : new int[]{54, SnowLaboratory.DEPTH - 55}) {
-            var basement = layout.labBlock(13, SnowLaboratory.BASEMENT + 1, z);
-            var ground = layout.labBlock(13, 1, z);
-            var upper = layout.labBlock(13, SnowLaboratory.UPPER + 1, z);
-            requireRoute(routeProbe, basement, ground);
-            requireRoute(routeProbe, ground, upper);
-        }
+        var spiral = layout.laboratory.room(SnowLaboratory.Use.SPIRAL).door();
+        var corridor = spiral.step(RaidLayout.Facing.WEST, 2);
+        var basement = layout.labBlock(corridor.x(), SnowLaboratory.BASEMENT + 1, corridor.z());
+        var ground = layout.labBlock(corridor.x(), 1, corridor.z());
+        var upper = layout.labBlock(corridor.x(), SnowLaboratory.UPPER + 1, corridor.z());
+        requireRoute(routeProbe, basement, ground);
+        requireRoute(routeProbe, ground, upper);
         requireRoute(routeProbe, layout.labBlock(-4, 1, SnowLaboratory.AXIS),
                 layout.labBlock(31, 1, SnowLaboratory.AXIS));
         requireRoute(routeProbe, layout.labBlock(SnowLaboratory.WIDTH + 4, 1, SnowLaboratory.AXIS),

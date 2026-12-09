@@ -25,6 +25,7 @@ public final class DeploymentPreviewGenerator {
     private static Manufacturing manufacturing;
     private static ServerLevel level;
     private static ArenaPreparation preparation;
+    private static SnowElevatorRuntimeCheck elevatorCheck;
     private static int nextMap;
     private static int lastProgress;
 
@@ -51,6 +52,13 @@ public final class DeploymentPreviewGenerator {
         if (preparation == null) return;
         var server = event.getServer();
         var destination = MAPS.get(nextMap);
+        if (elevatorCheck != null) {
+            if (elevatorCheck.tick()) {
+                elevatorCheck = null;
+                finishMap(server, destination);
+            }
+            return;
+        }
         var layout = preparation.step();
         if (layout == null) {
             if (preparation.percent() >= lastProgress + 20) {
@@ -63,12 +71,20 @@ public final class DeploymentPreviewGenerator {
         if (destination == RaidDestination.SNOW) {
             var snow = new SnowArena(layout.snow(), SnowArena.Catalog.load(server), config.rules());
             var site = snow.assemble(level, layout, VERIFY_SNOW ? 4 : 1, false, supplies.archiveRecipes(), Set.of());
-            if (VERIFY_SNOW) SnowDefenseRuntimeCheck.verify(level, snow, layout.snow(), site);
+            if (VERIFY_SNOW) {
+                SnowDefenseRuntimeCheck.verify(level, snow, layout.snow(), site);
+                elevatorCheck = new SnowElevatorRuntimeCheck(level, layout.snow());
+                return;
+            }
             // mcmap renders blocks, so interior item frames are unnecessary.
         } else {
             ArenaWorld.placeSites(level, config, destination, layout, SEED, 1, ArenaWorld.ArmoryPrize.NONE,
                     List.of(), supplies, Set.of());
         }
+        finishMap(server, destination);
+    }
+
+    private static void finishMap(MinecraftServer server, RaidDestination destination) throws IOException {
         preparation.close();
         preparation = null;
         level.save(null, true, false);

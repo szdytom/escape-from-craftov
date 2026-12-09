@@ -1,10 +1,7 @@
 """Blender entry point used by render_lab_room.py."""
 
-import gzip
-import io
 import json
 import math
-import struct
 import sys
 from functools import cache
 from itertools import product
@@ -15,6 +12,9 @@ import bpy
 from bpy_extras.object_utils import world_to_camera_view
 from mathutils import Matrix, Vector
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from structure_nbt import read_structure
+
 
 DIRECTIONS = {"north": (0, -1), "east": (1, 0), "south": (0, 1), "west": (-1, 0)}
 FACE_OFFSETS = {direction: (dx, 0, dz) for direction, (dx, dz) in DIRECTIONS.items()}
@@ -23,39 +23,6 @@ DEFAULT_STATES = {"axis": "y", "facing": "north", "half": "bottom", "shape": "st
 BLOCK_CENTER = Vector((8, 8, 8))
 WATER_TEXTURE = "minecraft:block/water_still"
 LAVA_TEXTURE = "minecraft:block/lava_still"
-
-
-def read_structure(data):
-    source = io.BytesIO(gzip.decompress(data))
-
-    def number(fmt):
-        return struct.unpack(">" + fmt, source.read(struct.calcsize(fmt)))[0]
-
-    def string():
-        return source.read(number("H")).decode("utf-8")
-
-    def read(tag):
-        if tag == 1:
-            return number("b")
-        if tag == 3:
-            return number("i")
-        if tag == 8:
-            return string()
-        if tag == 9:
-            element, count = number("B"), number("i")
-            return [read(element) for _ in range(count)]
-        if tag == 10:
-            result = {}
-            while child := number("B"):
-                key = string()
-                result[key] = read(child)
-            return result
-        raise ValueError(f"Unsupported NBT tag {tag} in generated room template")
-
-    if number("B") != 10:
-        raise ValueError("Expected a structure NBT compound")
-    string()
-    return read(10)
 
 
 def qualified(resource):

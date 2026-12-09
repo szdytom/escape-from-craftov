@@ -240,6 +240,7 @@ final class SnowArchitecture {
                 }
                 illuminate(storey, furnished);
             }
+            elevator();
             return Collections.unmodifiableMap(furnished);
         }
 
@@ -574,6 +575,19 @@ final class SnowArchitecture {
             int x = (rect.minX() + rect.maxX() - 9) / 2;
             int z = (rect.minZ() + rect.maxZ() - 9) / 2;
             paste(name, x, floor, z, Facing.NORTH);
+        }
+
+        private void elevator() {
+            var room = layout.laboratory.room(Use.ELEVATOR).bounds();
+            var anchor = layout.labBlock(room.maxX() - 1, BASEMENT - ELEVATOR_PIT_DEPTH, room.minZ());
+            // The template faces south. Turn its entry west and suppress shape
+            // updates during placement so observers do not start the parked car.
+            var settings = new StructurePlaceSettings().setRotation(Rotation.CLOCKWISE_90)
+                    .setIgnoreEntities(true).setKnownShape(true);
+            if (!template("elevator").placeInWorld(level, anchor, anchor, settings, random,
+                    Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE)) {
+                throw new IllegalStateException("Could not place the laboratory elevator at " + anchor);
+            }
         }
 
         private void illuminate(Storey storey, Map<RoomSlot, String> furnished) {

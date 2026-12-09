@@ -4,6 +4,7 @@ from dataclasses import replace
 
 from frostfield_buildings import BUILDERS, DIMENSIONS, validate_interior
 from frostfield_industrial import INDUSTRIAL
+from frostfield_lab_elevator import build_laboratory_elevator
 from frostfield_lab_pieces import build_laboratory_pieces
 from frostfield_lab_rooms import build_laboratory_rooms
 from frostfield_research import RESEARCH
@@ -190,6 +191,7 @@ def build_facilities(world, structure):
 def build_snow(world, structure, encode_json):
     build_facilities(world, structure)
     build_laboratory_pieces(world, structure)
+    build_laboratory_elevator(world, structure)
     mounts_by_model = build_laboratory_rooms(world, structure, encode_json)
     models = {}
     archives = {}

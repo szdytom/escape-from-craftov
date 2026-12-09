@@ -16,6 +16,7 @@ final class SnowLaboratory {
     static final int BASEMENT = -LEVEL_STEP;
     static final int UPPER = LEVEL_STEP;
     static final int ROOF = 2 * LEVEL_STEP;
+    static final int ELEVATOR_PIT_DEPTH = 7;
     static final int COURT_DOOR = 44;
     static final int LIGHT_SPACING = 3;
     static final int CEILING_LIGHT_PITCH = 5;
@@ -30,10 +31,10 @@ final class SnowLaboratory {
     private static final Rect LOWER = new Rect(0, 37, 101, 92);
     private static final Rect PAVILION = new Rect(30, 15, 70, 30);
     private static final Rect MAIN = new Rect(70, 15, 79, 34);
-    private static final Rect SPIRAL = new Rect(16, 50, 25, 59);
+    private static final Rect WEST_ACCESS = new Rect(16, 50, 25, 59);
     private static final List<Rect> GROUND = List.of(NORTH, mirror(NORTH), EAST, WEST, mirror(WEST));
 
-    enum Use { EMPTY, CORNER, SAMPLE, COMMAND, SPIRAL, MAIN, UPPER, SMALL_LIBRARY, DINING_HALL }
+    enum Use { EMPTY, CORNER, SAMPLE, COMMAND, ELEVATOR, SPIRAL, MAIN, UPPER, SMALL_LIBRARY, DINING_HALL }
 
     record Room(Rect bounds, Facing facing, Point door, Use use) {
         boolean square(int cells) {
@@ -157,7 +158,8 @@ final class SnowLaboratory {
         }
         strip(rooms, random, 0, 40, 1, 2, Facing.EAST, true);
         pair(rooms, room(new Rect(16, 40, 25, 49), Facing.WEST, Use.EMPTY));
-        pair(rooms, room(SPIRAL, Facing.WEST, Use.SPIRAL));
+        rooms.add(room(WEST_ACCESS, Facing.WEST, Use.ELEVATOR));
+        rooms.add(room(mirror(WEST_ACCESS), Facing.WEST, Use.SPIRAL));
         pair(rooms, room(MAIN, Facing.SOUTH, Use.MAIN));
 
         var special = floor == 0 ? new Cells(random.nextInt(5), 0, 2, 2) : upperRoom;
@@ -183,12 +185,12 @@ final class SnowLaboratory {
             var branch = new ArrayList<Room>();
             for (var cell : pack(random, 7, 2, List.of())) {
                 var face = cell.z == 0 && cell.rows == 1 ? Facing.NORTH : Facing.SOUTH;
-                // Leave the same one-block partition beside the west rooms and the spiral.
-                branch.add(room(cell.bounds(SPIRAL.maxX() + 1, 42), face, Use.EMPTY));
+                // Leave the same one-block partition beside the west access room.
+                branch.add(room(cell.bounds(WEST_ACCESS.maxX() + 1, 42), face, Use.EMPTY));
             }
             strip(branch, random, 0, 40, 1, 2, Facing.EAST, false);
             branch.add(room(new Rect(16, 40, 25, 49), Facing.WEST, Use.EMPTY));
-            branch.add(room(SPIRAL, Facing.WEST, Use.SPIRAL));
+            branch.add(room(WEST_ACCESS, Facing.WEST, south ? Use.SPIRAL : Use.ELEVATOR));
             rooms.addAll(south ? branch.stream().map(Room::mirror).toList() : branch);
         }
         rooms.add(room(new Rect(0, 60, 9, 69), Facing.EAST, Use.EMPTY));
