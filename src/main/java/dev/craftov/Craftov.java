@@ -129,6 +129,7 @@ public final class Craftov {
         DeploymentMenu.register(modBus);
         modBus.addListener(TradePrices::register);
         modBus.addListener(InventoryUnload::register);
+        modBus.addListener(RaidDaylight::register);
         var game = GAME;
         QuestBook.registerTypes();
         modBus.addListener((RegisterPayloadHandlersEvent event) -> {

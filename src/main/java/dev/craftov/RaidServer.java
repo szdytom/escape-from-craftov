@@ -462,6 +462,7 @@ final class RaidServer {
                 returnToBase(player);
             }
             if (atBase(player) && !player.isSpectator()) refreshBaseComfort(player);
+            RaidDaylight.syncLegacyClient(player);
         }
         if (raid != null && raid.site != null && server.getTickCount() % 5 == 0) updateMapPlayers();
     }
@@ -2298,6 +2299,7 @@ final class RaidServer {
         }
         team.setDirty();
         base.getDataStorage().save();
+        RaidDaylight.advanceToMorning(base);
         for (int index = 0; index < squad.size(); index++) {
             var player = squad.get(index);
             player.closeContainer();

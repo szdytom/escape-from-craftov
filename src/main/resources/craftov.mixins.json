@@ -5,7 +5,7 @@
   "compatibilityLevel": "JAVA_21",
   "mixins": [
     "LevelStorageSourceMixin",
-    "LevelDaylightMixin",
+    "ServerTimePacketMixin",
     "PlayerMixin",
     "LivingEntityPoisonMixin",
     "MobEffectInstanceAccessor",
@@ -34,7 +34,6 @@
     "VehicleEntityMixin"
   ],
   "client": [
-    "ClientDaylightMixin",
     "DiskDriveContainerMenuMixin",
     "DiskDriveScreenMixin",
     "ImageButtonAccessor",
