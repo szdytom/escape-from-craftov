@@ -258,6 +258,7 @@ final class SnowArchitecture {
                     var slot = new RoomSlot(storey.floor(), room);
                     switch (room.use()) {
                         case CORNER -> corners.add(slot);
+                        case SAMPLE -> furnished.put(slot, "core_sample_cold_storage");
                         case SMALL_LIBRARY -> furnished.put(slot, "small_library");
                         case DINING_HALL -> furnished.put(slot, "dining_hall");
                         default -> {}

@@ -246,7 +246,7 @@ final class SnowArena {
         var sample = layout.laboratory.room(SnowLaboratory.Use.SAMPLE);
         var command = layout.laboratory.room(SnowLaboratory.Use.COMMAND);
         samplePoint = labPoint(sample.center(), 1);
-        // Both guaranteed rewards sit against gallery walls, outside the empty modules.
+        // Both guaranteed rewards sit outside the rooms, against their gallery walls.
         var trainingCache = layout.labBlock(sample.door().x() - 4, 1, sample.door().z() + 1);
         bossCache = layout.labBlock(command.door().x() + 4, 1, command.door().z() - 1);
         crate(level, trainingCache, random, 2, Guard.BREACHER, false, true, Supplies.RANDOM, squad);

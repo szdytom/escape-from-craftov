@@ -18,6 +18,7 @@ import net.minecraft.world.entity.decoration.Painting;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.LightLayer;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CopperBulbBlock;
 import net.minecraft.world.level.block.Mirror;
@@ -40,7 +41,7 @@ final class SnowDefenseRuntimeCheck {
             verifyRoster(encounters, layout, squad);
         }
         verifyStairs(level, snow, layout);
-        verifyLaboratory(level, layout, snow.laboratoryRooms());
+        verifyLaboratory(level, layout, snow.laboratoryRooms(), snow.samplePoint());
         var commander = site.encounters().stream().filter(encounter -> encounter.duty() == RaidEncounters.Duty.SNOW_COMMANDER)
                 .findFirst().orElseThrow();
         var boss = commander.create(level);
@@ -62,7 +63,8 @@ final class SnowDefenseRuntimeCheck {
         Craftov.LOG.info("Validated Frostfield seed {}: 320/390/450/500 guards, stair fire lanes, commander retreat and both reserves", layout.seed);
     }
 
-    private static void verifyLaboratory(ServerLevel level, SnowLayout layout, Map<SnowArchitecture.RoomSlot, String> rooms) {
+    private static void verifyLaboratory(ServerLevel level, SnowLayout layout, Map<SnowArchitecture.RoomSlot, String> rooms,
+                                         BlockPos samplePoint) {
         for (var storey : layout.laboratory.storeys()) {
             for (var room : storey.rooms()) {
                 var door = room.door();
@@ -87,6 +89,7 @@ final class SnowDefenseRuntimeCheck {
         var routeProbe = EntityType.VILLAGER.create(level);
         require(routeProbe != null, "Could not create laboratory path probe");
         verifyFurnishedRooms(level, layout, rooms, routeProbe);
+        verifyCoreSampleColdStorage(level, layout, rooms, routeProbe, samplePoint);
         verifyDiningHall(level, layout, routeProbe);
         var spiral = layout.laboratory.room(SnowLaboratory.Use.SPIRAL).door();
         var corridor = spiral.step(RaidLayout.Facing.WEST, 2);
@@ -164,6 +167,7 @@ final class SnowDefenseRuntimeCheck {
                     case "warehouse_i" -> verifyWarehouse(level, layout, routeProbe, slot);
                     case "conference_room_i" -> verifyRoomLight(level, layout, slot, "Conference Room I", 8);
                     case "logistics_transport_laboratory" -> verifyRoomLight(level, layout, slot, "Logistics lab", 8);
+                    case "specimen_storage" -> verifyRoomLight(level, layout, slot, "Specimen storage", 8);
                     case "evil_altar" -> verifyRoomLight(level, layout, slot, "Evil Altar", 5);
                     case "swamp_ecology_chamber" -> verifyRoomLight(level, layout, slot, "Swamp Ecology Chamber", 8);
                     case "ice_spikes_ecology_chamber", "mushroom_fields_ecology_chamber", "desert_ruin_ecology_chamber",
@@ -201,6 +205,31 @@ final class SnowDefenseRuntimeCheck {
         require(paintings.size() == 2 && paintings.stream().allMatch(Painting::survives),
                 "Break room artwork must fit the dividers");
         verifyRoomLight(level, layout, slot, "Break room", 8);
+    }
+
+    private static void verifyCoreSampleColdStorage(ServerLevel level, SnowLayout layout,
+                                                     Map<SnowArchitecture.RoomSlot, String> rooms,
+                                                     net.minecraft.world.entity.Mob routeProbe, BlockPos samplePoint) {
+        var room = layout.laboratory.room(SnowLaboratory.Use.SAMPLE);
+        var slot = new SnowArchitecture.RoomSlot(0, room);
+        require("core_sample_cold_storage".equals(rooms.get(slot)), "Missing main sample cold storage on 1F");
+        require(samplePoint.equals(layout.labBlock(room.center().x(), 1, room.center().z()))
+                        && RaidEncounters.isWalkable(level, samplePoint),
+                "Core sample position is blocked or has moved: " + samplePoint);
+        var door = layout.labBlock(room.door().x(), 1, room.door().z());
+        var original = level.getBlockState(samplePoint);
+        // Test the occupied sample pad as it appears with the objective active.
+        level.setBlock(samplePoint, Blocks.LODESTONE.defaultBlockState(), Block.UPDATE_CLIENTS);
+        try {
+            for (var direction : Direction.Plane.HORIZONTAL) {
+                var approach = samplePoint.relative(direction);
+                require(RaidEncounters.isWalkable(level, approach), "Blocked core sample approach at " + approach);
+                requireRoute(routeProbe, door, approach);
+            }
+            verifyRoomLight(level, layout, slot, "Core sample cold storage", 8);
+        } finally {
+            level.setBlock(samplePoint, original, Block.UPDATE_CLIENTS);
+        }
     }
 
     private static void verifyCornerApproach(ServerLevel level, SnowLayout layout,
