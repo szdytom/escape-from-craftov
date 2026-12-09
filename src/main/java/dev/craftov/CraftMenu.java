@@ -151,7 +151,7 @@ final class CraftMenu extends AbstractContainerMenu {
             reject("changed");
             return;
         }
-        var output = recipe.outputStack();
+        var output = craftOutput(recipe);
         if (output.isEmpty()) {
             reject("changed");
             return;
@@ -226,6 +226,13 @@ final class CraftMenu extends AbstractContainerMenu {
         return base ? BASE_STATIONS : FIELD_STATIONS;
     }
 
+    private ItemStack craftOutput(Manufacturing.Recipe recipe) {
+        var output = recipe.outputStack();
+        // Unpacked gems should merge with the stacks generated as loot.
+        if (output.is(Items.EMERALD) || output.is(Items.DIAMOND)) game.rules().applyLootStackLimit(output);
+        return output;
+    }
+
     private CraftView snapshot() {
         var team = game.team();
         var warehouse = base ? game.warehouseStorage() : null;
@@ -233,7 +240,7 @@ final class CraftMenu extends AbstractContainerMenu {
         var entries = new ArrayList<CraftView.Entry>();
         for (var recipe : game.manufacturing().recipes()) {
             if (!stations().contains(recipe.station()) || !recipe.visible(team)) continue;
-            var output = recipe.outputStack();
+            var output = craftOutput(recipe);
             if (!output.isEmpty()) entries.add(entry(stock, recipe, output));
         }
         var jobs = new ArrayList<CraftView.Job>();

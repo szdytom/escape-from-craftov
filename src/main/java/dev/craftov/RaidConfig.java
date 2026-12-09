@@ -297,11 +297,15 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
             return loadouts.getOrDefault(loadout, fallback);
         }
 
-        void addLoot(List<ItemStack> contents, ItemStack stack) {
+        void applyLootStackLimit(ItemStack stack) {
             Integer limit = stackLimits.get(BuiltInRegistries.ITEM.getKey(stack.getItem()));
             if (limit != null && limit < stack.getMaxStackSize()) {
                 stack.set(DataComponents.MAX_STACK_SIZE, limit);
             }
+        }
+
+        void addLoot(List<ItemStack> contents, ItemStack stack) {
+            applyLootStackLimit(stack);
             int remaining = stack.getCount();
             while (remaining > 0) {
                 int size = Math.min(remaining, stack.getMaxStackSize());

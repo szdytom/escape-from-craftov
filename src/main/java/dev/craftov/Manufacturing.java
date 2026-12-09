@@ -282,6 +282,11 @@ final class Manufacturing {
             addBasic(recipes, ingot + "_from_nuggets", null, item(ingot, 1), item(nugget, 9));
             addBasic(recipes, nugget, null, item(nugget, 9), item(ingot, 1));
         }
+        for (String gem : List.of("emerald", "diamond")) {
+            var block = gem + "_block";
+            addBasic(recipes, block, null, item(block, 1), item(gem, 9));
+            addBasic(recipes, gem + "_from_block", null, item(gem, 9), item(block, 1));
+        }
         addBasic(recipes, "blaze_powder", null, item("blaze_powder", 2), item("blaze_rod", 1));
         addBasic(recipes, "glass_bottle", null, item("glass_bottle", 3), item("glass", 3));
         addBasic(recipes, "gunpowder", null, item("gunpowder", 4), item("coal", 1), item("redstone", 1));

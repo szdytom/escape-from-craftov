@@ -31,7 +31,8 @@
       "rarity": "rare",
       "targets": [
         "minecraft:cooked_porkchop", "minecraft:rabbit_stew", "minecraft:enchanted_golden_apple",
-        "minecraft:emerald", "minecraft:diamond", "minecraft:netherite_scrap", "craftov:heat_catalyst",
+        "minecraft:emerald", "minecraft:emerald_block", "minecraft:diamond", "minecraft:diamond_block",
+        "minecraft:netherite_scrap", "craftov:heat_catalyst",
         "craftov:cinder_key", "craftov:heat_load_plate", "craftov:cold_load_core"
       ]
     },
