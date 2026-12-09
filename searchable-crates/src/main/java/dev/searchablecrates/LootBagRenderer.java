@@ -75,12 +75,15 @@ final class LootBagRenderer extends EntityRenderer<LootBag> {
 
     @SubscribeEvent
     static void renderBeams(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) return;
+        // Draw after Iris composites the world so the beam keeps its own alpha gradient.
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_LEVEL) return;
         var client = Minecraft.getInstance();
         if (client.level == null || client.options.hideGui) return;
 
         var eye = event.getCamera().getPosition();
         var pose = event.getPoseStack();
+        pose.pushPose();
+        pose.mulPose(event.getModelViewMatrix());
         float partialTick = event.getPartialTick().getGameTimeDeltaPartialTick(true);
         for (var bag : client.level.getEntitiesOfClass(LootBag.class,
                 AABB.ofSize(eye, 2 * BEAM_RANGE, 2 * BEAM_RANGE, 2 * BEAM_RANGE), bag -> !bag.hasSearchedLoot())) {
@@ -98,6 +101,7 @@ final class LootBagRenderer extends EntityRenderer<LootBag> {
             drawBeam(pose.last(), vertices, BEAM_HEIGHT * 0.82F, BEAM_HALF_WIDTH * 0.35F, (int) (200 * opacity));
             pose.popPose();
         }
+        pose.popPose();
         BEAM_BUFFERS.endBatch(BEAM);
     }
 

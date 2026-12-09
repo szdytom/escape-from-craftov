@@ -38,7 +38,8 @@ final class LootBeamRenderer {
 
     @SubscribeEvent
     public static void render(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES || !LootBeamsConfig.SPEC.isLoaded()) return;
+        // Draw after Iris composites the world so beams and glow keep their own alpha gradients.
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_LEVEL || !LootBeamsConfig.SPEC.isLoaded()) return;
         var client = Minecraft.getInstance();
         var level = client.level;
         if (level == null || client.options.hideGui) return;
@@ -67,6 +68,8 @@ final class LootBeamRenderer {
         }
         float partialTick = event.getPartialTick().getGameTimeDeltaPartialTick(true);
         var pose = event.getPoseStack();
+        pose.pushPose();
+        pose.mulPose(event.getModelViewMatrix());
         Label label = null;
         double labelDistance = Double.POSITIVE_INFINITY;
 
@@ -107,6 +110,7 @@ final class LootBeamRenderer {
         }
         BUFFERS.endBatch(LIGHT);
         if (label != null) drawLabel(client, pose, label);
+        pose.popPose();
     }
 
     static boolean settled(ItemEntity item) {
