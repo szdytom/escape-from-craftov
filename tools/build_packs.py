@@ -842,17 +842,18 @@ def snow_supply_loot(gameplay):
               ("coal", 2, (2, 5)), ("iron_nugget", 2, (3, 8))]
     valuables = [(), ((0.35, ("quartz", "amethyst_shard", "gold_ingot")),),
                  ((0.65, ("amethyst_shard", "gold_ingot", "emerald")),)]
+    outer_healing = {
+        "rolls": 1,
+        "conditions": [{"condition": "minecraft:random_chance", "chance": 0.25}],
+        "entries": [{"type": "minecraft:item", "name": "minecraft:potion", "functions": [
+            {"function": "minecraft:set_components",
+             "components": {"minecraft:potion_contents": {"potion": "minecraft:healing"}}},
+        ]}],
+    }
     for tier, name in enumerate(("outer", "supply", "research")):
         general = loot_table([*common, EXPERIENCE_BOTTLE_LOOT], 2, valuables[tier])
         if tier == 0:
-            general["pools"].append({
-                "rolls": 1,
-                "conditions": [{"condition": "minecraft:random_chance", "chance": 0.25}],
-                "entries": [{"type": "minecraft:item", "name": "minecraft:potion", "functions": [
-                    {"function": "minecraft:set_components",
-                     "components": {"minecraft:potion_contents": {"potion": "minecraft:healing"}}},
-                ]}],
-            })
+            general["pools"].append(outer_healing)
         materials = [("iron_ingot", 4, (1 + tier, 2 + tier)), ("copper_ingot", 4, (2, 4 + tier)),
                      ("redstone", 3, (2, 4 + tier)), ("gunpowder", 3, (2, 4 + tier))]
         if tier == 2:
@@ -863,6 +864,63 @@ def snow_supply_loot(gameplay):
     gameplay["data/craftov/loot_table/snow/research_tactical.json"] = loot_table(
         common, 1, ((1.0, ("iron_boots", "iron_helmet")),),
     )
+    snow_crate_loot(gameplay, outer_healing)
+
+
+def snow_crate_loot(gameplay, outer_healing):
+    # Room templates use the supply tables above for their searchable barrels.
+    # Ground and metro crates have their own loot budgets.
+    profiles = (
+        ("outer", 3, 4, 2, 0.1283,
+         [("paper", 3, (4, 6)), ("leather", 3, (4, 7)), ("coal", 2, (6, 10)),
+          ("copper_ingot", 3, (3, 6)), ("iron_ingot", 3, (2, 4))],
+         [("iron_ingot", 4, (2, 4)), ("copper_ingot", 4, (3, 5)),
+          ("redstone", 3, (4, 6)), ("gunpowder", 3, (6, 10))],
+         ((0.3697, ("gold_ingot",)),)),
+        ("supply", 4, 4, 2, 0.3031,
+         [("copper_ingot", 3, (4, 6)), ("iron_ingot", 4, (3, 5)), ("quartz", 3, (4, 6)),
+          ("gold_ingot", 2, (1, 2)), ("amethyst_shard", 2, (2, 3))],
+         [("iron_ingot", 4, (5, 7)), ("copper_ingot", 4, (7, 10)), ("redstone", 3, (7, 11)),
+          ("gunpowder", 3, (12, 20)), ("quartz", 2, (4, 6))],
+         ((0.35, ("quartz", "amethyst_shard", "gold_ingot")), (0.8981, ("gold_ingot",)))),
+        ("research", 4, 5, 3, 0.4858,
+         [("amethyst_shard", 4, (3, 5)), ("gold_ingot", 4, (2, 3)), ("emerald", 3, (1, 2)),
+          ("diamond", 2, 1), ("iron_block", 2, 1)],
+         [("iron_block", 4, (1, 2)), ("copper_ingot", 3, (8, 14)), ("redstone", 3, (12, 18)),
+          ("gunpowder", 3, (20, 28)), ("quartz", 2, (8, 12)), ("amethyst_shard", 3, (3, 5))],
+         ((0.65, ("amethyst_shard", "gold_ingot", "emerald")), (0.3988, ("diamond",)))),
+    )
+    for name, general_rolls, material_rolls, ammo_rolls, iron_block_chance, goods, materials, valuables in profiles:
+        path = f"data/craftov/loot_table/snow/crates/{name}"
+        general = loot_table([*goods, EXPERIENCE_BOTTLE_LOOT], general_rolls, valuables)
+        if name == "outer":
+            general["pools"].append(outer_healing)
+        gameplay[f"{path}_general.json"] = general
+        gameplay[f"{path}_material.json"] = loot_table(
+            materials, material_rolls, ((iron_block_chance, ("iron_block",)),))
+        ammo_bonus = ((0.25, ("iron_ingot",)),) if name == "supply" else ()
+        gameplay[f"{path}_ammo.json"] = loot_table(materials, ammo_rolls, ammo_bonus)
+
+    directory = "data/craftov/loot_table/snow/crates/"
+    gameplay[directory + "outer_tactical.json"] = loot_table(
+        [("gold_ingot", 1, 1)], 1, ((0.7297, ("gold_ingot",)),))
+    gameplay[directory + "supply_tactical.json"] = loot_table(
+        [("emerald", 832, 1), ("gold_ingot", 168, 1)], 1, ())
+    gameplay[directory + "research_tactical.json"] = loot_table(
+        [("diamond", 1, (2, 2)), ("gold_ingot", 1, (4, 6)), ("emerald", 1, (2, 4)),
+         ("amethyst_shard", 2, (7, 11))], 1, ((1.0, ("emerald",)),))
+
+    for kind, chance, reward, extra in (
+        ("general", 0.9859, ("diamond", 1, 1), ()),
+        ("material", 0.7554, ("iron_block", 1, (1, 2)), ()),
+        ("ammo", 0.4249, ("diamond", 1, 1), ()),
+        ("tactical", 1.0, ("diamond", 1, 1), ((0.2119, ("gold_ingot",)),)),
+    ):
+        bonus = loot_table([reward], 1, extra)["pools"]
+        if chance < 1:
+            bonus[0]["conditions"] = [{"condition": "minecraft:random_chance", "chance": chance}]
+        research = gameplay[f"{directory}research_{kind}.json"]
+        gameplay[f"{directory}laboratory_{kind}.json"] = {**research, "pools": [*research["pools"], *bonus]}
 
 
 def barrel_loot(gameplay, district):

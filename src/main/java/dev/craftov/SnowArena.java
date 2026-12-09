@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
+import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
@@ -46,7 +47,16 @@ import static dev.craftov.RaidEncounters.Duty;
 
 final class SnowArena {
     private enum Supplies { RANDOM, FOOD, AMMO, MEDICINE, TACTICAL }
-    private enum SupplyKind { GENERAL, MATERIAL }
+    private enum SupplyKind {
+        GENERAL(SearchableCrates.LOOT_CRATE), MATERIAL(SearchableCrates.MATERIAL_CRATE),
+        AMMO(SearchableCrates.AMMO_CRATE), TACTICAL(SearchableCrates.TACTICAL_CRATE);
+
+        final Supplier<? extends Block> block;
+
+        SupplyKind(Supplier<? extends Block> block) { this.block = block; }
+
+        String id() { return name().toLowerCase(Locale.ROOT); }
+    }
     private record SupplyPoint(BlockPos pos, SupplyKind kind) {}
     private record Replacement(BlockPos pos, boolean food, boolean surplus) {}
     private record SwapQuota(int ammo, int food, int general) {}
@@ -154,8 +164,8 @@ final class SnowArena {
                 if (grade != model.belowGrade) throw new IOException("Incorrect Snowfield floor offset " + name);
                 sites.put(model, points(building, "crates"));
                 var supplies = new ArrayList<SupplyPoint>();
-                for (var kind : SupplyKind.values()) {
-                    String key = kind.name().toLowerCase(Locale.ROOT) + "_crates";
+                for (var kind : List.of(SupplyKind.GENERAL, SupplyKind.MATERIAL)) {
+                    String key = kind.id() + "_crates";
                     if (building.has(key)) {
                         for (var position : points(building, key)) supplies.add(new SupplyPoint(position, kind));
                     }
@@ -281,6 +291,7 @@ final class SnowArena {
         }
         for (var module : layout.outposts) placeExtraSupplies(level, module, region(module), supplyRandom);
         for (var module : layout.service) placeExtraSupplies(level, module, 2, supplyRandom);
+        placeLaboratoryCrates(level);
         placedCrates.addAll(placeArchives(level, archiveRecipes));
         RaidMusic.stock(level, RaidDestination.SNOW, raidLayout, layout.seed, placedCrates);
 
@@ -594,6 +605,50 @@ final class SnowArena {
         }
     }
 
+    private void placeLaboratoryCrates(ServerLevel level) {
+        var random = new Random(layout.seed ^ 0x580bf84c5d7c41a3L);
+        var kinds = SupplyKind.values();
+        try {
+            var markers = RaidConfig.read(level.getServer(), "snow_lab_crate_candidates");
+            for (var furnished : laboratoryRooms.entrySet()) {
+                var slot = furnished.getKey();
+                var origin = SnowArchitecture.roomOrigin(slot.room());
+                var anchor = layout.labBlock(origin.x(), slot.floor(), origin.z());
+                var rotation = ArenaWorld.rotation(slot.room().facing());
+                var candidates = new ArrayList<BlockPos>();
+                for (var offset : Catalog.points(markers, furnished.getValue())) {
+                    var pos = anchor.offset(StructureTemplate.transform(offset, Mirror.NONE, rotation, BlockPos.ZERO));
+                    if (level.isEmptyBlock(pos) && level.isEmptyBlock(pos.above())) candidates.add(pos);
+                }
+                if (candidates.isEmpty()) continue;
+                var pos = candidates.get(random.nextInt(candidates.size()));
+                if (!placedCrates.add(pos)) throw new IllegalStateException("Duplicate laboratory crate at " + pos);
+                var kind = kinds[random.nextInt(kinds.length)];
+                var block = kind.block.get();
+                level.setBlock(pos, block.defaultBlockState().rotate(rotation), Block.UPDATE_CLIENTS);
+                if (!(level.getBlockEntity(pos) instanceof LootCrate crate)) {
+                    throw new IllegalStateException("Missing laboratory crate at " + pos);
+                }
+                var loot = new ArrayList<ItemStack>();
+                switch (kind) {
+                    case AMMO -> loot.add(switch (random.nextInt(3)) {
+                        case 0 -> Guard.INNER.ammo(32);
+                        case 1 -> Guard.OBSERVER.ammo(20);
+                        default -> Guard.COMMANDER.ammo(32);
+                    });
+                    case TACTICAL -> stockTacticalGear(loot, 2, random);
+                    default -> {}
+                }
+                long seed = random.nextLong();
+                loot.addAll(ArenaWorld.rollAmmoBoxLoot(level, block, pos, 2, seed));
+                loot.addAll(rollSupplyLoot(level, pos, "laboratory", kind, seed));
+                crate.setLoot(loot, null);
+            }
+        } catch (IOException error) {
+            throw new IllegalStateException("Could not load the laboratory crate candidates", error);
+        }
+    }
+
     private List<BlockPos> placeArchives(ServerLevel level, List<Manufacturing.Recipe> recipes) {
         var candidates = new ArrayList<RaidArchives.Candidate>();
         for (var group : List.of(layout.outposts, layout.service)) {
@@ -613,13 +668,42 @@ final class SnowArena {
     }
 
     private static void stockSupplyCrate(ServerLevel level, BlockPos pos, SupplyKind kind, int tier, Random random) {
-        var block = kind == SupplyKind.GENERAL ? SearchableCrates.LOOT_CRATE.get() : SearchableCrates.MATERIAL_CRATE.get();
+        var block = kind.block.get();
         level.setBlock(pos, block.defaultBlockState(), Block.UPDATE_CLIENTS);
         if (!(level.getBlockEntity(pos) instanceof LootCrate crate)) throw new IllegalStateException("Missing crate at " + pos);
-        var path = "snow/" + SUPPLY_TIERS.get(tier) + "_" + kind.name().toLowerCase(Locale.ROOT);
-        var table = ResourceKey.create(Registries.LOOT_TABLE, Craftov.id(path));
-        var loot = ArenaWorld.rollCrateLoot(level, table, pos, random.nextLong());
+        var loot = rollSupplyLoot(level, pos, SUPPLY_TIERS.get(tier), kind, random.nextLong());
         crate.setLoot(loot.stream().limit(LootCrate.CAPACITY).toList(), null);
+    }
+
+    private static List<ItemStack> rollSupplyLoot(ServerLevel level, BlockPos pos, String district, SupplyKind kind, long seed) {
+        var path = "snow/crates/" + district + "_" + kind.id();
+        var table = ResourceKey.create(Registries.LOOT_TABLE, Craftov.id(path));
+        return ArenaWorld.rollCrateLoot(level, table, pos, seed);
+    }
+
+    private static int ammoCrateRounds(Guard gun, int tier, RandomSource random) {
+        // Account for the caliber's resale price and the ordinary loot already in the box.
+        double expected = switch (gun) {
+            case FACILITY -> switch (tier) {
+                case 0 -> 21.07;
+                case 1 -> 59.89;
+                default -> 51.16;
+            };
+            case PATROL -> tier == 0 ? 6.04 : 19.48;
+            case OBSERVER -> 8.765;
+            case INNER -> tier == 1 ? 12.72 : 8.72;
+            default -> throw new IllegalArgumentException("No ordinary ammunition crate for " + gun);
+        };
+        int whole = (int) expected;
+        return whole + (random.nextDouble() < expected - whole ? 1 : 0);
+    }
+
+    private static void stockTacticalGear(List<ItemStack> loot, int tier, Random random) {
+        loot.add(tier == 1 ? Guard.RIFLE.ammo(24) : Guard.INNER.ammo(18));
+        var attachments = tier == 1 ? SUPPLY_ATTACHMENTS : RESEARCH_ATTACHMENTS;
+        var attachment = attachments.get(random.nextInt(attachments.size()));
+        loot.add(stack(RaidConfig.Kind.ATTACHMENT, "tacz", attachment, 1).create());
+        if (random.nextInt(4) == 0) loot.add((tier == 1 ? Guard.RIFLE : Guard.HEAVY).gun.create());
     }
 
     private void crate(ServerLevel level, BlockPos at, Random random, int tier, Guard gun, boolean cache,
@@ -679,19 +763,23 @@ final class SnowArena {
             loot.add(stack(RaidConfig.Kind.POTION, "minecraft", "strong_healing", 2).create());
             if (random.nextInt(6) == 0) loot.add(stack(RaidConfig.Kind.GUN, "tacz", "hcar", 1).create());
         } else if (supplies == Supplies.TACTICAL) {
-            loot.add(new ItemStack(tier == 0 ? Items.GOLD_INGOT : Items.EMERALD, tier == 0 ? 2 : 1));
-            if (tier > 0) {
-                loot.add(tier == 1 ? Guard.RIFLE.ammo(24) : Guard.INNER.ammo(18));
-                var attachments = tier == 1 ? SUPPLY_ATTACHMENTS : RESEARCH_ATTACHMENTS;
-                var attachment = attachments.get(random.nextInt(attachments.size()));
-                loot.add(stack(RaidConfig.Kind.ATTACHMENT, "tacz", attachment, 1).create());
-                if (random.nextInt(4) == 0) loot.add((tier == 1 ? Guard.RIFLE : Guard.HEAVY).gun.create());
-            }
+            if (tier > 0) stockTacticalGear(loot, tier, random);
         } else if (random.nextInt(tier == 2 ? 42 : tier == 1 ? 85 : 140) == 0) {
             loot.add(gun.gun.create());
             loot.add(gun.ammo(gun == Guard.OBSERVER ? 6 : 12));
         }
         loot.addAll(ammoBoxLoot);
+        if (!cache && !coldCache) {
+            // Keep the original random stream for later crate types and guaranteed caches.
+            long supplySeed = layout.seed ^ at.asLong() ^ 0x5892e4a6bf68da59L;
+            if (block == SearchableCrates.AMMO_CRATE.get()) {
+                var supplyRandom = RandomSource.create(supplySeed);
+                loot.addFirst(gun.ammo(ammoCrateRounds(gun, tier, supplyRandom)));
+                loot.addAll(rollSupplyLoot(level, at, SUPPLY_TIERS.get(tier), SupplyKind.AMMO, supplyRandom.nextLong()));
+            } else if (supplies == Supplies.TACTICAL) {
+                loot.addAll(rollSupplyLoot(level, at, SUPPLY_TIERS.get(tier), SupplyKind.TACTICAL, supplySeed));
+            }
+        }
         crate.setLoot(loot, cache ? Component.translatable("container.craftov.snow_cache") : null);
     }
 

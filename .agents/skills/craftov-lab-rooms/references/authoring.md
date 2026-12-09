@@ -32,5 +32,5 @@ python3 tools/render_lab_room.py small_library \
 ## 入池与实机检查
 
 - `SnowLaboratory` 负责格位、楼层和特殊房间，`SnowArchitecture` 根据 NBT 尺寸、门向和实际外窗选择并放置房型。普通房型每局至多放置一次。B1 使用地下房型池，1F 与 2F 共用靠窗和室内房型。纯房型稿通过 Python 模块独立构建和渲染。
-- 数据包的 `data/craftov/craftov/snow_lab_crate_candidates.json` 按房型 ID 保存 `[[x, y, z], ...]`。全局战利品生成算法接入时，从 `SnowArena.laboratoryRooms()` 取当局实际放置的模板，沿用 `SnowArchitecture.roomOrigin`、模板旋转和楼层高度将候选点转为世界坐标。
+- 数据包的 `data/craftov/craftov/snow_lab_crate_candidates.json` 按房型 ID 保存 `[[x, y, z], ...]`。`SnowArena` 按当局实际放置的模板读取候选，沿用 `SnowArchitecture.roomOrigin`、模板旋转和楼层高度将候选点转为世界坐标。每个有可用候选点的房间会生成一只常规箱。
 - 入池时校验尺寸、方向和楼层，确认装配后家具、外窗、板面灯和箱位相容。运行 `./gradlew checkSnowLayouts`，再用 `./gradlew runDeploymentPreview -PverifySnowDefense=<seed>` 查对应种子的装配。用目标版本客户端检查进入、照明、挂画或箱位净空时，注明截图种子和房型位置。

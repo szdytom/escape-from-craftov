@@ -178,15 +178,26 @@ final class SnowDefenseRuntimeCheck {
                     require(size.getX() == 19 && size.getZ() == 9, "Incorrect corner template size for " + name);
                     verifyCornerApproach(level, layout, slot, routeProbe);
                 }
-                for (var offset : SnowArena.Catalog.points(candidates, name)) {
+                int roomCrates = 0;
+                var cratePoints = SnowArena.Catalog.points(candidates, name);
+                for (var offset : cratePoints) {
                     var pos = origin.offset(StructureTemplate.transform(offset, Mirror.NONE, rotation, BlockPos.ZERO));
-                    require(level.isEmptyBlock(pos) && level.isEmptyBlock(pos.above()),
+                    var state = level.getBlockState(pos);
+                    boolean crate = state.is(SearchableCrates.LOOT_CRATE.get()) || state.is(SearchableCrates.MATERIAL_CRATE.get())
+                            || state.is(SearchableCrates.AMMO_CRATE.get()) || state.is(SearchableCrates.TACTICAL_CRATE.get());
+                    require((crate || level.isEmptyBlock(pos)) && level.isEmptyBlock(pos.above()),
                             "Blocked crate candidate in " + name + " at " + pos + " for " + slot);
-                    if (cornerRoom) {
+                    if (crate) {
+                        roomCrates++;
+                        var contents = level.getBlockEntity(pos);
+                        require(contents != null && contents.saveWithoutMetadata(level.registryAccess()).getInt("SearchableSlots") > 0,
+                                "Missing loot in laboratory crate at " + pos);
+                    } else if (cornerRoom) {
                         require(RaidEncounters.isWalkable(level, pos), "Unsupported corner crate candidate at " + pos);
                         requireRoute(routeProbe, layout.labBlock(door.x(), slot.floor() + 1, door.z()), pos);
                     }
                 }
+                require(roomCrates == (cratePoints.isEmpty() ? 0 : 1), "Wrong crate count in " + name + " for " + slot);
                 var roomMounts = RaidConfig.sentryMounts(mounts.getAsJsonArray(name), size, structure);
                 if (!roomMounts.isEmpty()) eligible++;
                 int roomSentries = 0;
