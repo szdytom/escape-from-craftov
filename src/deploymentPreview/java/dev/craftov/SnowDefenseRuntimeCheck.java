@@ -77,6 +77,10 @@ final class SnowDefenseRuntimeCheck {
                     }
                     verifyLibraryChandelier(level, layout, storey.floor(), room);
                 }
+                switch (room.use()) {
+                    case SPIRAL, MAIN, UPPER -> verifyStairLanding(level, layout, storey.floor(), room);
+                    default -> { }
+                }
             }
         }
         var routeProbe = EntityType.VILLAGER.create(level);
@@ -521,6 +525,30 @@ final class SnowDefenseRuntimeCheck {
                 require(level.getBlockState(layout.labBlock(x, 2, z)).is(Blocks.SPRUCE_LOG), "Missing courtyard spruce");
             }
         }
+        for (var aisle : SnowLaboratory.aisles(SnowLaboratory.BASEMENT)) {
+            for (int offset = 0; offset <= aisle.length(); offset++) {
+                var point = aisle.at(offset);
+                var at = layout.labBlock(point.x(), SnowLaboratory.BASEMENT + 1, point.z());
+                require(RaidEncounters.isWalkable(level, at), "Blocked basement aisle at " + at);
+            }
+        }
+        for (int floor : new int[]{0, SnowLaboratory.UPPER}) {
+            for (int z = 12; z <= SnowLaboratory.DEPTH - 13; z++) {
+                var pos = layout.labBlock(96, floor + SnowLaboratory.CEILING_OFFSET, z);
+                boolean lit = (z - 12) % SnowLaboratory.CEILING_LIGHT_PITCH < 2;
+                require(level.getBlockState(pos).is(lit ? Blocks.SEA_LANTERN : Blocks.LIGHT_GRAY_CONCRETE),
+                        "Interrupted laboratory east gallery lighting at " + pos);
+            }
+        }
+        for (var room : layout.laboratory.storeys().getLast().rooms()) {
+            if (room.use() != SnowLaboratory.Use.MAIN) continue;
+            var door = room.door();
+            for (int x = door.x() - 1; x <= door.x() + 1; x++) {
+                var at = layout.labBlock(x, SnowLaboratory.ROOF + 4, door.z());
+                require(level.isEmptyBlock(at) && level.getBlockState(at.above()).is(Blocks.WHITE_CONCRETE),
+                        "Roof terrace opening must be four blocks high at " + at);
+            }
+        }
         for (int x = 12; x <= 96; x++) {
             var pos = layout.labBlock(x, SnowLaboratory.BASEMENT, SnowLaboratory.AXIS);
             require(level.getBlockState(pos).is(Blocks.GLOWSTONE) == ((x - 12) % 3 == 0),
@@ -547,6 +575,21 @@ final class SnowDefenseRuntimeCheck {
                         && level.getBlockState(pos.above()).is(Blocks.WHITE_CONCRETE)
                         && level.getBlockState(pos.above(2)).is(Blocks.SMOOTH_QUARTZ_SLAB),
                 "Laboratory parapet interrupted at " + pos);
+    }
+
+    private static void verifyStairLanding(ServerLevel level, SnowLayout layout, int floor, SnowLaboratory.Room room) {
+        var bounds = room.bounds();
+        for (int x = bounds.minX(); x < bounds.maxX(); x++) {
+            for (int z = bounds.minZ(); z < bounds.maxZ(); z++) {
+                var pos = layout.labBlock(x, floor, z);
+                if (!level.isEmptyBlock(pos) || !level.isEmptyBlock(pos.below()) || !level.isEmptyBlock(pos.below(2))
+                        || !level.isEmptyBlock(pos.above()) || !level.isEmptyBlock(pos.above(2))) continue;
+                for (var direction : Direction.Plane.HORIZONTAL) {
+                    var rim = pos.relative(direction).above();
+                    require(!RaidEncounters.isWalkable(level, rim), "Unguarded stair opening beside " + rim);
+                }
+            }
+        }
     }
 
     private static void requireRoute(net.minecraft.world.entity.Mob probe, BlockPos from, BlockPos to) {

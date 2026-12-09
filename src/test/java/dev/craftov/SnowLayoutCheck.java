@@ -151,8 +151,9 @@ public final class SnowLayoutCheck {
                                     || SnowLaboratory.TERRACE.contains(access.x(), SnowLaboratory.DEPTH - 1 - access.z())))
                                 && rooms.stream().noneMatch(other -> other.bounds().contains(access.x(), access.z())),
                         seed, "Room entrance does not open onto circulation " + room);
-                require(rooms.subList(i + 1, rooms.size()).stream().noneMatch(other -> box.overlaps(other.bounds())),
-                        seed, "Laboratory rooms overlap");
+                var roomWithWalls = box.expand(1);
+                require(rooms.subList(i + 1, rooms.size()).stream().noneMatch(other -> roomWithWalls.overlaps(other.bounds())),
+                        seed, "Laboratory room or partition overlaps another room at " + box + " on floor " + floor.floor());
                 boolean surface = floor.floor() == 0 || floor.floor() == SnowLaboratory.UPPER;
                 boolean interiorCell = surface && floor.isInterior(room) && room.square(1);
                 if (room.use() == SnowLaboratory.Use.SMALL_LIBRARY) {

@@ -183,7 +183,8 @@ final class SnowLaboratory {
             var branch = new ArrayList<Room>();
             for (var cell : pack(random, 7, 2, List.of())) {
                 var face = cell.z == 0 && cell.rows == 1 ? Facing.NORTH : Facing.SOUTH;
-                branch.add(room(cell.bounds(25, 42), face, Use.EMPTY));
+                // Leave the same one-block partition beside the west rooms and the spiral.
+                branch.add(room(cell.bounds(SPIRAL.maxX() + 1, 42), face, Use.EMPTY));
             }
             strip(branch, random, 0, 40, 1, 2, Facing.EAST, false);
             branch.add(room(new Rect(16, 40, 25, 49), Facing.WEST, Use.EMPTY));
@@ -279,8 +280,10 @@ final class SnowLaboratory {
 
     static List<Aisle> aisles(int floor) {
         if (floor == BASEMENT) {
-            return List.of(new Aisle(12, AXIS, 97, AXIS), new Aisle(12, 38, 12, 90),
-                    new Aisle(97, 38, 97, 90), new Aisle(12, 39, 97, 39), new Aisle(12, 89, 97, 89));
+            int north = LOWER.minZ() + 1;
+            int south = DEPTH - 1 - north;
+            return List.of(new Aisle(12, AXIS, 97, AXIS), new Aisle(12, north, 12, south),
+                    new Aisle(97, north, 97, south), new Aisle(12, north, 97, north), new Aisle(12, south, 97, south));
         }
         if (floor == ROOF) {
             var gallery = new Aisle(33, 27, 67, 27);

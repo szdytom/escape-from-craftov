@@ -2,6 +2,7 @@ package dev.craftov;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -219,7 +220,7 @@ final class SnowArchitecture {
             for (var storey : storeys) {
                 for (var room : storey.rooms()) partitions(storey, room.bounds());
                 facade(storey, storey.floor() == UPPER ? ground : storey);
-                for (var room : storey.rooms()) door(room, storey.floor());
+                for (var room : storey.rooms()) door(storey, room);
             }
             columns(ground, storeys.get(2));
             columns(storeys.getLast(), null);
@@ -367,9 +368,12 @@ final class SnowArchitecture {
             }
         }
 
-        private void door(Room room, int floor) {
+        private void door(Storey storey, Room room) {
+            var inside = room.door().step(room.facing().opposite(), 1);
+            if (edge(storey, inside.x(), inside.z(), room.facing())
+                    && exteriorOpening(storey, inside.x(), inside.z(), room.facing())) return;
             var start = room.door().step(tangent(room.facing()), -1);
-            paste("door", start.x(), floor, start.z(), room.facing());
+            paste("door", start.x(), storey.floor(), start.z(), room.facing());
         }
 
         private void facade(Storey storey, Storey openings) {
@@ -576,8 +580,8 @@ final class SnowArchitecture {
             int floor = storey.floor();
             int ceiling = floor + CEILING_OFFSET;
             var floorLights = new ArrayList<Point>();
-            var ceilingLights = new ArrayList<Point>();
-            for (var aisle : aisles(floor)) {
+            var corridors = aisles(floor);
+            for (var aisle : corridors) {
                 for (int step = 0; step <= aisle.length(); step += LIGHT_SPACING) {
                     var at = aisle.at(step);
                     if (!storey.contains(at.x(), at.z()) || !hallFixtureClear(floor, at)
@@ -585,6 +589,13 @@ final class SnowArchitecture {
                     paste("glowstone", at.x(), floor, at.z(), Facing.NORTH);
                     floorLights.add(at);
                 }
+            }
+            if (floor == 0 || floor == UPPER) {
+                // Keep the long gallery's lighting continuous where shorter corridors meet it.
+                corridors = corridors.stream().sorted(Comparator.comparingInt(Aisle::length).reversed()).toList();
+            }
+            var ceilingLights = new ArrayList<Point>();
+            for (var aisle : corridors) {
                 for (var pair : aisle.ceilingPairs()) {
                     if (!spaced(pair.start(), ceilingLights, CEILING_LIGHT_PITCH - 1)
                             || !spaced(pair.end(), ceilingLights, CEILING_LIGHT_PITCH - 1)) continue;

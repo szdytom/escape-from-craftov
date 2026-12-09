@@ -178,6 +178,15 @@ def tread(piece, x, y, z, direction=None):
     piece.block(x, y - 1, z, BLACK)
 
 
+def landing_rail(piece, positions):
+    for x, z in sorted(positions):
+        connections = {
+            facing: str((x + dx, z + dz) in positions).lower()
+            for facing, dx, dz in (("north", 0, -1), ("east", 1, 0), ("south", 0, 1), ("west", -1, 0))
+        }
+        piece.block(x, PITCH + 1, z, "iron_bars", **connections)
+
+
 def stairs(piece):
     for step in range(1, 6):
         for z in (1, 2):
@@ -189,6 +198,8 @@ def stairs(piece):
         for z in (5, 6):
             tread(piece, 6 - step, 5 + step, z, "west")
     piece.box(2, 1, 3, 4, PITCH, 4, YELLOW)
+    # The landing is at the west end. Guard both sides and the deep end of the opening.
+    landing_rail(piece, {(x, z) for x in range(1, 5) for z in (4, 7)} | {(4, 5), (4, 6)})
 
 
 def spiral(piece):
@@ -210,3 +221,4 @@ def spiral(piece):
         for z in (7, 8):
             tread(piece, 6 - step, 9 + step, z, "west")
     piece.box(3, 1, 3, 4, PITCH, 4, YELLOW)
+    landing_rail(piece, {(x, 4) for x in range(5, 9)} | {(5, 5), (5, 6)} | {(8, z) for z in range(5, 9)})
