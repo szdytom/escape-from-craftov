@@ -90,6 +90,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeverBlock;
 import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.fml.LogicalSide;
@@ -284,6 +285,7 @@ final class RaidServer {
         if (team.baseCookyardUpdated && !team.baseRepairsApplied) team.baseRepairsApplied = BaseRepairs.apply(base, config.base());
         manufacturing.prepareBase(base, team);
         placeRepairAnvil();
+        placeEnderChest();
         DecorativeSigns.migrateBase(base, config.base(), team);
         boolean interrupted = team.arenaDirty || !team.inFlight.isEmpty();
         if (interrupted) {
@@ -2063,6 +2065,27 @@ final class RaidServer {
     private boolean insideBaseDisplayArea(BlockPos pos) {
         return insideBaseWalls(pos) || team.storageGalleryColumns > 0
                 && BaseStorage.galleryBounds(config.base(), team.storageGalleryColumns).isInside(pos);
+    }
+
+    private void placeEnderChest() {
+        if (!config.base().structure().equals(Craftov.id("base"))) return;
+        var origin = config.base().origin();
+        BlockPos available = null;
+        // Start in the corner and work west along the warehouse's north wall.
+        for (int x = 9; x >= 4; x--) {
+            var pos = origin.offset(x, 1, 8);
+            if (base.getBlockState(pos).is(Blocks.ENDER_CHEST)) return;
+            if (available == null && base.isEmptyBlock(pos) && base.isEmptyBlock(pos.above())
+                    && base.getBlockState(pos.below()).isFaceSturdy(base, pos.below(), Direction.UP)) {
+                available = pos;
+            }
+        }
+        if (available != null) {
+            base.setBlockAndUpdate(available, Blocks.ENDER_CHEST.defaultBlockState()
+                    .setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.SOUTH));
+        } else {
+            Craftov.LOG.warn("Could not find space for the base ender chest near {}", origin.offset(9, 1, 8));
+        }
     }
 
     private void placeRepairAnvil() {
