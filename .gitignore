@@ -32,6 +32,7 @@
 /eula.txt
 
 # Downloaded binaries and local files
+/AGENTS.local.md
 *.jar
 *.zip
 !/gradle/wrapper/gradle-wrapper.jar

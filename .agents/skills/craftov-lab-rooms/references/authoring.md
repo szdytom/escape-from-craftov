@@ -27,7 +27,6 @@ python3 tools/render_lab_room.py small_library \
 
 - 用 `--cut-ceiling` 打开顶面挡住的视野，保留灯具外观和动线。靠窗可用 `--rear-facade ground_glass_9` 展示现有外墙模块。对照修改前后时可沿用同一相机角度。`--no-markers` 可另出一张纯结构图。
 - 检查图片里的入口、台面支撑、照明、通路、候选点和装饰是否清楚。预览用统一的「战利品箱候选」标记空位。遇到遮挡先换相机或剖切角度。安装依赖和参数见 [房间预览](../../../../docs/development.md#中心实验室房间预览)。
-- 用户在 QQ 提供参考时，可用 `qqbot history --direction in --limit 20` 找到对应消息，从状态为 `ready` 的附件取得 `localPath`。发图使用 `qqbot send --file /absolute/path/to/preview.png --caption '房型及视角'`，检查返回的 `ok`。遇到 `SEND_UNKNOWN` 时先查发送记录，避免重复发送。若当前环境用其他 QQ 工具，按该工具的实际能力交付。
 
 ## 入池与实机检查
 
