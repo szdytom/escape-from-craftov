@@ -24,7 +24,9 @@ Escape from Craftov 需要 **Minecraft Java 版 1.21.1、NeoForge 21.1.268 和 J
 
 新装客户端默认启用 **Miniature Shader 2.19** 的 **High** 预设。导入 `.mrpack` 会自动下载光影并应用配置。手动使用完整安装 ZIP 时，把包内的 `shaderpacks/` 复制到实例根目录，再把 [iris.properties](../config/iris.properties) 复制到实例的 `config/`。已有 Iris 配置时，也可以保留原配置，在光影菜单手动选择 Miniature Shader 和 High。
 
-进入世界后按 `I` 打开光影包菜单，也可以从「选项 → 视频设置 → 光影包」更改画质或关闭光影。自选光影包 ZIP 可放到实例的 `shaderpacks/`。
+默认选择 Miniature Shader，是为了让大多数电脑，包括只有集成显卡的机器，都能流畅运行。进入世界后按 `I` 打开光影包菜单，也可以从「选项 → 视频设置 → 光影包」更改画质或关闭光影。自选光影包 ZIP 可放到实例的 `shaderpacks/`。
+
+配置更好的玩家可以自行安装其他光影。我们测试了 [Complementary Shaders - Reimagined](https://modrinth.com/shader/complementary-reimagined) 和 [BSL Shaders](https://modrinth.com/shader/bsl-shaders)，两者都兼容，效果也很好。受版权和许可限制，我们不能随包分发这两个光影，但推荐有性能余量的玩家自行安装。
 
 如果已有实例曾用过 Iris，可在「选项 → 控制 → 按键绑定」重置 Iris 的光影包菜单和重载光影两项，以应用整合包默认键位。`O` 和 `R` 分别用于 TaCZ 交互和换弹。
 
