@@ -57,7 +57,7 @@ def cold_exhibits(piece):
     piece.box(0, 1, 4, 0, 1, 7, QUARTZ)
     for z, sample in enumerate(("blue_ice", "packed_ice", "soul_soil", "soul_sand"), start=4):
         piece.block(0, 2, z, sample)
-    piece.sign(1, 1, 6, "灵魂沙峡谷", "冰状纹路？", facing="east")
+    piece.sign(1, 1, 6, "kes dara", "rai tala", facing="east", font="minecraft:alt")
 
     # Wall relief of a ghast head and tentacles above its specimen counter.
     piece.box(2, 1, 8, 6, 2, 8, GRAY)
@@ -68,7 +68,7 @@ def cold_exhibits(piece):
     for x in (3, 5):
         piece.block(x, 6, 8, GRAY)
     piece.block(4, 5, 8, GRAY)
-    piece.sign(4, 2, 7, "恶魂构造", "低温适应？", facing=NORTH)
+    piece.sign(4, 2, 7, "sul vosh", "tor sai", facing=NORTH, font="minecraft:alt")
 
 
 def hot_exhibits(piece):
@@ -91,7 +91,7 @@ def hot_exhibits(piece):
         piece.block(x, 2, 8, BASALT, axis="y")
     piece.box(12, 2, 7, 15, 2, 7, "glass")
     piece.box(12, 1, 7, 15, 1, 7, BASALT, axis="y")
-    piece.sign(17, 1, 4, "高温对照", "玄武岩 · 岩浆", facing=NORTH)
+    piece.sign(17, 1, 4, "nor ven", "mer tala", facing=NORTH, font="minecraft:alt")
 
 
 def lighting(piece):

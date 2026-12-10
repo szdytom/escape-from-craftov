@@ -40,8 +40,8 @@ def comparator_frame(piece):
         piece.block(16, 3, z, GRAY)
         piece.box(15, 4, z, 16, 4, z, "waxed_cut_copper")
     piece.box(6, 1, 2, 6, 2, 2, "ladder", facing=NORTH, waterlogged="false")
-    piece.sign(4, 2, 2, "精密时序比较器", "蓝 3t / 绿 2t", facing="north", preserve_text=True)
-    piece.sign(4, 2, 6, "精密时序比较器", "先到达的一路亮灯", facing="south", preserve_text=True)
+    piece.sign(4, 2, 2, "tor orin", "kes tala", facing="north", font="minecraft:alt")
+    piece.sign(4, 2, 6, "tor orin", "sul ven", facing="south", font="minecraft:alt")
 
 
 def timing_comparator(piece):
@@ -104,7 +104,7 @@ def lock_bench(piece):
     piece.block(18, 2, 3, "redstone_lamp", lit="false")
     wire(piece, 16, 2, 5, "west", "north")
     repeater(piece, 16, 2, 4, "south")
-    piece.sign(16, 3, 2, "D 锁存", "同时输入时灯灭", facing="south", preserve_text=True)
+    piece.sign(16, 3, 2, "tor vek", "vel sai", facing="south", font="minecraft:alt")
 
 
 def wire(piece, x, y, z, *sides, up=()):

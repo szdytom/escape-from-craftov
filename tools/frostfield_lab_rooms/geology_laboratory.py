@@ -36,7 +36,7 @@ def core_press(piece):
     piece.box(2, 2, 4, 4, 2, 6, QUARTZ)
     piece.block(2, 1, 4, GRATE)
     piece.block(4, 1, 4, GRATE)
-    piece.sign(3, 2, 3, "岩芯切片台", "保持原有层序", facing=NORTH)
+    piece.sign(3, 2, 3, "vel dara", "tor mera", facing=NORTH, font="minecraft:alt")
 
     # The overhead press head is supported by two copper uprights.
     for x in (2, 4):
@@ -65,15 +65,18 @@ def resonance_scanner(piece):
     piece.block(5, 5, 10, frame)
     piece.block(5, 5, 11, "lodestone")
     piece.block(4, 3, 10, "repeater", facing=NORTH)
-    piece.sign(5, 2, 9, "跨界层序拟合", "三份样本同龄？", facing=NORTH)
+    piece.sign(
+        5, 2, 9, "darven voltak en", "kerval narvek tu", facing=NORTH, font="minecraft:alt",
+        top="veltora darven", bottom="vortan merok tel",
+    )
 
 
 def specimen_archive(piece):
     # Three columns repeat the same pale seam in otherwise unrelated material.
-    for x, name, trim, layers in (
-        (1, "主世界", TEAL, ("tuff", "deepslate_iron_ore", "dripstone_block")),
-        (4, "下界", BRASS, ("blackstone", "nether_quartz_ore", "smooth_basalt")),
-        (7, "末地", "purple_terracotta", ("end_stone_bricks", "end_stone", "purpur_block")),
+    for x, label, trim, layers in (
+        (1, "mer ven", TEAL, ("tuff", "deepslate_iron_ore", "dripstone_block")),
+        (4, "nor tala", BRASS, ("blackstone", "nether_quartz_ore", "smooth_basalt")),
+        (7, "rai orin", "purple_terracotta", ("end_stone_bricks", "end_stone", "purpur_block")),
     ):
         piece.block(x, 0, 16, trim)
         piece.block(x, 1, 18, STEEL)
@@ -82,7 +85,7 @@ def specimen_archive(piece):
             piece.block(x, y, 18, rock)
         piece.block(x, 4, 18, "calcite")
         piece.block(x, 7, 18, QUARTZ)
-        piece.sign(x, 2, 17, name, "方解石层 · 0", facing=NORTH)
+        piece.sign(x, 2, 17, label, "sul mera", facing=NORTH, font="minecraft:alt")
     for x in (0, 2, 3, 5, 6, 8):
         piece.box(x, 3, 18, x, 6, 18, GRAY)
     piece.box(0, 7, 18, 8, 7, 18, QUARTZ)

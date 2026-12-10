@@ -43,7 +43,7 @@ def build(piece):
     piece.block(3, 2, 5, "waxed_copper_grate")
     piece.block(1, 1, 2, "smooth_quartz_stairs", facing=SOUTH, half="bottom", shape="straight")
     piece.block(1, 1, 3, QUARTZ)
-    piece.sign(3, 2, 3, "TNT 复制实验", "右键音符盒", facing=NORTH, preserve_text=True)
+    piece.sign(3, 2, 3, "sul tera", "kes vosh", facing=NORTH, font="minecraft:alt")
 
     duplication_circuit(piece)
     room_lighting(piece)

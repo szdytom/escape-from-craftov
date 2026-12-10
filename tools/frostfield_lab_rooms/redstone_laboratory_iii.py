@@ -27,8 +27,11 @@ def experiment(piece):
     piece.box(7, 2, 2, 7, 2, 3, "smooth_stone")
     piece.block(7, 3, 2, "smooth_stone")
     piece.block(6, 3, 2, "lever", face="wall", facing=WEST, powered="false")
-    piece.sign(6, 2, 2, "启动试验", "钻石直连，金经中继", facing=WEST, preserve_text=True)
-    piece.sign(4, 2, 3, "精密时序实验室 II", "活塞短脉冲", facing=NORTH, preserve_text=True)
+    piece.sign(6, 2, 2, "tor dara", "nor mera", facing=WEST, font="minecraft:alt")
+    piece.sign(
+        4, 2, 3, "tervak keldor et", "mertak dorven va", facing=NORTH, font="minecraft:alt",
+        top="nervol tareda", bottom="nalvek tarven om",
+    )
 
     # Figure 3: stationary slime blocks cut off the step up from the powered wire.
     # Both slime blocks move together, briefly exposing that step to both outputs.
@@ -56,7 +59,7 @@ def reset_control(piece):
     piece.block(1, 3, 3, "waxed_cut_copper")
     piece.block(1, 3, 2, "stone_button", face="wall", facing=NORTH, powered="false")
     piece.block(1, 3, 4, "piston", facing=EAST, extended="false")
-    piece.sign(1, 2, 2, "金块复位", "先关闭主拉杆", facing=NORTH, preserve_text=True)
+    piece.sign(1, 2, 2, "nor ven", "vek tala", facing=NORTH, font="minecraft:alt")
 
 
 def room_lighting(piece):

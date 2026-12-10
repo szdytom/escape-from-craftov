@@ -20,8 +20,11 @@ def build(piece):
     for x in (1, 17):
         piece.box(x, 1, 3, x, 2, 5, BASE)
         piece.box(x, 3, 3, x, 3, 5, RAIL)
-    piece.sign(5, 2, 1, "村民交易所 II", "两排十六舱", facing="north", preserve_text=True)
-    piece.sign(13, 2, 1, "上键注水 · 侧键清退", "先收水，再放岩浆", facing="north", preserve_text=True)
+    piece.sign(5, 2, 1, "mer sai", "rai tala", facing="north", font="minecraft:alt")
+    piece.sign(
+        13, 2, 1, "tarven kelvak no", "tarem vorlak da", facing="north", font="minecraft:alt",
+        top="kardel merovan", bottom="norvan vekter am",
+    )
 
     service_walk(piece)
     for front, inward in ((6, "south"), (16, "north")):
@@ -107,7 +110,7 @@ def track(piece, rear, step, inward):
         piece.block(x, 4, stop, "yellow_concrete")
         piece.block(x, 4, stop + step, "lever", face="wall", facing=inward, powered="true")
         piece.block(x, 5, stop, RAIL)
-        piece.sign(x, 5, stop + step, "矿车端站", "合闸发车 · 断电停车", facing=inward, preserve_text=True)
+        piece.sign(x, 5, stop + step, "vek sai", "tor tera", facing=inward, font="minecraft:alt")
     piece.box(2, 5, rear + step, 16, 5, rear + step, GLASS)
     piece.box(1, 7, rear, 17, 7, rear, "dark_prismarine_slab", type="bottom", waterlogged="false")
 

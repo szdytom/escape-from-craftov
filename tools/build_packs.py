@@ -62,9 +62,10 @@ class Structure:
                 for x in range(x1, x2 + 1):
                     self.block(x, y, z, block, **properties)
 
-    def sign(self, x, y, z, title, subtitle="", facing="south", *, preserve_text=False, font=None):
+    def sign(self, x, y, z, title, subtitle="", facing="south", *, preserve_text=False, font=None,
+             top="", bottom=""):
         messages = [json.dumps({"text": text, "font": font} if font and text else text)
-                    for text in ("", title, subtitle, "")]
+                    for text in (top, title, subtitle, bottom)]
         data = {
             "id": (8, "minecraft:sign"),
             "front_text": (10, {

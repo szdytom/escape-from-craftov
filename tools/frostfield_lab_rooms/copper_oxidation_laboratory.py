@@ -7,10 +7,10 @@ SIZE = (CLEAR, CEILING_Y + 1, CLEAR)
 SENTRY_MOUNTS = ((6, CEILING_Y - 1, 5, NORTH),)
 COPPER_TRIM = "waxed_weathered_cut_copper"
 REFERENCE_SAMPLES = (
-    ("waxed_copper_block", "新铜"),
-    ("waxed_exposed_copper", "斑驳铜"),
-    ("waxed_weathered_copper", "锈蚀铜"),
-    ("waxed_oxidized_copper", "氧化铜"),
+    ("waxed_copper_block", "vek dar"),
+    ("waxed_exposed_copper", "vek vesh"),
+    ("waxed_weathered_copper", "vek rai"),
+    ("waxed_oxidized_copper", "vek tera"),
 )
 
 
@@ -29,7 +29,10 @@ def build(piece):
     piece.box(3, 2, 2, 5, 2, 2, COPPER_TRIM)
     piece.block(4, 3, 3, "copper_block")
     piece.block(5, 3, 3, "observer", facing="west")
-    piece.sign(4, 2, 1, "自然氧化试样", "未上蜡", facing=NORTH, preserve_text=True)
+    piece.sign(
+        4, 2, 1, "torven nekta sul", "darev morak vel", facing=NORTH, font="minecraft:alt",
+        top="karven talor dor", bottom="vekta norven ak",
+    )
 
     # A two-block-high cabinet doubles as the sample preparation bench.
     piece.box(0, 1, 3, 0, 1, 5, COPPER_TRIM)
@@ -40,7 +43,7 @@ def build(piece):
     piece.box(1, 2, 8, 7, 2, 8, QUARTZ)
     for x, (sample, label) in zip((1, 3, 5, 7), REFERENCE_SAMPLES, strict=True):
         piece.block(x, 3, 8, sample)
-        piece.sign(x, 2, 7, label, "蜡封对照", facing=NORTH, preserve_text=True)
+        piece.sign(x, 2, 7, label, "kes orin", facing=NORTH, font="minecraft:alt")
 
     room_lighting(piece)
     return ((4, 1, 6),)

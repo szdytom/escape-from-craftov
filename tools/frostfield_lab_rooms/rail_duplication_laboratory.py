@@ -20,17 +20,17 @@ def build(piece):
     # A blast screen breaks up the entrance sightline, with a three-wide route on each side.
     piece.box(3, 1, 2, 5, 1, 2, BASE)
     piece.box(3, 2, 2, 5, 2, 2, WHITE)
-    piece.sign(4, 2, 1, "铁轨复制实验室", "拉杆通电时暂停", facing=NORTH, preserve_text=True)
+    piece.sign(4, 2, 1, "nor tera", "mer dara", facing=NORTH, font="minecraft:alt")
 
     for x, casing, latch, label, reference in (
-        (2, "waxed_cut_copper", "iron_trapdoor", "铁活板门反馈", "P1 改型"),
-        (6, "waxed_oxidized_cut_copper", "note_block", "音符盒反馈", "P2"),
+        (2, "waxed_cut_copper", "iron_trapdoor", "vel mera", "tor vosh"),
+        (6, "waxed_oxidized_cut_copper", "note_block", "vel tera", "tor ven"),
     ):
         duplicator(piece, x, latch)
         outside = 1 if x == 2 else 7
         piece.block(outside, 1, 4, BASE)
         piece.block(outside, 2, 4, casing)
-        piece.sign(outside, 2, 3, label, reference, facing=NORTH, preserve_text=True)
+        piece.sign(outside, 2, 3, label, reference, facing=NORTH, font="minecraft:alt")
         piece.block(outside, 1, 8, BASE)
         piece.block(outside, 2, 8, casing)
 

@@ -32,8 +32,11 @@ def build(piece):
     for x in (3, 14):
         piece.box(x, 1, 1, x + 1, 2, 1, BASE)
         piece.box(x, 3, 1, x + 1, 3, 1, FRAME)
-    piece.sign(3, 2, 0, "村民交易所", "两排独立交易舱", facing="north", preserve_text=True)
-    piece.sign(14, 2, 0, "交易窗口", "供水感染 · 压板锁门", facing="north", preserve_text=True)
+    piece.sign(3, 2, 0, "mer sai", "rai mera", facing="north", font="minecraft:alt")
+    piece.sign(
+        14, 2, 0, "velmar vekora na", "nerkan vortel va", facing="north", font="minecraft:alt",
+        top="turven melkor da", bottom="kalvan dorvek tu",
+    )
     piece.box(7, 1, 17, 11, 2, 17, BASE)
     piece.box(7, 3, 17, 11, 3, 17, TRIM)
     room_lighting(piece)
@@ -80,14 +83,14 @@ def booth(piece, x, front, step, workstation):
     piece.block(x, 4, rear, "warped_fence_gate", facing=inward, open="true",
                 powered="true", in_wall="false")
     piece.block(x, 6, rear, FRAME)
-    piece.sign(x, 6, gallery, "单舱投放", "工作站引导入舱", facing=inward, preserve_text=True)
+    piece.sign(x, 6, gallery, "rai dara", "rai tera", facing=inward, font="minecraft:alt")
 
     piece.box(x - 1, 1, cell, x - 1, 5, cell, WHITE)
     piece.box(x - 1, 3, rear, x - 1, 5, rear, FRAME)
     loaded_dispenser(piece, x - 1, 4, cell, "east", "lava_bucket")
     piece.block(x - 1, 5, cell, "red_terracotta")
     piece.block(x - 1, 5, front, "stone_button", face="wall", facing=public, powered="false")
-    piece.sign(x - 1, 4, front, "岩浆处死", "清空后再按回收", facing=public, preserve_text=True)
+    piece.sign(x - 1, 4, front, "mer vosh", "mer ven", facing=public, font="minecraft:alt")
     zombie_lift(piece, x + 1, front, step, public, inward)
 
 
@@ -114,7 +117,7 @@ def zombie_lift(piece, x, front, step, public, inward):
     piece.block(x, 1, control, "cyan_terracotta")
     piece.block(x, 2, control, "stone_button", face="floor", facing=public, powered="false")
     piece.block(x, 4, control, GLASS)
-    piece.sign(x, 5, control, "供水感染", "再按一次回收水源", facing=public, preserve_text=True)
+    piece.sign(x, 5, control, "sul orin", "sul tala", facing=public, font="minecraft:alt")
 
 
 def loaded_dispenser(piece, x, y, z, facing, bucket):

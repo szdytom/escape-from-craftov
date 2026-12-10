@@ -82,9 +82,9 @@ def control_wall(piece):
         piece.block(left + 2, 2, 0, "repeater", facing="north")
         piece.block(left + 4, 2, 0, "lever", face="floor", facing="south")
 
-    piece.sign(4, 6, 0, "轮对测量", facing="south")
-    piece.sign(14, 6, 0, "制动标定", facing="south")
-    piece.sign(CLEAR, 5, 0, "铁路实验室", facing="south")
+    piece.sign(4, 6, 0, "sul tala", facing="south", font="minecraft:alt")
+    piece.sign(14, 6, 0, "vek mera", facing="south", font="minecraft:alt")
+    piece.sign(CLEAR, 5, 0, "nor tera", facing="south", font="minecraft:alt")
 
 
 def side_walls(piece):
@@ -110,7 +110,7 @@ def side_walls(piece):
         piece.box(18, 2, z, 18, 6, z, PANEL)
         piece.block(18, 4, z, GRILLE)
     piece.block(18, 2, 4, "target")
-    piece.sign(18, 7, 4, "信号标定", facing=WEST)
+    piece.sign(18, 7, 4, "vek vosh", facing=WEST, font="minecraft:alt")
 
 
 def window_benches(piece):

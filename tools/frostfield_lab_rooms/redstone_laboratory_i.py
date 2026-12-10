@@ -17,8 +17,8 @@ def build(piece):
     piece.box(0, 0, 0, 18, 0, 1, WHITE)
     piece.box(0, 0, 7, 18, 0, 8, WHITE)
     for x, driver, trim, side, title, result in (
-        (4, "slime_block", SLIME_TRIM, 1, "黏液块", "带动整排试件"),
-        (14, "honey_block", HONEY_TRIM, -1, "蜂蜜块", "试件留在原位"),
+        (4, "slime_block", SLIME_TRIM, 1, "sul dara", "vel tala"),
+        (14, "honey_block", HONEY_TRIM, -1, "rai vosh", "nor sai"),
     ):
         test_rig(piece, x, driver, trim, side, title, result)
 
@@ -50,7 +50,7 @@ def test_rig(piece, x, driver, trim, control_side, title, result):
     piece.block(x, 4, 4, "slime_block")
     for offset in (-1, 1):
         piece.block(x + offset, 4, 4, "chiseled_quartz_block")
-    piece.sign(x, 2, 4, title, result, facing="north", preserve_text=True)
+    piece.sign(x, 2, 4, title, result, facing="north", font="minecraft:alt")
 
 
 def piston_display(piece):
@@ -66,7 +66,7 @@ def piston_display(piece):
     piece.block(8, 3, 5, "lightning_rod", facing=WEST)
     piece.block(8, 2, 5, "polished_deepslate_stairs", facing=EAST)
     piece.block(10, 2, 5, "polished_deepslate_stairs", facing=WEST, half="top")
-    piece.sign(9, 2, 4, "红石实验室 I", "二者互不黏连", facing="north", preserve_text=True)
+    piece.sign(9, 2, 4, "mer orin", "tor tala", facing="north", font="minecraft:alt")
 
 
 def room_lighting(piece):

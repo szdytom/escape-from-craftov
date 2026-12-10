@@ -18,8 +18,8 @@ def build(piece):
     for z in (0, 1, 3, 4):
         piece.block(9, 0, z, YELLOW)
 
-    comparison_lane(piece, 1, "smooth_stone", GRAY, "硬底基准", "观察离水后的滑程")
-    comparison_lane(piece, 12, "blue_ice", "light_blue_concrete", "蓝冰滑道", "等长水道与干段")
+    comparison_lane(piece, 1, "smooth_stone", GRAY, "rai ven", "vek orin")
+    comparison_lane(piece, 12, "blue_ice", "light_blue_concrete", "rai tera", "nor vosh")
     relay_lane(piece)
     batching_lane(piece)
     room_lighting(piece)
@@ -66,7 +66,7 @@ def comparison_lane(piece, first, bed, casing, title, subtitle):
     # Stop both currents at the same point so the dry run isolates bed friction.
     piece.block(first + 4, 2, 1, "oak_wall_sign", facing=SOUTH, waterlogged="false")
     collector(piece, last, 1, SOUTH)
-    piece.sign(first + 1, 1, 3, title, subtitle, facing=SOUTH, preserve_text=True)
+    piece.sign(first + 1, 1, 3, title, subtitle, facing=SOUTH, font="minecraft:alt")
 
 
 def relay_lane(piece):
@@ -78,7 +78,10 @@ def relay_lane(piece):
     # A dry wall sign blocks the streams from joining while items coast across the ice.
     piece.block(6, 2, 6, "oak_wall_sign", facing=NORTH, waterlogged="false")
     collector(piece, 9, 6, NORTH)
-    piece.sign(6, 1, 4, "冰面接力", "断水处滑入下一段", facing=NORTH, preserve_text=True)
+    piece.sign(
+        6, 1, 4, "talvek doren kal", "marvek vatora en", facing=NORTH, font="minecraft:alt",
+        top="vartel raunek va", bottom="korvak neralt om",
+    )
 
 
 def batching_lane(piece):
@@ -94,8 +97,8 @@ def batching_lane(piece):
     piece.block(16, 2, 5, AMBER)
     piece.block(16, 2, 4, "lever", face="wall", facing=NORTH)
     collector(piece, 17, 6, NORTH)
-    piece.sign(15, 1, 4, "海泡菜并堆", "关闸集料，合堆放行", facing=NORTH, preserve_text=True)
-    piece.sign(13, 1, 4, "散件投料", facing=NORTH, preserve_text=True)
+    piece.sign(15, 1, 4, "tor tera", "vel vosh", facing=NORTH, font="minecraft:alt")
+    piece.sign(13, 1, 4, "kes ven", facing=NORTH, font="minecraft:alt")
 
 
 def room_lighting(piece):
