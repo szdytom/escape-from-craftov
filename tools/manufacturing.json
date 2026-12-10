@@ -248,6 +248,30 @@
       "requires_recipe": "potion_swiftness"
     },
     {
+      "id": "potion_night_vision",
+      "station": "BREWING",
+      "seconds_per_batch": 15,
+      "output": {"kind": "POTION", "id": "minecraft:night_vision", "count": 3},
+      "inputs": [
+        {"kind": "ITEM", "id": "minecraft:glass_bottle", "count": 3},
+        {"kind": "ITEM", "id": "minecraft:golden_carrot", "count": 1}
+      ],
+      "source": "FIELD_TRADER",
+      "requires": "brewing_installed",
+      "field_price": 12
+    },
+    {
+      "id": "potion_long_night_vision",
+      "station": "BREWING",
+      "seconds_per_batch": 15,
+      "output": {"kind": "POTION", "id": "minecraft:long_night_vision", "count": 3},
+      "inputs": [
+        {"kind": "POTION", "id": "minecraft:night_vision", "count": 3},
+        {"kind": "ITEM", "id": "minecraft:redstone", "count": 1}
+      ],
+      "source": "ARCHIVES"
+    },
+    {
       "id": "attachment_rmr",
       "station": "GUNSMITH",
       "seconds_per_batch": 20,

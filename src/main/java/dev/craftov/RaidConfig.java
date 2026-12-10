@@ -329,6 +329,7 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
                 case POTION -> switch (id.toString()) {
                     case "minecraft:long_swiftness" -> "manufacturing.craftov.potion.long_swiftness";
                     case "minecraft:strong_swiftness" -> "manufacturing.craftov.potion.strong_swiftness";
+                    case "minecraft:long_night_vision" -> "manufacturing.craftov.potion.long_night_vision";
                     default -> null;
                 };
                 case ITEM -> null;

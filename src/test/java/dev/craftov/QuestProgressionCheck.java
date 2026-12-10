@@ -955,10 +955,16 @@ public final class QuestProgressionCheck {
 
     private static void checkPotLoot() throws IOException {
         var config = readResource("craftov/npc_value_loot.json");
-        require(config.equals(readResource("craftov/district_rules.json").getAsJsonObject("npc_value_loot")),
+        var rules = readResource("craftov/district_rules.json");
+        require(config.equals(rules.getAsJsonObject("npc_value_loot")),
                 "Default pot and NPC pools differ");
         var loot = vanillaValueLoot(config);
         var bottle = new ItemStack(Items.EXPERIENCE_BOTTLE);
+        var random = RandomSource.create(720851);
+        var potionPrices = rules.getAsJsonObject("potion_sell");
+        require(potionPrices.get("minecraft:night_vision").getAsInt() == 250
+                        && potionPrices.get("minecraft:long_night_vision").getAsInt() == 600,
+                "Night vision must have separate resale prices for the two durations");
         for (var destination : RaidDestination.values()) {
             var supplies = loot.pools().get(NpcValueLoot.Tier.SUPPLIES).get(destination).unwrap();
             var potSupplies = loot.potPools().get(NpcValueLoot.Tier.SUPPLIES).get(destination).unwrap();
@@ -969,13 +975,24 @@ public final class QuestProgressionCheck {
                     "Only NPCs can roll one bottle of enchanting in the supplies tier: " + destination);
             var quality = loot.pools().get(NpcValueLoot.Tier.QUALITY).get(destination).unwrap();
             var potQuality = loot.potPools().get(NpcValueLoot.Tier.QUALITY).get(destination).unwrap();
-            var npcOnly = quality.stream().filter(reward -> reward.data().npcOnly()).toList();
-            require(quality.size() == 21 && npcOnly.size() == 1 && npcOnly.getFirst().data().max() == 1
+            var npcOnly = quality.stream().filter(reward -> reward.data().npcOnly()
+                    && reward.data().stack().kind() == RaidConfig.Kind.ITEM).toList();
+            require(quality.size() == 22 && npcOnly.size() == 1 && npcOnly.getFirst().data().max() == 1
                     && npcOnly.getFirst().weight().equals(quality.getFirst().weight())
                     && potQuality.size() == 20 && !potQuality.contains(npcOnly.getFirst()),
                     "Only NPC kills can roll one empty ammo box in the quality tier: " + destination);
+            for (var tier : List.of(NpcValueLoot.Tier.SUPPLIES, NpcValueLoot.Tier.QUALITY)) {
+                var potion = tier == NpcValueLoot.Tier.SUPPLIES ? Potions.NIGHT_VISION : Potions.LONG_NIGHT_VISION;
+                var stack = PotionContents.createItemStack(Items.POTION, potion);
+                var potRewards = loot.potPools().get(tier).get(destination).unwrap();
+                var rewards = loot.pools().get(tier).get(destination).unwrap().stream()
+                        .filter(reward -> reward.data().stack().matches(stack)).toList();
+                require(rewards.size() == 1 && rewards.getFirst().weight().asInt() == 1
+                                && rewards.getFirst().data().stack().count() == 2 && rewards.getFirst().data().max() == 2
+                                && !potRewards.contains(rewards.getFirst()),
+                        "Only NPC kills can roll two night vision potions in " + tier + " for " + destination);
+            }
         }
-        var random = RandomSource.create(720851);
         var items = new HashSet<>();
         int empty = 0;
         for (int i = 0; i < 10_000; i++) {

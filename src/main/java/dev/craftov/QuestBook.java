@@ -125,8 +125,10 @@ public final class QuestBook {
                             "craftov.craft.base_book", recipe.basePrice()), RegistryAccess.EMPTY));
                 }
                 if (recipe.fieldPrice() > 0) {
+                    var priceHint = recipe.source() == Manufacturing.Source.FIELD_TRADER
+                            ? "craftov.craft.guaranteed_field_book" : "craftov.craft.field_book";
                     description.add(Component.Serializer.toJson(Component.translatable(
-                            "craftov.craft.field_book", recipe.fieldPrice()), RegistryAccess.EMPTY));
+                            priceHint, recipe.fieldPrice()), RegistryAccess.EMPTY));
                 }
                 if (recipe.random()) {
                     description.add(Component.Serializer.toJson(Component.translatable(

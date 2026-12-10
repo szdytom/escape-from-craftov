@@ -118,8 +118,15 @@ final class TraderStock {
             var supply = supplies.get(random.nextInt(supplies.size()));
             offers.add(ironOffer(supply.stack().create(), supply.iron()));
         }
-        var books = manufacturing.recipes().stream().filter(recipe -> recipe.fieldPrice() > 0
-                && recipe.available(team) && !team.learnedRecipes.contains(recipe.id())).toList();
+        var books = new ArrayList<Manufacturing.Recipe>();
+        for (var recipe : manufacturing.recipes()) {
+            if (recipe.fieldPrice() <= 0 || !recipe.available(team) || recipe.learned(team)) continue;
+            if (recipe.source() == Manufacturing.Source.FIELD_TRADER) {
+                offers.add(ironOffer(recipe.book(), recipe.fieldPrice()));
+            } else {
+                books.add(recipe);
+            }
+        }
         if (!books.isEmpty() && random.nextInt(4) == 0) {
             var book = books.get(random.nextInt(books.size()));
             offers.add(ironOffer(book.book(), book.fieldPrice()));

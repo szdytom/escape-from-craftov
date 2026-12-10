@@ -26,6 +26,7 @@ public final class CraftCheck {
         orders();
         materials();
         armory();
+        brewingRecipeUnlock();
         System.out.println("Validated shared crafting queues, material reservations and armory migration.");
     }
 
@@ -118,6 +119,16 @@ public final class CraftCheck {
         check(unlocked.gunsmithInstalled && Operations.complete(unlocked, Operations.GUNSMITH)
                 && Operations.complete(unlocked, Operations.CINDER), "Old M2 progress completes both quest objectives");
         check(ArenaWorld.ArmoryPrize.forTeam(unlocked) == ArenaWorld.ArmoryPrize.NONE, "M2 unlock ends progression drops");
+    }
+
+    private static void brewingRecipeUnlock() {
+        var team = new TeamData();
+        check(!Manufacturing.available(team, Manufacturing.BREWING_INSTALLED),
+                "Night vision recipe stock must wait for base brewing installation");
+        team.brewingInstalled = true;
+        var loaded = TeamData.load(team.save(new CompoundTag(), RegistryAccess.EMPTY), RegistryAccess.EMPTY);
+        check(Manufacturing.available(loaded, Manufacturing.BREWING_INSTALLED),
+                "Installed brewing must unlock the recipe in future raids, including after reloading");
     }
 
     private static void check(boolean condition, String message) {

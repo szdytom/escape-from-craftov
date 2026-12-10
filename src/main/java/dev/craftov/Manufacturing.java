@@ -36,6 +36,7 @@ final class Manufacturing {
     static final String STARTER = "ammo_9mm";
     static final String FIREBALL = "fireball";
     static final String WARDEN_CACHE_OPENED = "warden_cache_opened";
+    static final String BREWING_INSTALLED = "brewing_installed";
     static final String FIND_RECIPE_IN_ARCHIVES = "find_recipe_in_archives";
     static final RaidConfig.Stack FUEL = item("blaze_powder", 1);
     private final Map<String, Recipe> recipes;
@@ -74,7 +75,7 @@ final class Manufacturing {
     }
 
     enum Source {
-        BASIC(null), REWARD(null), BASE(null), ARCHIVES(null), ATTACHMENT_ARCHIVES(null),
+        BASIC(null), REWARD(null), BASE(null), FIELD_TRADER(null), ARCHIVES(null), ATTACHMENT_ARCHIVES(null),
         SERVICE_ROW(RaidDestination.YARD), MOTOR_POOL(RaidDestination.YARD), ALLOTMENTS(RaidDestination.YARD),
         DISTRIBUTION(RaidDestination.YARD), RAIL_TERMINAL(RaidDestination.YARD), TANK_FARM(RaidDestination.YARD),
         SECURITY_YARD(RaidDestination.YARD), UTILITIES(RaidDestination.YARD), ARMORY(RaidDestination.YARD),
@@ -91,7 +92,7 @@ final class Manufacturing {
         Component title() {
             String key = name().toLowerCase(Locale.ROOT);
             return switch (this) {
-                case BASIC, REWARD, BASE, ARCHIVES -> Component.translatable("manufacturing.craftov.source." + key);
+                case BASIC, REWARD, BASE, FIELD_TRADER, ARCHIVES -> Component.translatable("manufacturing.craftov.source." + key);
                 case ATTACHMENT_ARCHIVES -> QuestBook.objective(FIND_RECIPE_IN_ARCHIVES);
                 case ASH_KILNS, MAGMA_FOUNDRY, QUARTZ_WORKS, OBSIDIAN_DOCKS, IRON_REDOUBT ->
                         Component.translatable("map.craftov.site." + key);
@@ -200,6 +201,7 @@ final class Manufacturing {
                     || station == Station.INDEX || source == Source.BASIC || seconds < 0 || seconds > 3600
                     || inputs.size() > 64 || output.count() > 64 || inputs.stream().anyMatch(input -> input.count() > 64)
                     || source == Source.BASE && basePrice <= 0 || basePrice < 0 || fieldPrice < 0 || fieldPrice > 64
+                    || source == Source.FIELD_TRADER && fieldPrice == 0
                     || objective != null && (source.destination == null || Operations.objective(objective) == null)) {
                 throw new IllegalArgumentException("Invalid manufacturing recipe " + id);
             }
@@ -249,7 +251,8 @@ final class Manufacturing {
     }
 
     private static void validateRequirement(String requires) {
-        if (requires != null && !WARDEN_CACHE_OPENED.equals(requires) && Operations.order(requires) == null) {
+        if (requires != null && !WARDEN_CACHE_OPENED.equals(requires) && !BREWING_INSTALLED.equals(requires)
+                && Operations.order(requires) == null) {
             throw new IllegalArgumentException("Unknown manufacturing milestone " + requires);
         }
     }
@@ -264,6 +267,7 @@ final class Manufacturing {
 
     static boolean available(TeamData team, String requirement) {
         if (WARDEN_CACHE_OPENED.equals(requirement)) return team.openedWardenCache();
+        if (BREWING_INSTALLED.equals(requirement)) return team.brewingInstalled;
         return requirement == null || Operations.CINDER.equals(requirement) && team.cinderUnlocked
                 || Operations.complete(team, requirement);
     }
