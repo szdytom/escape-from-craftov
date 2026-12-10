@@ -11,7 +11,7 @@ evaluationDependsOn(':lootbeams-craftov-fork')
 evaluationDependsOn(':tacz-craftov-suppression')
 
 group = 'dev.craftov'
-version = '0.14.1'
+version = '0.14.2'
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 

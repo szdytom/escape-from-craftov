@@ -1,6 +1,6 @@
 # 第三方许可与源码
 
-本清单对应 Escape from Craftov 0.14.1 完整安装包中的官方 JAR。各组件按下列许可分发。安装包保留上游 JAR 原样及其中的版权、许可和 NOTICE 文件。相关版权归各组件作者所有。
+本清单对应 Escape from Craftov 0.14.2 完整安装包中的官方 JAR。各组件按下列许可分发。安装包保留上游 JAR 原样及其中的版权、许可和 NOTICE 文件。相关版权归各组件作者所有。
 
 Craftov 自有代码、数据和构建脚本的完整源码在安装包同一 GitHub Release 的 `Source code (zip)` 中，与该 Release 的 Git 标签对应。Craftov 的 GPL 许可正文见 [LICENSE](LICENSE)。发布步骤见[构建与发布](docs/development.md#发布到-github-releases)。
 
@@ -30,7 +30,7 @@ Craftov 自有代码、数据和构建脚本的完整源码在安装包同一 Gi
 
 TaCZ 素材由 Serene Wave Studio、Timeless Squad 及 TaCZ 团队制作。完整 ZIP 以非商业方式分享官方未改动的 TaCZ JAR。素材继续适用原许可，公开分发改编素材或作商业用途时应另获授权。[TaCZ 署名和原版下载](https://www.curseforge.com/minecraft/mc-mods/timeless-and-classics-zero) · [CC BY-NC-ND 4.0 条款](https://creativecommons.org/licenses/by-nc-nd/4.0/legalcode)
 
-Iris 的官方 JAR 标为 `1.8.12-snapshot+mc1.21.1-local`。表中提交与发布说明和内嵌依赖吻合，但其构建脚本中的版本是 `1.8.8`。公开分发含该 JAR 的 ZIP 前，需确认对应源码和实际构建设置，并补上经确认的下载入口。
+Iris 的官方 JAR 标为 `1.8.12-snapshot+mc1.21.1-local`，其中的 Pixelmon 修复与表中提交一致。该提交的根构建脚本将 `MOD_VERSION` 写作 `1.8.8`。要生成 JAR 所示的版本标识，请用 Java 21，把根构建脚本的 `MOD_VERSION` 改成 `1.8.12`，在未设置 `GITHUB_RUN_NUMBER` 的环境中用默认 snapshot 模式构建。[根构建脚本](https://github.com/IrisShaders/Iris/blob/b4b2c22c1587264989d746ae57423c32cf6dfcb4/build.gradle.kts)
 
 ## 内嵌组件
 

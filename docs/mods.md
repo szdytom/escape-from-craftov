@@ -1,6 +1,6 @@
 # 模组清单
 
-以下版本适用于 Escape from Craftov 0.14.1。除特别说明外，客户端、单人或局域网主机、专用服务器都需要安装；安装步骤见[安装与联机](installation.md)。
+以下版本适用于 Escape from Craftov 0.14.2。除特别说明外，客户端、单人或局域网主机、专用服务器都需要安装；安装步骤见[安装与联机](installation.md)。
 
 完整安装包中的许可文本、内嵌组件和对应源码入口见[第三方许可与源码](../THIRD_PARTY_NOTICES.md)。
 
@@ -17,9 +17,9 @@
 | Locked In Slots | 21.1.0，NeoForge 1.21.1 版 | 客户端 | [Locked In Slots 发布页](https://modrinth.com/mod/locked-in-slots/version/o5Rv93ng) |
 | Pick Up Notifier | 21.1.1，NeoForge 1.21.1 版 | 客户端 | [Pick Up Notifier 发布页](https://modrinth.com/mod/pick-up-notifier/version/v21.1.1-1.21.1-NeoForge) |
 | Puzzles Lib | 21.1.66，Health Bars、Locked In Slots 和 Pick Up Notifier 的 NeoForge 依赖 | 客户端 | [Puzzles Lib 发布页](https://modrinth.com/mod/puzzles-lib/version/kmN5PWk9) |
-| Craftov Core（自研） | 0.14.1 | 客户端、服务端 | [craftov-core-0.14.1.jar](../dist/craftov-core-0.14.1.jar) |
+| Craftov Core（自研） | 0.14.2 | 客户端、服务端 | [craftov-core-0.14.2.jar](../dist/craftov-core-0.14.2.jar) |
 | Searchable Crates（自研） | 1.7.0 | 客户端、服务端 | [searchable-crates-1.7.0.jar](../dist/searchable-crates-1.7.0.jar) |
-| Craftov Weight（自研） | 1.2.0 | 客户端、服务端 | [craftov-weight-1.2.0.jar](../dist/craftov-weight-1.2.0.jar) |
+| Craftov Weight（自研） | 1.2.1 | 客户端、服务端 | [craftov-weight-1.2.1.jar](../dist/craftov-weight-1.2.1.jar) |
 | Craftov Rarity Overrider（自研） | 1.1.0 | 客户端、服务端 | [craftov-rarity-overrider-1.1.0.jar](../dist/craftov-rarity-overrider-1.1.0.jar) |
 | Lootbeams: Craftov Fork（自研） | 1.1.0 | 客户端 | [lootbeams-craftov-fork-1.1.0.jar](../dist/lootbeams-craftov-fork-1.1.0.jar) |
 | Trade UI（自研） | 1.0.0 | 客户端、服务端 | [trade-ui-1.0.0.jar](../dist/trade-ui-1.0.0.jar) |

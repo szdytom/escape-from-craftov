@@ -6,8 +6,6 @@ Escape from Craftov 需要 **Minecraft Java 版 1.21.1、NeoForge 21.1.268 和 J
 
 所有玩家和主机按[模组清单](mods.md)的安装端要求安装对应版本。完整安装包已包含自研模组、第三方依赖、NeoForge 安装程序和专服数据包。
 
-联机时可先更新房主或专用服务器。v0.14.0 客户端可以继续加入 v0.14.1 主机。
-
 ## 客户端安装
 
 在普通启动器中选择 Minecraft 1.21.1 的 NeoForge 21.1.268 配置，把[模组清单](mods.md)中的 JAR 放进该游戏实例的 `mods/`。也可以直接使用完整安装包 `mods/` 内的全部 JAR。

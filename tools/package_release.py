@@ -13,7 +13,7 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 CRATES = "searchable-crates-1.7.0"
-WEIGHT = "craftov-weight-1.2.0"
+WEIGHT = "craftov-weight-1.2.1"
 RARITY = "craftov-rarity-overrider-1.1.0"
 LOOT_BEAMS = "lootbeams-craftov-fork-1.1.0"
 TRADE_UI = "trade-ui-1.0.0"
