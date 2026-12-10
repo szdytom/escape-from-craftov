@@ -68,7 +68,7 @@ public final class LootCrate extends BlockEntity {
             setLoot(loot.stream().limit(CAPACITY).toList(), name);
         }
         Component title = name == null ? getBlockState().getBlock().getName() : name;
-        CrateMenu.open(player, search, searchTicks, this::canOpen, title);
+        CrateMenu.open(player, search, searchTicks, this::canOpen, title, false);
     }
 
     private int defaultSearchTicks() {

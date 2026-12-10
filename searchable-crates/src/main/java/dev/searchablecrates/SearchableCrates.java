@@ -9,6 +9,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.RangedAttribute;
+import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
@@ -56,7 +57,12 @@ public final class SearchableCrates {
                     .sized(0.95F, 0.625F).fireImmune().clientTrackingRange(6).updateInterval(1)
                     .build(id("loot_bag").toString()));
     static final DeferredHolder<MenuType<?>, MenuType<CrateMenu>> CRATE_MENU = MENUS.register("loot_crate",
-            () -> IMenuTypeExtension.create((id, inventory, buffer) -> new CrateMenu(id, inventory, buffer.readBoolean())));
+            () -> IMenuTypeExtension.create((id, inventory, buffer) -> {
+                boolean large = buffer.readBoolean();
+                // Older servers only sent the size, and only loot bags can be large.
+                boolean lootBag = buffer.isReadable() ? buffer.readBoolean() : large;
+                return new CrateMenu(id, inventory, large, lootBag);
+            }));
 
     public SearchableCrates(IEventBus bus) {
         BLOCKS.register(bus);
@@ -75,6 +81,10 @@ public final class SearchableCrates {
 
     public static boolean isCrate(BlockState state) {
         return state.getBlock() instanceof LootCrateBlock;
+    }
+
+    public static boolean isLootBagMenu(AbstractContainerMenu menu) {
+        return menu instanceof CrateMenu crate && crate.isLootBag();
     }
 
     /** Spawns one searchable entity with up to 54 nonempty stacks. Call on the server thread. */

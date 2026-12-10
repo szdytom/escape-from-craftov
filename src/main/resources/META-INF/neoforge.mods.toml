@@ -23,7 +23,7 @@ side="BOTH"
 [[dependencies.craftov]]
 modId="searchable_crates"
 type="required"
-versionRange="[1.6.0,2)"
+versionRange="[1.7.0,2)"
 ordering="AFTER"
 side="BOTH"
 [[dependencies.craftov]]

@@ -49,6 +49,8 @@
     "InLevelHealthBarMixin",
     "HealthBarColorMixin",
     "OptionsKeyMappingMixin",
+    "TutorialMixin",
+    "TutorialOptionsMixin",
     "GuiCrosshairMixin",
     "TaczCrosshairMixin",
     "TaczClientShootMixin",

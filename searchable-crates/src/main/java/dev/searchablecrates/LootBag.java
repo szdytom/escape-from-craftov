@@ -139,7 +139,7 @@ public final class LootBag extends Entity {
     public InteractionResult interact(Player player, InteractionHand hand) {
         if (hand != InteractionHand.MAIN_HAND || player.isSpectator()) return InteractionResult.PASS;
         if (player instanceof ServerPlayer serverPlayer && canOpen(serverPlayer) && player.hasLineOfSight(this)) {
-            CrateMenu.open(serverPlayer, search, SearchContents.DEFAULT_SEARCH_TICKS, this::canOpen, getDisplayName());
+            CrateMenu.open(serverPlayer, search, SearchContents.DEFAULT_SEARCH_TICKS, this::canOpen, getDisplayName(), true);
         }
         return InteractionResult.sidedSuccess(level().isClientSide);
     }

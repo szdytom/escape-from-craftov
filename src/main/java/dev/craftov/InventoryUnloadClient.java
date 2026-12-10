@@ -1,7 +1,6 @@
 package dev.craftov;
 
 import com.mojang.blaze3d.platform.InputConstants;
-import com.tacz.guns.api.TimelessAPI;
 import com.tacz.guns.api.item.gun.AbstractGunItem;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.KeyMapping;
@@ -25,7 +24,7 @@ import top.theillusivec4.curios.client.gui.CuriosScreen;
 
 @EventBusSubscriber(modid = Craftov.ID, value = Dist.CLIENT)
 final class InventoryUnloadClient {
-    private static final KeyMapping UNLOAD_KEY = new KeyMapping("key.craftov.inventory_unload",
+    static final KeyMapping UNLOAD_KEY = new KeyMapping("key.craftov.inventory_unload",
             KeyConflictContext.GUI, KeyModifier.ALT, InputConstants.Type.KEYSYM, InputConstants.KEY_R,
             "key.categories.craftov");
 
@@ -53,10 +52,8 @@ final class InventoryUnloadClient {
         if (UNLOAD_KEY.isUnbound()) return;
         var slot = hoveredInventorySlot(Minecraft.getInstance().screen);
         var stack = event.getItemStack();
-        if (slot == null || slot.getItem() != stack || !(stack.getItem() instanceof AbstractGunItem gun)
-                || gun.useInventoryAmmo(stack)) return;
-        var index = TimelessAPI.getCommonGunIndex(gun.getGunId(stack)).orElse(null);
-        if (index != null && index.canUnloadAmmo()) {
+        if (slot == null || slot.getItem() != stack || !(stack.getItem() instanceof AbstractGunItem gun)) return;
+        if (InventoryUnload.unloadIndex(stack, gun) != null) {
             String label = slot.container == Minecraft.getInstance().player.getInventory()
                     ? "tooltip.craftov.inventory_unload" : "tooltip.craftov.container_unload";
             event.getToolTip().add(Component.translatable(label,

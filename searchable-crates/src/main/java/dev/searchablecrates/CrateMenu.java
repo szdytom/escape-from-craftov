@@ -24,29 +24,34 @@ final class CrateMenu extends AbstractContainerMenu {
     private final Predicate<ServerPlayer> canOpen;
     private final int revision;
     private final int capacity;
+    private final boolean lootBag;
     private final DataSlot revealed;
     private final DataSlot searchable;
     private final DataSlot progress;
 
     static void open(ServerPlayer player, SearchContents search, int searchTicks, Predicate<ServerPlayer> canOpen,
-                     Component title) {
+                     Component title, boolean lootBag) {
         int capacity = search.items.getContainerSize();
         player.openMenu(new SimpleMenuProvider(
-                (id, inventory, viewer) -> new CrateMenu(id, inventory, capacity, search, searchTicks, canOpen), title),
-                buffer -> buffer.writeBoolean(capacity == LootBag.LARGE_CAPACITY));
+                (id, inventory, viewer) -> new CrateMenu(id, inventory, capacity, search, searchTicks, canOpen, lootBag), title),
+                buffer -> {
+                    buffer.writeBoolean(capacity == LootBag.LARGE_CAPACITY);
+                    buffer.writeBoolean(lootBag);
+                });
     }
 
-    CrateMenu(int id, Inventory inventory, boolean large) {
-        this(id, inventory, large ? LootBag.LARGE_CAPACITY : LootCrate.CAPACITY, null, 0, null);
+    CrateMenu(int id, Inventory inventory, boolean large, boolean lootBag) {
+        this(id, inventory, large ? LootBag.LARGE_CAPACITY : LootCrate.CAPACITY, null, 0, null, lootBag);
     }
 
     private CrateMenu(int id, Inventory inventory, int capacity, SearchContents search, int searchTicks,
-                      Predicate<ServerPlayer> canOpen) {
+                      Predicate<ServerPlayer> canOpen, boolean lootBag) {
         super(SearchableCrates.CRATE_MENU.get(), id);
         this.search = search;
         this.searchTicks = searchTicks;
         this.canOpen = canOpen;
         this.capacity = capacity;
+        this.lootBag = lootBag;
         revision = search == null ? 0 : search.revision;
         revealed = searchData(() -> search.revealed);
         searchable = searchData(() -> search.searchable);
@@ -81,6 +86,10 @@ final class CrateMenu extends AbstractContainerMenu {
 
     int rows() {
         return capacity / 9;
+    }
+
+    boolean isLootBag() {
+        return lootBag;
     }
 
     int revealed() {

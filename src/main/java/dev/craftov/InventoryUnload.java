@@ -3,6 +3,7 @@ package dev.craftov;
 import com.tacz.guns.api.TimelessAPI;
 import com.tacz.guns.api.entity.IGunOperator;
 import com.tacz.guns.api.item.gun.AbstractGunItem;
+import com.tacz.guns.resource.index.CommonGunIndex;
 import dev.searchablecrates.SearchableCrates;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -19,6 +20,7 @@ import net.minecraft.world.inventory.DispenserMenu;
 import net.minecraft.world.inventory.HopperMenu;
 import net.minecraft.world.inventory.ShulkerBoxMenu;
 import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 record InventoryUnload(int menuId, int slotId, ResourceLocation gunId) implements CustomPacketPayload {
@@ -43,6 +45,11 @@ record InventoryUnload(int menuId, int slotId, ResourceLocation gunId) implement
                 && (slot.container == player.getInventory() || slot.mayPlace(stack) && isStorage(menu));
     }
 
+    static CommonGunIndex unloadIndex(ItemStack stack, AbstractGunItem gun) {
+        if (gun.useInventoryAmmo(stack)) return null;
+        return TimelessAPI.getCommonGunIndex(gun.getGunId(stack)).filter(CommonGunIndex::canUnloadAmmo).orElse(null);
+    }
+
     private static boolean isStorage(AbstractContainerMenu menu) {
         if (menu instanceof ChestMenu || menu instanceof ShulkerBoxMenu
                 || menu instanceof DispenserMenu || menu instanceof HopperMenu) return true;
@@ -65,8 +72,7 @@ record InventoryUnload(int menuId, int slotId, ResourceLocation gunId) implement
         var stack = slot.getItem();
         if (!(stack.getItem() instanceof AbstractGunItem gun) || !gunId.equals(gun.getGunId(stack))) return;
 
-        var index = TimelessAPI.getCommonGunIndex(gunId).orElse(null);
-        if (index == null || !index.canUnloadAmmo() || gun.useInventoryAmmo(stack)) {
+        if (unloadIndex(stack, gun) == null) {
             player.displayClientMessage(Component.translatable("message.tacz.unload.unsupported"), true);
             return;
         }
