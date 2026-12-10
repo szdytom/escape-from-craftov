@@ -346,6 +346,14 @@ final class SnowArena {
     Point lakesideMetroEntrance() { return layout.stations.getFirst().headhouse().door(); }
     BlockPos traderPosition() { return questPoint(Model.GRIT_SHELTER); }
 
+    boolean isLaboratoryCrop(BlockPos pos, Block crop) {
+        var local = pos.subtract(layout.labBlock(0, 0, 0));
+        var room = laboratoryRooms.entrySet().stream().filter(entry -> entry.getKey().floor() + 2 == local.getY()
+                && entry.getKey().room().bounds().contains(local.getX(), local.getZ()))
+                .map(Map.Entry::getValue).findFirst().orElse("");
+        return SnowArchitecture.laboratoryCrop(room) == crop;
+    }
+
     boolean protectsDamagedStairs(BlockPos pos) { return metros.getLast().protectsDamagedStairs(pos); }
 
     void repairMetro(ServerLevel level) {

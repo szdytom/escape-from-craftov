@@ -69,6 +69,15 @@ final class SnowArchitecture {
         return new Point(x, z);
     }
 
+    static Block laboratoryCrop(String room) {
+        return switch (room) {
+            case "wheat_room" -> Blocks.WHEAT;
+            case "carrot_room" -> Blocks.CARROTS;
+            case "potato_room" -> Blocks.POTATOES;
+            default -> null;
+        };
+    }
+
     private static RoomSlot windowLibrary(ServerLevel level, SnowLayout layout) {
         var candidates = new ArrayList<RoomSlot>();
         for (var storey : layout.laboratory.storeys()) {
@@ -321,7 +330,12 @@ final class SnowArchitecture {
 
         private void furnish(String name, int floor, Room room) {
             var origin = roomOrigin(room);
-            paste("rooms/" + name, origin.x(), floor, origin.z(), room.facing());
+            int flags = Block.UPDATE_CLIENTS;
+            if (laboratoryCrop(name) != null) {
+                // Keep planted crops in place while the room lighting is being installed.
+                flags |= Block.UPDATE_KNOWN_SHAPE;
+            }
+            paste("rooms/" + name, origin.x(), floor, origin.z(), room.facing(), flags);
         }
 
         private void partitions(Storey storey, Rect room) {
@@ -652,11 +666,15 @@ final class SnowArchitecture {
         }
 
         private void paste(String name, int x, int y, int z, Facing facing) {
+            paste(name, x, y, z, facing, Block.UPDATE_CLIENTS);
+        }
+
+        private void paste(String name, int x, int y, int z, Facing facing, int flags) {
             var template = template(name);
             var anchor = layout.labBlock(x, y, z);
             Rotation rotation = ArenaWorld.rotation(facing);
             var settings = new StructurePlaceSettings().setRotation(rotation).setIgnoreEntities(true).setKnownShape(true);
-            if (!template.placeInWorld(level, anchor, anchor, settings, random, Block.UPDATE_CLIENTS)) {
+            if (!template.placeInWorld(level, anchor, anchor, settings, random, flags)) {
                 throw new IllegalStateException("Could not place laboratory piece " + name + " at " + anchor);
             }
         }

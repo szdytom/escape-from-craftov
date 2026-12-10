@@ -245,7 +245,7 @@ public final class Craftov {
         if (!(block instanceof CropBlock crop) || !state.is(ALLOTMENT_CROPS) || !crop.isMaxAge(state)
                 || !level.getBlockState(pos.below()).is(Blocks.FARMLAND)) return false;
         return level.isClientSide()
-                || player instanceof ServerPlayer serverPlayer && GAME.canHarvestAllotment(serverPlayer, pos);
+                || player instanceof ServerPlayer serverPlayer && GAME.canHarvestCrop(serverPlayer, pos, block);
     }
 
     public static boolean isDowned(ServerPlayer player) {

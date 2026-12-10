@@ -813,8 +813,9 @@ final class RaidServer {
         return isActive(player) && ArenaWorld.inside(raid.destination, Vec3.atCenterOf(pos));
     }
 
-    boolean canHarvestAllotment(ServerPlayer player, BlockPos pos) {
+    boolean canHarvestCrop(ServerPlayer player, BlockPos pos, Block crop) {
         if (!isActive(player) || raid.site == null) return false;
+        if (raid.snow != null) return raid.snow.isLaboratoryCrop(pos, crop);
         return raid.site.layout().parcels().stream().anyMatch(parcel -> parcel.kind() == RaidDevelopments.Kind.ALLOTMENTS
                 && pos.getY() == parcel.y() + 1 && parcel.bounds().contains(pos.getX(), pos.getZ()));
     }

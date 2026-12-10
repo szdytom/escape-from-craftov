@@ -28,6 +28,7 @@ import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.state.properties.Half;
 import net.minecraft.world.level.block.state.properties.SlabType;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
@@ -198,7 +199,18 @@ final class SnowDefenseRuntimeCheck {
                 var origin = layout.labBlock(corner.x(), slot.floor(), corner.z());
                 var rotation = ArenaWorld.rotation(room.facing());
                 var structure = Craftov.id("snow/facility/lab/rooms/" + name);
-                var size = level.getStructureManager().get(structure).orElseThrow().getSize();
+                var template = level.getStructureManager().get(structure).orElseThrow();
+                var size = template.getSize();
+                var crop = SnowArchitecture.laboratoryCrop(name);
+                if (crop != null) {
+                    var plants = template.filterBlocks(origin, new StructurePlaceSettings().setRotation(rotation), crop);
+                    require(!plants.isEmpty(), "Missing planted crops in template " + name);
+                    for (var plant : plants) {
+                        require(level.getBlockState(plant.pos()) == plant.state()
+                                        && level.getBlockState(plant.pos().below()).is(Blocks.FARMLAND),
+                                "Missing planted crop or farmland in " + name + " at " + plant.pos());
+                    }
+                }
                 boolean cornerRoom = room.use() == SnowLaboratory.Use.CORNER;
                 if (cornerRoom) {
                     require(cornerNames.add(name), "Repeated laboratory corner variant " + name);

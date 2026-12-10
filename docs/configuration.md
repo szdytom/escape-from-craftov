@@ -34,7 +34,7 @@
 
 每个 `pools` 条目设定 `rolls` 次保底抽取和百分制的 `extra_chance`，池内每项最多抽中一次。价格与均值的口径见[经济与商店](economy.md)和[容器与击杀掉落](loot.md)。
 
-玩法包的方块标签 `data/craftov/tags/block/allotment_crops.json` 指定菜圃里允许冒险模式玩家采收的作物。标签适用于直接种在菜圃耕地上的成熟 `CropBlock`，采收使用方块自身的掉落表。
+玩法包的方块标签 `data/craftov/tags/block/allotment_crops.json` 指定冒险模式下可采收的作物。可采收的范围包括货运园区菜圃，以及寒原中心实验室的小麦房、胡萝卜房和马铃薯房里各自种植的作物。采收要求 `CropBlock` 已成熟且直接种在耕地上，使用方块自身的掉落表。
 
 ## 爆炸保护与破拆任务
 
