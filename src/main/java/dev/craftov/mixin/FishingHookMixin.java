@@ -8,6 +8,7 @@ import net.minecraft.tags.FluidTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.FishingHook;
 import net.minecraft.world.entity.projectile.Projectile;
@@ -73,6 +74,12 @@ abstract class FishingHookMixin extends Projectile {
             item.setDeltaMovement(Vec3.ZERO);
         }
         return level.addFreshEntity(item);
+    }
+
+    @Redirect(method = "retrieve", at = @At(value = "INVOKE", ordinal = 1, target =
+            "Lnet/minecraft/world/level/Level;addFreshEntity(Lnet/minecraft/world/entity/Entity;)Z"))
+    private boolean craftov$skipFishingExperience(Level level, Entity entity) {
+        return !(entity instanceof ExperienceOrb) && level.addFreshEntity(entity);
     }
 
     @Unique
