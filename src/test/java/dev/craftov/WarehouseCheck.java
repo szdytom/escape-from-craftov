@@ -256,13 +256,17 @@ public final class WarehouseCheck {
         var rolls = new Random(149);
         var seen = new HashSet<RaidArchives.RecipePlacement>();
         for (int i = 0; i < 200; i++) {
-            var placement = RaidArchives.pickRecipe(3, all, rolls);
-            check(placement != null, "Each raid with eligible attachments selects a recipe");
-            seen.add(placement);
+            var byCrate = RaidArchives.pickAttachmentRecipes(3, 2, all, rolls);
+            var selected = byCrate.values().stream().flatMap(List::stream).toList();
+            check(selected.size() == 2 && !selected.getFirst().equals(selected.getLast()),
+                    "Each raid selects two distinct attachment recipes when available");
+            byCrate.forEach((slot, books) -> books.forEach(book -> seen.add(new RaidArchives.RecipePlacement(slot, book))));
         }
         check(seen.size() == 9, "Every eligible attachment can appear in every archive crate");
+        check(RaidArchives.pickAttachmentRecipes(3, 2, all.subList(0, 1), rolls).containsValue(List.of(all.getFirst())),
+                "A single remaining attachment recipe is placed once");
         reloaded.learnedRecipes.addAll(recipes.stream().map(Manufacturing.Recipe::id).toList());
-        check(RaidArchives.pickRecipe(3, ManufacturingLoot.archiveRecipes(recipes, reloaded), rolls) == null,
+        check(RaidArchives.pickAttachmentRecipes(3, 2, ManufacturingLoot.archiveRecipes(recipes, reloaded), rolls).isEmpty(),
                 "Registered attachments leave the drop pool");
 
         var old = new TeamData();
@@ -274,11 +278,19 @@ public final class WarehouseCheck {
         var candidates = java.util.stream.IntStream.range(0, 30)
                 .mapToObj(x -> new RaidArchives.Candidate(new BlockPos(x, 64, 0), RaidLayout.Role.FREIGHT, Rotation.NONE)).toList();
         var noHits = new Random(42) {
-            @Override public double nextDouble() { return 1; }
+            @Override public double nextDouble() { return 0.99; }
         };
-        check(RaidArchives.rollCinder(candidates, noHits).isEmpty()
-                        && RaidArchives.rollCinder(candidates, noHits, true).size() == 1,
-                "Cinder guarantees an archive when an attachment book needs a slot");
+        var fallback = RaidArchives.rollCinder(candidates, noHits, true);
+        check(RaidArchives.rollCinder(candidates, noHits, false).placements().isEmpty()
+                        && fallback.placements().size() == 1
+                        && RaidArchives.pickAttachmentRecipes(fallback.placements().size(), fallback.attachmentLimit(), all, rolls)
+                                .getOrDefault(0, List.of()).size() == 1,
+                "Cinder adds one archive with one attachment recipe when no crates roll");
+        var natural = RaidArchives.rollCinder(candidates.subList(0, 1), noHits, true);
+        check(natural.placements().size() == 1
+                        && RaidArchives.pickAttachmentRecipes(natural.placements().size(), natural.attachmentLimit(), all, rolls)
+                                .getOrDefault(0, List.of()).size() == 2,
+                "One naturally rolled Cinder archive can hold both attachment recipes");
     }
 
     private static int slotCapacity(RaidArchives.Disk disk) {
