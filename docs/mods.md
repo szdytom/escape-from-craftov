@@ -18,7 +18,7 @@
 | Pick Up Notifier | 21.1.1，NeoForge 1.21.1 版 | 客户端 | [Pick Up Notifier 发布页](https://modrinth.com/mod/pick-up-notifier/version/v21.1.1-1.21.1-NeoForge) |
 | Puzzles Lib | 21.1.66，Health Bars、Locked In Slots 和 Pick Up Notifier 的 NeoForge 依赖 | 客户端 | [Puzzles Lib 发布页](https://modrinth.com/mod/puzzles-lib/version/kmN5PWk9) |
 | Craftov Core（自研） | 0.14.2 | 客户端、服务端 | [craftov-core-0.14.2.jar](../dist/craftov-core-0.14.2.jar) |
-| Searchable Crates（自研） | 1.7.0 | 客户端、服务端 | [searchable-crates-1.7.0.jar](../dist/searchable-crates-1.7.0.jar) |
+| Searchable Crates（自研） | 1.7.1 | 客户端、服务端 | [searchable-crates-1.7.1.jar](../dist/searchable-crates-1.7.1.jar) |
 | Craftov Weight（自研） | 1.2.1 | 客户端、服务端 | [craftov-weight-1.2.1.jar](../dist/craftov-weight-1.2.1.jar) |
 | Craftov Rarity Overrider（自研） | 1.1.0 | 客户端、服务端 | [craftov-rarity-overrider-1.1.0.jar](../dist/craftov-rarity-overrider-1.1.0.jar) |
 | Lootbeams: Craftov Fork（自研） | 1.1.0 | 客户端 | [lootbeams-craftov-fork-1.1.0.jar](../dist/lootbeams-craftov-fork-1.1.0.jar) |

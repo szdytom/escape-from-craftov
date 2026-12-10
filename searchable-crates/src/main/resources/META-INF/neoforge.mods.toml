@@ -3,7 +3,7 @@ loaderVersion="[4,)"
 license="MIT"
 [[mods]]
 modId="searchable_crates"
-version="1.7.0"
+version="1.7.1"
 displayName="Searchable Crates"
 description="Searchable loot crates, barrels, and entity loot bags."
 [[mixins]]
