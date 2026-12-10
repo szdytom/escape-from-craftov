@@ -106,6 +106,40 @@ def build_laboratory_pieces(world, structure):
     spiral(piece)
     save("spiral", piece)
 
+    def save_stair_lights(name, width, depth, *, ceiling, floor, under_tread=()):
+        piece = structure(width, CEILING_Y + 1, depth)
+        for x, z in ceiling:
+            piece.block(x, CEILING_Y, z, "sea_lantern")
+        for x, y, z in under_tread:
+            piece.block(x, y, z, "sea_lantern")
+        for x, z in floor:
+            piece.block(x, 0, z, "glowstone")
+        save(name + "_lights", piece)
+
+    # Use the room corner as the origin, including the space beside the centered flight.
+    # Ceiling and soffit lights reach the high walls and steps. Floor lights cover their shadows.
+    save_stair_lights("main_stair", 9, 19,
+                      ceiling=((0, 1), (0, 18), (4, 7), (8, 1), (8, 18)),
+                      under_tread=((2, 8, 11), (7, 4, 6), (7, 4, 11)),
+                      floor=((0, 6), (0, 13), (4, 0), (5, 18)))
+    save_stair_lights("main_landing", 9, 19,
+                      ceiling=((0, 1), (0, 11), (0, 15), (5, 18), (8, 1), (8, 11)),
+                      floor=((0, 6), (2, 18), (3, 13), (4, 0), (8, 6), (8, 16)))
+    save_stair_lights("upper_stair", 19, 9,
+                      ceiling=((0, 8), (2, 0), (10, 5), (18, 0), (18, 8)),
+                      under_tread=((8, 2, 1), (8, 7, 5), (11, 4, 1), (12, 4, 6)),
+                      floor=((0, 3), (4, 8), (17, 4)))
+    save_stair_lights("upper_landing", 19, 9,
+                      ceiling=((0, 6), (4, 0), (7, 8), (8, 0), (16, 8), (18, 0)),
+                      floor=((0, 1), (3, 8), (8, 1), (11, 8), (13, 0), (18, 5)))
+    save_stair_lights("spiral_stair", 9, 9,
+                      ceiling=((0, 2), (5, 5), (6, 0)),
+                      under_tread=((3, 2, 2), (6, 8, 8)),
+                      floor=((0, 7), (8, 3)))
+    save_stair_lights("spiral_landing", 9, 9,
+                      ceiling=((0, 4), (0, 6), (6, 0), (8, 8)),
+                      floor=((1, 0), (3, 8), (8, 3)))
+
 
 def plinth(piece, end, z):
     piece.box(0, 0, z, end, 0, z, BASE)

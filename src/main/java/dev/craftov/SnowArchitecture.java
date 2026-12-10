@@ -648,6 +648,17 @@ final class SnowArchitecture {
                 }
             }
             for (var room : storey.rooms()) {
+                String stairLights = switch (room.use()) {
+                    case MAIN -> floor == ROOF ? "main_landing_lights" : "main_stair_lights";
+                    case UPPER -> floor == ROOF ? "upper_landing_lights" : "upper_stair_lights";
+                    case SPIRAL -> floor == UPPER ? "spiral_landing_lights" : "spiral_stair_lights";
+                    default -> null;
+                };
+                if (stairLights != null) {
+                    var bounds = room.bounds();
+                    paste(stairLights, bounds.minX(), floor, bounds.minZ(), Facing.NORTH);
+                    continue;
+                }
                 var name = furnished.get(new RoomSlot(floor, room));
                 if (name != null && !List.of("dining_hall", "pumpkin_room", "melon_room").contains(name)) continue;
                 for (var pair : room.ceilingPairs()) ceilingPair(ceiling, pair);
