@@ -43,6 +43,8 @@ Escape from Craftov 需要 **Minecraft Java 版 1.21.1、NeoForge 21.1.268 和 J
 3. 在 `server.properties` 保留 `pvp=true` 以启用行动中的友伤，并设 `spawn-protection=0`，让普通玩家可使用靠近世界出生点的基地设施。
 4. 首次按提示确认 Minecraft EULA，再运行 `run.bat` 或 `run.sh`。看到日志中的 `Craftov ready.` 后即可进入基地。
 
+专服默认在基地空闲 15 分钟后踢出玩家。可用 `server.properties` 中的 `player-idle-timeout` 或命令 `/setidletimeout <分钟>` 调整时限，设为 `0` 时关闭。已有配置值继续生效。除原版计入的操作外，在基地走动和返营也会刷新空闲计时。空闲踢出只在基地生效，包括扩建仓库。
+
 世界预设在创建新存档时生效。更新已有存档或独立数据包时，请查阅[数据包指南](data-packs.md#更新与存档)。
 
 ## 整合包配置

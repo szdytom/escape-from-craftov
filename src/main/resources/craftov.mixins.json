@@ -11,6 +11,8 @@
     "MobEffectInstanceAccessor",
     "ServerPlayerReviveMixin",
     "InventoryPacketsMixin",
+    "IdleTimeoutMixin",
+    "DedicatedServerPropertiesMixin",
     "InventoryMenuMixin",
     "CuriosContainerMixin",
     "CraftingMenuMixin",

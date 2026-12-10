@@ -2827,6 +2827,7 @@ final class RaidServer {
         clearRaidEffects(player);
         player.getFoodData().setExhaustion(0);
         move(player, base, Vec3.atBottomCenterOf(config.base().spawn()), GameType.SURVIVAL);
+        player.resetLastActionTime();
     }
 
     private void enterRaid(ServerPlayer player, Vec3 position) {
