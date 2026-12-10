@@ -59,6 +59,7 @@ final class BaseJukeboxMigration {
         var template = level.getStructureManager().get(base.structure()).orElseThrow();
         var placement = new StructurePlaceSettings().setRandom(RandomSource.create(1L));
         var stock = template.filterBlocks(base.origin(), placement, Blocks.JUKEBOX).stream()
+                .filter(info -> !BaseBedroom.isFurniture(info.nbt()))
                 .map(StructureTemplate.StructureBlockInfo::pos).collect(Collectors.toSet());
         var positions = new LinkedHashSet<BlockPos>();
         collect(level, BaseLayout.interior(base), stock, positions);
@@ -69,7 +70,8 @@ final class BaseJukeboxMigration {
     private static void collect(ServerLevel level, BoundingBox bounds, Set<BlockPos> stock, Set<BlockPos> positions) {
         for (var pos : BlockPos.betweenClosed(bounds.minX(), bounds.minY(), bounds.minZ(),
                 bounds.maxX(), bounds.maxY(), bounds.maxZ())) {
-            if (!stock.contains(pos) && level.getBlockState(pos).is(Blocks.JUKEBOX)) positions.add(pos.immutable());
+            if (!stock.contains(pos) && level.getBlockState(pos).is(Blocks.JUKEBOX)
+                    && !BaseBedroom.isFurniture(level.getBlockEntity(pos))) positions.add(pos.immutable());
         }
     }
 

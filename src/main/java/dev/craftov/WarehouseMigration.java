@@ -81,7 +81,7 @@ final class WarehouseMigration {
             var state = level.getBlockState(pos);
             var entity = level.getBlockEntity(pos);
             if ((state.is(Blocks.CHEST) || state.is(Blocks.TRAPPED_CHEST))
-                    && entity instanceof ChestBlockEntity) chests.add(pos.immutable());
+                    && entity instanceof ChestBlockEntity && !BaseBedroom.isFurniture(entity)) chests.add(pos.immutable());
             if (!recoverBaseContents || rack.blocks().containsKey(pos)) continue;
             if (entity instanceof Container) baseContents.add(pos.immutable());
             if (BaseSouvenirs.contains(state) && BaseSouvenirs.dropPosition(state, pos).equals(pos)) {

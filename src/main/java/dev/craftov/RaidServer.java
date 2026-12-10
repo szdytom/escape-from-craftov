@@ -276,6 +276,7 @@ final class RaidServer {
                 team.setDirty();
             }
             WarehouseMigration.run(base, config.base(), team);
+            BaseBedroom.upgrade(base, config.base());
         } catch (IOException failure) {
             throw new IllegalStateException("Could not upgrade Craftov base", failure);
         }

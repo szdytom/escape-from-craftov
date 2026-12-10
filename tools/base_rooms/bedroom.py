@@ -39,6 +39,10 @@ def build(piece):
 
     piece.block(4, 1, 1, "ender_chest", facing="south", waterlogged="false")
     piece.painting(4, 3, 1, "minecraft:sunflowers", facing="south")
+    furniture = (10, {"craftov:bedroom_furniture": (1, 1)})
+    piece.block(1, 1, 5, "jukebox", {"id": (8, "minecraft:jukebox"), "NeoForgeData": furniture}, has_record="false")
+    piece.block(1, 2, 5, "chest", {"id": (8, "minecraft:chest"), "NeoForgeData": furniture},
+                facing="east", type="single", waterlogged="false")
     for x, pot in ((2, "potted_flowering_azalea_bush"), (6, "potted_dandelion")):
         piece.box(x, 2, 0, x, 4, 0, "stripped_spruce_wood", axis="y")
         piece.block(x, 1, 1, "bookshelf")
