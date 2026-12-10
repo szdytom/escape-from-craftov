@@ -35,15 +35,17 @@ final class CinderSurface {
     private static final BlockState RAIL = Blocks.POLISHED_BLACKSTONE_BRICK_WALL.defaultBlockState()
             .setValue(WallBlock.EAST_WALL, WallSide.LOW).setValue(WallBlock.WEST_WALL, WallSide.LOW)
             .setValue(WallBlock.UP, false);
-    private static final BlockState FENCE = Blocks.NETHER_BRICK_FENCE.defaultBlockState()
+    static final BlockState FOOTBRIDGE_RAIL = Blocks.CRIMSON_FENCE.defaultBlockState()
             .setValue(FenceBlock.EAST, true).setValue(FenceBlock.WEST, true);
 
     private final RaidTerrain terrain;
     private final List<CinderBridge> fortresses;
+    final CinderRoadLights roadLights;
 
     CinderSurface(RaidLayout.Layout layout) {
         terrain = layout.terrain();
         fortresses = CinderBridge.in(layout);
+        roadLights = new CinderRoadLights(layout);
     }
 
     private static ResourceKey<Biome> biome(String name) {
@@ -71,8 +73,9 @@ final class CinderSurface {
                 QuartPos.fromBlock(chunk.getMinBlockZ()));
     }
 
-    void column(LevelChunk chunk, int x, int z) {
-        int top = terrain.ground(x, z);
+    void column(LevelChunk chunk, int x, int z, int ground) {
+        int lamp = roadLights.lampFloor(x, z);
+        int top = lamp == 0 ? ground : lamp;
         var surface = terrain.surface(x, z);
         double grain = terrain.scatter(89, x, z);
         Block crust = switch (surface) {
@@ -93,12 +96,12 @@ final class CinderSurface {
             set(chunk, x, y, z, y >= top - 3 && surface == RaidTerrain.Surface.BASALT
                     ? Blocks.BASALT.defaultBlockState() : ASH);
         }
-        set(chunk, x, top, z, crust.defaultBlockState());
+        set(chunk, x, top, z, lamp == 0 ? crust.defaultBlockState() : CinderRoadLights.BULB);
         for (int y = top + 1; y <= WATER; y++) set(chunk, x, y, z, LAVA);
 
         if (surface == RaidTerrain.Surface.DECK) {
             bridge(chunk, x, z, top);
-        } else if (top > WATER && !terrain.road(x, z) && !terrain.yard(x, z)) {
+        } else if (lamp == 0 && top > WATER && !terrain.road(x, z) && !terrain.yard(x, z)) {
             decorate(chunk, x, top, z, surface, grain);
         }
     }
@@ -129,10 +132,7 @@ final class CinderSurface {
         Block slab = foot ? Blocks.CRIMSON_PLANKS : interior ? Blocks.NETHER_BRICKS : Blocks.RED_NETHER_BRICKS;
         set(chunk, x, deck, z, (terrain.centerMarking(x, z) ? Blocks.GILDED_BLACKSTONE : slab).defaultBlockState());
         if (!interior && through) {
-            set(chunk, x, deck + 1, z, offset == 0 ? frame : foot ? FENCE : RAIL);
-            if (offset == 0) {
-                set(chunk, x, deck + 2, z, (foot ? Blocks.SOUL_LANTERN : Blocks.LANTERN).defaultBlockState());
-            }
+            set(chunk, x, deck + 1, z, offset == 0 ? frame : foot ? FOOTBRIDGE_RAIL : RAIL);
         }
     }
 

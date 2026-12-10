@@ -39,10 +39,13 @@ final class ArenaPreparation {
     private List<ChunkPos> positions;
     private RaidLayout.Layout layout;
     private ArenaSurface surface;
+    private RaidRoadLights roads;
+    private RoadLightCoverage coverage;
     private int queued;
     private int painted;
 
-    private record Plan(RaidLayout.Layout layout, ArenaCover.Catalog catalog, List<RaidCover.Placement> cover) {}
+    private record Plan(RaidLayout.Layout layout, ArenaCover.Catalog catalog, List<RaidCover.Placement> cover,
+                        CinderSurface cinder, RaidRoadLights roadLights) {}
 
     ArenaPreparation(ServerLevel level, RaidConfig.District district, RaidDestination destination, long seed) {
         this.level = level;
@@ -57,7 +60,9 @@ final class ArenaPreparation {
             if (!planning.isDone()) return null;
             var plan = planning.join();
             layout = plan.layout();
-            surface = new ArenaSurface(layout, new ArenaCover(layout, plan.catalog(), plan.cover()));
+            roads = plan.roadLights();
+            surface = new ArenaSurface(layout, new ArenaCover(layout, plan.catalog(), plan.cover()),
+                    plan.cinder(), roads);
             positions = new ArrayList<>();
             int last = (destination.edge - 1) >> 4;
             for (int z = 0; z <= last; z++) {
@@ -96,6 +101,11 @@ final class ArenaPreparation {
         return painted == positions.size() ? layout : null;
     }
 
+    boolean finishLighting() {
+        if (coverage == null) coverage = new RoadLightCoverage(level, roads);
+        return coverage.step();
+    }
+
     private void startPlanning() {
         var catalog = ArenaCover.load(level, destination);
         var models = catalog.models();
@@ -105,12 +115,14 @@ final class ArenaPreparation {
                 case CINDER -> CinderLayout.generate(seed, ArenaWorld.footprints(district));
                 case YARD -> RaidLayout.generate(seed, ArenaWorld.footprints(district));
             };
-            return new Plan(layout, catalog, RaidCover.plan(destination, layout, seed, models));
+            var cinder = destination == RaidDestination.CINDER ? new CinderSurface(layout) : null;
+            var roadLights = new RaidRoadLights(layout, cinder == null ? null : cinder.roadLights);
+            return new Plan(layout, catalog, RaidCover.plan(destination, layout, seed, models), cinder, roadLights);
         }, Util.backgroundExecutor());
     }
 
     int percent() {
-        return positions == null ? 0 : painted * 100 / positions.size();
+        return positions == null ? 0 : painted * 99 / positions.size();
     }
 
     void close() {

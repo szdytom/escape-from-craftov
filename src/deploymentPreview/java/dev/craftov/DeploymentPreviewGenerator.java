@@ -28,6 +28,7 @@ public final class DeploymentPreviewGenerator {
     private static SnowElevatorRuntimeCheck elevatorCheck;
     private static int nextMap;
     private static int lastProgress;
+    private static boolean sitePlaced;
 
     @SubscribeEvent
     public static void start(ServerStartedEvent event) throws IOException {
@@ -44,6 +45,7 @@ public final class DeploymentPreviewGenerator {
         level = Objects.requireNonNull(server.getLevel(destination.dimension), "Missing " + destination.dimension.location());
         preparation = new ArenaPreparation(level, config.district(destination), destination, SEED);
         lastProgress = 0;
+        sitePlaced = false;
         Craftov.LOG.info("Generating deployment preview for {} with seed {}", destination, SEED);
     }
 
@@ -53,10 +55,11 @@ public final class DeploymentPreviewGenerator {
         var server = event.getServer();
         var destination = MAPS.get(nextMap);
         if (elevatorCheck != null) {
-            if (elevatorCheck.tick()) {
-                elevatorCheck = null;
-                finishMap(server, destination);
-            }
+            if (elevatorCheck.tick()) elevatorCheck = null;
+            return;
+        }
+        if (sitePlaced) {
+            if (preparation.finishLighting()) finishMap(server, destination);
             return;
         }
         var layout = preparation.step();
@@ -68,6 +71,7 @@ public final class DeploymentPreviewGenerator {
             return;
         }
         var supplies = new ManufacturingLoot(manufacturing, TeamData.get(server.overworld()), destination, layout, SEED, Set.of());
+        sitePlaced = true;
         if (destination == RaidDestination.SNOW) {
             var snow = new SnowArena(layout.snow(), SnowArena.Catalog.load(server), config.rules());
             var site = snow.assemble(level, layout, VERIFY_SNOW ? 4 : 1, false, supplies.archiveRecipes(), Set.of());
@@ -81,7 +85,6 @@ public final class DeploymentPreviewGenerator {
             ArenaWorld.placeSites(level, config, destination, layout, SEED, 1, ArenaWorld.ArmoryPrize.NONE,
                     List.of(), supplies, Set.of());
         }
-        finishMap(server, destination);
     }
 
     private static void finishMap(MinecraftServer server, RaidDestination destination) throws IOException {

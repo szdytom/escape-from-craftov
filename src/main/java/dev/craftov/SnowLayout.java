@@ -91,6 +91,7 @@ final class SnowLayout {
     final List<Module> outposts;
     final List<Module> service;
     final SnowLaboratory.Plan laboratory;
+    final List<SnowRoads.Route> routes;
     final List<Station> stations;
     final List<Peak> peaks;
     final List<Point> traps;
@@ -166,8 +167,10 @@ final class SnowLayout {
         service = RESEARCH.stream().map(site -> site(site, drives)).toList();
 
         laboratory = SnowLaboratory.plan(seed);
-        for (var path : new SnowRoads(this).connect(drives)) {
-            for (var point : RaidRoutes.raster(path.points())) {
+        routes = new SnowRoads(this).connect(drives).stream()
+                .map(path -> new SnowRoads.Route(RaidRoutes.raster(path.points()), path.width())).toList();
+        for (var path : routes) {
+            for (var point : path.points()) {
                 stripe(point, path.width() / 2, (byte) (path.width() == 7 ? 2 : 1));
             }
         }
@@ -395,6 +398,17 @@ final class SnowLayout {
     boolean road(int x, int z) { return road[index(x, z)] != 0; }
     boolean mainRoad(int x, int z) { return road[index(x, z)] == 2; }
     boolean pad(int x, int z) { return pads[index(x, z)] != 0; }
+
+    boolean labDrive(int x, int z) {
+        if (!labBounds.contains(x, z)) return false;
+        int u = x - lab.x() + 500;
+        int v = z - lab.z() + 500;
+        boolean northApron = u >= 430 && u <= 535 && v >= 447 && v <= 481;
+        boolean lanes = Math.abs(v - 476) <= 4 || Math.abs(v - 500) <= 4;
+        boolean crossLane = v >= 476 && v <= 500;
+        return northApron || u <= 470 && (lanes || crossLane && u >= 437 && u <= 445)
+                || u >= 526 && (lanes || crossLane && u >= 551 && u <= 559);
+    }
 
     private double lakeRadius(int x, int z) {
         double dx = (x - lakeX) / 138.0;

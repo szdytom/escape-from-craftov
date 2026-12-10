@@ -43,13 +43,15 @@ final class ArenaSurface {
     private final CinderSurface cinder;
     private final SnowSurface snow;
     private final ArenaCover cover;
+    private final RaidRoadLights roadLights;
     private final Map<Long, List<RaidTerrain.Tree>> treesByChunk = new HashMap<>();
 
-    ArenaSurface(RaidLayout.Layout layout, ArenaCover cover) {
+    ArenaSurface(RaidLayout.Layout layout, ArenaCover cover, CinderSurface cinder, RaidRoadLights roadLights) {
         terrain = layout.terrain();
         snow = layout.snow() == null ? null : new SnowSurface(layout.snow());
-        cinder = terrain != null && terrain.cinder() ? new CinderSurface(layout) : null;
+        this.cinder = cinder;
         this.cover = cover;
+        this.roadLights = roadLights;
         if (snow != null) return;
         for (var tree : terrain.trees()) {
             for (int cz = (tree.z() - 3) >> 4; cz <= (tree.z() + 3) >> 4; cz++) {
@@ -106,9 +108,10 @@ final class ArenaSurface {
 
         for (int z = position.getMinBlockZ(); z < Math.min(edge, position.getMinBlockZ() + 16); z++) {
             for (int x = position.getMinBlockX(); x < Math.min(edge, position.getMinBlockX() + 16); x++) {
-                if (snow != null) snow.column(chunk, x, z);
-                else if (cinder == null) column(chunk, x, z);
-                else cinder.column(chunk, x, z);
+                int top = roadLights.ground(x, z, snow != null ? snow.ground(x, z) : terrain.ground(x, z));
+                if (snow != null) snow.column(chunk, x, z, top);
+                else if (cinder == null) column(chunk, x, z, top);
+                else cinder.column(chunk, x, z, top);
             }
         }
         for (var tree : treesByChunk.getOrDefault(position.toLong(), List.of())) {
@@ -116,6 +119,7 @@ final class ArenaSurface {
             else cinder.fungus(chunk, tree);
         }
         cover.paint(chunk);
+        roadLights.paint(chunk);
         Heightmap.primeHeightmaps(chunk, HEIGHTMAPS);
         chunk.initializeLightSources();
         chunk.setUnsaved(true);
@@ -129,10 +133,14 @@ final class ArenaSurface {
             oldLights.removeIf(block -> chunk.getBlockState(block).getLightEmission() != 0);
             oldLights.forEach(lights::checkBlock);
             lights.propagateLightSources(position);
+            roadLights.checkLightAtEdges(lights, position);
+            if (cinder != null) cinder.roadLights.checkLightAtEdges(lights, position);
             if (snow != null) snow.checkTunnelLightAtEdges(lights, position);
             return;
         }
         oldLights.forEach(lights::checkBlock);
+        lights.propagateLightSources(position);
+        roadLights.checkLightAtEdges(lights, position);
         var point = new BlockPos.MutableBlockPos();
         for (int i = 0; i < previousTop.length; i++) {
             int x = position.getMinBlockX() + i % 16;
@@ -143,8 +151,7 @@ final class ArenaSurface {
         }
     }
 
-    private void column(LevelChunk chunk, int x, int z) {
-        int top = terrain.ground(x, z);
+    private void column(LevelChunk chunk, int x, int z, int top) {
         var surface = terrain.surface(x, z);
         double grain = terrain.scatter(89, x, z);
         var topState = switch (surface) {

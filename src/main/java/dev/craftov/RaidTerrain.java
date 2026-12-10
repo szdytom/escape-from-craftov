@@ -139,6 +139,7 @@ final class RaidTerrain {
     int ground(int x, int z) { return height[index(x, z)]; }
     Surface surface(int x, int z) { return TYPES[surfaces[index(x, z)]]; }
     boolean road(int x, int z) { return roads[index(x, z)] != 0; }
+    boolean track(int x, int z) { return roads[index(x, z)] == RaidLayout.RoadKind.TRACK.ordinal() + 1; }
     boolean yard(int x, int z) { return yards[index(x, z)]; }
     boolean bridge(int x, int z) { return isBridge(index(x, z)); }
     boolean centerMarking(int x, int z) {
@@ -148,6 +149,10 @@ final class RaidTerrain {
 
     RaidLayout.RoadKind bridgeKind(int x, int z) {
         return ROAD_TYPES[roads[index(x, z)] - 1];
+    }
+
+    RaidLayout.RoadKind roadKind(int x, int z) {
+        return road(x, z) ? bridgeKind(x, z) : null;
     }
     int walkingFloor(int x, int z) {
         int cell = index(x, z);

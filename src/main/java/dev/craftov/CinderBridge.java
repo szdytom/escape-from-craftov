@@ -12,7 +12,6 @@ import net.minecraft.world.level.block.BlastFurnaceBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LadderBlock;
-import net.minecraft.world.level.block.LanternBlock;
 import net.minecraft.world.level.block.WallBannerBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -36,7 +35,6 @@ record CinderBridge(RaidLayout.Crossing crossing, List<Partition> partitions) {
     private static final BlockState CRACKED = Blocks.CRACKED_NETHER_BRICKS.defaultBlockState();
     private static final BlockState LIGHT = Blocks.SHROOMLIGHT.defaultBlockState();
     private static final BlockState LANTERN = Blocks.SOUL_LANTERN.defaultBlockState();
-    private static final BlockState HANGING_LANTERN = LANTERN.setValue(LanternBlock.HANGING, true);
     private static final BlockState GLASS = Blocks.GLASS.defaultBlockState();
 
     record Partition(int x, int opening) {}
@@ -238,9 +236,6 @@ record CinderBridge(RaidLayout.Crossing crossing, List<Partition> partitions) {
         }
         if (rib && (across == 2 || across == 7)) {
             for (int dy = 1; dy <= 5; dy++) set(chunk, x, deck + dy, z, dy == 1 || dy == 4 ? MOULDING : STONE);
-        }
-        if (rib && across == 4) {
-            set(chunk, x, deck + 4, z, HANGING_LANTERN);
         }
         if (gate <= 2) gate(chunk, x, deck, z, side, across, gate, ladder, inset > GATE_INSET);
         if (inset == HANGING_INSET && across == 3) set(chunk, x, deck + 11, z, STONE);

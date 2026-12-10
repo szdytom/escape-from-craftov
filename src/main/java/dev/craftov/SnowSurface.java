@@ -61,6 +61,10 @@ final class SnowSurface {
         }
     }
 
+    int ground(int x, int z) {
+        return layout.ground(x, z);
+    }
+
     void biomes(LevelChunkSection section, Registry<Biome> biomes, ChunkPos chunk, int bottom) {
         var plains = biomes.getHolderOrThrow(Biomes.SNOWY_PLAINS);
         var slopes = biomes.getHolderOrThrow(Biomes.SNOWY_SLOPES);
@@ -72,8 +76,7 @@ final class SnowSurface {
                 QuartPos.fromBlock(chunk.getMinBlockZ()));
     }
 
-    void column(LevelChunk chunk, int x, int z) {
-        int top = layout.ground(x, z);
+    void column(LevelChunk chunk, int x, int z, int top) {
         boolean lake = layout.lake(x, z);
         int waterfront = layout.waterfront(x, z);
         boolean opening = lake && (waterfront == 2 || layout.lakeOpening(x, z));
@@ -158,20 +161,12 @@ final class SnowSurface {
     }
 
     private BlockState padSurface(int x, int z, double grain) {
-        if (!layout.labBounds.contains(x, z)) return SNOW;
+        if (!layout.labDrive(x, z)) return SNOW;
         int u = x - layout.lab.x() + 500;
         int v = z - layout.lab.z() + 500;
-        boolean northApron = u >= 430 && u <= 535 && v >= 447 && v <= 481;
-        boolean westDrive = u <= 470 && (Math.abs(v - 476) <= 4 || Math.abs(v - 500) <= 4
-                || u >= 437 && u <= 445 && v >= 476 && v <= 500);
-        boolean eastDrive = u >= 526 && (Math.abs(v - 476) <= 4 || Math.abs(v - 500) <= 4
-                || u >= 551 && u <= 559 && v >= 476 && v <= 500);
-        if (northApron || westDrive || eastDrive) {
-            boolean line = northApron && v <= 452 && u >= 463 && u <= 526 && u % 10 == 0;
-            return (line ? Blocks.LIGHT_GRAY_CONCRETE : grain < 0.19 ? Blocks.DEEPSLATE_TILES
-                    : Blocks.POLISHED_DEEPSLATE).defaultBlockState();
-        }
-        return SNOW;
+        boolean line = v >= 447 && v <= 452 && u >= 463 && u <= 526 && u % 10 == 0;
+        return (line ? Blocks.LIGHT_GRAY_CONCRETE : grain < 0.19 ? Blocks.DEEPSLATE_TILES
+                : Blocks.POLISHED_DEEPSLATE).defaultBlockState();
     }
 
     private boolean stripe(int x, int z) {

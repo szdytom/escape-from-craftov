@@ -64,6 +64,7 @@ final class ServiceBridge {
         for (int y = pierTop + 1; y <= deck + 1; y++) {
             replace(level, new BlockPos(x, y, z), Blocks.AIR);
         }
+        removeLampPair(level, terrain, x, z);
     }
 
     private void chipEdge(ServerLevel level, RaidTerrain terrain, int x, int z, int towardBank) {
@@ -74,10 +75,23 @@ final class ServiceBridge {
         replace(level, new BlockPos(x, deck, z), surface);
         if (Math.abs(z - gap.center().z()) == RADIUS) {
             replace(level, new BlockPos(x, deck + 1, z), Blocks.AIR);
+            removeLampPair(level, terrain, x, z);
             if (wear < 0.60) {
                 int back = x + towardBank;
-                replace(level, new BlockPos(back, terrain.walkingFloor(back, z) + 1, z), Blocks.AIR);
+                int backDeck = terrain.walkingFloor(back, z);
+                replace(level, new BlockPos(back, backDeck + 1, z), Blocks.AIR);
+                removeLampPair(level, terrain, back, z);
             }
+        }
+    }
+
+    private void removeLampPair(ServerLevel level, RaidTerrain terrain, int x, int z) {
+        if (Math.abs(z - gap.center().z()) != RADIUS) return;
+        for (int rail = gap.center().z() - RADIUS; rail <= gap.center().z() + RADIUS; rail += 2 * RADIUS) {
+            var lantern = new BlockPos(x, terrain.walkingFloor(x, rail) + 2, rail);
+            if (!level.getBlockState(lantern).is(Blocks.SEA_LANTERN)) continue;
+            replace(level, lantern, Blocks.AIR);
+            replace(level, lantern.above(), Blocks.AIR);
         }
     }
 

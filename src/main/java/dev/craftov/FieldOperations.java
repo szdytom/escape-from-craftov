@@ -256,8 +256,10 @@ final class FieldOperations {
                     if (campBounds != null && campBounds.contains(x, z)) continue;
                     BlockPos feet = ArenaWorld.deckPosition(layout, x, z);
                     if (!ArenaWorld.inside(Vec3.atCenterOf(feet)) || targets.containsKey(feet) || targets.containsKey(feet.below())
-                            || !level.isEmptyBlock(feet) || !level.isEmptyBlock(feet.above())
-                            || !level.getBlockState(feet.below()).blocksMotion()) continue;
+                            || !level.isEmptyBlock(feet) || !level.isEmptyBlock(feet.above())) continue;
+                    var floor = level.getBlockState(feet.below());
+                    if (!floor.blocksMotion() || (destination == RaidDestination.CINDER
+                            && floor.is(CinderRoadLights.BULB.getBlock()))) continue;
                     if (fallback == null) fallback = feet;
                     if (adjacentWalkable(feet) < 2 || layout.terrain().road(x, z)) continue;
                     setTarget(feet, target);

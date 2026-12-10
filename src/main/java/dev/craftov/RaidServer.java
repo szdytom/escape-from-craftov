@@ -187,6 +187,7 @@ final class RaidServer {
         final List<UUID> squad;
         int progressNotice;
         final Set<UUID> spectators = new HashSet<>();
+        ArenaWorld.Site preparedSite;
         ArenaWorld.Site site;
         RaidMap map;
         RaidLayout.Point waypoint;
@@ -2237,70 +2238,21 @@ final class RaidServer {
         var squad = List.copyOf(server.getPlayerList().getPlayers());
         if (!checkPreparingSquad(squad)) return;
 
-        ArenaWorld.Site site;
         try {
-            var layout = next.preparation.step();
-            if (layout == null) {
-                int progress = next.preparation.percent();
-                if (progress >= next.progressNotice + 20) {
-                    next.progressNotice = progress;
-                    squad.forEach(player -> player.sendSystemMessage(Component.translatable("deployment.craftov.progress",
-                            next.destination.title(), progress)));
+            if (next.preparedSite == null) {
+                var layout = next.preparation.step();
+                if (layout == null) {
+                    int progress = next.preparation.percent();
+                    if (progress >= next.progressNotice + 20) {
+                        next.progressNotice = progress;
+                        squad.forEach(player -> player.sendSystemMessage(Component.translatable("deployment.craftov.progress",
+                                next.destination.title(), progress)));
+                    }
+                    return;
                 }
-                return;
+                next.preparedSite = assembleRaid(next, layout, squad.size());
             }
-            var pendingObjectives = Operations.pendingSharedObjectives(team);
-            if (next.destination == RaidDestination.YARD && !Operations.complete(team, Operations.WEST)) {
-                next.serviceBridge = new ServiceBridge(arena, layout);
-            }
-            var supplies = new ManufacturingLoot(manufacturing, team, next.destination, layout, next.seed,
-                    pendingObjectives);
-            if (next.destination == RaidDestination.SNOW) {
-                next.snow = new SnowArena(layout.snow(), snowCatalog, rules());
-                site = next.snow.assemble(arena, layout, squad.size(),
-                        !Operations.complete(team, Operations.METRO_REPAIR), supplies.archiveRecipes(), pendingObjectives);
-            } else {
-                List<RaidConfig.Stack> starterKit = List.of();
-                if (next.destination == RaidDestination.YARD) {
-                    starterKit = Operations.complete(team, Operations.OPEN) ? rules().repeatStarter() : rules().starter();
-                }
-                site = ArenaWorld.placeSites(arena, config, next.destination, layout, next.seed, squad.size(),
-                        ArenaWorld.ArmoryPrize.forTeam(team), starterKit, supplies, pendingObjectives);
-            }
-            var district = config.district(next.destination);
-            next.operations = new FieldOperations(arena, site, district, pendingObjectives, next.destination,
-                    next.seed, next.serviceBridge, next.snow);
-            RaidPots.place(arena, next.destination, site, next.seed, rules().npcValueLoot(), next.operations);
-            next.map = RaidMap.create(layout, site.exits(), next.destination, district)
-                    .withObjectives(next.operations.markers()).withObjectives(supplies.markers());
-            if (next.snow != null) {
-                var pos = next.snow.traderPosition();
-                var point = new RaidLayout.Point(pos.getX(), pos.getZ());
-                next.map = next.map.withObjectives(List.of(new RaidMap.Site(RaidMap.Kind.FIELD_TRADER,
-                        RaidLayout.Rect.between(point, point), point, "")));
-            }
-            next.wildlife = new RaidWildlife(next.destination, layout, next.seed);
-            if (next.serviceBridge != null) next.map = next.map.withServiceBridge(layout.terrain(), next.serviceBridge);
-            for (var encounter : site.encounters()) {
-                if (encounter.duty() == RaidEncounters.Duty.MERCENARY || encounter.duty().snow()) {
-                    next.pendingSquads.computeIfAbsent(encounter.group(), unused -> new ArrayList<>()).add(encounter);
-                } else {
-                    next.pendingEncounters.add(encounter);
-                }
-            }
-            next.site = site;
-            if (next.snow != null) {
-                next.snow.sentries(arena);
-                next.snow.furnishDisplays(arena);
-            }
-            if (next.destination == RaidDestination.YARD && team.cinderUnlocked) {
-                RaidSentries.placeArmory(arena, district, layout.high());
-            }
-            if (next.destination == RaidDestination.CINDER) {
-                for (var bridge : CinderBridge.in(layout)) RaidSentries.placeBridge(arena, layout, bridge);
-                CinderSentries.place(arena, district, layout, next.seed);
-                next.blazes = new CinderBlazes(arena, layout, next.seed);
-            }
+            if (!next.preparation.finishLighting()) return;
         } catch (RuntimeException failure) {
             Craftov.LOG.error("Could not assemble {} for seed {}", next.destination, next.seed, failure);
             cancelPreparation();
@@ -2313,6 +2265,8 @@ final class RaidServer {
 
         next.preparation.close();
         next.preparation = null;
+        next.site = next.preparedSite;
+        next.preparedSite = null;
         ready.clear();
         for (int index = 0; index < squad.size(); index++) {
             var player = squad.get(index);
@@ -2336,6 +2290,62 @@ final class RaidServer {
         }
         Craftov.LOG.info("Craftov {} raid {} started with {} participants and {} enemy positions",
                 next.destination, next.seed, squad.size(), next.site.encounters().size());
+    }
+
+    private ArenaWorld.Site assembleRaid(Raid next, RaidLayout.Layout layout, int squadSize) {
+        ArenaWorld.Site site;
+        var pendingObjectives = Operations.pendingSharedObjectives(team);
+        if (next.destination == RaidDestination.YARD && !Operations.complete(team, Operations.WEST)) {
+            next.serviceBridge = new ServiceBridge(arena, layout);
+        }
+        var supplies = new ManufacturingLoot(manufacturing, team, next.destination, layout, next.seed,
+                pendingObjectives);
+        if (next.destination == RaidDestination.SNOW) {
+            next.snow = new SnowArena(layout.snow(), snowCatalog, rules());
+            site = next.snow.assemble(arena, layout, squadSize,
+                    !Operations.complete(team, Operations.METRO_REPAIR), supplies.archiveRecipes(), pendingObjectives);
+        } else {
+            List<RaidConfig.Stack> starterKit = List.of();
+            if (next.destination == RaidDestination.YARD) {
+                starterKit = Operations.complete(team, Operations.OPEN) ? rules().repeatStarter() : rules().starter();
+            }
+            site = ArenaWorld.placeSites(arena, config, next.destination, layout, next.seed, squadSize,
+                    ArenaWorld.ArmoryPrize.forTeam(team), starterKit, supplies, pendingObjectives);
+        }
+        var district = config.district(next.destination);
+        next.operations = new FieldOperations(arena, site, district, pendingObjectives, next.destination,
+                next.seed, next.serviceBridge, next.snow);
+        RaidPots.place(arena, next.destination, site, next.seed, rules().npcValueLoot(), next.operations);
+        next.map = RaidMap.create(layout, site.exits(), next.destination, district)
+                .withObjectives(next.operations.markers()).withObjectives(supplies.markers());
+        if (next.snow != null) {
+            var pos = next.snow.traderPosition();
+            var point = new RaidLayout.Point(pos.getX(), pos.getZ());
+            next.map = next.map.withObjectives(List.of(new RaidMap.Site(RaidMap.Kind.FIELD_TRADER,
+                    RaidLayout.Rect.between(point, point), point, "")));
+        }
+        next.wildlife = new RaidWildlife(next.destination, layout, next.seed);
+        if (next.serviceBridge != null) next.map = next.map.withServiceBridge(layout.terrain(), next.serviceBridge);
+        for (var encounter : site.encounters()) {
+            if (encounter.duty() == RaidEncounters.Duty.MERCENARY || encounter.duty().snow()) {
+                next.pendingSquads.computeIfAbsent(encounter.group(), unused -> new ArrayList<>()).add(encounter);
+            } else {
+                next.pendingEncounters.add(encounter);
+            }
+        }
+        if (next.snow != null) {
+            next.snow.sentries(arena);
+            next.snow.furnishDisplays(arena);
+        }
+        if (next.destination == RaidDestination.YARD && team.cinderUnlocked) {
+            RaidSentries.placeArmory(arena, district, layout.high());
+        }
+        if (next.destination == RaidDestination.CINDER) {
+            for (var bridge : CinderBridge.in(layout)) RaidSentries.placeBridge(arena, layout, bridge);
+            CinderSentries.place(arena, district, layout, next.seed);
+            next.blazes = new CinderBlazes(arena, layout, next.seed);
+        }
+        return site;
     }
 
     private void cancelPreparation() {
