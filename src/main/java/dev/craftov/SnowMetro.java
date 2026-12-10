@@ -16,6 +16,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.PoweredRailBlock;
 import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.RailShape;
@@ -63,14 +64,33 @@ final class SnowMetro {
 
     StairDefense defendResearchExit(ServerLevel level) {
         // On the street side of the upper flight. The landing below its first turn stays behind solid stone.
+        var facing = Direction.getNearest(station.travel().dx, 0, station.travel().dz);
+        var approachStep = Blocks.POLISHED_DEEPSLATE_STAIRS.defaultBlockState()
+                .setValue(StairBlock.FACING, facing.getOpposite());
         for (int along = -17; along <= -12; along++) {
             for (int side = 16; side <= 24; side++) {
                 SnowDefense.set(level, at(along, FLOOR + 2, side), Blocks.POLISHED_DEEPSLATE);
                 for (int y = 3; y <= 6; y++) SnowDefense.set(level, at(along, FLOOR + y, side), Blocks.AIR);
-                if (along == -12 && side != 18 && side != 21) {
+                if (along == -12 && (side < 18 || side > 21)) {
                     SnowDefense.set(level, at(along, FLOOR + 3, side), Blocks.STONE_BRICKS);
                 }
             }
+        }
+        var streetStep = approachStep.setValue(StairBlock.FACING, facing);
+        for (int side = 18; side <= 20; side++) {
+            SnowDefense.set(level, at(-20, FLOOR, side), Blocks.POLISHED_DEEPSLATE);
+            for (int along = -20; along <= -18; along++) {
+                int floor = FLOOR + along + 20;
+                SnowDefense.set(level, at(along, floor + 1, side), Blocks.AIR);
+                SnowDefense.set(level, at(along, floor + 2, side), Blocks.AIR);
+            }
+            SnowDefense.set(level, at(-19, FLOOR, side), Blocks.POLISHED_DEEPSLATE);
+            level.setBlock(at(-19, FLOOR + 1, side), streetStep, Block.UPDATE_CLIENTS);
+            SnowDefense.set(level, at(-18, FLOOR + 1, side), Blocks.POLISHED_DEEPSLATE);
+            level.setBlock(at(-18, FLOOR + 2, side), streetStep, Block.UPDATE_CLIENTS);
+            level.setBlock(at(-12, FLOOR + 2, side), approachStep, Block.UPDATE_CLIENTS);
+            SnowDefense.set(level, at(-11, FLOOR, side), Blocks.POLISHED_DEEPSLATE);
+            level.setBlock(at(-11, FLOOR + 1, side), approachStep, Block.UPDATE_CLIENTS);
         }
         for (int side : new int[]{16, 24}) {
             SnowDefense.set(level, at(-15, FLOOR + 1, side), Blocks.STONE_BRICKS);
@@ -89,7 +109,6 @@ final class SnowMetro {
         var approach = new AABB(at(-20, FLOOR, 13)).minmax(new AABB(at(-10, FLOOR + 5, 27)));
         var guards = List.of(at(-13, FLOOR + 3, 17), at(-13, FLOOR + 3, 22),
                 at(-15, FLOOR + 3, 18), at(-15, FLOOR + 3, 22), at(-16, FLOOR + 3, 20));
-        var facing = Direction.getNearest(station.travel().dx, 0, station.travel().dz);
         return new StairDefense(guards, sentry, lane, approach, facing);
     }
 
@@ -121,7 +140,7 @@ final class SnowMetro {
     }
 
     private void replace(ServerLevel level, BlockPos position, Block damage) {
-        damagedStairs.put(position, level.getBlockState(position));
+        damagedStairs.putIfAbsent(position, level.getBlockState(position));
         level.setBlock(position, damage.defaultBlockState(), Block.UPDATE_ALL);
     }
 

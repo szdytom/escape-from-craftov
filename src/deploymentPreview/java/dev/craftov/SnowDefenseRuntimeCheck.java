@@ -88,7 +88,7 @@ final class SnowDefenseRuntimeCheck {
                 guard.setPos(arrival.x, arrival.y, arrival.z);
             }
         }
-        Craftov.LOG.info("Validated Frostfield seed {}: base and room rosters, stair fire lanes, commander retreat and both reserves", layout.seed);
+        Craftov.LOG.info("Validated Frostfield seed {}: station stairs and fire lanes, base and room rosters, commander retreat and both reserves", layout.seed);
     }
 
     private static void verifyCommandHallAlarm(ServerLevel level, SnowArena snow, SnowLayout layout, SnowLaboratory.Room hall) {
@@ -828,6 +828,54 @@ final class SnowDefenseRuntimeCheck {
     }
 
     private static void verifyStairs(ServerLevel level, SnowArena snow, SnowLayout layout) {
+        for (var station : layout.stations) {
+            var metro = new SnowMetro(station);
+            boolean research = station.headhouse().model() == SnowLayout.Model.RESEARCH_STATION;
+            var platform = metro.at(10, SnowLayout.RAIL, 13);
+            var entrance = research ? metro.at(-13, SnowLayout.FLOOR + 3, 19) : metro.at(-11, SnowLayout.FLOOR + 1, 20);
+            require(playerCanWalk(level, platform, entrance),
+                    "Cannot walk from the platform up to " + station.headhouse().model());
+            require(playerCanWalk(level, entrance, platform),
+                    "Cannot walk down to the platform in " + station.headhouse().model());
+            if (research) {
+                var street = metro.at(-20, SnowLayout.FLOOR + 1, 19);
+                require(playerCanWalk(level, street, entrance) && playerCanWalk(level, entrance, street),
+                        "Cannot walk between the research station approach and the street");
+            }
+            if (station.headhouse().model() == SnowLayout.Model.FIELD_STATION) {
+                var foot = station.headhouse().at(26, 7);
+                var deck = station.headhouse().at(26, 13);
+                require(playerCanWalk(level, new BlockPos(foot.x(), SnowLayout.FLOOR + 1, foot.z()),
+                                new BlockPos(deck.x(), SnowLayout.FLOOR + 6, deck.z())),
+                        "Cannot walk up to the field station loading gallery");
+                for (int depth = 13; depth <= 23; depth++) {
+                    var edge = station.headhouse().at(22, depth);
+                    var guard = new BlockPos(edge.x(), SnowLayout.FLOOR + 6, edge.z());
+                    require(level.getBlockState(guard).isCollisionShapeFullBlock(level, guard)
+                                    && level.getBlockState(guard.above()).isCollisionShapeFullBlock(level, guard.above()),
+                            "Gap in the field station gallery guard at " + guard);
+                }
+            }
+            for (int along = -10; along <= 0; along++) {
+                for (int side = 17; side <= 23; side++) {
+                    if (along == 0 || side == 17 || side == 23) {
+                        var curb = metro.at(along, SnowLayout.FLOOR + 1, side);
+                        require(level.getBlockState(curb).is(Blocks.POLISHED_DEEPSLATE)
+                                        && level.getBlockState(curb.above()).is(Blocks.LIGHT_BLUE_STAINED_GLASS),
+                                "Gap in the station stair parapet at " + curb);
+                    }
+                }
+            }
+            // Both turns end at solid walls rather than a floor edge over another flight.
+            for (int[] turn : new int[][]{{9, SnowLayout.FLOOR - 10}, {-12, SnowLayout.RAIL + 16}}) {
+                for (int side = 15; side <= 22; side++) {
+                    var wall = metro.at(turn[0], turn[1] + 1, side);
+                    require(level.getBlockState(wall).isCollisionShapeFullBlock(level, wall)
+                                    && level.getBlockState(wall.above()).isCollisionShapeFullBlock(level, wall.above()),
+                            "Open end of a station stair landing at " + wall);
+                }
+            }
+        }
         var metro = new SnowMetro(layout.stations.getLast());
         var stair = snow.stairDefense();
         require(RaidSentries.canMount(level, stair.sentry(), Direction.UP), "Invalid station sentry mount");
@@ -842,8 +890,29 @@ final class SnowDefenseRuntimeCheck {
             }
         }
         require(exposed >= 4, "Station sentry does not cover enough upper steps: " + exposed);
-        require(!stair.lane().contains(Vec3.atBottomCenterOf(metro.at(6, SnowLayout.FLOOR - 5, 20))),
+        require(!stair.lane().contains(Vec3.atBottomCenterOf(metro.at(6, SnowLayout.FLOOR - 9, 20))),
                 "Station sentry can target the lower landing");
+
+        var upperSeal = metro.at(-6, SnowLayout.FLOOR, 20);
+        var lowerSeal = metro.at(10, SnowLayout.RAIL, 14);
+        var savedUpper = level.getBlockState(upperSeal);
+        var savedLower = level.getBlockState(lowerSeal);
+        var tread = metro.at(-6, SnowLayout.FLOOR - 2, 20);
+        var savedTread = level.getBlockState(tread);
+        metro.damageStairs(level);
+        require(level.getBlockState(upperSeal).is(Blocks.REINFORCED_DEEPSLATE)
+                        && level.getBlockState(lowerSeal).is(Blocks.REINFORCED_DEEPSLATE)
+                        && level.isEmptyBlock(tread)
+                        && metro.protectsDamagedStairs(upperSeal) && metro.protectsDamagedStairs(lowerSeal),
+                "The damaged station did not seal both ends of the stairwell");
+        var platform = metro.at(10, SnowLayout.RAIL, 13);
+        var bottomLanding = metro.at(10, SnowLayout.RAIL, 19);
+        require(!playerCanWalk(level, platform, bottomLanding), "The platform can bypass the damaged stairway seal");
+        metro.repair(level);
+        require(level.getBlockState(upperSeal) == savedUpper && level.getBlockState(lowerSeal) == savedLower
+                        && level.getBlockState(tread) == savedTread && !metro.protectsDamagedStairs(upperSeal),
+                "Station repair did not restore the stairway");
+        require(playerCanWalk(level, platform, bottomLanding), "Station repair did not reopen the way from the platform");
     }
 
     private static boolean unobstructed(ServerLevel level, Vec3 from, Vec3 to) {

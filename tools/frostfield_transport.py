@@ -340,9 +340,13 @@ def field_station(s):
             s.box(x, 11, z, x + 2, 11, z, LAMP)
     # Loading gallery on the east side, with a full-width straight flight.
     s.box(22, 5, 13, 31, 5, 23, "polished_andesite")
-    s.box(22, 6, 13, 22, 6, 23, "iron_trapdoor", half="top", open="true", facing="east")
+    s.box(22, 6, 13, 22, 6, 23, FRAME)
+    s.box(22, 7, 13, 22, 7, 23, GLASS)
+    s.box(30, 6, 13, 31, 6, 13, FRAME)
+    s.box(30, 7, 13, 31, 7, 13, GLASS)
     for step in range(5):
-        s.box(23, 1, 8 + step, 29, 1 + step, 8 + step, "polished_andesite")
+        s.box(23, 1, 8 + step, 29, step, 8 + step, "polished_andesite")
+        s.box(23, 1 + step, 8 + step, 29, 1 + step, 8 + step, "polished_andesite_stairs", facing="south")
         s.box(23, 1 + step, 8 + step, 29, 1 + step, 8 + step, "stone_brick_stairs", facing="south")
     for x in (22, 30):
         s.block(x, 1, 8, STONE)
@@ -403,7 +407,7 @@ def research_station(s):
     s.box(3, 20, 3, 8, 20, 8, "smooth_stone")
     # Flanking retaining walls follow the pitched glass down to the player.
     for x in range(18, 30):
-        height = 7 - (x - 18) // 3
+        height = max(5, 7 - (x - 18) // 3)
         for z in (9, 20):
             s.box(x, 1, z, x, height - 1, z, FRAME)
             s.block(x, height, z, "polished_deepslate_slab", type="top")
@@ -420,7 +424,7 @@ def research_station(s):
                 s.box(x, 1, z, x, height, z, FRAME)
     for z in (10, 18):
         s.box(29, 1, z, 29, 4, z + 1, "light_blue_stained_glass")
-    s.box(29, 4, 12, 29, 4, 17, "light_blue_stained_glass")
+    s.box(29, 5, 12, 29, 5, 17, GLASS)
     # Looking down the flight, the far end is a window on the snow beyond.
     s.box(17, 1, 11, 17, 5, 18, "glass")
     s.box(18, 1, 11, 18, 5, 18, "glass")

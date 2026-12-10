@@ -97,12 +97,33 @@ def metro_platform(s):
     # Along the track is east and the platform is south before rotation or mirroring.
     rail = 2
     floor = 41
+
     def block(along, y, side, name, **properties):
         s.block(along + 14, y, side - 1, name, **properties)
 
     def tread(along, y, lo, hi, material, **properties):
         for side in range(lo, hi + 1):
             block(along, y, side, material, **properties)
+
+    def passage(along, y, lo, hi, material, **properties):
+        tread(along, y - 1, lo, hi, FRAME)
+        tread(along, y, lo, hi, material, **properties)
+        for height in range(y + 1, min(y + 5, floor + 1)):
+            tread(along, height, lo, hi, "air")
+
+    def stripe(along, y, side, lit):
+        block(along, y + 1, side, FRAME)
+        block(along, y + 2, side, LAMP if lit else "cyan_terracotta")
+
+    def flight(columns, y, lo, hi, wall, facing, landing):
+        for along in columns:
+            if along in landing:
+                passage(along, y, lo, hi, "cyan_terracotta" if along == landing[0] else TRIM)
+            else:
+                passage(along, y, lo, hi, "polished_andesite_stairs", facing=facing)
+            stripe(along, y, wall, along % 3 == 0)
+            if along not in landing:
+                y -= 1
 
     for along in range(-14, 15):
         for side in range(1, 24):
@@ -117,58 +138,65 @@ def metro_platform(s):
                     block(along, y, side, FRAME if beam else TRIM)
                 else:
                     block(along, y, side, "air")
-    for along in range(-11, 12):
-        for side in range(14, 24):
-            wall = side in (14, 23)
-            for y in range(rail, floor):
-                block(along, y, side, STONE if wall else "air")
-            opening = -10 <= along <= -1 and 18 <= side <= 22
-            block(along, floor, side, "air" if opening else TRIM)
-        if -10 <= along <= -1:
-            for side in (17, 23):
-                block(along, floor + 1, side, "glass_pane")
-    # At street level, broad limestone treads descend one block in two.
-    # The first landing runs into a lit transverse passage under the headhouse.
+    # Carve the flights into a solid stairwell so that the space between
+    # adjacent runs and below the landings cannot become a drop shaft.
+    s.box(3, rail, 13, 25, floor - 1, 22, PANEL)
+    s.box(3, floor, 13, 25, floor, 22, TRIM)
+
+    # Half-block steps at the entrance, then a covered flight into the first turn.
     for offset in range(12):
         along = -10 + offset
         y = floor - (offset + 1) // 2
         if offset % 2:
-            tread(along, y, 18, 22, "smooth_stone")
+            passage(along, y, 18, 22, TRIM)
         else:
-            tread(along, y, 18, 22, "smooth_quartz_stairs", facing="west")
+            passage(along, y, 18, 22, "smooth_quartz_stairs", facing="west")
+        if along < 0:
+            for height in range(y + 1, floor + 1):
+                tread(along, height, 18, 22, "air")
         for side in (17, 23):
-            for wy in range(y, floor + 1):
-                block(along, wy, side, LAMP if wy == y + 2 else TRIM)
-    for side in range(17, 24):
-        block(0, floor + 1, side, "glass_pane")
-    for along in range(0, 9):
-        for side in range(18, 23):
-            block(along, floor, side, FRAME)
-            block(along, floor - 1, side, LAMP if along == 0 or along == 6 else TRIM)
-            if along >= 2:
-                block(along, floor - 6, side, "smooth_stone")
+            stripe(along, y, side, along % 3 == 0)
+
+    # The three closed edges of the opening have a solid curb and glazing.
+    for along in range(-10, 1):
         for side in (17, 23):
-            block(along, floor - 4, side, LAMP)
-    for along in (6, 7, 8):
-        tread(along, floor - 6, 15, 22, "smooth_stone")
-        block(along, floor - 4, 17, "air")
-    # Two parallel reversing flights finish the 39-block descent. The bottom
-    # concourse opens across the full width of the platform beyond the last step.
-    for along in range(-9, 6):
-        y = floor - 6 - (5 - along)
-        tread(along, y, 15, 17, "polished_andesite_stairs", facing="east")
-        block(along, y + 2, 14, LAMP if along % 3 == 0 else STONE)
+            block(along, floor + 1, side, FRAME)
+            block(along, floor + 2, side, "light_blue_stained_glass")
+    tread(0, floor + 1, 18, 22, FRAME)
+    tread(0, floor + 2, 18, 22, "light_blue_stained_glass")
+
+    upper_turn = floor - 10
+    lower_turn = rail + 16
+    for along in range(2, 6):
+        y = upper_turn + 6 - along
+        passage(along, y, 19, 22, "smooth_quartz_stairs", facing="west")
+        stripe(along, y, 23, along == 3)
+    for along in range(6, 9):
+        passage(along, upper_turn, 15, 22, "cyan_terracotta" if along == 8 else TRIM)
+        stripe(along, upper_turn, 14, along == 7)
+        stripe(along, upper_turn, 23, along == 7)
+    for side in range(15, 23):
+        stripe(9, upper_turn, side, side in (16, 21))
+
+    # Wide level landings break up both long runs. The enclosed turns force
+    # players to change direction on level ground before reaching the next flight.
+    flight(range(5, -10, -1), upper_turn, 15, 17, 14, "east", (-2, -3))
     for along in (-11, -10):
-        tread(along, rail + 18, 15, 22, TRIM)
-    for along in range(-9, 10):
-        y = rail + 18 - (along + 9)
-        tread(along, y, 19, 22, "polished_andesite_stairs", facing="west")
-        block(along, y + 2, 23, LAMP if along % 3 == 0 else STONE)
+        passage(along, lower_turn, 15, 22, "cyan_terracotta" if along == -11 else TRIM)
+        stripe(along, lower_turn, 14, along == -11)
+        stripe(along, lower_turn, 23, along == -11)
+    s.box(2, lower_turn + 3, 14, 2, lower_turn + 4, 21, PANEL)
+    for side in range(15, 23):
+        stripe(-12, lower_turn, side, side in (16, 21))
+
+    flight(range(-9, 10), lower_turn, 19, 22, 23, "west", (-1, 0))
     for along in (10, 11):
         tread(along, rail - 1, 13, 22, TRIM)
-        for y in range(rail, rail + 4):
-            block(along, y, 14, "air")
+        for height in range(rail, rail + 4):
+            tread(along, height, 14, 22, "air")
         tread(along, rail + 4, 13, 22, LAMP if along == 10 else TRIM)
+    # Return wall: the platform-side opening is the only way into the bottom landing.
+    s.box(26, rail, 13, 27, rail + 4, 22, PANEL)
 
     block(1, rail, 4, "chest")
     for along in (-10, 8):
