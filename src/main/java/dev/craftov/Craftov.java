@@ -87,6 +87,8 @@ public final class Craftov {
             () -> new Item(new Item.Properties().fireResistant()));
     static final DeferredHolder<Item, Item> COLD_LOAD_CORE = ITEMS.register("cold_load_core",
             () -> new Item(new Item.Properties()));
+    static final DeferredHolder<Item, Item> HEAVY_CORE = ITEMS.register("heavy_core",
+            () -> new Item(new Item.Properties().stacksTo(1)));
     static final DeferredHolder<Item, Item> BALLISTIC_LINER = ITEMS.register("ballistic_liner",
             () -> new RaidRewards.Liner(new Item.Properties().stacksTo(1)));
     static final DeferredHolder<Item, Item> SENTRY_BYPASS = ITEMS.register("sentry_bypass",

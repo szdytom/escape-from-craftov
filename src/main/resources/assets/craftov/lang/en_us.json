@@ -524,6 +524,7 @@
   "item.craftov.heat_catalyst": "Heat-Resistant Catalyst",
   "item.craftov.heat_load_plate": "Heat-Resistant Load Plate",
   "item.craftov.cold_load_core": "Low-Temperature Load Core",
+  "item.craftov.heavy_core": "Heavy Core",
   "quest.craftov.brew_manual": "Register the Healing recipe",
   "quest.craftov.ammo_manual": "Register the 7.62×39 ammo recipe",
   "quest.craftov.catalyst_manual": "Register the Strong Load Boost recipe",

@@ -61,6 +61,12 @@ final class BaseLayout {
         return base.structure().equals(Craftov.id("base/redesigned"));
     }
 
+    static RaidConfig.Base legacy(RaidConfig.Base base) {
+        var origin = base.origin();
+        return new RaidConfig.Base(Craftov.id("base"), origin, origin.offset(16, 1, 17),
+                origin.offset(16, 1, 4), Map.of());
+    }
+
     static BoundingBox interior(RaidConfig.Base base) {
         var origin = base.origin();
         return BoundingBox.fromCorners(origin.offset(1, 1, 1), origin.offset(width(base) - 2, HEIGHT - 2, DEPTH - 2));
@@ -75,8 +81,7 @@ final class BaseLayout {
             return;
         }
         var origin = base.origin();
-        var legacy = new RaidConfig.Base(Craftov.id("base"), origin, origin.offset(16, 1, 17),
-                origin.offset(16, 1, 4), Map.of());
+        var legacy = legacy(base);
         var previous = BaseStorage.rack(legacy, team.storageGalleryColumns);
         List<Disk> disks = List.of();
         if (Files.exists(journal)) {

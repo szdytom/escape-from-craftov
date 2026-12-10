@@ -1544,7 +1544,7 @@ def build(destination, world_preset=None):
             "minecraft:emerald": 4700, "minecraft:emerald_block": 42300,
             "minecraft:diamond": 8100, "minecraft:diamond_block": 72900, "minecraft:echo_shard": 1800,
             "minecraft:clock": 1800,
-            "minecraft:jukebox": 243000,
+            "craftov:heavy_core": 243000, "minecraft:jukebox": 243000,
             "minecraft:music_disc_13": 10800, "minecraft:music_disc_cat": 8100,
             "minecraft:music_disc_blocks": 12000, "minecraft:music_disc_chirp": 12000,
             "minecraft:music_disc_far": 13500, "minecraft:music_disc_mall": 13500,

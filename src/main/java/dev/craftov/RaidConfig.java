@@ -582,6 +582,8 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
         sell.putIfAbsent(EXPERIENCE_BOTTLE_TRADE.stack.id, EXPERIENCE_BOTTLE_TRADE.sell);
         sell.computeIfAbsent(BuiltInRegistries.ITEM.getKey(Items.HEAVY_WEIGHTED_PRESSURE_PLATE),
                 plate -> Math.multiplyExact(9, currencyScale));
+        sell.computeIfAbsent(Craftov.HEAVY_CORE.getId(), core ->
+                sell.getOrDefault(BuiltInRegistries.ITEM.getKey(Items.JUKEBOX), 243_000));
         var attachmentSell = new LinkedHashMap<ResourceLocation, Integer>();
         if (json.has("attachment_sell")) {
             json.getAsJsonObject("attachment_sell").entrySet().forEach(entry -> {

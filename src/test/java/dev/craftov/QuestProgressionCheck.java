@@ -63,6 +63,7 @@ public final class QuestProgressionCheck {
         checkChorusFruitDrops();
         checkPotLoot();
         checkMusicLoot();
+        checkJukeboxRefund();
         checkHoneyDrops();
         checkFoodPotions();
         checkFoodCrateRolls();
@@ -1009,7 +1010,8 @@ public final class QuestProgressionCheck {
         var rules = readResource("craftov/district_rules.json");
         var loot = vanillaValueLoot(rules.getAsJsonObject("npc_value_loot"));
         var prices = rules.getAsJsonObject("sell");
-        require(prices.get("minecraft:jukebox").getAsInt() == 243_000, "Incorrect jukebox price");
+        require(prices.get("craftov:heavy_core").getAsInt() == 243_000, "Incorrect heavy core price");
+        require(prices.get("minecraft:jukebox").getAsInt() == 243_000, "Incorrect legacy jukebox price");
         var expectedCrates = Map.of(
                 RaidDestination.YARD, Map.of(Items.MUSIC_DISC_CAT, 60, Items.MUSIC_DISC_BLOCKS, 30,
                         Items.MUSIC_DISC_WAIT, 10),
@@ -1017,14 +1019,15 @@ public final class QuestProgressionCheck {
                         Items.MUSIC_DISC_OTHERSIDE, 20, Items.MUSIC_DISC_PIGSTEP, 10),
                 RaidDestination.SNOW, Map.of(Items.MUSIC_DISC_FAR, 60, Items.MUSIC_DISC_PRECIPICE, 30,
                         Items.MUSIC_DISC_CREATOR, 10));
-        int jukeboxRolls = 0;
+        int heavyCoreRolls = 0;
         int[] discCounts = new int[3];
         for (int roll = 0; roll < 100; roll++) {
-            if (RaidMusic.rollsJukebox(roll)) jukeboxRolls++;
+            if (RaidMusic.rollsHeavyCore(roll)) heavyCoreRolls++;
             discCounts[RaidMusic.discCount(roll)]++;
         }
-        require(jukeboxRolls == 4 && discCounts[0] == 30 && discCounts[1] == 55 && discCounts[2] == 15,
-                "Incorrect per-raid music rolls");
+        require(heavyCoreRolls == 15, "Incorrect per-raid heavy core rolls");
+        require(discCounts[0] == 30 && discCounts[1] == 55 && discCounts[2] == 15,
+                "Incorrect per-raid disc rolls");
         for (var destination : RaidDestination.values()) {
             var counts = new HashMap<Item, Integer>();
             for (int roll = 0; roll < 100; roll++) counts.merge(RaidMusic.disc(destination, roll), 1, Integer::sum);
@@ -1044,6 +1047,29 @@ public final class QuestProgressionCheck {
                             && prices.get(entry.data().stack().id().toString()).getAsInt() > 0),
                     "Incorrect shared disc entries in " + destination);
         }
+    }
+
+    private static void checkJukeboxRefund() {
+        var original = new TeamData();
+        original.initializeFunds(8_100);
+        var before = original.save(new CompoundTag(), RegistryAccess.EMPTY);
+        var legacy = TeamData.load(before, RegistryAccess.EMPTY);
+        require(legacy.jukeboxesToRemove() == null, "Old bases must be scanned for jukeboxes");
+        var positions = List.of(new BlockPos(-8, 181, 6), new BlockPos(-13, 177, 9));
+        legacy.refundJukeboxes(positions);
+        var pending = TeamData.load(legacy.save(new CompoundTag(), RegistryAccess.EMPTY), RegistryAccess.EMPTY);
+        pending.refundJukeboxes(positions);
+        require(pending.funds == 494_100 && positions.equals(pending.jukeboxesToRemove()),
+                "Pending jukebox removals must resume with the original refund");
+        pending.finishJukeboxRemoval();
+        var done = TeamData.load(pending.save(new CompoundTag(), RegistryAccess.EMPTY), RegistryAccess.EMPTY);
+        done.refundJukeboxes(positions);
+        require(done.funds == 494_100 && done.jukeboxesToRemove().isEmpty(),
+                "Completed jukebox removals must not issue another refund");
+        legacy = TeamData.load(before, RegistryAccess.EMPTY);
+        legacy.refundJukeboxes(List.of());
+        require(legacy.funds == 8_100 && legacy.jukeboxesToRemove().isEmpty(),
+                "An empty base must not receive a jukebox refund");
     }
 
     private static void checkAdvancedLoadTraining() {

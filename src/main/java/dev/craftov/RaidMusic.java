@@ -19,7 +19,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 final class RaidMusic {
-    private static final List<Integer> JUKEBOX_REGIONS = List.of(1, 1, 1);
+    private static final List<Integer> CORE_REGIONS = List.of(1, 1, 1);
     private static final List<Integer> DISC_REGIONS = List.of(25, 35, 40);
     private static final Set<Item> C418 = Set.of(
             Items.MUSIC_DISC_13, Items.MUSIC_DISC_CAT, Items.MUSIC_DISC_BLOCKS, Items.MUSIC_DISC_CHIRP,
@@ -41,11 +41,11 @@ final class RaidMusic {
     static void stock(ServerLevel level, RaidDestination destination, RaidLayout.Layout layout, long seed,
                       Collection<BlockPos> positions) {
         var random = new Random(seed ^ 0x4f4da037fe6d2135L);
-        boolean jukebox = rollsJukebox(random.nextInt(100));
+        boolean heavyCore = rollsHeavyCore(random.nextInt(100));
         int discs = discCount(random.nextInt(100));
-        if (!jukebox && discs == 0) return;
+        if (!heavyCore && discs == 0) return;
 
-        var jukeboxCrates = regionalCrates();
+        var coreCrates = regionalCrates();
         var discCrates = regionalCrates();
         // Both the ordered module lists and Snowfield's coordinate set use the same stable order.
         for (var pos : positions.stream().distinct().sorted(Comparator.comparingLong(BlockPos::asLong)).toList()) {
@@ -53,17 +53,17 @@ final class RaidMusic {
             var state = crate.getBlockState();
             if (state.is(SearchableCrates.LOOT_BARREL.get())) continue;
             int region = RaidLayout.region(destination, layout, pos.getX(), pos.getZ());
-            jukeboxCrates.get(region).add(crate);
+            coreCrates.get(region).add(crate);
             if (state.is(SearchableCrates.ARCHIVE_CRATE.get()) || state.is(SearchableCrates.LOOT_CRATE.get())
                     || state.is(SearchableCrates.MATERIAL_CRATE.get())) {
                 discCrates.get(region).add(crate);
             }
         }
 
-        if (jukebox) {
-            var crate = choose(jukeboxCrates, JUKEBOX_REGIONS, random);
+        if (heavyCore) {
+            var crate = choose(coreCrates, CORE_REGIONS, random);
             if (crate != null) {
-                crate.appendLoot(new ItemStack(Items.JUKEBOX));
+                crate.appendLoot(new ItemStack(Craftov.HEAVY_CORE.get()));
                 if (!crate.hasRoomForLoot()) discCrates.forEach(region -> region.remove(crate));
             }
         }
@@ -94,8 +94,8 @@ final class RaidMusic {
         throw new IllegalStateException("Could not choose a region for music loot");
     }
 
-    static boolean rollsJukebox(int roll) {
-        return roll < 4;
+    static boolean rollsHeavyCore(int roll) {
+        return roll < 15;
     }
 
     static int discCount(int roll) {

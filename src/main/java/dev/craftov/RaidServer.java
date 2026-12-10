@@ -265,6 +265,7 @@ final class RaidServer {
         if (Operations.complete(team, Operations.DANCE_WITH_FIRE)) unlockFireballRecipe(null);
         QuestBook.install(manufacturing, team);
         try {
+            BaseJukeboxMigration.run(base, config.base(), team);
             if (BaseLayout.redesigned(config.base())) {
                 BaseLayout.install(base, config.base(), team);
             } else if (!team.basePlaced) {

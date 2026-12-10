@@ -1,7 +1,9 @@
 package dev.craftov;
 
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -16,9 +18,11 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.saveddata.SavedData;
 
 final class TeamData extends SavedData {
+    static final String DATA_ID = "craftov_team";
     private static final int SAVE_FORMAT = 1;
     private static final String RAID_EXPERIENCE_KEY = "magicPoints"; // Keep the existing save key.
     private static final String SNOW_RESEARCH_METRO_PROGRESS = "snowResearchMetroProgress";
+    private static final String JUKEBOX_REMOVALS = "baseJukeboxesToRemove";
     private static final Factory<TeamData> FACTORY = new Factory<>(TeamData::new, TeamData::load, null);
 
     final Set<UUID> inFlight = new LinkedHashSet<>();
@@ -39,6 +43,7 @@ final class TeamData extends SavedData {
     boolean baseStorageUpdated;
     boolean baseChestsMigrated;
     boolean baseSignsMigrated;
+    private List<BlockPos> jukeboxesToRemove;
     int storageGalleryColumns;
     BlockPos repairAnvil;
     boolean arenaDirty;
@@ -54,7 +59,7 @@ final class TeamData extends SavedData {
     private boolean currentFormat = true;
 
     static TeamData get(ServerLevel overworld) {
-        return overworld.getDataStorage().computeIfAbsent(FACTORY, "craftov_team");
+        return overworld.getDataStorage().computeIfAbsent(FACTORY, DATA_ID);
     }
 
     boolean currentFormat() {
@@ -74,6 +79,22 @@ final class TeamData extends SavedData {
 
     void credit(long amount) {
         funds += Math.min(amount, Long.MAX_VALUE - funds);
+        setDirty();
+    }
+
+    // Null means the old base still needs to be scanned. An empty list means migration is complete.
+    List<BlockPos> jukeboxesToRemove() {
+        return jukeboxesToRemove;
+    }
+
+    void refundJukeboxes(List<BlockPos> positions) {
+        if (jukeboxesToRemove != null) return;
+        jukeboxesToRemove = List.copyOf(positions);
+        credit(243_000L * jukeboxesToRemove.size());
+    }
+
+    void finishJukeboxRemoval() {
+        jukeboxesToRemove = List.of();
         setDirty();
     }
 
@@ -145,6 +166,9 @@ final class TeamData extends SavedData {
         state.baseStorageUpdated = root.getBoolean("baseStorageUpdated");
         state.baseChestsMigrated = root.getBoolean("baseChestsMigrated");
         state.baseSignsMigrated = root.getBoolean("baseSignsMigrated");
+        if (root.contains(JUKEBOX_REMOVALS, Tag.TAG_LONG_ARRAY)) {
+            state.jukeboxesToRemove = Arrays.stream(root.getLongArray(JUKEBOX_REMOVALS)).mapToObj(BlockPos::of).toList();
+        }
         state.storageGalleryColumns = Math.max(0, root.getInt("storageGalleryColumns"));
         if (root.contains("repairAnvil", Tag.TAG_LONG)) state.repairAnvil = BlockPos.of(root.getLong("repairAnvil"));
         state.arenaDirty = root.getBoolean("arenaDirty");
@@ -264,6 +288,9 @@ final class TeamData extends SavedData {
         root.putBoolean("baseStorageUpdated", baseStorageUpdated);
         root.putBoolean("baseChestsMigrated", baseChestsMigrated);
         root.putBoolean("baseSignsMigrated", baseSignsMigrated);
+        if (jukeboxesToRemove != null) {
+            root.putLongArray(JUKEBOX_REMOVALS, jukeboxesToRemove.stream().mapToLong(BlockPos::asLong).toArray());
+        }
         root.putInt("storageGalleryColumns", storageGalleryColumns);
         if (repairAnvil != null) root.putLong("repairAnvil", repairAnvil.asLong());
         root.putBoolean("arenaDirty", arenaDirty);
