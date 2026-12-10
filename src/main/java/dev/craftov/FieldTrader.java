@@ -1,6 +1,5 @@
 package dev.craftov;
 
-import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
@@ -15,14 +14,11 @@ import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.RandomStrollGoal;
 import net.minecraft.world.entity.ai.goal.TradeWithPlayerGoal;
-import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.entity.npc.WanderingTrader;
 import net.minecraft.world.level.Explosion;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
-import net.minecraft.world.level.pathfinder.Path;
-import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
@@ -96,24 +92,7 @@ final class FieldTrader extends WanderingTrader {
 
     @Override
     protected PathNavigation createNavigation(Level level) {
-        return new GroundPathNavigation(this, level) {
-            @Override
-            public boolean canCutCorner(PathType type) {
-                return false;
-            }
-
-            @Override
-            protected Path createPath(Set<BlockPos> targets, int padding, boolean above, int reach, float range) {
-                if (tentFloor == null || isTrading()) return null;
-                // Require an exact destination and keep even recalculated paths on the tent floor.
-                var path = super.createPath(targets, padding, above, 0, range);
-                if (path == null || !path.canReach()) return null;
-                for (int i = 0; i < path.getNodeCount(); i++) {
-                    if (!tentFloor.isInside(path.getNodePos(i))) return null;
-                }
-                return path;
-            }
-        };
+        return new RoomNavigation(this, level, () -> isTrading() ? null : tentFloor);
     }
 
     @Override

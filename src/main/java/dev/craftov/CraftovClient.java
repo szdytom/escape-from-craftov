@@ -28,6 +28,7 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.HumanoidMobRenderer;
+import net.minecraft.client.renderer.entity.VillagerRenderer;
 import net.minecraft.client.renderer.entity.WanderingTraderRenderer;
 import net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
@@ -252,6 +253,7 @@ final class CraftovClient {
     @SubscribeEvent
     public static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerEntityRenderer(EnemySupport.GUNNER.get(), GunnerRenderer::new);
+        event.registerEntityRenderer(BaseTrader.TYPE.get(), VillagerRenderer::new);
         event.registerEntityRenderer(FieldTrader.TYPE.get(), WanderingTraderRenderer::new);
     }
 

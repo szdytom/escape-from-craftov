@@ -23,7 +23,6 @@ import dev.craftovweight.WeightContent;
 import dev.searchablecrates.LootCrate;
 import dev.searchablecrates.LootBag;
 import dev.searchablecrates.SearchableCrates;
-import dev.tradeui.TradeUi;
 import earth.terrarium.heracles.common.handlers.syncing.QuestSyncer;
 import earth.terrarium.heracles.common.utils.ModUtils;
 import it.unimi.dsi.fastutil.Pair;
@@ -442,7 +441,7 @@ final class RaidServer {
         if (config == null) return;
         if (team.baseCrafts.tick()) team.setDirty();
         fieldCrafts.values().forEach(CraftQueue::tick);
-        if (server.getTickCount() % 20 == 0) BaseTrader.keepAtCounter(base, config.base().trader());
+        if (server.getTickCount() % 20 == 0) BaseTrader.maintain(base, config.base());
         if (server.getTickCount() % 5 == 0 && !prices.availability().equals(TradePrices.Availability.from(team))) refreshPrices();
         if (raid != null && raid.preparation != null) tickPreparation();
         long now = System.currentTimeMillis();
@@ -675,7 +674,7 @@ final class RaidServer {
         event.setCanceled(true);
         if (event.getHand() != InteractionHand.MAIN_HAND) return;
         Entity trader = event.getTarget();
-        TradeUi.open(player, shop, viewer -> atBase(viewer) && trader.isAlive()
+        BaseTrader.openShop(trader, player, shop, viewer -> atBase(viewer) && trader.isAlive()
                 && trader.level() == viewer.level() && viewer.distanceToSqr(trader) < 64);
     }
 

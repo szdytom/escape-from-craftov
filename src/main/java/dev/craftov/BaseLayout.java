@@ -72,6 +72,20 @@ final class BaseLayout {
         return BoundingBox.fromCorners(origin.offset(1, 1, 1), origin.offset(width(base) - 2, HEIGHT - 2, DEPTH - 2));
     }
 
+    static BoundingBox traderFloor(RaidConfig.Base base) {
+        var origin = base.origin();
+        BoundingBox floor;
+        if (redesigned(base)) {
+            // Merchant room interior, excluding the thresholds shared with its neighbors.
+            floor = BoundingBox.fromCorners(origin.offset(1, 1, 11), origin.offset(7, 1, 15));
+        } else if (base.structure().equals(Craftov.id("base"))) {
+            floor = BoundingBox.fromCorners(origin.offset(14, 1, 4), origin.offset(18, 1, 6));
+        } else {
+            return new BoundingBox(base.trader());
+        }
+        return floor.isInside(base.trader()) ? floor : new BoundingBox(base.trader());
+    }
+
     private static int width(RaidConfig.Base base) { return redesigned(base) ? 41 : 33; }
 
     static void install(ServerLevel level, RaidConfig.Base base, TeamData team) throws IOException {

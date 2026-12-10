@@ -131,6 +131,7 @@ public final class Craftov {
         LootRaritySelectors.register();
         EnemySupport.register(modBus);
         GunnerSounds.register(modBus);
+        BaseTrader.register(modBus);
         FieldTrader.register(modBus);
         CraftMenu.register(modBus);
         DeploymentMenu.register(modBus);
