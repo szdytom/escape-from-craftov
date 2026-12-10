@@ -15,6 +15,7 @@
     "DedicatedServerPropertiesMixin",
     "InventoryMenuMixin",
     "CuriosContainerMixin",
+    "CurioInventoryMixin",
     "CraftingMenuMixin",
     "ServerPlayerRecipesMixin",
     "CrafterBlockMixin",

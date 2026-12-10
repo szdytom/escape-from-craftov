@@ -8,6 +8,8 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponentType;
@@ -99,6 +101,10 @@ public final class Ornaments {
 
     private static final Effect[] EFFECTS = Effect.values();
     private static final Map<Effect, DeferredHolder<Item, OrnamentItem>> ITEMS = new EnumMap<>(Effect.class);
+    private static final ThreadLocal<RestoringEquipment> RESTORING_EQUIPMENT = new ThreadLocal<>();
+
+    private record RestoringEquipment(Player player, IDynamicStackHandler stacks) {}
+
     private static final class TierComponent {
         private static final DeferredRegister.DataComponents REGISTER =
                 DeferredRegister.createDataComponents(Registries.DATA_COMPONENT_TYPE, Craftov.ID);
@@ -224,6 +230,39 @@ public final class Ornaments {
                 .orElse(null);
     }
 
+    public static boolean validateSavedEquipment(LivingEntity wearer, String slot, IDynamicStackHandler stacks,
+                                                 BooleanSupplier validate) {
+        if (!SLOT.equals(slot) || !(wearer instanceof Player player)) return validate.getAsBoolean();
+        // Curios publishes the new handler only after validating its saved stacks.
+        var previous = RESTORING_EQUIPMENT.get();
+        RESTORING_EQUIPMENT.set(new RestoringEquipment(player, stacks));
+        try {
+            return validate.getAsBoolean();
+        } finally {
+            if (previous == null) RESTORING_EQUIPMENT.remove();
+            else RESTORING_EQUIPMENT.set(previous);
+        }
+    }
+
+    static boolean canEquip(SlotContext context, Predicate<ItemStack> sameKind) {
+        int index = context.index();
+        if (!SLOT.equals(context.identifier()) || context.cosmetic() || index < 0 || index >= SLOTS
+                || !(context.entity() instanceof Player player)) return false;
+        var restoring = RESTORING_EQUIPMENT.get();
+        IDynamicStackHandler stacks;
+        if (restoring != null && restoring.player() == player) {
+            stacks = restoring.stacks();
+        } else {
+            if (player.isSpectator()) return false;
+            stacks = equipment(player);
+        }
+        if (stacks == null || index >= stacks.getSlots()) return false;
+        for (int slot = 0; slot < Math.min(SLOTS, stacks.getSlots()); slot++) {
+            if (slot != index && sameKind.test(stacks.getStackInSlot(slot))) return false;
+        }
+        return true;
+    }
+
     static void restore(ServerPlayer player, int slot, ItemStack stack) {
         var equipment = equipment(player);
         if (equipment != null && slot < SLOTS && slot < equipment.getSlots() && equipment.getStackInSlot(slot).isEmpty()) {
@@ -268,24 +307,12 @@ public final class Ornaments {
 
         @Override
         public boolean canEquip(SlotContext context, ItemStack stack) {
-            if (!validSlot(context) || !(context.entity() instanceof Player player) || player.isSpectator()) return false;
-            var equipment = equipment(player);
-            if (equipment == null || context.index() >= equipment.getSlots()) return false;
-            for (int slot = 0; slot < Math.min(SLOTS, equipment.getSlots()); slot++) {
-                if (slot != context.index() && equipment.getStackInSlot(slot).getItem() instanceof OrnamentItem other
-                        && other.effect == effect) return false;
-            }
-            return true;
+            return Ornaments.canEquip(context, other -> other.getItem() instanceof OrnamentItem item && item.effect == effect);
         }
 
         @Override
         public boolean canUnequip(SlotContext context, ItemStack stack) {
             return context.entity() instanceof Player;
-        }
-
-        private static boolean validSlot(SlotContext context) {
-            return SLOT.equals(context.identifier()) && !context.cosmetic()
-                    && context.index() >= 0 && context.index() < SLOTS;
         }
 
         @Override

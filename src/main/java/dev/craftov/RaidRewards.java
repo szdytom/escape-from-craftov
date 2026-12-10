@@ -22,13 +22,7 @@ final class RaidRewards {
 
         @Override
         public boolean canEquip(SlotContext context, ItemStack stack) {
-            if (!Ornaments.SLOT.equals(context.identifier()) || context.cosmetic()) return false;
-            var equipment = Ornaments.equipment(context.entity());
-            if (equipment == null) return false;
-            for (int slot = 0; slot < equipment.getSlots(); slot++) {
-                if (slot != context.index() && equipment.getStackInSlot(slot).is(this)) return false;
-            }
-            return true;
+            return Ornaments.canEquip(context, other -> other.is(this));
         }
 
         @Override
