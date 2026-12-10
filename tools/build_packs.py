@@ -1544,7 +1544,7 @@ def build(destination, world_preset=None):
         "potion_sell": {"minecraft:healing": 250, "minecraft:long_fire_resistance": 600,
                         "minecraft:swiftness": 250, "minecraft:long_swiftness": 600, "minecraft:regeneration": 330,
                         "minecraft:long_regeneration": 450, "minecraft:strong_regeneration": 550,
-                        "minecraft:night_vision": 250, "minecraft:long_night_vision": 600},
+                        "minecraft:night_vision": 750, "minecraft:long_night_vision": 850},
         "arrow_sell": {"minecraft:poison": 35, "minecraft:harming": 45, "minecraft:long_poison": 55,
                        "minecraft:strong_poison": 70, "minecraft:strong_harming": 90, "craftov:levitation_arrow": 110},
         "attachment_sell": {

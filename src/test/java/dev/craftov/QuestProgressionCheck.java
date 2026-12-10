@@ -962,8 +962,8 @@ public final class QuestProgressionCheck {
         var bottle = new ItemStack(Items.EXPERIENCE_BOTTLE);
         var random = RandomSource.create(720851);
         var potionPrices = rules.getAsJsonObject("potion_sell");
-        require(potionPrices.get("minecraft:night_vision").getAsInt() == 250
-                        && potionPrices.get("minecraft:long_night_vision").getAsInt() == 600,
+        require(potionPrices.get("minecraft:night_vision").getAsInt() == 750
+                        && potionPrices.get("minecraft:long_night_vision").getAsInt() == 850,
                 "Night vision must have separate resale prices for the two durations");
         for (var destination : RaidDestination.values()) {
             var supplies = loot.pools().get(NpcValueLoot.Tier.SUPPLIES).get(destination).unwrap();
