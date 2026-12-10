@@ -3,15 +3,18 @@
 import argparse
 import gzip
 import json
+import math
 import struct
 import zipfile
 from pathlib import Path
 
+from base_rooms import layout as base_layout
 from cargo_structures import (CANAL_DECK, BONDED_BUILDINGS, EXTRACTIONS, FREIGHT_BUILDINGS, HIGH_BUILDINGS,
                               SERVICE_BUILDINGS, extraction_controls, landmark, dispatch_bay, west_checkpoint)
 import cinder_structures
 import development_structures
 from snow_structures import build_snow
+from structure_nbt import PAINTING_FACINGS
 
 NAMESPACE = "craftov"
 PACK_FORMAT = 48
@@ -37,6 +40,8 @@ def nbt(kind, value):
         return struct.pack(">b", value)
     if kind == 3:
         return struct.pack(">i", value)
+    if kind == 6:
+        return struct.pack(">d", value)
     if kind == 8:
         return string(value)
     if kind == 9:
@@ -52,6 +57,7 @@ class Structure:
     def __init__(self, width, height, depth):
         self.size = (width, height, depth)
         self.blocks = {}
+        self.entities = []
 
     def block(self, x, y, z, block, nbt_data=None, **properties):
         self.blocks[(x, y, z)] = (block, properties, nbt_data)
@@ -79,10 +85,31 @@ class Structure:
             data["craftov:preserve_sign_text"] = (1, 1)
         self.block(x, y, z, "oak_wall_sign", data, facing=facing, waterlogged="false")
 
+    def entity(self, position, data):
+        anchor = tuple(math.floor(p) for p in position)
+        assert all(0 <= p < bound for p, bound in zip(anchor, self.size)), anchor
+        self.entities.append({
+            "pos": (9, (6, position)),
+            "blockPos": (9, (3, anchor)),
+            "nbt": (10, data),
+        })
+
+    def painting(self, x, y, z, variant, facing):
+        self.entity((x + 0.5, y + 0.5, z + 0.5), {
+            "id": (8, "minecraft:painting"),
+            "variant": (8, variant),
+            "facing": (1, PAINTING_FACINGS.index(facing)),
+            "TileX": (3, x),
+            "TileY": (3, y),
+            "TileZ": (3, z),
+        })
+
     def encode(self, *alternatives):
         for alternate in alternatives:
             if alternate.size != self.size or alternate.blocks.keys() != self.blocks.keys():
                 raise ValueError("Structure palettes must share their dimensions and block positions")
+            if alternate.entities != self.entities:
+                raise ValueError("Structure palettes must share their entities")
         palettes = [[] for _ in range(1 + len(alternatives))]
         indexes = {}
         blocks = []
@@ -111,7 +138,7 @@ class Structure:
             root["palettes"] = (9, (9, [(10, palette) for palette in palettes]))
         else:
             root["palette"] = (9, (10, palettes[0]))
-        root.update(blocks=(9, (10, blocks)), entities=(9, (10, [])))
+        root.update(blocks=(9, (10, blocks)), entities=(9, (10, self.entities)))
         return gzip.compress(b"\x0a\x00\x00" + nbt(10, root), mtime=0)
 
 
@@ -1194,13 +1221,20 @@ def build(destination, world_preset=None):
     manufacturing = json.loads(Path(__file__).with_name("manufacturing.json").read_text(encoding="utf-8"))
     gameplay["data/craftov/craftov/manufacturing.json"] = manufacturing
     snow = build_snow(world, Structure, encode_json)
-    base, stations = lobby()
+    base, _ = lobby()
     old_cookyard, cookyard = lobby_cookyard(base)
     repairs = lobby_repairs(base)
     world["data/craftov/structure/base.nbt"] = base.encode()
     world["data/craftov/structure/base_cookyard_before.nbt"] = old_cookyard.encode()
     world["data/craftov/structure/base_cookyard.nbt"] = cookyard.encode()
     world["data/craftov/structure/base_repairs.nbt"] = repairs.encode()
+    rooms = {}
+    for name, room, _ in base_layout.ROOMS:
+        piece = Structure(*room.SIZE)
+        room.build(piece)
+        rooms[name] = piece
+        world[f"data/craftov/structure/base/rooms/{name}.nbt"] = piece.encode()
+    world["data/craftov/structure/base/redesigned.nbt"] = base_layout.build(Structure, rooms).encode()
     for name, (size, builder) in development_structures.PARCELS.items():
         parcel = Structure(*size)
         builder(parcel)
@@ -1251,8 +1285,8 @@ def build(destination, world_preset=None):
             if role == "HIGH":
                 modules[-1]["sentry_mounts"] = armory_sentry_mounts(template, design)
     world["data/craftov/craftov/settlement_layout.json"] = {
-        "base": {"structure": "craftov:base", "origin": [-16, 180, -12], "spawn": [16, 1, 17],
-                 "trader": [16, 1, 4], "stations": stations},
+        "base": {"structure": "craftov:base/redesigned", "origin": [-16, 180, -12],
+                 "spawn": base_layout.SPAWN, "trader": base_layout.TRADER, "stations": base_layout.STATIONS},
         "modules": modules,
     }
 

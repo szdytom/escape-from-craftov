@@ -135,6 +135,7 @@ public final class Craftov {
         modBus.addListener(TradePrices::register);
         modBus.addListener(InventoryUnload::register);
         modBus.addListener(RaidDaylight::register);
+        modBus.addListener(BaseRange::register);
         var game = GAME;
         QuestBook.registerTypes();
         modBus.addListener((RegisterPayloadHandlersEvent event) -> {
@@ -187,6 +188,8 @@ public final class Craftov {
         bus.addListener(game::detonate);
         bus.addListener(game::entityJoin);
         bus.addListener(SnowMetro::depart);
+        bus.addListener(BaseRange::restartCart);
+        bus.addListener(game::containPracticeBullet);
         bus.addListener(game::tickWildlife);
         bus.addListener(game::repairEquipment);
         bus.addListener(game::finishedAnvilWork);
@@ -280,6 +283,14 @@ public final class Craftov {
 
     public static boolean isAtBase(ServerPlayer player) {
         return GAME.atBase(player);
+    }
+
+    public static boolean isPracticing(ServerPlayer player) {
+        return GAME.isPracticing(player);
+    }
+
+    public static boolean canStartGunShot(ServerPlayer player, ItemStack gun) {
+        return GAME.canStartGunShot(player, gun);
     }
 
     public static boolean permanentAnvil(Level level, BlockPos pos) {

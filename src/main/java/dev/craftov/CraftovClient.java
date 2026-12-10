@@ -118,6 +118,7 @@ final class CraftovClient {
     @SubscribeEvent
     public static void logout(ClientPlayerNetworkEvent.LoggingOut event) {
         tradePrices = null;
+        BaseRange.clearClient();
         gunBonuses = null;
         wornGun = false;
         gunRepairNoticeAt = 0;

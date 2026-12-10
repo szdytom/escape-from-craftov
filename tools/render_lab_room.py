@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render a generated Frostfield laboratory NBT room and its candidate markers."""
+"""Render a generated NBT room and its point-of-interest markers."""
 
 import argparse
 import json
@@ -15,15 +15,26 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = Path(__file__).resolve().parents[1]
 MARKERS = {
     "barrel": ("可搜索木桶", "#8b4c25"),
+    "bed": ("床位", "#315b71"),
     "conduit": ("潮涌核心", "#227689"),
+    "cookyard": ("烹饪区", "#8b4c25"),
     "crate_candidate": ("战利品箱候选", "#455f75"),
+    "departure": ("出击台", "#455f75"),
+    "ender_chest": ("末影箱", "#5f3e68"),
+    "merchant": ("商人柜台", "#8b4c25"),
+    "range_control": ("轨道拉杆", "#315b71"),
+    "range_target": ("矿车靶", "#8b4c25"),
+    "repair": ("维修铁砧", "#455f75"),
     "sentry": ("自动哨戒候选", "#51478c"),
+    "tasks": ("基地事务", "#8b4c25"),
+    "terminal": ("共享终端与盘架", "#227689"),
+    "workbench": ("工作台", "#8b4c25"),
 }
 
 
 def room_id(value):
     if not re.fullmatch(r"[a-z0-9_-]+(?:/[a-z0-9_-]+)*", value):
-        raise argparse.ArgumentTypeError("Use a room template ID relative to snow/facility/lab/rooms")
+        raise argparse.ArgumentTypeError("Use a structure path relative to the selected room root")
     return value
 
 
@@ -137,7 +148,11 @@ def write_png(temporary, output, font_path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("room", type=room_id, help="Template ID, e.g. small_library")
+    parser.add_argument("--structure-root", type=room_id, default="snow/facility/lab/rooms",
+                        help="Folder under Craftov's structure path, e.g. base/rooms")
     parser.add_argument("--client-jar", type=Path, required=True, help="Matching vanilla Minecraft client JAR")
+    parser.add_argument("--refined-storage-jar", type=Path, help="Refined Storage assets for the warehouse")
+    parser.add_argument("--tacz-jar", type=Path, help="TaCZ assets for the target minecarts")
     parser.add_argument("--world-pack", type=Path, default=ROOT / "build/generated/craftovPacks/craftov_world.zip")
     parser.add_argument("--output", type=Path, required=True, help="Destination PNG")
     parser.add_argument("--blender", default="blender", help="Blender executable")
@@ -151,8 +166,8 @@ def main():
     parser.add_argument("--cut-walls", action="store_true", help="Cut the two foreground wall edges above the first row")
     parser.add_argument("--no-markers", action="store_true", help="Render the room geometry alone")
     args = parser.parse_args()
-    for path in (args.client_jar, args.world_pack):
-        if not path.is_file():
+    for path in (args.client_jar, args.world_pack, args.refined_storage_jar, args.tacz_jar):
+        if path is not None and not path.is_file():
             parser.error(f"File does not exist: {path}")
     with TemporaryDirectory(prefix="craftov-room-") as directory:
         temporary = Path(directory)
@@ -161,7 +176,9 @@ def main():
             "--python", str(Path(__file__).with_name("render_lab_room_blender.py").resolve()), "--",
             str(ROOT), str(args.client_jar.resolve()), str(args.world_pack.resolve()), str(temporary),
             args.room, "plain" if args.no_markers else "marked", args.view, str(args.elevation), args.rear_facade or "",
-            str(int(args.cut_ceiling)), str(int(args.cut_walls)), str(int(args.left_partition)),
+            str(int(args.cut_ceiling)), str(int(args.cut_walls)), str(int(args.left_partition)), args.structure_root,
+            str(args.refined_storage_jar.resolve()) if args.refined_storage_jar else "",
+            str(args.tacz_jar.resolve()) if args.tacz_jar else "",
         ], check=True)
         write_png(temporary, args.output, args.font)
     print(args.output)

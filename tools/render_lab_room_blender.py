@@ -3,17 +3,18 @@
 import json
 import math
 import sys
+from contextlib import ExitStack
 from functools import cache
-from itertools import product
+from itertools import chain, product
 from pathlib import Path
 from zipfile import ZipFile
 
 import bpy
 from bpy_extras.object_utils import world_to_camera_view
-from mathutils import Matrix, Vector
+from mathutils import Euler, Matrix, Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from structure_nbt import read_structure
+from structure_nbt import PAINTING_FACINGS, read_structure
 
 
 DIRECTIONS = {"north": (0, -1), "east": (1, 0), "south": (0, 1), "west": (-1, 0)}
@@ -30,9 +31,10 @@ def qualified(resource):
 
 
 class Assets:
-    def __init__(self, project, client, temporary):
+    def __init__(self, project, client, temporary, mod_jars):
         self.client = client
         self.temporary = temporary
+        self.mod_jars = mod_jars
         self.mod_sources = {
             "craftov": project / "src/main/resources",
             "searchable_crates": project / "searchable-crates/src/main/resources",
@@ -43,6 +45,8 @@ class Assets:
         asset = f"assets/{namespace}/{category}/{path}.{suffix}"
         if namespace == "minecraft":
             return self.client.read(asset)
+        if namespace in self.mod_jars:
+            return self.mod_jars[namespace].read(asset)
         return (self.mod_sources[namespace] / asset).read_bytes()
 
     @cache
@@ -56,6 +60,16 @@ class Assets:
     @cache
     def variants(self, resource, properties):
         explicit = dict(properties)
+        if resource in ("refinedstorage:disk_drive", "refinedstorage:grid"):
+            # Match Refined Storage's rotation when a room template is placed.
+            directions = tuple(DIRECTIONS)
+            direction = explicit.get("direction", "north")
+            if direction in directions:
+                explicit["direction"] = directions[(directions.index(direction) + 1) % len(directions)]
+        if resource == "refinedstorage:disk_drive":
+            # The game assembles disk and status overlays over the base model at run time.
+            angle = {"north": 0, "east": 90, "south": 180, "west": 270}[explicit.get("direction", "north")]
+            return [{"model": "refinedstorage:block/disk_drive/base", "y": angle}]
         values = {**DEFAULT_STATES, **explicit}
         state = json.loads(self.read("blockstates", resource, "json"))
         if "multipart" in state:
@@ -233,7 +247,7 @@ def skeleton_skull_faces(position, properties):
         yield "minecraft:entity/skeleton/skeleton", points, face_uv(rect, 64, 32)
 
 
-def single_chest_faces(position, facing):
+def single_chest_faces(position, facing, texture):
     x, y, z = position
     center = Vector((x + 0.5, z + 0.5, y))
     dx, dz = DIRECTIONS[facing]
@@ -259,7 +273,49 @@ def single_chest_faces(position, facing):
         for direction, rect in atlas.items():
             corners = preview_quad(position, direction, low, high)
             points = [tuple(center + rotation @ (Vector(point) - center)) for point in corners]
-            yield "minecraft:entity/chest/normal", points, face_uv(rect, 64, 64)
+            yield texture, points, face_uv(rect, 64, 64)
+
+
+def entity_box_faces(origin, size, atlas_origin):
+    width, height, depth = size
+    u, v = atlas_origin
+    end = tuple(start + length for start, length in zip(origin, size))
+    side, bottom = v + depth, v + depth + height
+    atlas = {
+        "up": (u + depth + width, side, u + depth + 2 * width, v),
+        "down": (u + depth, v, u + depth + width, side),
+        "west": (u, side, u + depth, bottom),
+        "north": (u + depth, side, u + depth + width, bottom),
+        "east": (u + depth + width, side, u + 2 * depth + width, bottom),
+        "south": (u + 2 * depth + width, side, u + 2 * depth + 2 * width, bottom),
+    }
+    for direction, rect in atlas.items():
+        points, _ = face_geometry(direction, origin, end)
+        uv = face_uv(rect, 64, 64)
+        yield points, uv if direction in ("up", "down") else uv[2:] + uv[:2]
+
+
+def bed_faces(position, properties, color):
+    # Beds use a block entity model with a separate atlas for each color.
+    head = properties["part"] == "head"
+    length = 0 if head else -16
+    parts = (
+        ((0, 0, 0), (16, 16, 6), (0, 0 if head else 22), None),
+        ((0, 6, length), (3, 3, 3), (50, 6 if head else 0), 90 if head else 0),
+        ((-16, 6, length), (3, 3, 3), (50, 18 if head else 12), 180 if head else 270),
+    )
+    dx, dz = DIRECTIONS[properties["facing"]]
+    yaw = Matrix.Rotation(math.atan2(dx, -dz), 3, "Z")
+    pitch = Matrix.Rotation(math.pi / 2, 3, "X")
+    for origin, size, atlas, leg_angle in parts:
+        leg = Matrix.Identity(3) if leg_angle is None else Matrix.Rotation(math.radians(leg_angle), 3, "Z") @ pitch
+        for corners, uv in entity_box_faces(origin, size, atlas):
+            points = []
+            for point in corners:
+                rotated = pitch @ (BLOCK_CENTER + yaw @ (leg @ Vector(point) - BLOCK_CENTER))
+                x, y, z = Vector(position) + (rotated + Vector((0, 9, 0))) / 16
+                points.append((x, z, y))
+            yield f"minecraft:entity/bed/{color}", points, uv
 
 
 def conduit_faces(position, placed, view, elevation):
@@ -309,8 +365,14 @@ def faces(assets, position, state, placed, view, elevation):
     if name == "minecraft:skeleton_skull":
         yield from skeleton_skull_faces(position, state_properties)
         return
+    if name == "minecraft:ender_chest":
+        yield from single_chest_faces(position, state_properties.get("facing", "north"), "minecraft:entity/chest/ender")
+        return
     if name == "minecraft:chest" and state_properties.get("type", "single") == "single":
-        yield from single_chest_faces(position, state_properties.get("facing", "north"))
+        yield from single_chest_faces(position, state_properties.get("facing", "north"), "minecraft:entity/chest/normal")
+        return
+    if name.startswith("minecraft:") and name.endswith("_bed"):
+        yield from bed_faces(position, state_properties, name.removeprefix("minecraft:").removesuffix("_bed"))
         return
     properties = tuple(sorted(state_properties.items()))
     for variant in assets.variants(name, properties):
@@ -363,7 +425,34 @@ def painting_faces(assets, paintings):
         yield f"{namespace}:painting/{texture}", points, [(0, 1), (1, 1), (1, 0), (0, 0)]
 
 
-def add_geometry(scene, assets, placed, paintings, view, elevation):
+def target_minecart_faces(assets, minecarts):
+    if not minecarts:
+        return
+    model = json.loads(assets.read("models", "tacz:bedrock/target_minecart", "json"))["minecraft:geometry"][0]
+    size = model["description"]
+    scale = 0.75 * 1.5 / 16
+    for cart in minecarts:
+        x, y, z = cart["pos"]
+        for bone in model["bones"]:
+            # TaCZ hides the optional player-skin heads on unnamed targets.
+            if bone["name"] in ("head", "head2"):
+                continue
+            for cube in bone.get("cubes", ()):
+                low = Vector(cube["origin"])
+                high = low + Vector(cube["size"])
+                pivot = Vector(cube.get("pivot", (0, 0, 0)))
+                rotation = Euler(tuple(math.radians(angle) for angle in cube.get("rotation", (0, 0, 0)))).to_matrix()
+                for side, face in cube["uv"].items():
+                    corners, _ = face_geometry(side, low, high)
+                    points = [pivot + rotation @ (Vector(point) - pivot) for point in corners]
+                    u, v = face["uv"]
+                    du, dv = face["uv_size"]
+                    yield "tacz:entity/target_minecart", [
+                        (x + mx * scale, z + mz * scale, y + my * scale) for mx, my, mz in points
+                    ], face_uv((u, v, u + du, v + dv), size["texture_width"], size["texture_height"])
+
+
+def add_geometry(scene, assets, placed, paintings, minecarts, view, elevation):
     batches = {}
     for position, state in placed.items():
         unique_faces = set()
@@ -378,7 +467,8 @@ def add_geometry(scene, assets, placed, paintings, view, elevation):
             vertices.extend(points)
             uvs.extend(uv)
 
-    for texture, points, uv in painting_faces(assets, paintings):
+    cart_faces = target_minecart_faces(assets, minecarts)
+    for texture, points, uv in chain(painting_faces(assets, paintings), cart_faces):
         vertices, polygons, uvs = batches.setdefault(texture, ([], [], []))
         polygons.append(tuple(range(len(vertices), len(vertices) + 4)))
         vertices.extend(points)
@@ -424,13 +514,37 @@ def candidate_markers(room, placed, crate_candidates, mounts):
     return markers
 
 
-def placed_block_markers(placed):
-    kinds = {"searchable_crates:loot_barrel": "barrel", "minecraft:conduit": "conduit"}
-    heights = {"barrel": 0.85, "conduit": 0.77}
+def placed_block_markers(placed, base_room):
+    kinds = {"searchable_crates:loot_barrel": "barrel", "minecraft:conduit": "conduit",
+             "minecraft:ender_chest": "ender_chest"}
+    heights = {"barrel": 0.85, "conduit": 0.77, "ender_chest": 0.85}
+    if base_room:
+        kinds.update({"minecraft:smoker": "cookyard", "minecraft:cartography_table": "merchant",
+                      "minecraft:anvil": "repair", "refinedstorage:grid": "terminal",
+                      "minecraft:crafting_table": "workbench", "minecraft:lectern": "tasks",
+                      "minecraft:lodestone": "departure"})
+        heights.update(cookyard=1, merchant=1, repair=0.85, terminal=1, workbench=1, tasks=0.9, departure=1)
     markers = []
+    beds = []
     for (x, y, z), state in placed.items():
         if kind := kinds.get(state["Name"]):
             markers.append({"kind": kind, "point": (x + 0.5, z + 0.5, y + heights[kind])})
+        if state["Name"].endswith("_bed") and state.get("Properties", {}).get("part") == "foot":
+            beds.append((x + 0.5, z + 0.5, y + 0.56))
+    if beds:
+        markers.append({"kind": "bed", "label": f"床位 ×{len(beds)}", "point": beds[0]})
+    return markers
+
+
+def range_markers(placed, minecarts):
+    if not minecarts:
+        return []
+    controls = sorted(pos for pos, block in placed.items() if block["Name"] == "minecraft:lever")
+    markers = []
+    for (x, y, z), label in zip(controls, ("远靶拉杆", "中靶拉杆", "近靶拉杆")):
+        markers.append({"kind": "range_control", "label": label, "point": (x + 0.5, z + 0.5, y + 0.35)})
+    x, y, z = minecarts[-1]["pos"]
+    markers.append({"kind": "range_target", "label": f"矿车靶 ×{len(minecarts)}", "point": (x, z, y + 1)})
     return markers
 
 
@@ -551,14 +665,23 @@ def visible_art(pack, size, placed, paintings, view):
 
 def main():
     (root, client_path, pack_path, temporary, room, mode, view, elevation, rear_facade,
-     cut_ceiling, cut_walls, left_partition) = sys.argv[sys.argv.index("--") + 1:]
+     cut_ceiling, cut_walls, left_partition, structure_root, storage_jar, tacz_jar) = sys.argv[sys.argv.index("--") + 1:]
     project, temporary = Path(root), Path(temporary)
     with ZipFile(pack_path) as pack:
-        structure = read_structure(pack.read(f"data/craftov/structure/snow/facility/lab/rooms/{room}.nbt"))
+        structure = read_structure(pack.read(f"data/craftov/structure/{structure_root}/{room}.nbt"))
+        minecarts = [entity for entity in structure.get("entities", ()) if entity["nbt"]["id"] == "tacz:target_minecart"]
+        laboratory = structure_root == "snow/facility/lab/rooms"
         paintings_path = "data/craftov/craftov/snow_lab_paintings.json"
-        paintings = json.loads(pack.read(paintings_path)).get(room, []) if paintings_path in pack.namelist() else []
+        paintings = [
+            {"pos": entity["blockPos"], "variant": entity["nbt"]["variant"],
+             "facing": PAINTING_FACINGS[entity["nbt"]["facing"]]}
+            for entity in structure.get("entities", ())
+            if entity["nbt"]["id"] == "minecraft:painting"
+        ]
+        if laboratory and paintings_path in pack.namelist():
+            paintings.extend(json.loads(pack.read(paintings_path)).get(room, []))
         crate_candidates, mounts = [], []
-        if mode == "marked":
+        if laboratory and mode == "marked":
             crate_candidates = json.loads(pack.read("data/craftov/craftov/snow_lab_crate_candidates.json")).get(room, [])
             mounts = json.loads(pack.read("data/craftov/craftov/snow_sentry_mounts.json")).get(room, [])
         facade = read_structure(pack.read(f"data/craftov/structure/snow/facility/lab/{rear_facade}.nbt")) if rear_facade else None
@@ -579,10 +702,16 @@ def main():
         for (x, y, z), state in structure_blocks(facade).items():
             if z == facade["size"][2] - 1 and y < height:
                 placed[width - 1 - x, y, depth] = state
-    markers = placed_block_markers(placed) if mode == "marked" else []
+    assembled_base = structure_root == "base" and room == "redesigned"
+    base_room = structure_root == "base/rooms" or assembled_base
+    markers = placed_block_markers(placed, base_room) if mode == "marked" else []
+    if mode == "marked" and base_room and minecarts:
+        markers.extend(range_markers(placed, minecarts))
     markers.extend(candidate_markers(room, placed, crate_candidates, mounts))
     if cut_ceiling == "1":
         placed = {pos: state for pos, state in placed.items() if pos[1] < size[1] - 1}
+        if assembled_base:
+            placed = {pos: state for pos, state in placed.items() if pos[0] > 8 or pos[1] < 6}
     if cut_walls == "1":
         front_x = 0 if view.endswith("w") else size[0] - 1
         front_z = 0 if view.startswith("n") else size[2] - 1
@@ -591,8 +720,12 @@ def main():
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
-    with ZipFile(client_path) as client:
-        points = add_geometry(scene, Assets(project, client, temporary), placed, paintings, view, float(elevation))
+    with ExitStack() as archives:
+        client = archives.enter_context(ZipFile(client_path))
+        mod_jars = {namespace: archives.enter_context(ZipFile(path))
+                    for namespace, path in (("refinedstorage", storage_jar), ("tacz", tacz_jar)) if path}
+        points = add_geometry(scene, Assets(project, client, temporary, mod_jars),
+                              placed, paintings, minecarts, view, float(elevation))
     if not points:
         raise ValueError(f"{room} has no renderable blocks")
     render(scene, points, markers, size, temporary, view, float(elevation))

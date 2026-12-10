@@ -3,10 +3,14 @@ package dev.craftov.mixin;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.tacz.guns.entity.EntityKineticBullet;
+import com.tacz.guns.util.TacHitResult;
+import dev.craftov.BaseRange;
 import dev.craftov.BulletExecutionHit;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.entity.PartEntity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -17,6 +21,24 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(value = EntityKineticBullet.class, remap = false)
 abstract class TaczBulletHitMixin implements BulletExecutionHit {
     @Unique private float craftov$healthBeforeHit = Float.NaN;
+
+    @Inject(method = "onHitEntity", at = @At("HEAD"), cancellable = true)
+    private void craftov$practiceTargetOnly(TacHitResult hit, Vec3 start, Vec3 end, CallbackInfo callback) {
+        var bullet = (EntityKineticBullet) (Object) this;
+        if (BaseRange.practiceBullet(bullet) && !BaseRange.practiceTarget(hit.getEntity())) {
+            bullet.discard();
+            callback.cancel();
+        }
+    }
+
+    @Inject(method = "onHitBlock", at = @At("HEAD"), cancellable = true)
+    private void craftov$practiceBlockImpact(BlockHitResult hit, Vec3 start, Vec3 end, CallbackInfo callback) {
+        var bullet = (EntityKineticBullet) (Object) this;
+        if (BaseRange.practiceBullet(bullet)) {
+            bullet.discard();
+            callback.cancel();
+        }
+    }
 
     // TaCZ applies two damage sources per bullet. Both must use the same pre-hit health.
     @WrapOperation(method = "tacAttackEntity", at = @At(value = "INVOKE", ordinal = 0, remap = true,

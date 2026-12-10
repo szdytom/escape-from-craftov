@@ -20,13 +20,12 @@ import net.minecraft.world.phys.Vec3;
 
 final class BaseStorage {
     static final int DISKS_PER_DRIVE = 8;
-    private static final List<BlockPos> MAIN_DRIVES = List.of(new BlockPos(2, 1, 10), new BlockPos(2, 2, 10));
-    private static final BlockPos TERMINAL = new BlockPos(3, 1, 10);
-    private static final int SHAFT_Z = 12;
-    private static final int FIRST_RACK_Z = SHAFT_Z + 1;
+    private static final List<BlockPos> LEGACY_DRIVES = List.of(new BlockPos(2, 1, 10), new BlockPos(2, 2, 10));
+    private static final List<BlockPos> MAIN_DRIVES = List.of(new BlockPos(1, 1, 17), new BlockPos(1, 2, 17),
+            new BlockPos(1, 1, 18), new BlockPos(1, 2, 18));
 
     static BlockPos terminal(RaidConfig.Base base) {
-        return base.origin().offset(TERMINAL);
+        return base.origin().offset(BaseLayout.redesigned(base) ? new BlockPos(1, 1, 19) : new BlockPos(3, 1, 10));
     }
 
     static Storage itemStorage(ServerLevel level, RaidConfig.Base base) {
@@ -36,9 +35,16 @@ final class BaseStorage {
         return null;
     }
 
-    static int galleryColumns(int disks) {
-        int overflow = Math.max(0, disks - MAIN_DRIVES.size() * DISKS_PER_DRIVE);
+    static int galleryColumns(RaidConfig.Base base, int disks) {
+        int overflow = Math.max(0, disks - mainDrives(base).size() * DISKS_PER_DRIVE);
         return Math.ceilDiv(overflow, 2 * DISKS_PER_DRIVE);
+    }
+
+    static BoundingBox warehouseBounds(RaidConfig.Base base) {
+        var origin = base.origin();
+        return BaseLayout.redesigned(base)
+                ? BoundingBox.fromCorners(origin.offset(1, 1, 17), origin.offset(7, 5, 23))
+                : BoundingBox.fromCorners(origin.offset(1, 1, 7), origin.offset(10, 6, 23));
     }
 
     static boolean insideGallery(RaidConfig.Base base, int columns, Vec3 position) {
@@ -51,7 +57,14 @@ final class BaseStorage {
 
     static BoundingBox galleryBounds(RaidConfig.Base base, int columns) {
         var origin = base.origin();
-        return BoundingBox.fromCorners(origin.offset(3, -4, SHAFT_Z), origin.offset(4, 1, FIRST_RACK_Z + columns - 1));
+        int shaft = shaft(base);
+        return BoundingBox.fromCorners(origin.offset(3, -4, shaft), origin.offset(4, 1, shaft + columns));
+    }
+
+    private static int shaft(RaidConfig.Base base) { return BaseLayout.redesigned(base) ? 20 : 12; }
+
+    private static List<BlockPos> mainDrives(RaidConfig.Base base) {
+        return BaseLayout.redesigned(base) ? MAIN_DRIVES : LEGACY_DRIVES;
     }
 
     record Rack(List<BlockPos> drives, Map<BlockPos, BlockState> blocks) {
@@ -78,6 +91,13 @@ final class BaseStorage {
             }
             return drive;
         }
+
+        boolean emptyDiskSlot(ServerLevel level, int index) {
+            int driveIndex = index / DISKS_PER_DRIVE;
+            return driveIndex >= drives.size()
+                    || !(level.getBlockEntity(drives.get(driveIndex)) instanceof AbstractDiskDriveBlockEntity drive)
+                    || drive.getDiskInventory().getItem(index % DISKS_PER_DRIVE).isEmpty();
+        }
     }
 
     static Rack rack(RaidConfig.Base base, int columns) {
@@ -85,40 +105,44 @@ final class BaseStorage {
         var blocks = new LinkedHashMap<BlockPos, BlockState>();
         var drives = new ArrayList<BlockPos>();
         blocks.put(terminal(base), Blocks.INSTANCE.getGrid().getDefault().rotated(BiDirection.SOUTH));
-        for (var local : MAIN_DRIVES) {
+        for (var local : mainDrives(base)) {
             var drive = origin.offset(local);
             drives.add(drive);
             blocks.put(drive, Blocks.INSTANCE.getDiskDrive().rotated(BiDirection.SOUTH));
         }
-        if (columns > 0) addGallery(origin, columns, blocks, drives);
+        if (columns > 0) addGallery(base, columns, blocks, drives);
         return new Rack(List.copyOf(drives), blocks);
     }
 
-    private static void addGallery(BlockPos origin, int columns, Map<BlockPos, BlockState> blocks, List<BlockPos> drives) {
+    private static void addGallery(RaidConfig.Base base, int columns, Map<BlockPos, BlockState> blocks, List<BlockPos> drives) {
+        var origin = base.origin();
+        int shaft = shaft(base);
         var stone = net.minecraft.world.level.block.Blocks.SMOOTH_STONE.defaultBlockState();
         var air = net.minecraft.world.level.block.Blocks.AIR.defaultBlockState();
         var light = net.minecraft.world.level.block.Blocks.SEA_LANTERN.defaultBlockState();
         var ladder = net.minecraft.world.level.block.Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.WEST);
         var cable = Blocks.INSTANCE.getCable().getDefault().defaultBlockState();
-        int wallZ = FIRST_RACK_Z + columns;
-        for (int z = SHAFT_Z - 1; z <= wallZ; z++) {
+        int wallZ = shaft + 1 + columns;
+        for (int z = shaft - 1; z <= wallZ; z++) {
             for (int x = 1; x <= 5; x++) {
                 blocks.put(origin.offset(x, -5, z), x == 3 && z % 4 == 0 ? light : stone);
                 blocks.put(origin.offset(x, -2, z), stone);
                 for (int y = -4; y <= -3; y++) {
-                    boolean wall = x == 1 || x == 5 || z == SHAFT_Z - 1 || z == wallZ;
+                    boolean wall = x == 1 || x == 5 || z == shaft - 1 || z == wallZ;
                     blocks.put(origin.offset(x, y, z), wall ? stone : air);
                 }
             }
         }
+        int cableX = BaseLayout.redesigned(base) ? 1 : 2;
         for (int y = -4; y <= 0; y++) {
-            blocks.put(origin.offset(4, y, SHAFT_Z), stone);
-            blocks.put(origin.offset(3, y, SHAFT_Z), ladder);
-            blocks.put(origin.offset(2, y, 10), cable);
+            blocks.put(origin.offset(4, y, shaft), stone);
+            blocks.put(origin.offset(3, y, shaft), ladder);
+            blocks.put(origin.offset(cableX, y, shaft - 2), cable);
         }
-        blocks.put(origin.offset(2, -4, 11), cable);
-        blocks.put(origin.offset(2, -4, SHAFT_Z), cable);
-        for (int z = FIRST_RACK_Z; z < wallZ; z++) {
+        blocks.put(origin.offset(cableX, -4, shaft - 1), cable);
+        blocks.put(origin.offset(2, -4, shaft - 1), cable);
+        blocks.put(origin.offset(2, -4, shaft), cable);
+        for (int z = shaft + 1; z < wallZ; z++) {
             for (int y = -4; y <= -3; y++) {
                 var drive = origin.offset(2, y, z);
                 drives.add(drive);

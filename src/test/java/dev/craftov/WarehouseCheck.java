@@ -93,6 +93,12 @@ public final class WarehouseCheck {
     }
 
     private static void migrationPacking() {
+        check(WarehouseMigration.diskCount(0, 0, true) == 2, "New warehouses start with two disks");
+        check(WarehouseMigration.diskCount(0, 0, false) == 0, "An upgraded warehouse with no chests gains no disks");
+        check(WarehouseMigration.diskCount(2, 0, false) == 1, "An empty double chest still counts as one disk");
+        check(WarehouseMigration.diskCount(3, 1, false) == 2, "Odd chest counts round up regardless of contents");
+        check(WarehouseMigration.diskCount(1, 0, true) == 1, "A pre-terminal save converts its existing chest count");
+        check(WarehouseMigration.diskCount(2, 55, true) == 2, "Additional legacy items get sufficient disk space");
         var sword = new ItemStack(Items.IRON_SWORD);
         var undamaged = ItemResource.ofItemStack(sword);
         sword.set(DataComponents.DAMAGE, 3);

@@ -244,6 +244,7 @@ final class Manufacturing {
     }
 
     private static BlockPos stationPosition(RaidConfig.Base base, JsonObject positions, Station station) {
+        if (station == Station.WORKBENCH && BaseLayout.redesigned(base)) return base.origin().offset(1, 1, 20);
         if (positions == null || !positions.has(station.key())) return base.origin().offset(station.x, 1, 1);
         var pos = positions.getAsJsonArray(station.key());
         if (pos.size() != 3) throw new IllegalArgumentException("Invalid position for " + station);
@@ -338,7 +339,7 @@ final class Manufacturing {
         return stations.get(station);
     }
 
-    void prepareBase(ServerLevel level, TeamData team) {
+    void prepareBase(ServerLevel level, TeamData team, boolean redesigned) {
         var workbench = position(Station.WORKBENCH);
         if (level.getBlockEntity(workbench) != null) {
             throw new IllegalStateException("Crafting station overlaps a block entity at " + workbench);
@@ -347,6 +348,10 @@ final class Manufacturing {
             level.setBlock(workbench, Blocks.CRAFTING_TABLE.defaultBlockState(), Block.UPDATE_ALL);
         }
         if (team.craftUiMigrated) return;
+        if (redesigned) {
+            team.migrateManufacturing();
+            return;
+        }
 
         if (level.getBlockEntity(workbench.above()) instanceof SignBlockEntity sign
                 && sign.getFrontText().getMessage(1, false).equals(Station.WORKBENCH.title())) {

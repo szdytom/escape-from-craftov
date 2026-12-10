@@ -35,50 +35,106 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.storage.LevelResource;
 import net.neoforged.neoforge.common.IOUtilities;
 
 final class WarehouseMigration {
     private static final String FILE = "craftov_warehouse_migration.dat";
     private record Slot(BlockPos pos, int index, ItemStack stack) {}
-    private record Plan(List<Slot> slots, List<UUID> diskIds) {}
+    private record Disk(int slot, UUID id) {}
+    private record Plan(List<Slot> slots, List<BlockPos> chests, List<Disk> disks, boolean legacyJournal,
+                        boolean recoverBaseContents) {}
 
     static void run(ServerLevel level, RaidConfig.Base base, TeamData team) throws IOException {
-        if (team.baseStorageUpdated) return;
+        run(level, base, team, false);
+    }
+
+    static void run(ServerLevel level, RaidConfig.Base base, TeamData team, boolean recoverBaseContents) throws IOException {
+        if (recoverBaseContents ? team.baseRedesignStorageMigrated : team.baseChestsMigrated) return;
         Path data = level.getServer().getWorldPath(LevelResource.ROOT).resolve("data");
         Files.createDirectories(data);
         Path journal = data.resolve(FILE);
-        Plan plan;
         if (Files.exists(journal)) {
-            plan = read(level, base.origin(), journal);
-        } else {
-            var slots = snapshot(level, base.origin());
-            int disks = Math.max(2, Math.toIntExact(Math.ceilDiv(countSlots(merge(slots)), StorageDisk.LARGE_SLOTS)));
-            var ids = new ArrayList<UUID>(disks);
-            for (int i = 0; i < disks; i++) ids.add(UUID.randomUUID());
-            plan = new Plan(slots, ids);
-            write(level, base.origin(), journal, plan);
+            var pending = read(level, base.origin(), journal);
+            if (pending.legacyJournal() && team.baseStorageUpdated) Files.delete(journal);
+            else apply(level, base, team, journal, pending);
+            if (recoverBaseContents ? team.baseRedesignStorageMigrated : team.baseChestsMigrated) return;
         }
+        var plan = plan(level, base, team, recoverBaseContents);
+        if (plan.disks().isEmpty()) {
+            markComplete(team, plan);
+            return;
+        }
+        write(level, base.origin(), journal, plan);
+        apply(level, base, team, journal, plan);
+    }
 
+    private static Plan plan(ServerLevel level, RaidConfig.Base base, TeamData team, boolean recoverBaseContents) {
+        var chests = new ArrayList<BlockPos>();
+        var baseContents = new LinkedHashSet<BlockPos>();
+        var souvenirs = new ArrayList<Slot>();
+        var interior = BaseLayout.interior(base);
+        var rack = BaseStorage.rack(base, team.storageGalleryColumns);
+        for (var pos : positions(interior)) {
+            var state = level.getBlockState(pos);
+            var entity = level.getBlockEntity(pos);
+            if ((state.is(Blocks.CHEST) || state.is(Blocks.TRAPPED_CHEST))
+                    && entity instanceof ChestBlockEntity) chests.add(pos.immutable());
+            if (!recoverBaseContents || rack.blocks().containsKey(pos)) continue;
+            if (entity instanceof Container) baseContents.add(pos.immutable());
+            if (BaseSouvenirs.contains(state) && BaseSouvenirs.dropPosition(state, pos).equals(pos)) {
+                for (var drop : net.minecraft.world.level.block.Block.getDrops(state, level, pos, entity)) {
+                    souvenirs.add(new Slot(pos.immutable(), -1, drop));
+                }
+            }
+        }
+        var sources = new LinkedHashSet<>(chests);
+        sources.addAll(baseContents);
+        if (!team.baseStorageUpdated) sources.addAll(legacyWarehouseContainers(level, base));
+        var slots = snapshot(level, sources);
+        slots.addAll(souvenirs);
+        int count = diskCount(chests.size(), countSlots(merge(slots)), !team.baseStorageUpdated);
+        var disks = new ArrayList<Disk>(count);
+        for (int slot = 0; disks.size() < count; slot++) {
+            if (rack.emptyDiskSlot(level, slot)) disks.add(new Disk(slot, UUID.randomUUID()));
+        }
+        return new Plan(slots, chests, disks, false, recoverBaseContents);
+    }
+
+    static int diskCount(int chests, long slots, boolean initializeStorage) {
+        int needed = Math.max(Math.ceilDiv(chests, 2), Math.toIntExact(Math.ceilDiv(slots, StorageDisk.LARGE_SLOTS)));
+        return initializeStorage && chests == 0 ? Math.max(2, needed) : needed;
+    }
+
+    private static void apply(ServerLevel level, RaidConfig.Base base, TeamData team, Path journal, Plan plan) throws IOException {
         var groups = merge(plan.slots());
-        var diskContents = split(groups, plan.diskIds().size());
+        var ids = plan.disks().stream().map(Disk::id).toList();
+        var diskContents = split(groups, ids.size());
         var repository = RefinedStorageApi.INSTANCE.getStorageRepository(level);
-        int columns = BaseStorage.galleryColumns(plan.diskIds().size());
+        int requiredSlots = Math.addExact(plan.disks().stream().mapToInt(Disk::slot).max().orElseThrow(), 1);
+        int columns = Math.max(team.storageGalleryColumns, BaseStorage.galleryColumns(base, requiredSlots));
         var rack = BaseStorage.rack(base, columns);
         var containers = validateSources(level, plan.slots());
-        rack.check(level, warehouseContainers(level, base.origin()));
+        var sources = new LinkedHashSet<>(plan.chests());
+        sources.addAll(containers.keySet());
+        if (!team.baseStorageUpdated) sources.addAll(legacyWarehouseContainers(level, base));
+        rack.check(level, List.copyOf(sources));
+        checkMounts(level, rack, plan.disks());
 
         // Commit the exact contents under the journaled IDs before touching a source slot.
-        writeDisks(repository, plan.diskIds(), diskContents);
-        verifyDisks(repository, plan.diskIds(), diskContents);
+        writeDisks(repository, ids, diskContents);
+        verifyDisks(repository, ids, diskContents);
         level.getDataStorage().save();
         IOUtilities.waitUntilIOWorkerComplete();
         var saved = savedData(level, StorageRepositoryImpl.NAME);
-        verifyDisks(new StorageRepositoryImpl(saved, level.registryAccess()), plan.diskIds(), diskContents);
+        verifyDisks(new StorageRepositoryImpl(saved, level.registryAccess()), ids, diskContents);
 
         Set<BlockPos> changed = new LinkedHashSet<>(rack.blocks().keySet());
         changed.addAll(containers.keySet());
         for (var slot : plan.slots()) {
+            if (slot.index() == -1) continue;
             var container = containers.get(slot.pos());
             if (container == null || container.getItem(slot.index()).isEmpty()) continue;
             container.removeItemNoUpdate(slot.index());
@@ -87,40 +143,59 @@ final class WarehouseMigration {
             }
         }
         containers.values().forEach(Container::setChanged);
-        retireStockContainers(level, base.origin(), changed);
+        for (var chest : plan.chests()) {
+            retire(level, chest, Blocks.CHEST, changed);
+            retire(level, chest, Blocks.TRAPPED_CHEST, changed);
+        }
+        if (!team.baseStorageUpdated && !BaseLayout.redesigned(base)) retireStockContainers(level, base.origin(), changed);
         rack.install(level);
-        mountDisks(level, rack, plan.diskIds());
+        mountDisks(level, rack, plan.disks());
         for (var pos : changed) level.getChunkAt(pos).setUnsaved(true);
         level.save(null, true, false);
         verifyChunks(level, changed);
 
-        team.boughtStorageDisks = 0;
+        if (!team.baseStorageUpdated) team.boughtStorageDisks = 0;
         team.storageGalleryColumns = columns;
         team.baseStorageUpdated = true;
-        team.setDirty();
+        markComplete(team, plan);
         level.getDataStorage().save();
         IOUtilities.waitUntilIOWorkerComplete();
-        if (!savedData(level, "craftov_team").getBoolean("baseStorageUpdated")) {
+        var completion = savedData(level, "craftov_team");
+        if (!completion.getBoolean("baseStorageUpdated")
+                || (!plan.legacyJournal() && !completion.getBoolean("baseChestsMigrated"))
+                || (plan.recoverBaseContents() && !completion.getBoolean("baseRedesignStorageMigrated"))) {
             throw new IOException("Could not persist Craftov warehouse migration completion");
         }
         // Reading saved data queues a NeoForge directory scan that can still see the journal.
         IOUtilities.waitUntilIOWorkerComplete();
         Files.deleteIfExists(journal);
-        Craftov.LOG.info("Initialized Craftov warehouse with {} 54-slot disks and {} migrated slots",
-                plan.diskIds().size(), countSlots(groups));
+        Craftov.LOG.info("Migrated {} base chest blocks and {} item stacks to {} 54-slot disks",
+                plan.chests().size(), countSlots(groups), ids.size());
     }
 
-    private static List<BlockPos> warehouseContainers(ServerLevel level, BlockPos origin) {
+    private static void markComplete(TeamData team, Plan plan) {
+        if (!plan.legacyJournal()) team.baseChestsMigrated = true;
+        if (plan.recoverBaseContents()) team.baseRedesignStorageMigrated = true;
+        team.setDirty();
+    }
+
+    private static List<BlockPos> legacyWarehouseContainers(ServerLevel level, RaidConfig.Base base) {
         var result = new ArrayList<BlockPos>();
-        for (var pos : BlockPos.betweenClosed(origin.offset(1, 1, 7), origin.offset(10, 6, 23))) {
+        if (BaseLayout.redesigned(base)) return result;
+        for (var pos : positions(BaseStorage.warehouseBounds(base))) {
             if (level.getBlockEntity(pos) instanceof Container) result.add(pos.immutable());
         }
         return result;
     }
 
-    private static List<Slot> snapshot(ServerLevel level, BlockPos origin) {
+    private static Iterable<BlockPos> positions(BoundingBox bounds) {
+        return BlockPos.betweenClosed(bounds.minX(), bounds.minY(), bounds.minZ(),
+                bounds.maxX(), bounds.maxY(), bounds.maxZ());
+    }
+
+    private static List<Slot> snapshot(ServerLevel level, Set<BlockPos> sources) {
         var slots = new ArrayList<Slot>();
-        for (var pos : warehouseContainers(level, origin)) {
+        for (var pos : sources) {
             // Each half of a double chest is its own block entity and appears here once.
             var container = (Container) level.getBlockEntity(pos);
             for (int index = 0; index < container.getContainerSize(); index++) {
@@ -134,6 +209,7 @@ final class WarehouseMigration {
     private static Map<BlockPos, Container> validateSources(ServerLevel level, List<Slot> slots) {
         var containers = new LinkedHashMap<BlockPos, Container>();
         for (var slot : slots) {
+            if (slot.index() == -1) continue;
             BlockEntity entity = level.getBlockEntity(slot.pos());
             if (!(entity instanceof Container container)) continue;
             if (slot.index() < 0 || slot.index() >= container.getContainerSize()) {
@@ -205,18 +281,28 @@ final class WarehouseMigration {
         }
     }
 
-    private static void mountDisks(ServerLevel level, BaseStorage.Rack rack, List<UUID> ids) {
-        for (int index = 0; index < ids.size(); index++) {
-            var drive = rack.drive(level, index);
-            var inventory = drive.getDiskInventory();
-            int slot = index % BaseStorage.DISKS_PER_DRIVE;
-            var disk = new ItemStack(Craftov.LARGE_STORAGE_DISK.get());
-            disk.set(StorageDisk.diskId(), ids.get(index));
-            var existing = inventory.getItem(slot);
-            if (!existing.isEmpty() && !ItemStack.matches(existing, disk)) {
-                throw new IllegalStateException("A different disk occupies a migration slot at " + drive.getBlockPos());
+    private static void checkMounts(ServerLevel level, BaseStorage.Rack rack, List<Disk> disks) {
+        for (var disk : disks) {
+            if (!rack.emptyDiskSlot(level, disk.slot())) {
+                var drive = rack.drive(level, disk.slot());
+                var stack = drive.getDiskInventory().getItem(disk.slot() % BaseStorage.DISKS_PER_DRIVE);
+                if (!stack.is(Craftov.LARGE_STORAGE_DISK.get()) || !disk.id().equals(stack.get(StorageDisk.diskId()))) {
+                    throw new IllegalStateException("A different disk occupies a migration slot at " + drive.getBlockPos());
+                }
             }
-            if (existing.isEmpty()) inventory.setItem(slot, disk);
+        }
+    }
+
+    private static void mountDisks(ServerLevel level, BaseStorage.Rack rack, List<Disk> disks) {
+        for (var disk : disks) {
+            var drive = rack.drive(level, disk.slot());
+            var inventory = drive.getDiskInventory();
+            int slot = disk.slot() % BaseStorage.DISKS_PER_DRIVE;
+            if (inventory.getItem(slot).isEmpty()) {
+                var stack = new ItemStack(Craftov.LARGE_STORAGE_DISK.get());
+                stack.set(StorageDisk.diskId(), disk.id());
+                inventory.setItem(slot, stack);
+            }
             drive.setChanged();
         }
     }
@@ -265,7 +351,8 @@ final class WarehouseMigration {
 
     private static Plan read(ServerLevel level, BlockPos origin, Path journal) throws IOException {
         var root = NbtIo.readCompressed(journal, NbtAccounter.unlimitedHeap());
-        if (root.getInt("format") != 1 || root.getLong("origin") != origin.asLong()) {
+        int format = root.getInt("format");
+        if ((format != 1 && format != 2) || root.getLong("origin") != origin.asLong()) {
             throw new IOException("Invalid warehouse migration journal: " + journal);
         }
         var slots = new ArrayList<Slot>();
@@ -275,19 +362,28 @@ final class WarehouseMigration {
                     .orElseThrow(() -> new IOException("Invalid item in warehouse migration journal: " + entry));
             slots.add(new Slot(BlockPos.of(entry.getLong("pos")), entry.getInt("index"), stack));
         }
-        var ids = new ArrayList<UUID>();
-        for (Tag tag : root.getList("disks", Tag.TAG_COMPOUND)) ids.add(((CompoundTag) tag).getUUID("id"));
-        int required = Math.max(2, Math.toIntExact(Math.ceilDiv(countSlots(merge(slots)), StorageDisk.LARGE_SLOTS)));
-        if (ids.size() != required || Set.copyOf(ids).size() != required) {
+        var chests = java.util.Arrays.stream(root.getLongArray("chests")).mapToObj(BlockPos::of).toList();
+        var disks = new ArrayList<Disk>();
+        for (Tag tag : root.getList("disks", Tag.TAG_COMPOUND)) {
+            var entry = (CompoundTag) tag;
+            disks.add(new Disk(format == 1 ? disks.size() : entry.getInt("slot"), entry.getUUID("id")));
+        }
+        int needed = diskCount(chests.size(), countSlots(merge(slots)), format == 1);
+        if (disks.isEmpty() || disks.size() < needed
+                || disks.stream().map(Disk::id).distinct().count() != disks.size()
+                || disks.stream().map(Disk::slot).distinct().count() != disks.size()
+                || disks.stream().anyMatch(disk -> disk.slot() < 0)) {
             throw new IOException("Invalid disk list in warehouse migration journal");
         }
-        return new Plan(slots, ids);
+        return new Plan(slots, chests, disks, format == 1, root.getBoolean("recoverBaseContents"));
     }
 
     private static void write(ServerLevel level, BlockPos origin, Path journal, Plan plan) throws IOException {
         var root = new CompoundTag();
-        root.putInt("format", 1);
+        root.putInt("format", 2);
+        root.putBoolean("recoverBaseContents", plan.recoverBaseContents());
         root.putLong("origin", origin.asLong());
+        root.putLongArray("chests", plan.chests().stream().mapToLong(BlockPos::asLong).toArray());
         var slots = new ListTag();
         for (var slot : plan.slots()) {
             var entry = new CompoundTag();
@@ -298,9 +394,10 @@ final class WarehouseMigration {
         }
         root.put("slots", slots);
         var ids = new ListTag();
-        for (var id : plan.diskIds()) {
+        for (var disk : plan.disks()) {
             var entry = new CompoundTag();
-            entry.putUUID("id", id);
+            entry.putUUID("id", disk.id());
+            entry.putInt("slot", disk.slot());
             ids.add(entry);
         }
         root.put("disks", ids);

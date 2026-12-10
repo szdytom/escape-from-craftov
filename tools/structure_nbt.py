@@ -5,6 +5,9 @@ import io
 import struct
 
 
+PAINTING_FACINGS = ("south", "west", "north", "east")
+
+
 def read_structure(data):
     source = io.BytesIO(gzip.decompress(data))
 
@@ -19,6 +22,8 @@ def read_structure(data):
             return number("b")
         if tag == 3:
             return number("i")
+        if tag == 6:
+            return number("d")
         if tag == 8:
             return string()
         if tag == 9:

@@ -284,6 +284,7 @@ def buildDatapacks = tasks.register('buildDatapacks', Exec) {
             'tools/manufacturing.json', 'tools/npc_value_loot.json'
     inputs.dir 'tools/cover_templates'
     inputs.dir 'tools/frostfield_elevator'
+    inputs.files(fileTree('tools/base_rooms') { include '**/*.py' })
     inputs.files(fileTree('tools/frostfield_lab_rooms') { include '**/*.py' })
     outputs.files(datapacks.map { it.file('craftov_world.zip') }, datapacks.map { it.file('craftov_gameplay.zip') })
     outputs.file worldPreset

@@ -30,11 +30,14 @@ final class TeamData extends SavedData {
     private final CompoundTag objectives = new CompoundTag();
     private final Map<UUID, CompoundTag> training = new HashMap<>();
     boolean basePlaced;
+    boolean baseRedesigned;
+    boolean baseRedesignStorageMigrated;
     boolean baseTradeUpdated;
     boolean baseCookyardUpdated;
     boolean baseBookshelvesUpdated;
     boolean baseRepairsApplied;
     boolean baseStorageUpdated;
+    boolean baseChestsMigrated;
     boolean baseSignsMigrated;
     int storageGalleryColumns;
     BlockPos repairAnvil;
@@ -133,11 +136,14 @@ final class TeamData extends SavedData {
         }
         if (oldTrainingIronItems) state.setDirty();
         state.basePlaced = root.getBoolean("basePlaced");
+        state.baseRedesigned = root.getBoolean("baseRedesigned");
+        state.baseRedesignStorageMigrated = root.getBoolean("baseRedesignStorageMigrated");
         state.baseTradeUpdated = root.getBoolean("baseTradeUpdated");
         state.baseCookyardUpdated = root.getBoolean("baseCookyardUpdated");
         state.baseBookshelvesUpdated = root.getBoolean("baseBookshelvesUpdated");
         state.baseRepairsApplied = root.getBoolean("baseRepairsApplied");
         state.baseStorageUpdated = root.getBoolean("baseStorageUpdated");
+        state.baseChestsMigrated = root.getBoolean("baseChestsMigrated");
         state.baseSignsMigrated = root.getBoolean("baseSignsMigrated");
         state.storageGalleryColumns = Math.max(0, root.getInt("storageGalleryColumns"));
         if (root.contains("repairAnvil", Tag.TAG_LONG)) state.repairAnvil = BlockPos.of(root.getLong("repairAnvil"));
@@ -249,11 +255,14 @@ final class TeamData extends SavedData {
         root.put("training", savedTraining);
         root.putBoolean("trainingIronItemsUpdated", true);
         root.putBoolean("basePlaced", basePlaced);
+        root.putBoolean("baseRedesigned", baseRedesigned);
+        root.putBoolean("baseRedesignStorageMigrated", baseRedesignStorageMigrated);
         root.putBoolean("baseTradeUpdated", baseTradeUpdated);
         root.putBoolean("baseCookyardUpdated", baseCookyardUpdated);
         root.putBoolean("baseBookshelvesUpdated", baseBookshelvesUpdated);
         root.putBoolean("baseRepairsApplied", baseRepairsApplied);
         root.putBoolean("baseStorageUpdated", baseStorageUpdated);
+        root.putBoolean("baseChestsMigrated", baseChestsMigrated);
         root.putBoolean("baseSignsMigrated", baseSignsMigrated);
         root.putInt("storageGalleryColumns", storageGalleryColumns);
         if (repairAnvil != null) root.putLong("repairAnvil", repairAnvil.asLong());

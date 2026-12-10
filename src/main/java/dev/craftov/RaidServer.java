@@ -124,9 +124,6 @@ import net.neoforged.neoforge.event.tick.EntityTickEvent;
 import org.jetbrains.annotations.Nullable;
 
 final class RaidServer {
-    private static final int BASE_WIDTH = 33;
-    private static final int BASE_HEIGHT = 8;
-    private static final int BASE_DEPTH = 25;
     private static final int MAX_SQUAD_SIZE = 4;
     private static final int EXTRACT_TICKS = 100;
     private static final int BASE_COMFORT_DURATION = 200;
@@ -263,31 +260,35 @@ final class RaidServer {
         team.initializeFunds(config.rules().funds());
         if (Operations.complete(team, Operations.DANCE_WITH_FIRE)) unlockFireballRecipe(null);
         QuestBook.install(manufacturing, team);
-        if (!team.basePlaced) {
-            ArenaWorld.place(base, config.base().structure(), config.base().origin(), Rotation.NONE,
-                    RandomSource.create(1L));
-            base.setDefaultSpawnPos(config.base().spawn(), 0);
-            team.basePlaced = true;
-            team.setDirty();
-        }
         try {
+            if (BaseLayout.redesigned(config.base())) {
+                BaseLayout.install(base, config.base(), team);
+            } else if (!team.basePlaced) {
+                ArenaWorld.place(base, config.base().structure(), config.base().origin(), Rotation.NONE,
+                        RandomSource.create(1L));
+                base.setDefaultSpawnPos(config.base().spawn(), 0);
+                team.basePlaced = true;
+                team.setDirty();
+            }
             WarehouseMigration.run(base, config.base(), team);
         } catch (IOException failure) {
-            throw new IllegalStateException("Could not upgrade Craftov warehouse", failure);
+            throw new IllegalStateException("Could not upgrade Craftov base", failure);
         }
         prices = TradePrices.from(config.rules(), team);
         shop = new BaseShop(this);
-        if (!team.baseTradeUpdated) {
-            BaseTrader.updateOldCounters(base, config.base());
-            team.baseTradeUpdated = true;
+        if (!BaseLayout.redesigned(config.base())) {
+            if (!team.baseTradeUpdated) {
+                BaseTrader.updateOldCounters(base, config.base());
+                team.baseTradeUpdated = true;
+            }
+            if (!team.baseCookyardUpdated) team.baseCookyardUpdated = BaseCookyard.upgrade(base, config.base());
+            if (!team.baseBookshelvesUpdated) team.baseBookshelvesUpdated = BaseBookshelves.upgrade(base, config.base());
+            if (team.baseCookyardUpdated && !team.baseRepairsApplied) team.baseRepairsApplied = BaseRepairs.apply(base, config.base());
+            placeRepairAnvil();
+            placeEnderChest();
+            DecorativeSigns.migrateBase(base, config.base(), team);
         }
-        if (!team.baseCookyardUpdated) team.baseCookyardUpdated = BaseCookyard.upgrade(base, config.base());
-        if (!team.baseBookshelvesUpdated) team.baseBookshelvesUpdated = BaseBookshelves.upgrade(base, config.base());
-        if (team.baseCookyardUpdated && !team.baseRepairsApplied) team.baseRepairsApplied = BaseRepairs.apply(base, config.base());
-        manufacturing.prepareBase(base, team);
-        placeRepairAnvil();
-        placeEnderChest();
-        DecorativeSigns.migrateBase(base, config.base(), team);
+        manufacturing.prepareBase(base, team, BaseLayout.redesigned(config.base()));
         boolean interrupted = team.arenaDirty || !team.inFlight.isEmpty();
         if (interrupted) {
             team.clearOnLogin.addAll(team.inFlight);
@@ -347,6 +348,7 @@ final class RaidServer {
         if (config == null || !(event.getEntity() instanceof ServerPlayer player)) return;
         updateTrainingCapacities(player);
         prices.sendTo(player);
+        BaseRange.sync(player, config.base());
         UUID id = player.getUUID();
         if (team.clearOnLogin.remove(id)) {
             takeInventory(player);
@@ -797,7 +799,8 @@ final class RaidServer {
                 || player.isCreative()) return;
         var pos = event.getPos();
         if (atBase(player)) {
-            if (event.getPlacedBlock().is(Blocks.CHEST) && insideBaseWalls(pos) && !isTraderPosition(pos)) return;
+            if (event.getPlacedBlock().is(Blocks.CHEST) && insideBaseWalls(pos) && !isTraderPosition(pos)
+                    && !BaseStorage.warehouseBounds(config.base()).isInside(pos)) return;
             if (BaseSouvenirs.contains(event.getPlacedBlock()) && canPlaceBaseSouvenir(pos)
                     && (!(event instanceof BlockEvent.EntityMultiPlaceEvent multi)
                         || multi.getReplacedBlockSnapshots().stream().allMatch(snapshot -> canPlaceBaseSouvenir(snapshot.getPos())))) {
@@ -936,8 +939,23 @@ final class RaidServer {
     void gunShot(GunShootEvent event) {
         if (event.getLogicalSide() != LogicalSide.SERVER || config == null
                 || !(event.getShooter() instanceof ServerPlayer player)) return;
-        if (!isActive(player)) event.setCanceled(true);
-        else stopRescuing(player, "attack");
+        if (!canStartGunShot(player, event.getGunItemStack())) event.setCanceled(true);
+        else if (isActive(player)) stopRescuing(player, "attack");
+    }
+
+    boolean isPracticing(ServerPlayer player) {
+        return config != null && player.serverLevel() == base && BaseLayout.redesigned(config.base())
+                && !isDowned(player) && BaseRange.eligible(player, config.base().origin());
+    }
+
+    boolean canStartGunShot(ServerPlayer player, ItemStack gun) {
+        if (config == null || isActive(player)) return true;
+        if (!isPracticing(player)) return false;
+        if (BaseRange.explosive(player, gun)) {
+            player.displayClientMessage(Component.translatable("message.craftov.range_explosive"), true);
+            return false;
+        }
+        return !GunDurability.blocked(gun);
     }
 
     void gunMelee(GunMeleeEvent event) {
@@ -947,8 +965,11 @@ final class RaidServer {
     }
 
     void gunFire(GunFireEvent event) {
-        if (config != null && event.getLogicalSide() == LogicalSide.SERVER && event.getShooter() instanceof ServerPlayer
-                && GunDurability.blocked(event.getGunItemStack())) event.setCanceled(true);
+        if (config == null || event.getLogicalSide() != LogicalSide.SERVER
+                || !(event.getShooter() instanceof ServerPlayer player)) return;
+        if (!canStartGunShot(player, event.getGunItemStack()) || GunDurability.blocked(event.getGunItemStack())) {
+            event.setCanceled(true);
+        }
     }
 
     void gunFired(GunFirePostEvent event) {
@@ -961,7 +982,7 @@ final class RaidServer {
         if (raid != null && raid.snow != null && shooter.level() == arena
                 && (shooter instanceof YardGunner || shooter instanceof TurretEntity
                 || shooter instanceof ServerPlayer member && isActive(member))) snowContact(shooter.position());
-        if (!(shooter instanceof ServerPlayer player)) return;
+        if (!(shooter instanceof ServerPlayer player) || !isActive(player)) return;
         var gun = event.getGunItemStack();
         var attachments = IGunOperator.fromLivingEntity(player).getCacheProperty();
         Pair<Integer, Boolean> silence = attachments == null ? null : attachments.getCache(SilenceModifier.ID);
@@ -974,7 +995,6 @@ final class RaidServer {
             if (worn.worn() != condition.worn() && gun == player.getMainHandItem()) OrnamentGuns.refresh(player);
             if (worn.blocked()) player.displayClientMessage(GunDurability.repairWarning(), true);
         }
-        if (!isActive(player)) return;
         noteCombat(player);
         int soundReduction = silence == null ? 0 : Math.clamp(
                 (long) GunConfig.DEFAULT_GUN_FIRE_SOUND_DISTANCE.get() - silence.left(), 0, YardGunner.MAX_HEARING);
@@ -1704,6 +1724,10 @@ final class RaidServer {
     }
 
     void startExplosion(ExplosionEvent.Start event) {
+        if (config != null && event.getLevel() == base) {
+            event.setCanceled(true);
+            return;
+        }
         if (!raidExplosive(event.getExplosion().getDirectSourceEntity())) return;
         if (raid == null || raid.site == null || event.getLevel() != arena
                 || protectedFromExplosive(event.getExplosion().center())) event.setCanceled(true);
@@ -1778,6 +1802,15 @@ final class RaidServer {
     }
 
     void entityJoin(EntityJoinLevelEvent event) {
+        if (config != null && event.getLevel() == base && event.getEntity() instanceof EntityKineticBullet projectile) {
+            if (!event.loadedFromDisk() && projectile.getOwner() instanceof ServerPlayer shooter
+                    && isPracticing(shooter) && !RaidExplosives.isExplosive(projectile)) {
+                BaseRange.markPracticeBullet(projectile);
+            } else {
+                event.setCanceled(true);
+            }
+            return;
+        }
         if (event.getEntity() instanceof Player || event.getLevel().isClientSide()
                 || !RaidDestination.isArena(event.getLevel().dimension())) return;
         if (raid == null || raid.site == null || event.getLevel() != arena) {
@@ -1823,6 +1856,10 @@ final class RaidServer {
             }
         }
         if (entity instanceof Mob mob && RaidWildlife.isWildlife(mob)) RaidWildlife.configure(mob);
+    }
+
+    void containPracticeBullet(EntityTickEvent.Pre event) {
+        if (config != null) BaseRange.containBullet(event, config.base());
     }
 
     void tickWildlife(EntityTickEvent.Pre event) {
@@ -2052,19 +2089,12 @@ final class RaidServer {
 
     boolean atBase(ServerPlayer player) {
         if (config == null || player.serverLevel() != base) return false;
-        BlockPos origin = config.base().origin();
-        Vec3 pos = player.position();
-        return BaseStorage.insideGallery(config.base(), team.storageGalleryColumns, pos)
-                || pos.x > origin.getX() && pos.x < origin.getX() + BASE_WIDTH
-                && pos.y > origin.getY() && pos.y < origin.getY() + BASE_HEIGHT
-                && pos.z > origin.getZ() && pos.z < origin.getZ() + BASE_DEPTH;
+        return BaseStorage.insideGallery(config.base(), team.storageGalleryColumns, player.position())
+                || insideBaseWalls(player.blockPosition());
     }
 
     private boolean insideBaseWalls(BlockPos pos) {
-        BlockPos local = pos.subtract(config.base().origin());
-        return local.getX() > 0 && local.getX() < BASE_WIDTH - 1
-                && local.getY() > 0 && local.getY() < BASE_HEIGHT - 1
-                && local.getZ() > 0 && local.getZ() < BASE_DEPTH - 1;
+        return BaseLayout.interior(config.base()).isInside(pos);
     }
 
     private boolean insideBaseDisplayArea(BlockPos pos) {
