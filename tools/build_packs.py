@@ -69,7 +69,7 @@ class Structure:
                     self.block(x, y, z, block, **properties)
 
     def sign(self, x, y, z, title, subtitle="", facing="south", *, preserve_text=False, font=None,
-             top="", bottom=""):
+             top="", bottom="", previous_title=None):
         messages = [json.dumps({"text": text, "font": font} if font and text else text)
                     for text in (top, title, subtitle, bottom)]
         data = {
@@ -83,6 +83,8 @@ class Structure:
         }
         if preserve_text:
             data["craftov:preserve_sign_text"] = (1, 1)
+        if previous_title:
+            data["craftov:previous_sign_title"] = (8, previous_title)
         self.block(x, y, z, "oak_wall_sign", data, facing=facing, waterlogged="false")
 
     def entity(self, position, data):
@@ -180,9 +182,9 @@ def lobby():
         s.block(x, 0, 4, "spruce_planks")
     stations = [
         (None, 10, "spruce_slab", None, ""),
-        (None, 16, "air", {"translate": "shop.craftov.title"}, ""),
-        ("tasks", 22, "lectern", {"translate": "quest.craftov.board"}, ""),
-        ("departure", 28, "lodestone", "DEPLOYMENT", "Squad ready"),
+        (None, 16, "air", "mer ven", "rai tera"),
+        ("tasks", 22, "lectern", "tor dara", "kes orin"),
+        ("departure", 28, "lodestone", "vel sai", "nor tera"),
     ]
     for _, x, block, title, subtitle in stations:
         s.box(x - 1, 1, 3, x + 1, 4, 3, "oak_planks")
@@ -195,7 +197,7 @@ def lobby():
         s.block(x + 1, 1, 4, "spruce_slab", type="top")
         s.block(x - 1, 1, 4, "spruce_trapdoor", facing="south", half="top", open="true")
         if title is not None:
-            s.sign(x, 3, 4, title, subtitle)
+            s.sign(x, 3, 4, title, subtitle, font="minecraft:alt")
         s.block(x, 5, 3, "lantern", hanging="true", waterlogged="false")
 
     for z in (10, 16, 21):
@@ -220,7 +222,7 @@ def lobby_warehouse(s):
         s.box(10, 1, z, 10, 6, z, "stripped_spruce_log")
     for x in (1, 4, 7, 10):
         s.box(x, 1, 7, x, 6, 7, "stripped_spruce_log")
-    s.sign(11, 4, 11, "WAREHOUSE", "Shared storage", facing="east")
+    s.sign(11, 4, 11, "vek tala", "mer orin", facing="east", font="minecraft:alt")
     for z in (9, 15, 21):
         for x in (2, 8):
             s.block(x, 0, z, "sea_lantern")
@@ -261,7 +263,7 @@ def lobby_cookyard(s):
         after.block(x, 1, 22, "stone_bricks")
         after.block(x, 2, 22, "lantern", hanging="false", waterlogged="false")
     after.block(21, 1, 23, "smoker", facing="north", lit="false")
-    after.sign(21, 2, 23, {"translate": "block.craftov.cookyard", "fallback": "COOKYARD"}, facing="north")
+    after.sign(21, 2, 23, "sul dara", "vel orin", facing="north", font="minecraft:alt")
     for position, new in list(after.blocks.items()):
         old = s.blocks[position]
         if old == new:

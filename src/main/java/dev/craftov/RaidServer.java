@@ -292,9 +292,9 @@ final class RaidServer {
             if (team.baseCookyardUpdated && !team.baseRepairsApplied) team.baseRepairsApplied = BaseRepairs.apply(base, config.base());
             placeRepairAnvil();
             placeEnderChest();
-            DecorativeSigns.migrateBase(base, config.base(), team);
         }
         manufacturing.prepareBase(base, team, BaseLayout.redesigned(config.base()));
+        DecorativeSigns.migrateBase(base, config.base(), team);
         boolean interrupted = team.arenaDirty || !team.inFlight.isEmpty();
         if (interrupted) {
             team.clearOnLogin.addAll(team.inFlight);

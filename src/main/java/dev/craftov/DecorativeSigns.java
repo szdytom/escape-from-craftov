@@ -1,5 +1,6 @@
 package dev.craftov;
 
+import java.util.Arrays;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -9,6 +10,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.SignBlock;
 import net.minecraft.world.level.block.entity.SignBlockEntity;
 import net.minecraft.world.level.block.entity.SignText;
@@ -21,6 +23,7 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
 final class DecorativeSigns {
     private static final ResourceLocation FONT = ResourceLocation.withDefaultNamespace("alt");
     private static final String ORIGINAL_TEXT = "craftov:original_sign_text";
+    private static final String PREVIOUS_TITLE = "craftov:previous_sign_title";
     private static final String FRONT = "front_text";
     private static final String BACK = "back_text";
     private static final String[] SHORT_WORDS = {"vel", "tor", "kes", "nor", "vek", "rai", "sul", "mer"};
@@ -46,6 +49,10 @@ final class DecorativeSigns {
     private DecorativeSigns() {}
 
     static void migrateBase(ServerLevel level, RaidConfig.Base base, TeamData team) {
+        if (BaseLayout.redesigned(base)) {
+            updateRedesignedBase(level, base);
+            return;
+        }
         if (team.baseSignsMigrated) return;
         var template = level.getStructureManager().get(base.structure()).orElseThrow();
         migrate(level, template.getBoundingBox(new StructurePlaceSettings(), base.origin()));
@@ -54,6 +61,23 @@ final class DecorativeSigns {
         }
         team.baseSignsMigrated = true;
         team.setDirty();
+    }
+
+    private static void updateRedesignedBase(ServerLevel level, RaidConfig.Base base) {
+        var template = level.getStructureManager().get(base.structure()).orElseThrow();
+        var ops = level.registryAccess().createSerializationContext(NbtOps.INSTANCE);
+        for (var entry : template.filterBlocks(base.origin(), new StructurePlaceSettings(), Blocks.OAK_WALL_SIGN)) {
+            var data = entry.nbt();
+            if (data == null || !data.contains(PREVIOUS_TITLE)
+                    || !(level.getBlockEntity(entry.pos()) instanceof SignBlockEntity sign)
+                    || !sign.isWaxed() || sign.getBlockState() != entry.state()) continue;
+            var front = sign.getFrontText();
+            var previous = new SignText().setMessage(1, Component.translatable(data.getString(PREVIOUS_TITLE)));
+            if (!Arrays.equals(front.getMessages(false), previous.getMessages(false))
+                    || !Arrays.equals(front.getMessages(true), previous.getMessages(true))) continue;
+            SignText.DIRECT_CODEC.parse(ops, data.getCompound(FRONT)).result().ifPresent(text ->
+                    sign.setText(text.setColor(front.getColor()).setHasGlowingText(front.hasGlowingText()), true));
+        }
     }
 
     private static void migrate(ServerLevel level, BoundingBox bounds) {

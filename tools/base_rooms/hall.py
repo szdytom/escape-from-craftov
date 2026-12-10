@@ -24,8 +24,10 @@ def build(piece):
         piece.box(x - 2, 2, 4, x + 2, 2, 4, "spruce_slab", type="bottom")
         properties = {"facing": "south", "has_book": "false", "powered": "false"} if station == "lectern" else {}
         piece.block(x, 2, 4, station, **properties)
-        label = "quest.craftov.board" if station == "lectern" else "deployment.craftov.title"
-        piece.sign(x, 1, 5, {"translate": label}, facing="south", preserve_text=True)
+        if station == "lectern":
+            piece.sign(x, 1, 5, "[x] ----", "[ ] ----", preserve_text=True, previous_title="quest.craftov.board")
+        else:
+            piece.sign(x, 1, 5, "+------+", "--->   |", preserve_text=True, previous_title="deployment.craftov.title")
 
     piece.box(7, 1, 8, 13, 1, 16, "brown_carpet")
     piece.box(8, 1, 9, 12, 1, 15, "red_carpet")

@@ -15,7 +15,8 @@ def build(piece):
     piece.block(2, 1, 2, "cartography_table")
     piece.block(2, 1, 3, "stripped_spruce_wood", axis="y")
     piece.block(2, 2, 1, "potted_azalea_bush")
-    piece.sign(1, 3, 2, {"translate": "shop.craftov.title"}, facing="east")
+    piece.sign(1, 3, 2, "mer ven", "rai tera", facing="east", font="minecraft:alt",
+               previous_title="shop.craftov.title")
     piece.box(1, 3, 3, 1, 3, 4, "spruce_slab", type="top", waterlogged="false")
     piece.block(1, 4, 4, "flower_pot")
 
