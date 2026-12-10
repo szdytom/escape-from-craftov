@@ -28,7 +28,11 @@ import earth.terrarium.heracles.common.handlers.syncing.QuestSyncer;
 import earth.terrarium.heracles.common.utils.ModUtils;
 import it.unimi.dsi.fastutil.Pair;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -311,9 +315,30 @@ final class RaidServer {
         server.getGameRules().getRule(GameRules.RULE_DO_PATROL_SPAWNING).set(false, server);
         server.getGameRules().getRule(GameRules.RULE_DOINSOMNIA).set(false, server);
         server.getGameRules().getRule(GameRules.RULE_LIMITED_CRAFTING).set(true, server);
+        // Minecraft uses the save icon for server status when there is no server-icon.png.
+        server.getWorldScreenshotFile().ifPresent(RaidServer::installWorldIcon);
         Craftov.LOG.info("Craftov ready. Loaded {} cargo yard templates, {} Cinder Reach templates and {} manufacturing recipes.",
                 config.yard().modules().values().stream().mapToInt(List::size).sum(),
                 config.cinder().modules().values().stream().mapToInt(List::size).sum(), manufacturing.recipes().size());
+    }
+
+    private static void installWorldIcon(Path iconFile) {
+        try (var source = RaidServer.class.getResourceAsStream("/assets/craftov/world_icon.png")) {
+            if (source == null) throw new IOException("Missing bundled Craftov world icon");
+            byte[] icon = source.readAllBytes();
+            if (Files.isRegularFile(iconFile) && Files.size(iconFile) == icon.length
+                    && Arrays.equals(Files.readAllBytes(iconFile), icon)) return;
+
+            Path temporary = Files.createTempFile(iconFile.getParent(), "craftov-icon-", ".png");
+            try {
+                Files.write(temporary, icon);
+                Files.move(temporary, iconFile, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } finally {
+                Files.deleteIfExists(temporary);
+            }
+        } catch (IOException failure) {
+            Craftov.LOG.warn("Could not install Craftov world icon at {}", iconFile, failure);
+        }
     }
 
     void stop(ServerStoppingEvent event) {
