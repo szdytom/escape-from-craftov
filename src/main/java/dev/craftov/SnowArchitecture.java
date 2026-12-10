@@ -27,7 +27,6 @@ import static dev.craftov.RaidLayout.Rect;
 import static dev.craftov.SnowLaboratory.*;
 
 final class SnowArchitecture {
-    private static final String[] CROP_WALL_DEVICES = {"crop_camera_rack", "crop_sample_analyzer", "crop_control_panel"};
     private static final List<String> BASEMENT_ROOMS = List.of("warehouse_iii", "conduit_laboratory",
             "sculk_laboratory", "beacon_laboratory", "shooting_training_room", "copper_oxidation_laboratory",
             "herobrine_laboratory", "rail_duplication_laboratory", "spawner_observation_room");
@@ -36,7 +35,8 @@ final class SnowArchitecture {
             "large_warehouse_i", "large_warehouse_ii", "nether_reactor_altar",
             "dripstone_ecology_chamber", "basalt_delta_ecology_chamber");
     private static final List<String> WINDOW_ROOMS = List.of("office_i", "bamboo_room", "wide_window_library",
-            "wheat_room", "carrot_room", "potato_room", "amethyst_optics_laboratory", "brewing_lab",
+            "wheat_room", "carrot_room", "potato_room", "pumpkin_room", "melon_room",
+            "amethyst_optics_laboratory", "brewing_lab",
             "railway_laboratory", "weapon_showroom", "conference_room_i", "ancient_plant_room",
             "lush_cave_ecology_chamber", "swamp_ecology_chamber", "observation_station", "office_iii",
             "ice_spikes_ecology_chamber", "mushroom_fields_ecology_chamber", "desert_ruin_ecology_chamber");
@@ -132,47 +132,6 @@ final class SnowArchitecture {
                 && room.door().equals(room.center().step(room.facing(), (depth + 1) / 2));
     }
 
-    private static RoomSlot windowCropRoom(ServerLevel level, SnowLayout layout) {
-        var candidates = new ArrayList<RoomSlot>();
-        for (var storey : layout.laboratory.storeys()) {
-            if (storey.floor() != 0 && storey.floor() != UPPER) continue;
-            for (var room : storey.rooms()) {
-                if (room.use() != Use.EMPTY || !fits(room, 19, 9)) continue;
-                var rear = room.facing().opposite();
-                var across = tangent(rear);
-                var center = room.center();
-                if (!storey.hasExteriorWall(room, rear)) continue;
-                if (!hasEquipmentWall(level, layout, storey.floor(), center, across, rear)
-                        || !hasEquipmentWall(level, layout, storey.floor(), center, across.opposite(), rear)) continue;
-                // The two beds sit five blocks to either side of the center aisle.
-                var sill = center.step(rear, 5);
-                if (hasWindow(level, layout, storey.floor(), sill.step(across, -5), across)
-                        || hasWindow(level, layout, storey.floor(), sill.step(across, 5), across)) {
-                    candidates.add(new RoomSlot(storey.floor(), room));
-                }
-            }
-        }
-        if (candidates.isEmpty()) return null;
-        var random = RandomSource.create(RandomSupport.mixStafford13(layout.seed ^ 0x51bdd2efL));
-        return candidates.get(random.nextInt(candidates.size()));
-    }
-
-    private static String cropTemplate(long seed) {
-        return (RandomSupport.mixStafford13(seed ^ 0x3762ea19L) & 1) == 0 ? "pumpkin_room" : "melon_room";
-    }
-
-    private static boolean hasEquipmentWall(ServerLevel level, SnowLayout layout, int floor, Point center,
-                                            Facing side, Facing rear) {
-        var wall = center.step(side, 10);
-        var inward = Direction.fromDelta(-side.dx, 0, -side.dz);
-        for (int offset = -1; offset <= 1; offset++) {
-            var at = wall.step(rear, offset);
-            var pos = layout.labBlock(at.x(), floor + 3, at.z());
-            if (!level.getBlockState(pos).isFaceSturdy(level, pos, inward)) return false;
-        }
-        return true;
-    }
-
     private static boolean hasWindow(ServerLevel level, SnowLayout layout, int floor, Point at, Facing across) {
         for (int offset = -1; offset <= 1; offset++) {
             var point = at.step(across, offset);
@@ -235,9 +194,6 @@ final class SnowArchitecture {
                         stairs(slot.floor(), room);
                     } else {
                         furnish(name, slot.floor(), room);
-                        if (name.equals("pumpkin_room") || name.equals("melon_room")) {
-                            furnishCropDevices(slot.floor(), room);
-                        }
                     }
                 }
                 illuminate(storey, furnished);
@@ -249,10 +205,8 @@ final class SnowArchitecture {
         private Map<RoomSlot, String> selectRooms(List<Storey> storeys) {
             var furnished = new LinkedHashMap<RoomSlot, String>();
             var window = windowLibrary(level, layout);
-            var crops = windowCropRoom(level, layout);
             var warehouse = warehouse(level, layout, window);
             if (window != null) furnished.put(window, "window_library");
-            if (crops != null) furnished.put(crops, cropTemplate(layout.seed));
             if (warehouse != null) furnished.put(warehouse, "warehouse_i");
             var corners = new ArrayList<RoomSlot>();
             for (var storey : storeys) {
@@ -368,19 +322,6 @@ final class SnowArchitecture {
         private void furnish(String name, int floor, Room room) {
             var origin = roomOrigin(room);
             paste("rooms/" + name, origin.x(), floor, origin.z(), room.facing());
-        }
-
-        private void furnishCropDevices(int floor, Room room) {
-            var rear = room.facing().opposite();
-            var across = tangent(room.facing());
-            var center = room.center();
-            var devices = RandomSource.create(RandomSupport.mixStafford13(layout.seed ^ 0x683534b3L));
-            int first = devices.nextInt(CROP_WALL_DEVICES.length);
-            int second = (first + 1 + devices.nextInt(CROP_WALL_DEVICES.length - 1)) % CROP_WALL_DEVICES.length;
-            var left = center.step(across, -9).step(rear, 1);
-            var right = center.step(across, 9).step(rear, -1);
-            paste(CROP_WALL_DEVICES[first], left.x(), floor + 3, left.z(), across.opposite());
-            paste(CROP_WALL_DEVICES[second], right.x(), floor + 3, right.z(), across);
         }
 
         private void partitions(Storey storey, Rect room) {
@@ -660,7 +601,7 @@ final class SnowArchitecture {
                     continue;
                 }
                 var name = furnished.get(new RoomSlot(floor, room));
-                if (name != null && !List.of("dining_hall", "pumpkin_room", "melon_room").contains(name)) continue;
+                if (name != null && !name.equals("dining_hall")) continue;
                 for (var pair : room.ceilingPairs()) ceilingPair(ceiling, pair);
             }
         }

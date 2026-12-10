@@ -1,7 +1,6 @@
 """Window-side melon room."""
 
-from ._gourd_room import SIZE, SENTRY_MOUNTS, build_gourd_room
+from ._gourd_room import SIZE, SENTRY_MOUNTS, gourd_room_builders
 
 
-def build(piece):
-    return build_gourd_room(piece, "melon", "lime_terracotta")
+build, *ALTERNATE_PALETTES = gourd_room_builders("melon", "lime_terracotta")

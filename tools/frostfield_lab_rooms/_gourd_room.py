@@ -1,13 +1,26 @@
 """Shared plan for the two window-side gourd rooms."""
 
+from functools import partial
+from itertools import permutations
+
 from frostfield_lab_materials import BASE, CEILING_Y, CLEAR, COPPER_LIGHT, GRAY, QUARTZ, WHITE_SLAB
-from frostfield_sentries import NORTH
+from frostfield_sentries import EAST, NORTH, WEST
 
 SIZE = (2 * CLEAR + 1, CEILING_Y + 1, CLEAR)
 SENTRY_MOUNTS = ((9, CEILING_Y - 1, 7, NORTH),)
+WALL_DEVICES = (
+    ("observer", "observer"),
+    ("tinted_glass", "lodestone"),
+    ("cyan_concrete", "target"),
+)
 
 
-def build_gourd_room(piece, fruit, stripe):
+def gourd_room_builders(fruit, stripe):
+    return tuple(partial(build_gourd_room, fruit=fruit, stripe=stripe, devices=devices)
+                 for devices in permutations(WALL_DEVICES, 2))
+
+
+def build_gourd_room(piece, fruit, stripe, devices):
     piece.box(0, 0, 0, 18, 0, 8, "light_gray_concrete")
     piece.box(8, 0, 0, 10, 0, 8, GRAY)
     piece.box(9, 0, 0, 9, 0, 8, stripe)
@@ -59,21 +72,13 @@ def build_gourd_room(piece, fruit, stripe):
     piece.block(17, 2, 0, "flower_pot")
     piece.block(18, 1, 0, "barrel", facing="south")
 
+    # The short-wall fixtures face the side aisles and share a footprint across palettes.
+    for (x, facing, ends), instruments in zip(((0, EAST, (5, 3)), (18, WEST, (3, 5))), devices, strict=True):
+        piece.box(x, 3, 3, x, 3, 5, WHITE_SLAB, type="top")
+        for z, instrument in zip(ends, instruments, strict=True):
+            properties = {"facing": facing} if instrument == "observer" else {}
+            piece.block(x, 4, z, instrument, **properties)
+        piece.block(x, 4, 4, BASE)
+        piece.block(x, 5, 4, COPPER_LIGHT, lit="true")
+
     return ((1, 1, 1), (17, 1, 1))
-
-
-def build_crop_wall_devices(world, structure):
-    # The short-wall modules face south. Their middle bulb lights the side aisle.
-    for name, instruments in (
-        ("crop_camera_rack", ("observer", "observer")),
-        ("crop_sample_analyzer", ("tinted_glass", "lodestone")),
-        ("crop_control_panel", ("cyan_concrete", "target")),
-    ):
-        piece = structure(3, 3, 1)
-        piece.box(0, 0, 0, 2, 0, 0, WHITE_SLAB, type="top")
-        for x, instrument in zip((0, 2), instruments):
-            properties = {"facing": "south"} if instrument == "observer" else {}
-            piece.block(x, 1, 0, instrument, **properties)
-        piece.block(1, 1, 0, BASE)
-        piece.block(1, 2, 0, COPPER_LIGHT, lit="true")
-        world[f"data/craftov/structure/snow/facility/lab/{name}.nbt"] = piece.encode()
