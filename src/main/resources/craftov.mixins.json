@@ -67,7 +67,7 @@
     "QuestTutorialMixin",
     "QuestDetailHeaderMixin",
     "QuestOverviewMixin",
-    "SideQuestTreeMixin"
+    "QuestTreeMixin"
   ],
   "injectors": {
     "defaultRequire": 1

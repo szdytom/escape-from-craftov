@@ -105,21 +105,21 @@ final class Operations {
         main(WEST, 96, 0, Items.REDSTONE, LINE_PLAN, 3000, field(RaidDestination.YARD, "bridge_repair", Items.REDSTONE));
         main("rail_survey", 144, 0, Items.RAIL, WEST, 0, field(RaidDestination.YARD, "rail_survey", Items.RAIL));
         main(BONDED, 192, 0, Items.IRON_CHESTPLATE, "rail_survey", 4500, field(RaidDestination.YARD, "inspection_record", Items.PAPER));
-        main("first_manifest", 96, 56, Items.ECHO_SHARD, BONDED, 4000,
+        main("first_manifest", 256, 64, Items.ECHO_SHARD, BONDED, 4000,
                 onMap(RaidDestination.YARD, cost("manifest", 1, Items.ECHO_SHARD)));
-        main(ARMORY, 96, 112, Items.IRON_SWORD, "first_manifest", 6000, field(RaidDestination.YARD, "armory_ledger", Items.BOOK));
-        main(GUNSMITH, 192, 56, Items.SMITHING_TABLE, BONDED, 0,
+        main(ARMORY, 368, 64, Items.IRON_SWORD, "first_manifest", 6000, field(RaidDestination.YARD, "armory_ledger", Items.BOOK));
+        main(GUNSMITH, 240, 0, Items.SMITHING_TABLE, BONDED, 0,
                 field(RaidDestination.YARD, GUNSMITH, Items.SMITHING_TABLE));
-        main(CINDER, 192, 112, Items.TRIPWIRE_HOOK, GUNSMITH, 0,
+        main(CINDER, 288, 0, Items.TRIPWIRE_HOOK, GUNSMITH, 0,
                 onMap(RaidDestination.YARD, cost("cinder_key", 1, Items.TRIPWIRE_HOOK, stack -> stack.is(Craftov.CINDER_KEY.get()))));
-        main("cinder_survey", 192, 168, Items.BASALT, CINDER, 3000, field(RaidDestination.CINDER, "survey_notes", Items.PAPER));
-        main(CINDER_DISPATCH, 192, 224, Items.WRITABLE_BOOK, "cinder_survey", 4500,
+        main("cinder_survey", 336, 0, Items.BASALT, CINDER, 3000, field(RaidDestination.CINDER, "survey_notes", Items.PAPER));
+        main(CINDER_DISPATCH, 384, 0, Items.WRITABLE_BOOK, "cinder_survey", 4500,
                 field(RaidDestination.CINDER, "cinder_dispatch_record", Items.COMPASS), field(RaidDestination.CINDER, CINDER_DISPATCH, Items.PAPER));
-        add(FINAL, MAIN, 144, 280, Items.OBSIDIAN, List.of(ARMORY, CINDER_DISPATCH), 8000, List.of(),
+        add(FINAL, MAIN, 432, 0, Items.OBSIDIAN, List.of(ARMORY, CINDER_DISPATCH), 8000, List.of(),
                 field(RaidDestination.CINDER, "cinder_freight", Items.OBSIDIAN));
-        main(METRO_REPAIR, 192, 336, Items.RAIL, FINAL, 0, field(RaidDestination.SNOW, METRO_REPAIR, Items.RAIL));
-        main(SNOW_SUPPLY, 192, 392, Items.PAPER, METRO_REPAIR, 0, field(RaidDestination.SNOW, SNOW_SUPPLY, Items.PAPER));
-        main(SNOW_SAMPLES, 192, 448, Items.ECHO_SHARD, SNOW_SUPPLY, 0, field(RaidDestination.SNOW, SNOW_SAMPLES, Items.ECHO_SHARD));
+        main(METRO_REPAIR, 480, 0, Items.RAIL, FINAL, 0, field(RaidDestination.SNOW, METRO_REPAIR, Items.RAIL));
+        main(SNOW_SUPPLY, 528, 0, Items.PAPER, METRO_REPAIR, 0, field(RaidDestination.SNOW, SNOW_SUPPLY, Items.PAPER));
+        main(SNOW_SAMPLES, 576, 0, Items.ECHO_SHARD, SNOW_SUPPLY, 0, field(RaidDestination.SNOW, SNOW_SAMPLES, Items.ECHO_SHARD));
 
         side(DRAW_ORNAMENT, -56, 40, Items.AMETHYST_SHARD, List.of(OPEN), 0, List.of(),
                 field(DRAW_ORNAMENT, Items.AMETHYST_SHARD));

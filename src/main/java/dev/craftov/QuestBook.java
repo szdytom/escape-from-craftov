@@ -205,6 +205,11 @@ public final class QuestBook {
         return Component.translatable("objective.craftov." + id);
     }
 
+    public static boolean isMainQuest(String questId) {
+        var order = Operations.byQuestId(questId);
+        return order != null && order.group().equals(Operations.MAIN);
+    }
+
     public static boolean isSideQuest(String questId) {
         var order = Operations.byQuestId(questId);
         return order != null && order.side();
