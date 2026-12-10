@@ -1544,6 +1544,7 @@ def build(destination, world_preset=None):
             "minecraft:gunpowder": 100, "minecraft:wheat": 300,
             "minecraft:potato": 80, "minecraft:beetroot": 90,
             "craftov:refined_alloy": 500, "craftov:heat_catalyst": 650,
+            "craftov:heat_load_plate": 1800,
             "minecraft:emerald": 4700, "minecraft:emerald_block": 42300,
             "minecraft:diamond": 8100, "minecraft:diamond_block": 72900, "minecraft:echo_shard": 1800,
             "minecraft:clock": 1800,
