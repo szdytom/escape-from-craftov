@@ -28,6 +28,7 @@ configurations.clientRuntimeOnly.extendsFrom(configurations.runtimeOnly)
 configurations.deploymentPreviewImplementation.extendsFrom(configurations.implementation, configurations.compileOnly)
 
 def previewServerDir = layout.buildDirectory.dir('deploymentPreview/server')
+def appleSkin = 'maven.modrinth:appleskin:uAKA6Laj'
 def healthBars = 'maven.modrinth:new-health-bars:yFF7PsN7'
 def lockedInSlots = 'maven.modrinth:locked-in-slots:o5Rv93ng'
 def pickUpNotifier = 'maven.modrinth:pick-up-notifier:5NZounJc'
@@ -128,6 +129,7 @@ dependencies {
     implementation project(':trade-ui')
     implementation project(':craftov-rarity-overrider')
     compileOnly project(':tacz-craftov-suppression')
+    compileOnly appleSkin
     compileOnly healthBars
     compileOnly lockedInSlots
     compileOnly puzzlesLib
@@ -143,7 +145,7 @@ dependencies {
     implementation 'maven.modrinth:odyssey-quests:DYaRmc9w'
     implementation 'maven.modrinth:resourceful-lib:x99nCLTm'
     implementation 'maven.modrinth:refined-storage:lHHiI26k'
-    runtimeOnly 'maven.modrinth:appleskin:uAKA6Laj'
+    runtimeOnly appleSkin
     testImplementation 'com.google.code.gson:gson:2.10.1'
     testRuntimeOnly 'maven.modrinth:smartbrainlib:O5EpeqI3'
     testRuntimeOnly 'maven.modrinth:geckolib:nxAPSFAR'

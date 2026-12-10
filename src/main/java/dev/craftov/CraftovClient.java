@@ -43,7 +43,9 @@ import net.minecraft.world.level.Level;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.LogicalSide;
+import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
@@ -64,6 +66,11 @@ final class CraftovClient {
     private static OrnamentGuns.Bonuses gunBonuses;
     private static boolean wornGun;
     private static long gunRepairNoticeAt;
+
+    @SubscribeEvent
+    public static void clientSetup(FMLClientSetupEvent event) {
+        if (ModList.get().isLoaded("appleskin")) AppleSkinClient.register();
+    }
 
     static void prices(TradePrices prices) {
         tradePrices = prices;
