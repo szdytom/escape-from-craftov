@@ -80,6 +80,7 @@ public final class CinderAttachmentCheck {
 
         var prices = rules.getAsJsonObject("attachment_sell");
         require(prices.get("tacz:scope_acog_ta31").getAsInt() == 2800, "TA31 resale price changed");
+        require(prices.get("tacz:ammo_mod_i").getAsInt() == 2400, "Incorrect incendiary magazine resale price");
         PRICES.forEach((id, price) -> require(prices.has(id) && prices.get(id).getAsInt() == price,
                 "Incorrect resale price for " + id));
         checkRarities();

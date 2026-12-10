@@ -1,17 +1,26 @@
 package dev.craftov;
 
+import com.google.gson.JsonParser;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import net.minecraft.core.NonNullList;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.data.registries.VanillaRegistries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.alchemy.PotionContents;
+import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.item.enchantment.Enchantments;
 
 final class CrossbowLoadoutCheck {
@@ -21,6 +30,7 @@ final class CrossbowLoadoutCheck {
         var tiers = List.of(CrossbowLoadout.YARD_FREIGHT, CrossbowLoadout.YARD_BONDED, CrossbowLoadout.CINDER_OUTER,
                 CrossbowLoadout.CINDER_MIDDLE, CrossbowLoadout.CINDER_DEEP);
         var registries = VanillaRegistries.createLookup();
+        var prices = checkResalePrices();
         var enchantments = registries.lookupOrThrow(Registries.ENCHANTMENT);
         int[] spawnX = {RaidLayout.FREIGHT_START, RaidLayout.BONDED_START, 0, RaidLayout.FREIGHT_START, RaidLayout.BONDED_START};
         int[] expectedLevitation = {1, 2, 4, 9, 17};
@@ -69,6 +79,7 @@ final class CrossbowLoadoutCheck {
                 var shot = carried.getFirst().copyWithCount(1);
                 require(carried.getFirst().getCount() == 7 && ItemStack.isSameItemSameComponents(shot, ammo),
                         "Shot and recovered ammo disagree after reload");
+                require(prices.salePrice(carried.getFirst()) == prices.salePrice(ammo), "Arrow price changed on reload");
                 boolean lifts = roll.arrow() == CrossbowLoadout.ArrowKind.LEVITATION;
                 require(CrossbowLoadout.canTargetWithArrow(shot, false), "Grounded or recovered target excluded");
                 require(CrossbowLoadout.canTargetWithArrow(shot, true) == !lifts, "Wrong target during levitation");
@@ -81,6 +92,34 @@ final class CrossbowLoadoutCheck {
                 require(shot.has(DataComponents.POTION_CONTENTS) == (roll.arrow() != CrossbowLoadout.ArrowKind.NORMAL), "Potion data");
             }
             System.out.println(tier + " Quick Charge III + Harming II: " + top + "/200000");
+        }
+    }
+
+    private static TradePrices checkResalePrices() {
+        var path = "/data/craftov/craftov/district_rules.json";
+        try (var stream = CrossbowLoadoutCheck.class.getResourceAsStream(path)) {
+            require(stream != null, "Missing test resource " + path);
+            var rules = JsonParser.parseReader(new InputStreamReader(stream, StandardCharsets.UTF_8)).getAsJsonObject();
+            var arrow = new RaidConfig.Stack(RaidConfig.Kind.ITEM, ResourceLocation.withDefaultNamespace("arrow"), 16);
+            var prices = new TradePrices(List.of(new RaidConfig.Trade(arrow, 950, 20, 0)), Map.of(), Map.of(),
+                    Map.of(), Map.of(), Map.of(), Map.of(ResourceLocation.withDefaultNamespace("poison"), 250),
+                    RaidConfig.loadArrowSell(rules), 0, new TradePrices.Availability(0, false, false, Set.of()));
+            var expected = Map.of(CrossbowLoadout.ArrowKind.NORMAL, 20, CrossbowLoadout.ArrowKind.POISON, 35,
+                    CrossbowLoadout.ArrowKind.HARMING, 45, CrossbowLoadout.ArrowKind.LONG_POISON, 55,
+                    CrossbowLoadout.ArrowKind.STRONG_POISON, 70, CrossbowLoadout.ArrowKind.STRONG_HARMING, 90,
+                    CrossbowLoadout.ArrowKind.LEVITATION, 110);
+            for (var kind : CrossbowLoadout.ArrowKind.values()) {
+                require(prices.salePrice(kind.stack().copyWithCount(8)) == expected.get(kind), "Wrong resale price for " + kind);
+            }
+            var levitation = CrossbowLoadout.ArrowKind.LEVITATION.stack();
+            levitation.remove(DataComponents.ITEM_NAME);
+            require(prices.salePrice(levitation) == 110, "Levitation arrow price must follow the potion contents");
+            require(prices.salePrice(new ItemStack(Items.TIPPED_ARROW)) == 1, "Empty tipped arrows must use fallback pricing");
+            require(prices.salePrice(PotionContents.createItemStack(Items.POTION, Potions.POISON)) == 250,
+                    "Poison arrows must not share potion prices");
+            return prices;
+        } catch (IOException e) {
+            throw new AssertionError("Cannot read " + path, e);
         }
     }
 

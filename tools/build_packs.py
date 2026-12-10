@@ -1543,6 +1543,8 @@ def build(destination, world_preset=None):
         "potion_sell": {"minecraft:healing": 250, "minecraft:long_fire_resistance": 600,
                         "minecraft:swiftness": 250, "minecraft:long_swiftness": 600, "minecraft:regeneration": 330,
                         "minecraft:long_regeneration": 450, "minecraft:strong_regeneration": 550},
+        "arrow_sell": {"minecraft:poison": 35, "minecraft:harming": 45, "minecraft:long_poison": 55,
+                       "minecraft:strong_poison": 70, "minecraft:strong_harming": 90, "craftov:levitation_arrow": 110},
         "attachment_sell": {
             "tacz:sight_t2": 950, "tacz:sight_552": 950, "tacz:sight_okp7": 800,
             "tacz:grip_magpul_afg_2": 850, "tacz:grip_vertical_ranger": 850, "tacz:stock_moe": 1100,
@@ -1552,6 +1554,7 @@ def build(destination, world_preset=None):
             "tacz:scope_hamr": 3000, "tacz:grip_cobra": 900, "tacz:laser_compact": 1100,
             "tacz:stock_heavy_ctr": 1700, "tacz:extended_mag_2": 3000, "tacz:light_extended_mag_2": 1600,
             "tacz:shotgun_extended_mag_1": 900, "tacz:muzzle_choke_sg": 1100,
+            "tacz:ammo_mod_i": 2400,
             "tacz:scope_lpvo_1_6": 3400, "tacz:muzzle_silencer_knight_qd": 3200,
             "tacz:muzzle_silencer_ptilopsis": 1600, "tacz:grip_rk0": 850, "tacz:muzzle_brake_mastiff_sg": 1100,
             "tacz:scope_mk4ert": 3500, "tacz:stock_psg": 2300, "tacz:muzzle_silencer_sg": 2400,

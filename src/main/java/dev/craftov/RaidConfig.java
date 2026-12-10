@@ -287,6 +287,7 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
                  Map<ResourceLocation, Integer> attachmentSell, Map<ResourceLocation, Integer> gunSell,
                  Map<ResourceLocation, Integer> gunDurability,
                  Map<ResourceLocation, Integer> ammoSell, Map<ResourceLocation, Integer> potionSell,
+                 Map<ResourceLocation, Integer> arrowSell,
                  Map<ResourceLocation, Integer> stackLimits, Map<Threat, Enemy> enemies, Map<Loadout, Enemy> loadouts,
                  NpcValueLoot npcValueLoot) {
         double bulletResistance(RaidDestination destination) {
@@ -654,7 +655,7 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
         return new Rules(starter, repeatStarter, cargo, funds, bulletResistance,
                 raidExhaustionPerMinute, vendors, sell, Map.copyOf(attachmentSell), Map.copyOf(gunSell),
                 loadGunDurability(json),
-                ammoSell, potionSell, stackLimits, Map.copyOf(enemies), Map.copyOf(loadouts), npcLoot);
+                ammoSell, potionSell, loadArrowSell(json), stackLimits, Map.copyOf(enemies), Map.copyOf(loadouts), npcLoot);
     }
 
     static Map<RaidDestination, Double> loadBulletResistance(JsonObject rules) {
@@ -695,6 +696,21 @@ record RaidConfig(Base base, District yard, District cinder, Rules rules, Map<Ci
             values.put(id, maximum);
         }
         return Map.copyOf(values);
+    }
+
+    static Map<ResourceLocation, Integer> loadArrowSell(JsonObject rules) {
+        if (!rules.has("arrow_sell")) return Map.of();
+        var prices = new LinkedHashMap<ResourceLocation, Integer>();
+        var entries = rules.getAsJsonObject("arrow_sell");
+        require(entries.size() <= BuiltInRegistries.POTION.size() + 1, "Too many prices in arrow_sell");
+        entries.entrySet().forEach(entry -> {
+            var id = ResourceLocation.parse(entry.getKey());
+            int price = entry.getValue().getAsInt();
+            require(price > 0 && (BuiltInRegistries.POTION.containsKey(id) || CrossbowLoadout.LEVITATION_ARROW_ID.equals(id)),
+                    "Invalid arrow resale price for " + id);
+            prices.put(id, price);
+        });
+        return Map.copyOf(prices);
     }
 
     private static Map<ResourceLocation, Integer> loadResalePrices(JsonObject rules, String key, Kind kind, int limit,

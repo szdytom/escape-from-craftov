@@ -7,6 +7,7 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.RandomSource;
 import net.minecraft.util.Unit;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -29,6 +30,10 @@ enum CrossbowLoadout {
     CINDER_MIDDLE(new int[]{40, 30, 20, 10}, new int[]{65, 12, 7, 7, 5, 4}, new int[]{23, 17, 16, 13, 13, 9, 9}),
     CINDER_DEEP(new int[]{25, 30, 25, 20}, new int[]{52, 16, 8, 9, 8, 7}, new int[]{1, 16, 16, 15, 18, 17, 17});
 
+    static final ResourceLocation LEVITATION_ARROW_ID = Craftov.id("levitation_arrow");
+    private static final int LEVITATION_DURATION = 160;
+    private static final int LEVITATION_AMPLIFIER = 1;
+
     enum ArrowKind {
         NORMAL(null), POISON(Potions.POISON), HARMING(Potions.HARMING), LONG_POISON(Potions.LONG_POISON),
         STRONG_POISON(Potions.STRONG_POISON), STRONG_HARMING(Potions.STRONG_HARMING), LEVITATION(null);
@@ -42,7 +47,8 @@ enum CrossbowLoadout {
         ItemStack stack() {
             if (this == LEVITATION) {
                 var arrow = new ItemStack(Items.TIPPED_ARROW);
-                var contents = PotionContents.EMPTY.withEffectAdded(new MobEffectInstance(MobEffects.LEVITATION, 160, 1));
+                var contents = PotionContents.EMPTY.withEffectAdded(
+                        new MobEffectInstance(MobEffects.LEVITATION, LEVITATION_DURATION, LEVITATION_AMPLIFIER));
                 arrow.set(DataComponents.POTION_CONTENTS, contents);
                 arrow.set(DataComponents.ITEM_NAME, Component.translatable("item.craftov.levitation_arrow"));
                 // Vanilla's item tooltip divides all durations by eight, but arrows apply custom effects in full.
@@ -56,6 +62,14 @@ enum CrossbowLoadout {
             }
             return potion == null ? new ItemStack(Items.ARROW) : PotionContents.createItemStack(Items.TIPPED_ARROW, potion);
         }
+    }
+
+    static boolean isLevitationArrowContents(PotionContents contents) {
+        var effects = contents.customEffects();
+        if (contents.potion().isPresent() || effects.size() != 1) return false;
+        var effect = effects.getFirst();
+        return effect.getEffect().is(MobEffects.LEVITATION) && effect.getDuration() == LEVITATION_DURATION
+                && effect.getAmplifier() == LEVITATION_AMPLIFIER;
     }
 
     static boolean canTargetWithArrow(ItemStack arrow, boolean targetLevitates) {

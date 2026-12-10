@@ -32,7 +32,7 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer> materials,
                    Map<ResourceLocation, Integer> attachmentPrices, Map<ResourceLocation, Integer> gunPrices,
                    Map<ResourceLocation, Integer> gunDurability, Map<ResourceLocation, Integer> ammoPrices,
-                   Map<ResourceLocation, Integer> potionPrices,
+                   Map<ResourceLocation, Integer> potionPrices, Map<ResourceLocation, Integer> arrowPrices,
                    int boughtStorageDisks, Availability availability)
         implements CustomPacketPayload {
     static final Type<TradePrices> TYPE = new Type<>(Craftov.id("trade_prices"));
@@ -69,12 +69,12 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
         var offers = RaidConfig.VENDOR_STATIONS.stream()
                 .flatMap(station -> rules.vendors().get(station).stream()).toList();
         return new TradePrices(offers, Map.copyOf(rules.sell()), rules.attachmentSell(), rules.gunSell(),
-                rules.gunDurability(), rules.ammoSell(), rules.potionSell(),
+                rules.gunDurability(), rules.ammoSell(), rules.potionSell(), rules.arrowSell(),
                 team.boughtStorageDisks, Availability.from(team));
     }
 
     static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar("11").optional().playToClient(TYPE, CODEC, (prices, context) -> CraftovClient.prices(prices));
+        event.registrar("12").optional().playToClient(TYPE, CODEC, (prices, context) -> CraftovClient.prices(prices));
     }
 
     @Override
@@ -160,10 +160,14 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
             Integer price = ammoPrices.get(ammo.getAmmoId(stack));
             if (price != null) return price;
         }
-        if (stack.is(Items.POTION)) {
-            var potion = stack.getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY).potion();
-            var price = potion.flatMap(holder -> holder.unwrapKey()).map(key -> potionPrices.get(key.location()));
-            if (price.isPresent()) return price.get();
+        boolean tippedArrow = stack.is(Items.TIPPED_ARROW);
+        if (tippedArrow || stack.is(Items.POTION)) {
+            var contents = stack.getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY);
+            var prices = tippedArrow ? arrowPrices : potionPrices;
+            Integer price = tippedArrow && CrossbowLoadout.isLevitationArrowContents(contents)
+                    ? prices.get(CrossbowLoadout.LEVITATION_ARROW_ID)
+                    : contents.potion().flatMap(holder -> holder.unwrapKey()).map(key -> prices.get(key.location())).orElse(null);
+            if (price != null) return price;
         }
         Integer price = materials.get(itemId);
         if (price != null) return price;
@@ -206,6 +210,7 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
         buffer.writeMap(gunDurability, FriendlyByteBuf::writeResourceLocation, FriendlyByteBuf::writeVarInt);
         buffer.writeMap(ammoPrices, FriendlyByteBuf::writeResourceLocation, FriendlyByteBuf::writeVarInt);
         buffer.writeMap(potionPrices, FriendlyByteBuf::writeResourceLocation, FriendlyByteBuf::writeVarInt);
+        buffer.writeMap(arrowPrices, FriendlyByteBuf::writeResourceLocation, FriendlyByteBuf::writeVarInt);
         buffer.writeVarInt(boughtStorageDisks);
         buffer.writeVarInt(availability.tier());
         buffer.writeBoolean(availability.cinderUnlocked());
@@ -238,6 +243,9 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
         Map<ResourceLocation, Integer> potionPrices = buffer.readMap(
                 FriendlyByteBuf.limitValue(HashMap::new, BuiltInRegistries.POTION.size()),
                 FriendlyByteBuf::readResourceLocation, FriendlyByteBuf::readVarInt);
+        Map<ResourceLocation, Integer> arrowPrices = buffer.readMap(
+                FriendlyByteBuf.limitValue(HashMap::new, BuiltInRegistries.POTION.size() + 1),
+                FriendlyByteBuf::readResourceLocation, FriendlyByteBuf::readVarInt);
         int boughtStorageDisks = buffer.readVarInt();
         int tier = buffer.readVarInt();
         boolean cinderUnlocked = buffer.readBoolean();
@@ -245,7 +253,7 @@ record TradePrices(List<RaidConfig.Trade> offers, Map<ResourceLocation, Integer>
         List<RaidConfig.TradeGate> questOffers = buffer.readCollection(FriendlyByteBuf.limitValue(ArrayList::new,
                 RaidConfig.TradeGate.values().length), buf -> buf.readEnum(RaidConfig.TradeGate.class));
         return new TradePrices(List.copyOf(offers), Map.copyOf(materials), Map.copyOf(attachmentPrices), Map.copyOf(gunPrices),
-                Map.copyOf(gunDurability), Map.copyOf(ammoPrices), Map.copyOf(potionPrices),
+                Map.copyOf(gunDurability), Map.copyOf(ammoPrices), Map.copyOf(potionPrices), Map.copyOf(arrowPrices),
                 boughtStorageDisks, new Availability(tier, cinderUnlocked, snowExtracted, Set.copyOf(questOffers)));
     }
 }

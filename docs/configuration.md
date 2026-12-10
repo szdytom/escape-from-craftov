@@ -26,6 +26,7 @@
 - `loot`：每个地区的默认掉落；`variants` 可按箱子方块 ID 覆盖。
 - `vendors` 配置基地商店货品。Trade UI 的 256 项总容量包含军械商、军需商、可购买配方、铁料兑换、鱼竿和饰品抽取。
 - `sell`、`attachment_sell`、`gun_sell`、`ammo_sell`、`potion_sell`：按 ID 设置回收价。
+- `arrow_sell`：按药水 ID 设置药箭的单支回收价，飘浮之箭使用 `craftov:levitation_arrow`。
 - 铁粒、铁锭和铁块的基地兑换单价固定为 100、900 和 8,100，优先于数据包中的商店和回收报价。
 - 可选的 `gun_max_durability` 按完整 TaCZ 枪械 ID 覆盖满耐久，取值为 2 至 1,000,000 的整数。例如 `"gun_max_durability": {"tacz:glock_17": 800}` 将未记录耐久的 Glock 17 的上限设为 800 点。重启后，已记录耐久的枪沿用各自上限，其他枪按配置或枪种默认值计算。
 

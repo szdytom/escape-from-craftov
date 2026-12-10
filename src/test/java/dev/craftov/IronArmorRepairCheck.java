@@ -73,7 +73,7 @@ final class IronArmorRepairCheck {
         var materials = Map.of(ResourceLocation.withDefaultNamespace("iron_helmet"), 3_100,
                 ResourceLocation.withDefaultNamespace("iron_leggings"), 4_600,
                 ResourceLocation.withDefaultNamespace("iron_boots"), 2_900);
-        return new TradePrices(List.of(offer), materials, Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), 0,
+        return new TradePrices(List.of(offer), materials, Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), 0,
                 new TradePrices.Availability(0, false, false, Set.of()));
     }
 

@@ -432,7 +432,7 @@ public final class QuestProgressionCheck {
         var availability = TradePrices.Availability.from(reloaded);
         for (int resale : List.of(100, 175, Integer.MAX_VALUE)) {
             var prices = new TradePrices(List.of(sandOffer), Map.of(sandOffer.stack().id(), resale),
-                    Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), 0, availability);
+                    Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), 0, availability);
             require(sandOffer.stack().count() == 1 && prices.offerFor(sand) == sandOffer
                             && prices.salePrice(sand) == resale && prices.buyPrice(sandOffer) == 2L * resale,
                     "Completed legacy saves must offer single sand items at twice their configured resale value");
