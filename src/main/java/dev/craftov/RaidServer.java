@@ -70,6 +70,7 @@ import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.PolarBear;
@@ -349,7 +350,7 @@ final class RaidServer {
             for (ServerPlayer player : server.getPlayerList().getPlayers()) {
                 if (raid.members.containsKey(player.getUUID())) {
                     if (isDowned(player)) clearDownedPose(player);
-                    training(player, false);
+                    clearTrainingAttributes(player);
                     takeInventory(player);
                 }
             }
@@ -409,12 +410,15 @@ final class RaidServer {
     }
 
     void respawn(PlayerEvent.PlayerRespawnEvent event) {
-        if (team != null && event.getEntity() instanceof ServerPlayer player) updateTrainingCapacities(player);
+        if (team == null || !(event.getEntity() instanceof ServerPlayer player)) return;
+        updateTrainingCapacities(player);
+        if (atBase(player) && !player.isSpectator()) applyTrainingAttributes(player, 0);
+        else if (isActive(player)) applyTrainingAttributes(player, rules().bulletResistance(raid.destination));
     }
 
     void logout(PlayerEvent.PlayerLoggedOutEvent event) {
         if (config == null || !(event.getEntity() instanceof ServerPlayer player)) return;
-        training(player, false);
+        if (player.serverLevel() == arena) clearTrainingAttributes(player);
         UUID id = player.getUUID();
         ready.remove(id);
         if (raid == null) return;
@@ -973,6 +977,12 @@ final class RaidServer {
     boolean isPracticing(ServerPlayer player) {
         return config != null && player.serverLevel() == base && BaseLayout.redesigned(config.base())
                 && !isDowned(player) && BaseRange.eligible(player, config.base().origin());
+    }
+
+    float practiceTargetDamage(ServerPlayer shooter, float damage) {
+        if (team == null || shooter.serverLevel() != base) return damage;
+        int bonus = Operations.shootingTrainingBonusPercent(team, shooter.getUUID());
+        return damage * (1 + bonus / 100F);
     }
 
     boolean canStartGunShot(ServerPlayer player, ItemStack gun) {
@@ -1961,7 +1971,7 @@ final class RaidServer {
 
     private void spectate(ServerPlayer player) {
         raid.spectators.add(player.getUUID());
-        training(player, false);
+        clearTrainingAttributes(player);
         if (player.serverLevel() == arena && ArenaWorld.inside(raid.destination, player.position())) {
             player.setGameMode(GameType.SPECTATOR);
             raid.map.sendTo(player);
@@ -2802,7 +2812,10 @@ final class RaidServer {
         if (previous >= objective.target()) return false;
         team.objective(order.personal() ? uuid : null, id, Math.min(objective.target(), previous + amount));
         if (Operations.complete(team, order, uuid)) {
-            if (order.personal()) updateTrainingCapacities(player);
+            if (order.personal()) {
+                updateTrainingCapacities(player);
+                if (atBase(player) && !player.isSpectator()) applyTrainingAttributes(player, 0);
+            }
             if (order.funds() > 0) team.credit(order.funds());
             if (order.id().equals(Operations.OPEN)) {
                 registerRecipe(manufacturing.recipe(Manufacturing.STARTER));
@@ -2894,7 +2907,7 @@ final class RaidServer {
     }
 
     private void returnToBase(ServerPlayer player) {
-        training(player, false);
+        applyTrainingAttributes(player, 0);
         clearRaidEffects(player);
         player.getFoodData().setExhaustion(0);
         move(player, base, Vec3.atBottomCenterOf(config.base().spawn()), GameType.SURVIVAL);
@@ -2905,58 +2918,53 @@ final class RaidServer {
         move(player, arena, position, GameType.ADVENTURE);
         if (isActive(player)) {
             noteCombat(player);
-            training(player, true);
+            applyTrainingAttributes(player, rules().bulletResistance(raid.destination));
         }
     }
 
-    private void training(ServerPlayer player, boolean inRaid) {
-        var speed = player.getAttribute(Attributes.MOVEMENT_SPEED);
-        var health = player.getAttribute(Attributes.MAX_HEALTH);
-        speed.removeModifier(TRAINING_MOBILITY);
-        health.removeModifier(TRAINING_FITNESS);
-        int spreadLevel = 0;
-        double bulletResistance = 0;
-        if (inRaid) {
-            UUID id = player.getUUID();
-            int mobility = Operations.trainingLevel(team, id, "mobility");
-            int fitnessHealthBonus = switch (Operations.trainingLevel(team, id, "fitness")) {
-                case 1 -> 4;
-                case 2 -> 10;
-                default -> 0;
-            };
-            if (mobility > 0) speed.addTransientModifier(new AttributeModifier(
-                    TRAINING_MOBILITY, 0.05 * mobility, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
-            if (fitnessHealthBonus > 0) health.addTransientModifier(new AttributeModifier(
-                    TRAINING_FITNESS, fitnessHealthBonus, AttributeModifier.Operation.ADD_VALUE));
-            spreadLevel = Operations.trainingLevel(team, id, "spread");
-            int defenseLevel = Operations.trainingLevel(team, id, "defense");
-            bulletResistance = Operations.bulletResistanceAfterTraining(
-                    rules().bulletResistance(raid.destination), defenseLevel);
-        }
-        setRaidBulletResistance(player, bulletResistance);
+    private void applyTrainingAttributes(ServerPlayer player, double baseBulletResistance) {
+        UUID id = player.getUUID();
+        double speedBonus = 0.05 * Operations.trainingLevel(team, id, "mobility");
+        int healthBonus = switch (Operations.trainingLevel(team, id, "fitness")) {
+            case 1 -> 4;
+            case 2 -> 10;
+            default -> 0;
+        };
+        int spreadLevel = Operations.trainingLevel(team, id, "spread");
+        int defenseLevel = Operations.trainingLevel(team, id, "defense");
+        double bulletResistance = Operations.bulletResistanceAfterTraining(baseBulletResistance, defenseLevel);
+        setTrainingAttributes(player, speedBonus, healthBonus, spreadLevel, bulletResistance);
+    }
+
+    private void clearTrainingAttributes(ServerPlayer player) {
+        setTrainingAttributes(player, 0, 0, 0, 0);
+    }
+
+    private void setTrainingAttributes(ServerPlayer player, double speedBonus, int healthBonus, int spreadLevel,
+                                       double bulletResistance) {
+        setTrainingModifier(player.getAttribute(Attributes.MOVEMENT_SPEED), TRAINING_MOBILITY,
+                speedBonus, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
+        setTrainingModifier(player.getAttribute(Attributes.MAX_HEALTH), TRAINING_FITNESS,
+                healthBonus, AttributeModifier.Operation.ADD_VALUE);
+        setTrainingModifier(player.getAttribute(ModAttributes.BULLET_RESISTANCE), RAID_BULLET_RESISTANCE,
+                bulletResistance, AttributeModifier.Operation.ADD_VALUE);
         OrnamentGuns.setSpreadTraining(player, spreadLevel);
         if (player.getHealth() > player.getMaxHealth()) player.setHealth(player.getMaxHealth());
     }
 
     private void updateTrainingCapacities(ServerPlayer player) {
         SafeInventory.updateTraining(player, Operations.trainingLevel(team, player.getUUID(), Operations.SAFE_TRAINING));
-        var capacityBonus = player.getAttribute(WeightContent.CARRY_CAPACITY_BONUS);
         int bonusGrams = Operations.carryTrainingBonusGrams(team, player.getUUID());
-        if (bonusGrams == 0) {
-            capacityBonus.removeModifier(TRAINING_CARRY);
-        } else {
-            capacityBonus.addOrUpdateTransientModifier(new AttributeModifier(
-                    TRAINING_CARRY, bonusGrams, AttributeModifier.Operation.ADD_VALUE));
-        }
+        setTrainingModifier(player.getAttribute(WeightContent.CARRY_CAPACITY_BONUS), TRAINING_CARRY,
+                bonusGrams, AttributeModifier.Operation.ADD_VALUE);
     }
 
-    private static void setRaidBulletResistance(ServerPlayer player, double amount) {
-        var resistance = player.getAttribute(ModAttributes.BULLET_RESISTANCE);
+    private static void setTrainingModifier(AttributeInstance attribute, ResourceLocation id, double amount,
+                                            AttributeModifier.Operation operation) {
         if (amount > 0) {
-            resistance.addOrUpdateTransientModifier(new AttributeModifier(
-                    RAID_BULLET_RESISTANCE, amount, AttributeModifier.Operation.ADD_VALUE));
+            attribute.addOrUpdateTransientModifier(new AttributeModifier(id, amount, operation));
         } else {
-            resistance.removeModifier(RAID_BULLET_RESISTANCE);
+            attribute.removeModifier(id);
         }
     }
 

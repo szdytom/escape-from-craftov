@@ -292,6 +292,10 @@ public final class Craftov {
         return GAME.isPracticing(player);
     }
 
+    public static float practiceTargetDamage(ServerPlayer shooter, float damage) {
+        return GAME.practiceTargetDamage(shooter, damage);
+    }
+
     public static boolean canStartGunShot(ServerPlayer player, ItemStack gun) {
         return GAME.canStartGunShot(player, gun);
     }
