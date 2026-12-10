@@ -6,6 +6,14 @@ Minecraft Java 1.21.1 的 NeoForge PvE 搜打撤整合项目。单人或与朋�
 - **合作行动**：支持单人、局域网和专用服务器；队友倒地后可以救援，共享任务与基地成长。
 - **长期成长**：带回物资换取资金，登记制造配方、完成个人训练并解锁新的装备与地区。
 
+## 实机截图
+
+![玩家在寒原实验区的雪地中遭到攻击](https://cdn.modrinth.com/data/FyKi1nTk/images/6e07f0ec77d565df2fbe929f823e86be5e3f078e.png)
+
+![寒原实验区的雪地与实验楼外观](https://cdn.modrinth.com/data/FyKi1nTk/images/cbeea8748d2b07d09e3a7641e4d668d70a8b6371.png)
+
+![玩家在寒原实验区用瞄准镜观察雪地中的目标](https://cdn.modrinth.com/data/FyKi1nTk/images/5b2f5537eb6358ea81f75ded2ee93a4f61c4df8f.png)
+
 ## 快速开始
 
 1. 准备 **Minecraft Java 1.21.1、NeoForge 21.1.268 和 Java 21**，按[安装与联机指南](docs/installation.md)安装全部模组。
