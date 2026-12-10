@@ -282,6 +282,8 @@ def tank(s, x, z, radius, height):
                 if dx == 0 or dz == 0 or abs(dx) == abs(dz):
                     for y in range(2, height):
                         s.block(x + dx, y, z + dz, "smooth_stone")
+            else:
+                s.box(x + dx, 1, z + dz, x + dx, height - 1, z + dz, STONE)
     for dx, dz in rim:
         links = {
             direction: "true"
