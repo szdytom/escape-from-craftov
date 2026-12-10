@@ -20,6 +20,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
@@ -109,6 +110,10 @@ public final class Craftov {
 
     public static boolean isWarehouseTerminal(Level level, BlockPos pos) {
         return GAME.isWarehouseTerminal(level, pos);
+    }
+
+    static boolean addArenaPlacement(ServerLevel level, Entity entity) {
+        return GAME.addArenaPlacement(level, entity);
     }
 
     public Craftov(IEventBus modBus, ModContainer container) {

@@ -76,7 +76,10 @@ final class RaidSentries {
         turret.setInfiniteAmmo(true);
         turret.setPersistenceRequired();
         configure.accept(turret);
-        if (turret.getGunStack().isEmpty() || !level.addFreshEntity(turret)) {
+        if (turret.getGunStack().isEmpty()) {
+            throw new IllegalStateException("Sentry loadout " + loadout + " has no gun at " + pos);
+        }
+        if (!Craftov.addArenaPlacement(level, turret)) {
             throw new IllegalStateException("Could not deploy sentry with " + loadout + " at " + pos);
         }
     }

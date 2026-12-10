@@ -233,6 +233,7 @@ final class RaidServer {
     private TradePrices prices;
     private BaseShop shop;
     private Raid raid;
+    private Entity arenaPlacement;
     private final Map<BlockPos, CraftQueue> fieldCrafts = new LinkedHashMap<>();
     private final Set<UUID> ready = new HashSet<>();
 
@@ -1838,6 +1839,16 @@ final class RaidServer {
         return !ArenaWorld.inside(raid.destination, point) || ArenaWorld.protectedByExit(BlockPos.containing(point), raid.site.exits());
     }
 
+    boolean addArenaPlacement(ServerLevel level, Entity entity) {
+        var previous = arenaPlacement;
+        arenaPlacement = entity;
+        try {
+            return level.addFreshEntity(entity);
+        } finally {
+            arenaPlacement = previous;
+        }
+    }
+
     void entityJoin(EntityJoinLevelEvent event) {
         if (config != null && event.getLevel() == base && event.getEntity() instanceof EntityKineticBullet projectile) {
             if (!event.loadedFromDisk() && projectile.getOwner() instanceof ServerPlayer shooter
@@ -1848,13 +1859,15 @@ final class RaidServer {
             }
             return;
         }
-        if (event.getEntity() instanceof Player || event.getLevel().isClientSide()
+        var entity = event.getEntity();
+        if (entity instanceof Player || event.getLevel().isClientSide()
                 || !RaidDestination.isArena(event.getLevel().dimension())) return;
-        if (raid == null || raid.site == null || event.getLevel() != arena) {
+        // Before the site is ready, admit only entities explicitly placed by the arena builder.
+        if (raid == null || event.getLevel() != arena
+                || (raid.site == null && (event.loadedFromDisk() || entity != arenaPlacement))) {
             event.setCanceled(true);
             return;
         }
-        Entity entity = event.getEntity();
         var data = entity.getPersistentData();
         if (event.loadedFromDisk()) {
             if (!data.contains(RAID_SEED) || data.getLong(RAID_SEED) != raid.seed) {

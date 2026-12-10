@@ -462,8 +462,6 @@ final class SnowArena {
     }
 
     void furnishDisplays(ServerLevel level) {
-        // Decorations enter the same active raid as other persistent entities.
-        // Before RaidServer assigns its site, the arena rejects new entities.
         for (var module : layout.outposts) {
             switch (module.model()) {
                 case FISHING_SHED -> {
@@ -490,7 +488,7 @@ final class SnowArena {
         }
         for (var painting : laboratoryPaintings(level, layout, laboratoryRooms)) {
             if (level.getEntitiesOfClass(Painting.class, painting.getBoundingBox()).isEmpty()
-                    && !level.addFreshEntity(painting)) {
+                    && !Craftov.addArenaPlacement(level, painting)) {
                 throw new IllegalStateException("Could not place laboratory painting at " + painting.blockPosition());
             }
         }
@@ -538,7 +536,9 @@ final class SnowArena {
         frame.addAdditionalSaveData(data);
         data.putBoolean("Fixed", true);
         frame.readAdditionalSaveData(data);
-        if (!level.addFreshEntity(frame)) throw new IllegalStateException("Could not place wall display at " + pos);
+        if (!Craftov.addArenaPlacement(level, frame)) {
+            throw new IllegalStateException("Could not place wall display at " + pos);
+        }
     }
 
     private static String id(Model model) { return model.name().toLowerCase(Locale.ROOT); }
