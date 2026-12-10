@@ -98,6 +98,9 @@ final class BaseLayout {
         int slots = disks.isEmpty() ? 0 : disks.getLast().slot() + 1;
         int columns = BaseStorage.galleryColumns(base, slots);
         var rack = BaseStorage.rack(base, columns);
+        // Replace the old gallery and base without dropping fixtures as their supports disappear.
+        // The structure template reconciles block shapes after writing the new base.
+        int replacementFlags = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
         if (Files.exists(journal)) {
             var mounted = new LinkedHashSet<>(previous.drives());
             mounted.addAll(rack.drives());
@@ -109,14 +112,14 @@ final class BaseLayout {
             for (var pos : previous.blocks().keySet()) {
                 if (pos.getY() >= origin.getY()) continue;
                 level.removeBlockEntity(pos);
-                level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+                level.setBlock(pos, Blocks.AIR.defaultBlockState(), replacementFlags);
             }
         }
         var footprint = AABB.encapsulatingFullBlocks(origin, origin.offset(width(base) - 1, HEIGHT - 1, DEPTH - 1));
         level.getEntities((Entity) null, footprint, entity -> entity.getTags().contains(FURNITURE)).forEach(Entity::discard);
         var random = RandomSource.create(1L);
         var placement = new StructurePlaceSettings().setRandom(random).addProcessor(PAINTING_ANCHORS);
-        ArenaWorld.place(level, base.structure(), origin, placement, random);
+        ArenaWorld.place(level, base.structure(), origin, placement, random, replacementFlags);
         // Keep occupied slots in order. Four upstairs drives can absorb up to two old overflow drives.
         rack.install(level);
         for (var disk : disks) {
