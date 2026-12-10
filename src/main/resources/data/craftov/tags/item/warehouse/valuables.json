@@ -1,0 +1,8 @@
+{
+  "values": [
+    "minecraft:gold_ingot", "minecraft:gold_block", "minecraft:amethyst_shard", "minecraft:emerald",
+    "minecraft:emerald_block", "minecraft:diamond", "minecraft:diamond_block", "minecraft:netherite_scrap",
+    "minecraft:netherite_ingot", "minecraft:echo_shard", "minecraft:heart_of_the_sea", "minecraft:clock",
+    "minecraft:jukebox", "craftov:heat_load_plate", "craftov:cold_load_core"
+  ]
+}

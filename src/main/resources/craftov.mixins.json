@@ -30,6 +30,7 @@
     "SentryFireMixin",
     "SentryRocketAccessor",
     "GunSmithTableMixin",
+    "WarehouseGridNameMixin",
     "QuestStatusesMixin",
     "ExperienceOrbMixin",
     "ThrownExperienceBottleMixin",
@@ -38,6 +39,7 @@
   "client": [
     "DiskDriveContainerMenuMixin",
     "DiskDriveScreenMixin",
+    "WarehouseGridFilterMixin",
     "ImageButtonAccessor",
     "RecipeBookComponentMixin",
     "CuriosKeyMappingMixin",

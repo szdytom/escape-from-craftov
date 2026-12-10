@@ -669,6 +669,10 @@ final class RaidServer {
         return BaseStorage.itemStorage(base, config.base());
     }
 
+    boolean isWarehouseTerminal(Level level, BlockPos pos) {
+        return config != null && level == base && pos.equals(BaseStorage.terminal(config.base()));
+    }
+
     boolean managesManufacturing(MinecraftServer instance) {
         return instance != null && instance == server && manufacturing != null;
     }

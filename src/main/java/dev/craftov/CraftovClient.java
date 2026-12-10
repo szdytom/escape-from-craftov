@@ -80,6 +80,10 @@ final class CraftovClient {
         return tradePrices != null;
     }
 
+    static TradePrices tradePrices() {
+        return tradePrices;
+    }
+
     @SubscribeEvent
     public static void registerGunDurabilityBars(RegisterItemDecorationsEvent event) {
         for (var item : BuiltInRegistries.ITEM) {
@@ -153,6 +157,12 @@ final class CraftovClient {
         if (equipment == null || equipment.getSlots() == 0) return;
         event.setCanceled(true);
         PacketDistributor.sendToServer(new CPacketOpenCurios(ItemStack.EMPTY));
+    }
+
+    @SubscribeEvent
+    public static void openWarehouse(ScreenEvent.Opening event) {
+        var screen = WarehouseScreen.forBaseTerminal(event.getNewScreen());
+        if (screen != null) event.setNewScreen(screen);
     }
 
     @SubscribeEvent

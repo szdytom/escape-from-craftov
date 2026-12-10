@@ -134,7 +134,11 @@ public final class Ornaments {
         };
     }
 
-    private static int tier(ItemStack stack) {
+    static boolean isOrnament(ItemStack stack) {
+        return stack.getItem() instanceof OrnamentItem;
+    }
+
+    static int tier(ItemStack stack) {
         return Math.clamp(stack.getOrDefault(TierComponent.TYPE.get(), 1), 1, 3);
     }
 

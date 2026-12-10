@@ -58,6 +58,7 @@ import org.slf4j.Logger;
 @Mod(Craftov.ID)
 public final class Craftov {
     public static final String ID = "craftov";
+    public static final String WAREHOUSE_TITLE = "screen.craftov.warehouse";
     static final Logger LOG = LogUtils.getLogger();
     private static final RaidServer GAME = new RaidServer();
     private static final TagKey<Block> ALLOTMENT_CROPS = TagKey.create(Registries.BLOCK, id("allotment_crops"));
@@ -103,6 +104,10 @@ public final class Craftov {
             () -> new StorageDisk(StorageDisk.SMALL_SLOTS, Rarity.UNCOMMON));
     static final DeferredHolder<Item, StorageDisk> LARGE_STORAGE_DISK = ITEMS.register("54_slot_storage_disk",
             () -> new StorageDisk(StorageDisk.LARGE_SLOTS, Rarity.RARE));
+
+    public static boolean isWarehouseTerminal(Level level, BlockPos pos) {
+        return GAME.isWarehouseTerminal(level, pos);
+    }
 
     public Craftov(IEventBus modBus, ModContainer container) {
         container.registerConfig(ModConfig.Type.SERVER, SafeInventory.SPEC);

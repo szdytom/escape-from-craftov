@@ -2,6 +2,7 @@ package dev.craftov;
 
 import com.refinedmods.refinedstorage.api.core.Action;
 import com.refinedmods.refinedstorage.api.storage.Actor;
+import com.refinedmods.refinedstorage.common.grid.view.ItemGridResource;
 import com.refinedmods.refinedstorage.common.support.resource.ItemResource;
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -10,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.RegistryAccess;
@@ -31,6 +33,7 @@ public final class WarehouseCheck {
         LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
         Bootstrap.bootStrap();
         diskCapacity();
+        catalog();
         migrationPacking();
         archiveBalance();
         cinderArchiveBalance();
@@ -38,7 +41,40 @@ public final class WarehouseCheck {
         snowArchiveBalance();
         archiveRecipeRolls();
         attachmentArchiveRecipes();
-        System.out.println("Validated slot accounting, migration capacity, archive layouts and recipe rolls.");
+        System.out.println("Validated the warehouse catalog, slot accounting, migration capacity, archive layouts and recipe rolls.");
+    }
+
+    private static void catalog() {
+        var bread = new ItemStack(Items.BREAD);
+        var iron = new ItemStack(Items.IRON_HELMET);
+        var leather = new ItemStack(Items.LEATHER_HELMET);
+        check(WarehouseCatalog.category(bread) == WarehouseCatalog.Category.FOOD, "Food tab");
+        check(WarehouseCatalog.category(new ItemStack(Items.POTION)) == WarehouseCatalog.Category.MEDICINE, "Medicine tab");
+        check(WarehouseCatalog.category(new ItemStack(Items.SPLASH_POTION)) == WarehouseCatalog.Category.MEDICINE,
+                "Splash potions are medicine");
+        check(WarehouseCatalog.category(new ItemStack(Items.TIPPED_ARROW)) == WarehouseCatalog.Category.AMMO,
+                "A tipped arrow is ammunition");
+        check(WarehouseCatalog.category(iron) == WarehouseCatalog.Category.ARMOR, "Armor tab");
+        check(WarehouseCatalog.Category.AMMO.orders().getFirst() == WarehouseCatalog.Order.USABLE,
+                "Ammo defaults to usable sorting");
+        check(WarehouseCatalog.Category.ORNAMENTS.orders().equals(List.of(WarehouseCatalog.Order.KIND,
+                WarehouseCatalog.Order.TIER, WarehouseCatalog.Order.QUANTITY)), "Ornaments use their own sort modes");
+
+        iron.setDamageValue(iron.getMaxDamage() / 2);
+        leather.setDamageValue(leather.getMaxDamage() / 4);
+        var ironEntry = gridEntry(iron, "Iron Helmet");
+        var leatherEntry = gridEntry(leather, "Leather Cap");
+        var breadEntry = gridEntry(bread, "Bread");
+        for (boolean descending : List.of(false, true)) {
+            var comparator = WarehouseCatalog.comparator(WarehouseCatalog.Order.DURABILITY, descending, null, null,
+                    new WarehouseCatalog.UsableAmmo(Set.of(), Set.of()));
+            check((comparator.compare(leatherEntry, ironEntry) < 0) == descending, "Sort by remaining durability fraction");
+            check(comparator.compare(ironEntry, breadEntry) < 0, "Missing durability sorts last in both directions");
+        }
+    }
+
+    private static ItemGridResource gridEntry(ItemStack stack, String name) {
+        return new ItemGridResource(ItemResource.ofItemStack(stack), stack, name, name, attribute -> Set.of());
     }
 
     private static void diskCapacity() {

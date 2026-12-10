@@ -1,0 +1,15 @@
+{
+  "values": [
+    "minecraft:iron_nugget", "minecraft:iron_ingot", "minecraft:iron_block",
+    "minecraft:copper_ingot", "minecraft:copper_block", "minecraft:gold_nugget",
+    "minecraft:redstone", "minecraft:quartz", "minecraft:glowstone_dust", "minecraft:gunpowder",
+    "minecraft:blaze_powder", "minecraft:blaze_rod", "minecraft:magma_cream", "minecraft:sugar",
+    "minecraft:glistering_melon_slice", "minecraft:leather", "minecraft:rabbit_hide", "minecraft:rabbit_foot",
+    "minecraft:paper", "minecraft:glass_bottle", "minecraft:glass", "minecraft:sand", "minecraft:string",
+    "minecraft:stick", "minecraft:feather", "minecraft:flint", "minecraft:coal", "minecraft:charcoal",
+    "minecraft:wheat", "minecraft:white_wool", "minecraft:ink_sac", "minecraft:glow_ink_sac",
+    "minecraft:egg", "minecraft:book", "minecraft:writable_book", "minecraft:nether_wart",
+    "minecraft:fermented_spider_eye", "minecraft:phantom_membrane",
+    "craftov:refined_alloy", "craftov:heat_catalyst"
+  ]
+}
