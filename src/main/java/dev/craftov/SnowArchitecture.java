@@ -1,5 +1,6 @@
 package dev.craftov;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -49,10 +50,6 @@ final class SnowArchitecture {
             "villager_trading_hall", "villager_trading_hall_ii", "specimen_storage");
     private static final List<String> CORNER_ROOMS = List.of("redstone_laboratory_i_corner",
             "ancient_plant_room_corner", "warehouse_iii_corner", "break_room_corner");
-
-    static Map<RoomSlot, String> laboratory(ServerLevel level, SnowLayout layout) {
-        return new Assembly(level, layout).build();
-    }
 
     static void place(ServerLevel level, String name, BlockPos anchor, StructurePlaceSettings settings) {
         ArenaWorld.place(level, Craftov.id("snow/facility/" + name), anchor, settings.setIgnoreEntities(true),
@@ -166,19 +163,22 @@ final class SnowArchitecture {
         Point at(int offset) { return start.step(tangent(face), offset); }
     }
 
-    private static final class Assembly {
+    static final class Assembly {
         private final ServerLevel level;
         private final SnowLayout layout;
         private final Map<String, StructureTemplate> templates = new HashMap<>();
         private final RandomSource random;
+        private final ArrayDeque<Runnable> pieces = new ArrayDeque<>();
+        private Map<RoomSlot, String> furnished;
 
         Assembly(ServerLevel level, SnowLayout layout) {
             this.level = level;
             this.layout = layout;
             random = RandomSource.create(layout.seed);
+            plan();
         }
 
-        Map<RoomSlot, String> build() {
+        private void plan() {
             var storeys = layout.laboratory.storeys();
             for (var storey : storeys) {
                 for (var deck : storey.deck()) {
@@ -194,21 +194,30 @@ final class SnowArchitecture {
             }
             columns(ground, storeys.get(2));
             columns(storeys.getLast(), null);
-            var furnished = selectRooms(storeys);
+            pieces.add(() -> furnished = Collections.unmodifiableMap(selectRooms(storeys)));
             for (var storey : storeys) {
                 for (var room : storey.rooms()) {
-                    var slot = new RoomSlot(storey.floor(), room);
-                    var name = furnished.get(slot);
-                    if (name == null) {
-                        stairs(slot.floor(), room);
-                    } else {
-                        furnish(name, slot.floor(), room);
-                    }
+                    pieces.add(() -> {
+                        var slot = new RoomSlot(storey.floor(), room);
+                        var name = furnished.get(slot);
+                        if (name == null) stairs(slot.floor(), room);
+                        else furnish(name, slot.floor(), room);
+                    });
                 }
-                illuminate(storey, furnished);
+                pieces.add(() -> illuminate(storey, furnished));
             }
-            elevator();
-            return Collections.unmodifiableMap(furnished);
+            pieces.add(this::elevator);
+        }
+
+        boolean step(long until) {
+            while (!pieces.isEmpty() && System.nanoTime() < until) {
+                pieces.removeFirst().run();
+            }
+            return pieces.isEmpty();
+        }
+
+        Map<RoomSlot, String> rooms() {
+            return furnished;
         }
 
         private Map<RoomSlot, String> selectRooms(List<Storey> storeys) {
@@ -343,12 +352,12 @@ final class SnowArchitecture {
             String prefix = "partition_";
             String width = prefix + (room.maxX() - room.minX());
             String depth = prefix + (room.maxZ() - room.minZ());
-            paste(width, room.minX(), y, room.minZ() - 1, Facing.NORTH);
-            paste(width, room.minX(), y, room.maxZ(), Facing.NORTH);
-            paste(depth, room.minX() - 1, y, room.minZ(), Facing.EAST);
-            paste(depth, room.maxX(), y, room.minZ(), Facing.EAST);
+            schedule(width, room.minX(), y, room.minZ() - 1, Facing.NORTH);
+            schedule(width, room.minX(), y, room.maxZ(), Facing.NORTH);
+            schedule(depth, room.minX() - 1, y, room.minZ(), Facing.EAST);
+            schedule(depth, room.maxX(), y, room.minZ(), Facing.EAST);
             for (int x : new int[]{room.minX() - 1, room.maxX()}) {
-                for (int z : new int[]{room.minZ() - 1, room.maxZ()}) paste(prefix + "1", x, y, z, Facing.NORTH);
+                for (int z : new int[]{room.minZ() - 1, room.maxZ()}) schedule(prefix + "1", x, y, z, Facing.NORTH);
             }
         }
 
@@ -357,7 +366,7 @@ final class SnowArchitecture {
             if (edge(storey, inside.x(), inside.z(), room.facing())
                     && exteriorOpening(storey, inside.x(), inside.z(), room.facing())) return;
             var start = room.door().step(tangent(room.facing()), -1);
-            paste("door", start.x(), storey.floor(), start.z(), room.facing());
+            schedule("door", start.x(), storey.floor(), start.z(), room.facing());
         }
 
         private void facade(Storey storey, Storey openings) {
@@ -377,7 +386,7 @@ final class SnowArchitecture {
                         default -> "";
                     };
                     var anchor = wall.at(start).step(wall.face(), 3);
-                    paste(type.template + variant + "_" + width, anchor.x(), storey.floor(), anchor.z(), wall.face());
+                    schedule(type.template + variant + "_" + width, anchor.x(), storey.floor(), anchor.z(), wall.face());
                     start = end;
                 }
             }
@@ -397,14 +406,14 @@ final class SnowArchitecture {
                                     case 0 -> "corner_double";
                                     default -> "corner";
                                 };
-                                paste(corner, x + dx, storey.floor(), z + dz, Facing.NORTH);
+                                schedule(corner, x + dx, storey.floor(), z + dz, Facing.NORTH);
                                 if (storey.floor() == 0) {
-                                    paste("plinth", x + 2 * dx, 0, z + dz, Facing.NORTH);
-                                    paste("plinth", x + dx, 0, z + 2 * dz, Facing.NORTH);
-                                    paste("plinth", x + 2 * dx, 0, z + 2 * dz, Facing.NORTH);
+                                    schedule("plinth", x + 2 * dx, 0, z + dz, Facing.NORTH);
+                                    schedule("plinth", x + dx, 0, z + 2 * dz, Facing.NORTH);
+                                    schedule("plinth", x + 2 * dx, 0, z + 2 * dz, Facing.NORTH);
                                 }
                                 if (storey.floor() >= UPPER) {
-                                    paste("roof_edge_1", x + dx, storey.floor() + LEVEL_STEP, z + dz, Facing.NORTH);
+                                    schedule("roof_edge_1", x + dx, storey.floor() + LEVEL_STEP, z + dz, Facing.NORTH);
                                 }
                             }
                         }
@@ -427,7 +436,7 @@ final class SnowArchitecture {
             for (int offset = 0; offset < wall.length();) {
                 int width = span(wall.length() - offset);
                 var anchor = wall.at(offset).step(wall.face(), 1);
-                paste("roof_edge_" + width, anchor.x(), roof, anchor.z(), wall.face());
+                schedule("roof_edge_" + width, anchor.x(), roof, anchor.z(), wall.face());
                 offset += width;
             }
         }
@@ -459,7 +468,7 @@ final class SnowArchitecture {
                     var at = wall.at(offset);
                     if (upper != null && !edge(upper, at.x(), at.z(), wall.face())) continue;
                     var anchor = at.step(wall.face(), upper == null ? 3 : 4);
-                    paste(upper == null ? "pavilion_column" : "column", anchor.x(), base.floor(), anchor.z(), wall.face());
+                    schedule(upper == null ? "pavilion_column" : "column", anchor.x(), base.floor(), anchor.z(), wall.face());
                 }
             }
         }
@@ -531,18 +540,21 @@ final class SnowArchitecture {
             int end = layout.labBounds.maxX() - layout.labPoint(0, 0).x();
             tile("paving", new Rect(start, AXIS - 2, end, AXIS + 3), 0);
             tile("paving", new Rect(COURT_DOOR - 2, 40, COURT_DOOR + 3, 89), 0);
-            var features = level.registryAccess().registryOrThrow(Registries.CONFIGURED_FEATURE);
-            var generator = level.getChunkSource().getGenerator();
             for (int x : new int[]{58, 76}) {
                 for (int z : new int[]{48, DEPTH - 53}) {
-                    paste("planter", x, 1, z, Facing.NORTH);
-                    var root = layout.labBlock(x + 5, 2, z + 3);
-                    var tree = features.getHolderOrThrow(x == 58 ? TreeFeatures.SPRUCE : TreeFeatures.PINE).value();
-                    if (!tree.place(level, generator, RandomSource.create(layout.seed ^ root.asLong()), root)) {
-                        throw new IllegalStateException("Could not place the laboratory spruce at " + root);
-                    }
-                    paste("copper_light", x, 2, z, Facing.NORTH);
+                    schedule("planter", x, 1, z, Facing.NORTH);
+                    pieces.add(() -> courtyardTree(x, z));
+                    schedule("copper_light", x, 2, z, Facing.NORTH);
                 }
+            }
+        }
+
+        private void courtyardTree(int x, int z) {
+            var features = level.registryAccess().registryOrThrow(Registries.CONFIGURED_FEATURE);
+            var root = layout.labBlock(x + 5, 2, z + 3);
+            var tree = features.getHolderOrThrow(x == 58 ? TreeFeatures.SPRUCE : TreeFeatures.PINE).value();
+            if (!tree.place(level, level.getChunkSource().getGenerator(), RandomSource.create(layout.seed ^ root.asLong()), root)) {
+                throw new IllegalStateException("Could not place the laboratory spruce at " + root);
             }
         }
 
@@ -650,7 +662,7 @@ final class SnowArchitecture {
                 int depth = span(area.maxZ() - z);
                 for (int x = area.minX(); x < area.maxX();) {
                     int width = span(area.maxX() - x);
-                    paste(name + "_" + width + "_" + depth, x, floor, z, Facing.NORTH);
+                    schedule(name + "_" + width + "_" + depth, x, floor, z, Facing.NORTH);
                     x += width;
                 }
                 z += depth;
@@ -663,6 +675,10 @@ final class SnowArchitecture {
             return templates.computeIfAbsent(name, key -> level.getStructureManager()
                     .get(Craftov.id("snow/facility/lab/" + key))
                     .orElseThrow(() -> new IllegalStateException("Missing laboratory piece " + key)));
+        }
+
+        private void schedule(String name, int x, int y, int z, Facing facing) {
+            pieces.add(() -> paste(name, x, y, z, facing));
         }
 
         private void paste(String name, int x, int y, int z, Facing facing) {

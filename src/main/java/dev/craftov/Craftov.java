@@ -49,7 +49,6 @@ import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.ModifyDefaultComponentsEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
-import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredHolder;
@@ -156,7 +155,7 @@ public final class Craftov {
         var bus = NeoForge.EVENT_BUS;
         bus.addListener(game::start);
         bus.addListener(game::stop);
-        bus.addListener((ServerTickEvent.Post event) -> game.tick());
+        bus.addListener(game::tick);
         bus.addListener(game::login);
         bus.addListener(game::logout);
         bus.addListener(game::respawn);

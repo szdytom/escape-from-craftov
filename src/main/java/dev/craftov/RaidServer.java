@@ -33,6 +33,8 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -125,6 +127,7 @@ import net.neoforged.neoforge.event.level.ExplosionEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.jetbrains.annotations.Nullable;
 
 final class RaidServer {
@@ -185,7 +188,11 @@ final class RaidServer {
         final Map<Integer, List<RaidEncounters.Encounter>> pendingSquads = new LinkedHashMap<>();
         final Map<Integer, YardGunner.GunnerSquad> gunnerSquads = new LinkedHashMap<>();
         ArenaPreparation preparation;
+        RoadLightCoverage roadCoverage;
         final List<UUID> squad;
+        final long deploymentStarted = System.nanoTime();
+        long assemblyStarted;
+        long assemblyFinished;
         int progressNotice;
         final Set<UUID> spectators = new HashSet<>();
         ArenaWorld.Site preparedSite;
@@ -233,6 +240,10 @@ final class RaidServer {
     private TradePrices prices;
     private BaseShop shop;
     private Raid raid;
+    private final Map<RaidDestination, ArenaPreparation> basePreparations = new EnumMap<>(RaidDestination.class);
+    private final Set<RaidDestination> preparedAtBase = EnumSet.noneOf(RaidDestination.class);
+    private final Set<RaidDestination> failedPreviews = EnumSet.noneOf(RaidDestination.class);
+    private int nextBasePreparation;
     private Entity arenaPlacement;
     private final Map<BlockPos, CraftQueue> fieldCrafts = new LinkedHashMap<>();
     private final Set<UUID> ready = new HashSet<>();
@@ -346,6 +357,12 @@ final class RaidServer {
 
     void stop(ServerStoppingEvent event) {
         if (event.getServer() != server) return;
+        basePreparations.values().forEach(ArenaPreparation::close);
+        basePreparations.clear();
+        preparedAtBase.clear();
+        failedPreviews.clear();
+        nextBasePreparation = 0;
+        if (raid != null && raid.roadCoverage != null) raid.roadCoverage.close();
         if (team != null && raid != null) {
             if (raid.preparation != null) raid.preparation.close();
             for (ServerPlayer player : server.getPlayerList().getPlayers()) {
@@ -442,8 +459,8 @@ final class RaidServer {
                 member.name, RECONNECT_MILLIS / 1000));
     }
 
-    void tick() {
-        if (config == null) return;
+    void tick(ServerTickEvent.Post event) {
+        if (config == null || event.getServer() != server) return;
         if (team.baseCrafts.tick()) team.setDirty();
         fieldCrafts.values().forEach(CraftQueue::tick);
         if (server.getTickCount() % 20 == 0) BaseTrader.maintain(base, config.base());
@@ -501,6 +518,10 @@ final class RaidServer {
             RaidDaylight.syncLegacyClient(player);
         }
         if (raid != null && raid.site != null && server.getTickCount() % 5 == 0) updateMapPlayers();
+        if (event.hasTime()) {
+            if (raid == null) tickBasePreparation();
+            else if (raid.site != null && raid.roadCoverage != null) tickRoadCoverage();
+        }
     }
 
     private void refreshBaseComfort(ServerPlayer player) {
@@ -2277,8 +2298,7 @@ final class RaidServer {
 
     Component launch(RaidDestination destination) {
         if (raid != null) return DeploymentView.text("state_changed");
-        var unavailable = DeploymentView.unavailable(destination, team.cinderUnlocked,
-                Operations.complete(team, Operations.FINAL), snowCatalog != null);
+        var unavailable = unavailable(destination);
         if (unavailable != null) return unavailable;
         var squad = List.copyOf(server.getPlayerList().getPlayers());
         if (squad.isEmpty() || squad.size() > MAX_SQUAD_SIZE) {
@@ -2287,9 +2307,13 @@ final class RaidServer {
         var unready = unreadyPlayerNames(squad);
         if (!unready.isEmpty()) return DeploymentView.text("unready", String.join(", ", unready));
 
-        var next = new Raid(base.getRandom().nextLong(), destination, squad.stream().map(ServerPlayer::getUUID).toList());
+        var preparation = basePreparations.remove(destination);
+        preparedAtBase.remove(destination);
+        failedPreviews.remove(destination);
+        if (preparation == null) preparation = newPreparation(destination);
+        var next = new Raid(preparation.seed(), destination, squad.stream().map(ServerPlayer::getUUID).toList());
         arena = server.getLevel(destination.dimension);
-        next.preparation = new ArenaPreparation(arena, config.district(destination), destination, next.seed);
+        next.preparation = preparation;
         raid = next;
         team.arenaDirty = true;
         team.setDirty();
@@ -2297,6 +2321,54 @@ final class RaidServer {
         squad.forEach(player -> player.sendSystemMessage(Component.translatable("deployment.craftov.preparing_stay",
                 destination.title())));
         return null;
+    }
+
+    private Component unavailable(RaidDestination destination) {
+        return DeploymentView.unavailable(destination, team.cinderUnlocked,
+                Operations.complete(team, Operations.FINAL), snowCatalog != null);
+    }
+
+    private ArenaPreparation newPreparation(RaidDestination destination) {
+        return new ArenaPreparation(server.getLevel(destination.dimension), config.district(destination),
+                destination, base.getRandom().nextLong());
+    }
+
+    private void tickBasePreparation() {
+        if (server.getPlayerList().getPlayers().stream().noneMatch(player -> !player.isSpectator() && atBase(player))) return;
+        var destinations = RaidDestination.values();
+        for (int i = 0; i < destinations.length; i++) {
+            var destination = destinations[nextBasePreparation];
+            nextBasePreparation = (nextBasePreparation + 1) % destinations.length;
+            if (preparedAtBase.contains(destination) || failedPreviews.contains(destination)
+                    || unavailable(destination) != null) continue;
+
+            var preparation = basePreparations.computeIfAbsent(destination, this::newPreparation);
+            try {
+                var layout = preparation.stepAtBase();
+                if (layout != null && preparation.prepareStructures(snowCatalog, rules(), ArenaPreparation.BASE_NANOS)) {
+                    preparedAtBase.add(destination);
+                    Craftov.LOG.info("Prepared {} at base for seed {}", destination, preparation.seed());
+                }
+            } catch (RuntimeException failure) {
+                preparation.close();
+                basePreparations.remove(destination);
+                failedPreviews.add(destination);
+                Craftov.LOG.warn("Could not prepare {} at base for seed {}", destination, preparation.seed(), failure);
+            }
+            return;
+        }
+    }
+
+    private void tickRoadCoverage() {
+        var players = arena.players().stream().filter(this::isActive)
+                .map(ServerPlayer::chunkPosition).distinct().toList();
+        try {
+            if (!raid.roadCoverage.stepDuringRaid(players)) return;
+        } catch (RuntimeException failure) {
+            Craftov.LOG.warn("Could not finish deferred road lighting for {} seed {}", raid.destination, raid.seed, failure);
+        }
+        raid.roadCoverage.close();
+        raid.roadCoverage = null;
     }
 
     private List<String> unreadyPlayerNames(List<ServerPlayer> squad) {
@@ -2309,7 +2381,7 @@ final class RaidServer {
         if (unready.isEmpty() && squad.size() == raid.squad.size()
                 && squad.stream().allMatch(player -> raid.squad.contains(player.getUUID()))) return true;
 
-        cancelPreparation();
+        cancelPreparation(raid.preparedSite == null);
         var notice = unready.isEmpty()
                 ? Component.translatable("deployment.craftov.roster_changed")
                 : Component.translatable("deployment.craftov.preparation_unready", String.join(", ", unready));
@@ -2334,12 +2406,16 @@ final class RaidServer {
                     }
                     return;
                 }
+                if (!next.preparation.prepareStructures(snowCatalog, rules(), ArenaPreparation.PAINT_NANOS)) return;
+                next.assemblyStarted = System.nanoTime();
                 next.preparedSite = assembleRaid(next, layout, squad.size());
+                next.assemblyFinished = System.nanoTime();
+                next.roadCoverage = next.preparation.roadCoverage();
             }
-            if (!next.preparation.finishLighting()) return;
+            if (!next.roadCoverage.finishAroundSpawn(next.preparedSite.spawn())) return;
         } catch (RuntimeException failure) {
             Craftov.LOG.error("Could not assemble {} for seed {}", next.destination, next.seed, failure);
-            cancelPreparation();
+            cancelPreparation(false);
             squad.forEach(player -> player.sendSystemMessage(Component.translatable("deployment.craftov.failure")));
             return;
         }
@@ -2374,6 +2450,11 @@ final class RaidServer {
         }
         Craftov.LOG.info("Craftov {} raid {} started with {} participants and {} enemy positions",
                 next.destination, next.seed, squad.size(), next.site.encounters().size());
+        Craftov.LOG.info("Craftov {} deployment took {} ms ({} ms preparation, {} ms assembly, {} ms spawn lighting and transfer)",
+                next.destination, (System.nanoTime() - next.deploymentStarted) / 1_000_000,
+                (next.assemblyStarted - next.deploymentStarted) / 1_000_000,
+                (next.assemblyFinished - next.assemblyStarted) / 1_000_000,
+                (System.nanoTime() - next.assemblyFinished) / 1_000_000);
     }
 
     private ArenaWorld.Site assembleRaid(Raid next, RaidLayout.Layout layout, int squadSize) {
@@ -2385,7 +2466,7 @@ final class RaidServer {
         var supplies = new ManufacturingLoot(manufacturing, team, next.destination, layout, next.seed,
                 pendingObjectives);
         if (next.destination == RaidDestination.SNOW) {
-            next.snow = new SnowArena(layout.snow(), snowCatalog, rules());
+            next.snow = next.preparation.snow();
             site = next.snow.assemble(arena, layout, squadSize,
                     !Operations.complete(team, Operations.METRO_REPAIR), supplies.archiveRecipes(), pendingObjectives);
         } else {
@@ -2432,8 +2513,10 @@ final class RaidServer {
         return site;
     }
 
-    private void cancelPreparation() {
-        raid.preparation.close();
+    private void cancelPreparation(boolean reusable) {
+        if (reusable) basePreparations.put(raid.destination, raid.preparation);
+        else raid.preparation.close();
+        if (raid.roadCoverage != null) raid.roadCoverage.close();
         raid = null;
         team.arenaDirty = false;
         team.setDirty();
@@ -2747,6 +2830,7 @@ final class RaidServer {
             else notifyRecipes(recipient, newRecipes);
         }
         fieldCrafts.clear();
+        if (completed.roadCoverage != null) completed.roadCoverage.close();
         raid = null;
         ArenaWorld.discardEntities(arena);
         arena = null;

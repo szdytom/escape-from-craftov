@@ -7,6 +7,7 @@ import dev.craftov.SnowLayout.Module;
 import dev.searchablecrates.LootCrate;
 import dev.searchablecrates.SearchableCrates;
 import java.io.IOException;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -215,6 +216,11 @@ final class SnowArena {
     private final Map<Model, BlockPos> questPoints = new EnumMap<>(Model.class);
     private final HashSet<BlockPos> placedCrates = new HashSet<>();
     private final Map<Guard, Map<Duty, RaidConfig.Enemy>> guardProfiles = new EnumMap<>(Guard.class);
+    private SnowArchitecture.Assembly laboratoryAssembly;
+    private ArrayDeque<Runnable> structures;
+    private final List<ArenaWorld.Exit> exits = new ArrayList<>();
+    private final List<List<BlockPos>> metroCrates = new ArrayList<>();
+    private boolean structuresReady;
     private Map<SnowArchitecture.RoomSlot, String> laboratoryRooms = Map.of();
     private SnowMetro.StairDefense stairs;
     private BlockPos alarmPanel;
@@ -233,25 +239,61 @@ final class SnowArena {
         wallSentries = new SnowWallSentries(layout);
     }
 
+    boolean prepareStructures(ServerLevel level, long until) {
+        if (structuresReady) return true;
+        if (structures == null) {
+            if (laboratoryAssembly == null) laboratoryAssembly = new SnowArchitecture.Assembly(level, layout);
+            if (!laboratoryAssembly.step(until)) return false;
+            laboratoryRooms = laboratoryAssembly.rooms();
+            laboratoryAssembly = null;
+            planStructures(level);
+        }
+        while (!structures.isEmpty() && System.nanoTime() < until) structures.removeFirst().run();
+        structuresReady = structures.isEmpty();
+        return structuresReady;
+    }
+
+    private void planStructures(ServerLevel level) {
+        structures = new ArrayDeque<>();
+        var placement = RandomSource.create(layout.seed);
+        structures.add(() -> place(level, layout.deployment, placement));
+        for (var module : layout.extractions) structures.add(() -> exits.add(extraction(level, module, placement)));
+        for (var module : layout.outposts) structures.add(() -> place(level, module, placement));
+        for (var module : layout.service) structures.add(() -> place(level, module, placement));
+        for (int index = 0; index < metros.size(); index++) {
+            var metro = metros.get(index);
+            var station = layout.stations.get(index).headhouse();
+            structures.add(() -> {
+                place(level, station, placement);
+                if (station.model() == Model.FIELD_STATION) {
+                    var axis = station.front().dx == 0
+                            ? net.minecraft.world.level.block.state.properties.RailShape.EAST_WEST
+                            : net.minecraft.world.level.block.state.properties.RailShape.NORTH_SOUTH;
+                    var rail = Blocks.RAIL.defaultBlockState().setValue(net.minecraft.world.level.block.RailBlock.SHAPE, axis);
+                    for (int x = 1; x < station.model().size.width() - 1; x++) {
+                        var bed = world(station, x, 0, -4);
+                        level.setBlock(bed, Blocks.GRAVEL.defaultBlockState(), Block.UPDATE_CLIENTS);
+                        level.setBlock(bed.above(), rail, Block.UPDATE_CLIENTS);
+                    }
+                }
+                metroCrates.add(metro.build(level));
+            });
+        }
+    }
+
     ArenaWorld.Site assemble(ServerLevel level, RaidLayout.Layout raidLayout, int squad, boolean metroRepair,
                              List<Manufacturing.Recipe> archiveRecipes, java.util.Set<String> objectives) {
+        prepareStructures(level, Long.MAX_VALUE);
         var random = new Random(layout.seed ^ 0xaf88e4e66f1e1df7L);
-        var placement = RandomSource.create(layout.seed);
-        var exits = new ArrayList<ArenaWorld.Exit>();
         var replacements = new ArrayList<List<Replacement>>();
         for (var quota : SWAP_QUOTAS) replacements.add(new ArrayList<>(quota.ammo() + quota.food()));
-        laboratoryRooms = SnowArchitecture.laboratory(level, layout);
-        place(level, layout.deployment, placement);
         var spawns = catalog.spawns.stream().map(offset -> world(layout.deployment, offset)).toList();
-        for (var module : layout.extractions) exits.add(extraction(level, module, placement));
 
         for (var module : layout.outposts) {
-            place(level, module, placement);
             int tier = region(module);
             stock(level, module, random, tier, replacements.get(tier), squad);
         }
         for (var module : layout.service) {
-            place(level, module, placement);
             stock(level, module, random, 2, replacements.get(2), squad);
         }
         var sample = layout.laboratory.room(SnowLaboratory.Use.SAMPLE);
@@ -263,20 +305,7 @@ final class SnowArena {
         crate(level, trainingCache, random, 2, Guard.BREACHER, false, true, Supplies.RANDOM, squad);
         crate(level, bossCache, random, 2, Guard.COMMANDER, true, false, Supplies.TACTICAL, squad);
         for (int index = 0; index < metros.size(); index++) {
-            var station = layout.stations.get(index).headhouse();
-            place(level, station, placement);
-            if (station.model() == Model.FIELD_STATION) {
-                var axis = station.front().dx == 0
-                        ? net.minecraft.world.level.block.state.properties.RailShape.EAST_WEST
-                        : net.minecraft.world.level.block.state.properties.RailShape.NORTH_SOUTH;
-                var rail = Blocks.RAIL.defaultBlockState().setValue(net.minecraft.world.level.block.RailBlock.SHAPE, axis);
-                for (int x = 1; x < station.model().size.width() - 1; x++) {
-                    var bed = world(station, x, 0, -4);
-                    level.setBlock(bed, Blocks.GRAVEL.defaultBlockState(), Block.UPDATE_CLIENTS);
-                    level.setBlock(bed.above(), rail, Block.UPDATE_CLIENTS);
-                }
-            }
-            for (var position : metros.get(index).build(level)) {
+            for (var position : metroCrates.get(index)) {
                 crate(level, position, random, index, Guard.FACILITY, false, false, Supplies.RANDOM, squad);
             }
         }
