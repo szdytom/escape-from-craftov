@@ -526,8 +526,8 @@ final class RaidServer {
 
     private void refreshBaseComfort(ServerPlayer player) {
         if (server.getTickCount() % BASE_COMFORT_REFRESH != 0) return;
-        player.addEffect(new MobEffectInstance(MobEffects.REGENERATION, BASE_COMFORT_DURATION, 1));
-        player.addEffect(new MobEffectInstance(MobEffects.SATURATION, BASE_COMFORT_DURATION, 0));
+        player.addEffect(new MobEffectInstance(MobEffects.REGENERATION, BASE_COMFORT_DURATION, 1, false, false, true));
+        player.addEffect(new MobEffectInstance(MobEffects.SATURATION, BASE_COMFORT_DURATION, 0, false, false, true));
     }
 
     private void updateMapPlayers() {
