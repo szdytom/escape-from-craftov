@@ -123,6 +123,8 @@
   "map.craftov.waypoint_controls": "LMB Set shared waypoint · RMB Clear",
   "map.craftov.waypoint": "Waypoint (%s, %s)",
   "map.craftov.scale": "%s blocks",
+  "map.craftov.contour_interval": "Contour interval %s blocks",
+  "map.craftov.building": "Building",
   "map.craftov.service": "Service",
   "map.craftov.freight": "Freight",
   "map.craftov.bonded": "Bonded",

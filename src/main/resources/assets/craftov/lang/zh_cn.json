@@ -123,6 +123,8 @@
   "map.craftov.waypoint_controls": "左键设置共享路径点 · 右键清除",
   "map.craftov.waypoint": "路径点 (%s, %s)",
   "map.craftov.scale": "%s 格",
+  "map.craftov.contour_interval": "等高距 %s 格",
+  "map.craftov.building": "建筑",
   "map.craftov.service": "服务区",
   "map.craftov.freight": "货运区",
   "map.craftov.bonded": "保税区",
