@@ -27,6 +27,7 @@
 | FerriteCore | 7.0.3，NeoForge 版 | 客户端、服务端 | [FerriteCore 发布页](https://modrinth.com/mod/ferrite-core/version/x7kQWVju) |
 | Lithium | 0.15.4，NeoForge 1.21.1 版 | 客户端、服务端 | [Lithium 发布页](https://modrinth.com/mod/lithium/version/DDUrRVCA) |
 | ModernFix | 5.28.0，NeoForge 1.21.1 版 | 客户端、服务端 | [ModernFix 发布页](https://modrinth.com/mod/modernfix/version/bxqTIGhS) |
+| Model Gap Fix | 1.21-1.10，NeoForge 1.21.1 版 | 客户端 | [Model Gap Fix 发布页](https://modrinth.com/mod/modelfix/version/X2U8ceG9) |
 | Sodium | 0.6.13，NeoForge 1.21.1 版 | 客户端 | [Sodium 发布页](https://modrinth.com/mod/sodium/version/Pb3OXVqC) |
 | ImmediatelyFast | 1.6.15，NeoForge 1.21.1 版 | 客户端 | [ImmediatelyFast 发布页](https://modrinth.com/mod/immediatelyfast/version/EJzmEPZV) |
 | Iris | 1.8.12，NeoForge 1.21.1 版 | 客户端 | [Iris 发布页](https://modrinth.com/mod/iris/version/t3ruzodq) |

@@ -8,6 +8,10 @@ displayName="Craftov Core"
 description="A cooperative extraction mode for singleplayer, LAN, and dedicated NeoForge servers."
 [[mixins]]
 config="craftov.mixins.json"
+# Model Gap Fix 1.21-1.10 ships this config without registering it on NeoForge.
+[[mixins]]
+config="modelfix.mixins.json"
+requiredMods=["modelfix"]
 [[dependencies.craftov]]
 modId="neoforge"
 type="required"

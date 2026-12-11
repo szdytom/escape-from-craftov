@@ -58,6 +58,7 @@ repositories {
             includeModule 'maven.modrinth', 'locked-in-slots'
             includeModule 'maven.modrinth', 'pick-up-notifier'
             includeModule 'maven.modrinth', 'puzzles-lib'
+            includeModule 'maven.modrinth', 'modelfix'
         }
     }
     maven {
@@ -137,6 +138,7 @@ dependencies {
     clientRuntimeOnly lockedInSlots
     clientRuntimeOnly pickUpNotifier
     clientRuntimeOnly puzzlesLib
+    clientRuntimeOnly 'maven.modrinth:modelfix:X2U8ceG9'
     implementation 'curse.maven:timeless-and-classics-zero-1028108:9623169'
     implementation 'maven.modrinth:tacz-turrets:iITI0HqJ'
     compileOnly 'maven.modrinth:geckolib:nxAPSFAR'

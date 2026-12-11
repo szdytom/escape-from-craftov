@@ -23,6 +23,7 @@ Craftov 自有代码、数据和构建脚本的完整源码在安装包同一 Gi
 | FerriteCore 7.0.3 | MIT | [源码标签](https://github.com/malte0811/FerriteCore/tree/build-7.0.3) |
 | Lithium 0.15.4，Minecraft 1.21.1 | [LGPL-3.0-only](third-party/licenses/LGPL-3.0.txt) | [对应源码及构建脚本](https://github.com/CaffeineMC/lithium/releases/tag/mc1.21.1-0.15.4) |
 | ModernFix 5.28.0，Minecraft 1.21.1 | [LGPL-3.0-only](third-party/licenses/LGPL-3.0.txt) | [发布构建](https://github.com/embeddedt/ModernFix/actions/runs/46097463565) · [该构建的源码及构建脚本](https://github.com/embeddedt/ModernFix/tree/fe4d0fd6e704f788627561ce630249ecc7aa5ea8) |
+| Model Gap Fix 1.21-1.10，NeoForge | [GPL-3.0-only](LICENSE)，作者 MehVahdJukaar | [对应源码及构建脚本](https://github.com/MehVahdJukaar/modelfix-multi/tree/f1077aca5ecba786a7694b1cb2dcb970e3b915e2) · [官方版本](https://modrinth.com/mod/modelfix/version/X2U8ceG9) |
 | Sodium 0.6.13，Minecraft 1.21.1 | [PolyForm Shield 1.0.0](third-party/licenses/PolyForm-Shield-1.0.0.txt) | [源码标签](https://github.com/CaffeineMC/sodium/tree/mc1.21.1-0.6.13) |
 | ImmediatelyFast 1.6.15，Minecraft 1.21.1 | [LGPL-3.0-or-later](third-party/licenses/LGPL-3.0.txt) | [对应源码及构建脚本](https://github.com/RaphiMC/ImmediatelyFast/releases/tag/v1.6.15) |
 | Iris 1.8.12，NeoForge 1.21.1 | [LGPL-3.0-only](third-party/licenses/LGPL-3.0.txt)，内嵌 `glsl-transformer` 采用 [AGPL-3.0](third-party/licenses/AGPL-3.0.txt) | [官方版本](https://modrinth.com/mod/iris/version/t3ruzodq) · [上游 Pixelmon 修复提交](https://github.com/IrisShaders/Iris/commit/b4b2c22c1587264989d746ae57423c32cf6dfcb4) |
