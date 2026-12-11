@@ -40,7 +40,8 @@ final class SnowArchitecture {
             "amethyst_optics_laboratory", "brewing_lab",
             "railway_laboratory", "weapon_showroom", "conference_room_i", "ancient_plant_room",
             "lush_cave_ecology_chamber", "swamp_ecology_chamber", "observation_station", "office_iii",
-            "ice_spikes_ecology_chamber", "mushroom_fields_ecology_chamber", "desert_ruin_ecology_chamber");
+            "ice_spikes_ecology_chamber", "mushroom_fields_ecology_chamber", "desert_ruin_ecology_chamber",
+            "small_classroom_i");
     private static final List<String> INTERIOR_OR_WINDOW_ROOMS = List.of("nether_portal_laboratory", "redstone_dice",
             "redstone_laboratory_i", "redstone_laboratory_ii", "redstone_laboratory_iii",
             "logistics_transport_laboratory");
