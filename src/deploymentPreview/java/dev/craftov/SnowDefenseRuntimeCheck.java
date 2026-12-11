@@ -59,6 +59,7 @@ final class SnowDefenseRuntimeCheck {
             verifyRoster(encounters, layout, squad);
         }
         verifyStairs(level, snow, layout);
+        verifyIceTrack(level, layout.iceTrack);
         sentryPreviewLevel = level;
         try {
             snow.laboratorySentries(level);
@@ -797,6 +798,20 @@ final class SnowDefenseRuntimeCheck {
 
     private static AABB playerBox(double x, double y, double z) {
         return new AABB(x - 0.3, y + 0.001, z - 0.3, x + 0.3, y + 1.8, z + 0.3);
+    }
+
+    private static void verifyIceTrack(ServerLevel level, SnowIceTrack.Plan track) {
+        var positions = new HashSet<BlockPos>();
+        track.spawnBoats(level, boat -> {
+            var pos = boat.blockPosition();
+            require(positions.add(pos) && level.noCollision(boat)
+                            && level.getBlockState(pos.below()).is(Blocks.PACKED_ICE)
+                            && boat.getGroundFriction() >= Blocks.PACKED_ICE.getFriction(),
+                    "Ice track starting grid has no room or ice under a boat at " + pos);
+            return true;
+        });
+        require(positions.equals(new HashSet<>(track.boatGrid())), "Incorrect ice track starting grid");
+        Craftov.LOG.info("Validated Frostfield ice track starting grid at {}", track.entrance());
     }
 
     private static void verifyRoster(List<RaidEncounters.Encounter> encounters, SnowLayout layout, int squad) {

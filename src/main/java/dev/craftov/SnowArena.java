@@ -260,6 +260,9 @@ final class SnowArena {
         for (var module : layout.extractions) structures.add(() -> exits.add(extraction(level, module, placement)));
         for (var module : layout.outposts) structures.add(() -> place(level, module, placement));
         for (var module : layout.service) structures.add(() -> place(level, module, placement));
+        var iceTrack = layout.iceTrack;
+        var trackPlacement = RandomSource.create(layout.seed);
+        for (var tile : iceTrack.tiles()) structures.add(() -> tile.place(level, iceTrack.corner(), trackPlacement));
         for (int index = 0; index < metros.size(); index++) {
             var metro = metros.get(index);
             var station = layout.stations.get(index).headhouse();

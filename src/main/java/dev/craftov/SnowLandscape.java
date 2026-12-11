@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Random;
 
 import static dev.craftov.RaidLayout.Point;
+import static dev.craftov.RaidLayout.Rect;
 import static dev.craftov.SnowLayout.*;
 
 final class SnowLandscape {
@@ -149,6 +150,8 @@ final class SnowLandscape {
     void addLakeIce(List<Feature> features) {
         var random = new Random(layout.seed ^ 0x2a06ae05b94e6dd9L);
         var center = new Point(layout.lakeCenter().x() - 12, layout.lakeCenter().z() + 6);
+        var track = layout.iceTrack;
+        var trackTiles = track.tiles().stream().map(tile -> tile.bounds(track.corner())).toList();
         var spikes = new ArrayList<Feature>();
         for (int attempt = 0; attempt < 4000 && spikes.size() < LAKE_SPIKES; attempt++) {
             int dx = random.nextInt(-47, 48);
@@ -158,6 +161,8 @@ final class SnowLandscape {
             var point = new Point(center.x() + dx, center.z() + dz);
             boolean tall = spikes.size() % 9 == 0;
             int radius = tall ? random.nextInt(2, 4) : random.nextInt(1, 4);
+            var buffer = Rect.between(point, point).expand(radius + 1);
+            if (trackTiles.stream().anyMatch(buffer::overlaps)) continue;
             if (!lakeIceFits(point, radius)) continue;
             if (spikes.stream().anyMatch(f -> {
                 int spacing = f.radius() + radius + 3;

@@ -2499,6 +2499,7 @@ final class RaidServer {
             }
         }
         if (next.snow != null) {
+            layout.snow().iceTrack.spawnBoats(arena, boat -> addArenaPlacement(arena, boat));
             next.snow.sentries(arena);
             next.snow.furnishDisplays(arena);
         }

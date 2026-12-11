@@ -100,6 +100,7 @@ final class SnowLayout {
     final Point lakeRescueHole;
     final List<Feature> features;
     final List<SnowDefense.Work> works;
+    final SnowIceTrack.Plan iceTrack;
     private final SnowLandscape landscape;
     final Rect track;
     private final byte[] road = new byte[EDGE * EDGE];
@@ -242,6 +243,7 @@ final class SnowLayout {
 
         landscape = new SnowLandscape(this, details);
         landscape.addTrees(details);
+        iceTrack = SnowIceTrack.plan(this);
         landscape.addLakeIce(details);
         features = List.copyOf(details);
         works = SnowDefense.works(this);

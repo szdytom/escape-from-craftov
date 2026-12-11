@@ -29,6 +29,7 @@ public final class SnowLayoutCheck {
         var stationPositions = List.of(new HashSet<RaidLayout.Point>(), new HashSet<RaidLayout.Point>(),
                 new HashSet<RaidLayout.Point>());
         var compositions = new HashSet<SnowLaboratory.Plan>();
+        var circuits = new HashSet<List<RaidLayout.Point>>();
         var potCounts = new HashSet<Integer>();
         int[] eligibleSentryBuildings = new int[3];
         int[] selectedSentryBuildings = new int[3];
@@ -85,6 +86,8 @@ public final class SnowLayoutCheck {
             }
             checkWildlife(layout, seed);
             checkLandscape(snow, seed, i < 0);
+            checkIceTrack(snow, seed);
+            circuits.add(snow.iceTrack.tiles().stream().map(SnowIceTrack.Tile::cell).toList());
             potCounts.add(RaidLayoutCheck.checkPots(RaidDestination.SNOW, layout, seed));
             for (int index = 0; index < snow.stations.size(); index++) {
                 var station = snow.stations.get(index);
@@ -102,6 +105,7 @@ public final class SnowLayoutCheck {
                 require(snow.laboratory.equals(repeat.laboratory) && snow.stations.equals(repeat.stations)
                         && snow.traps.equals(repeat.traps) && snow.outposts.equals(repeat.outposts)
                         && snow.features.equals(repeat.features)
+                        && snow.iceTrack.equals(repeat.iceTrack)
                         && snow.rings.outer.equals(repeat.rings.outer) && snow.rings.inner.equals(repeat.rings.inner), seed, "Layout is not deterministic");
                 require(SnowArena.sentryBuildings(snow).equals(SnowArena.sentryBuildings(repeat)),
                         seed, "Building sentry selection is not deterministic");
@@ -110,6 +114,7 @@ public final class SnowLayoutCheck {
         }
         require(stationPositions.stream().allMatch(positions -> positions.size() >= 4), 0, "Station location never varied");
         require(compositions.size() == 128, 0, "Laboratory composition did not vary");
+        require(circuits.size() >= 20, 0, "Ice tracks did not vary in shape");
         require(potCounts.size() > 10, 0, "Pot counts did not vary enough");
         var sentryRates = new double[]{0.30, 0.50, 0.70};
         for (int region = 0; region < sentryRates.length; region++) {
@@ -117,7 +122,43 @@ public final class SnowLayoutCheck {
             require(Math.abs(observed - sentryRates[region]) < 0.04, 0,
                     "Unexpected building sentry rate in region " + (region + 1) + ": " + observed);
         }
-        System.out.println("Validated 131 Frostfield layouts, ring portals, sentry lanes and building probabilities, roads, laboratory corridors, metro, wildlife and loot.");
+        System.out.println("Validated 131 Frostfield layouts, including " + circuits.size() + " modular ice track shapes.");
+    }
+
+    private static void checkIceTrack(SnowLayout snow, long seed) {
+        var plan = snow.iceTrack;
+        var tiles = plan.tiles();
+        var course = tiles.subList(0, tiles.size() - 1);
+        require(tiles.stream().map(SnowIceTrack.Tile::cell).distinct().count() == tiles.size(),
+                seed, "Ice track modules overlap");
+        require(tiles.getLast().piece() == SnowIceTrack.Piece.PADDOCK
+                        && course.stream().filter(tile -> tile.piece() == SnowIceTrack.Piece.START).count() == 1
+                        && course.stream().filter(tile -> tile.piece() == SnowIceTrack.Piece.BOOST).count() == 1,
+                seed, "Ice track needs a paddock, one starting grid and one boost strip");
+        for (int i = 0; i < course.size(); i++) {
+            var tile = course.get(i);
+            var next = course.get((i + 1) % course.size());
+            var entry = RaidLayout.Facing.values()[(tile.rotation().ordinal() + 1) % 4];
+            int bend = switch (tile.piece()) {
+                case LEFT_BEND -> -1;
+                case RIGHT_BEND -> 1;
+                default -> 0;
+            };
+            var exit = RaidLayout.Facing.values()[Math.floorMod(entry.ordinal() + bend, 4)];
+            require(tile.cell().step(exit, 1).equals(next.cell())
+                            && (next.rotation().ordinal() + 1) % 4 == exit.ordinal(),
+                    seed, "Ice track sockets fail to meet at " + tile);
+        }
+        for (var tile : tiles) {
+            var bounds = tile.bounds(plan.corner());
+            for (int z = bounds.minZ(); z < bounds.maxZ(); z++) {
+                for (int x = bounds.minX(); x < bounds.maxX(); x++) {
+                    require(snow.lake(x, z) && snow.ground(x, z) == LAKE_HEIGHT && snow.region(x, z) == 0
+                                    && snow.waterfront(x, z) == 0 && !snow.lakeOpening(x, z),
+                            seed, "Ice track crosses the lakeshore or open water");
+                }
+            }
+        }
     }
 
     private static void checkLaboratory(SnowLayout snow, boolean[] connected, long seed) {

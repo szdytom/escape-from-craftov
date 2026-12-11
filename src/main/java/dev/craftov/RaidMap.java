@@ -195,6 +195,8 @@ record RaidMap(byte[] terrain, byte[] elevations, List<RaidMap.Site> sites, Raid
         }
         var lake = snow.lakeCenter();
         sites.add(new Site(Kind.FROZEN_LAKE, RaidLayout.Rect.between(lake, lake), lake, ""));
+        var paddock = snow.iceTrack.entrance();
+        sites.add(new Site(Kind.BUILDING, paddock, center(paddock), "snow_ice_track"));
         for (var peak : snow.peaks) {
             sites.add(new Site(Kind.SNOW_PEAK, RaidLayout.Rect.between(peak.center(), peak.center()),
                     peak.center(), ""));
