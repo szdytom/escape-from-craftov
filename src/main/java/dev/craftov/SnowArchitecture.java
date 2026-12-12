@@ -30,7 +30,7 @@ import static dev.craftov.SnowLaboratory.*;
 final class SnowArchitecture {
     private static final List<String> BASEMENT_ROOMS = List.of("warehouse_iii", "conduit_laboratory",
             "sculk_laboratory", "beacon_laboratory", "shooting_training_room", "copper_oxidation_laboratory",
-            "herobrine_laboratory", "rail_duplication_laboratory", "spawner_observation_room");
+            "herobrine_laboratory", "rail_duplication_laboratory", "spawner_observation_room", "trap_room_i");
     private static final List<String> INTERIOR_ROOMS = List.of("office_ii", "office_iv", "warehouse_ii", "tiered_classroom",
             "evil_altar", "frozen_nether_laboratory", "geology_laboratory",
             "large_warehouse_i", "large_warehouse_ii", "nether_reactor_altar",

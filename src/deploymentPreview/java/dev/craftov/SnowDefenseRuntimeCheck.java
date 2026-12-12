@@ -260,6 +260,10 @@ final class SnowDefenseRuntimeCheck {
                     case "warehouse_i" -> verifyWarehouse(level, layout, routeProbe, slot);
                     case "conference_room_i" -> verifyRoomLight(level, layout, slot, "Conference Room I", 8);
                     case "small_classroom_i" -> verifyRoomLight(level, layout, slot, "Small Classroom I", 8);
+                    case "trap_room_i" -> {
+                        require(slot.floor() == SnowLaboratory.BASEMENT && room.square(1), "Trap Room I needs a 1×1 basement slot");
+                        verifyRoomLight(level, layout, slot, "Trap Room I", 8);
+                    }
                     case "logistics_transport_laboratory" -> verifyRoomLight(level, layout, slot, "Logistics lab", 8);
                     case "specimen_storage" -> verifyRoomLight(level, layout, slot, "Specimen storage", 8);
                     case "evil_altar" -> verifyRoomLight(level, layout, slot, "Evil Altar", 5);
