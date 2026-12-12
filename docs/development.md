@@ -74,7 +74,7 @@ python3 tools/render_lab_room.py small_library \
 先运行 `./gradlew release`，然后把 NeoForge 安装器、第三方模组 JAR 和光影 ZIP 的路径传给打包脚本。下载链接和安装端见[模组清单](mods.md)。Iris 1.8.12 与 Sodium 0.6.13 配套使用。
 
 ```sh
-python3 tools/package_release.py --version 0.14.2 \
+python3 tools/package_release.py --version 0.15.0 \
   --installer local/neoforge-21.1.268-installer.jar \
   --tacz local/tacz-neoforge-1.21.1-1.2.0-hotfix.jar \
   --tacz-turrets local/tacz_turrets-neoforge-4.6.0-1.21.1.jar \
@@ -90,6 +90,7 @@ python3 tools/package_release.py --version 0.14.2 \
   --ferritecore local/ferritecore-7.0.3-neoforge.jar \
   --lithium local/lithium-neoforge-0.15.4+mc1.21.1.jar \
   --modernfix local/modernfix-neoforge-5.28.0+mc1.21.1.jar \
+  --model-gap-fix local/modelfix-1.21-1.10.jar \
   --sodium local/sodium-neoforge-0.6.13+mc1.21.1.jar \
   --immediatelyfast local/ImmediatelyFast-NeoForge-1.6.15+1.21.1.jar \
   --iris local/iris-neoforge-1.8.12+mc1.21.1.jar \
@@ -101,7 +102,7 @@ python3 tools/package_release.py --version 0.14.2 \
 要在本地生成 CI 的整套附件，先运行 `./gradlew release`，再执行以下命令，并把版本换成实际构建的 Core 版本。脚本会校验 `local/` 中的上游依赖，并用 `curl` 下载缺失或校验失败的文件。
 
 ```sh
-python3 tools/build_release_assets.py --version 0.14.2 --output-dir dist/release-assets/0.14.2
+python3 tools/build_release_assets.py --version 0.15.0 --output-dir dist/release-assets/0.15.0
 ```
 
 仓库中的文档统一使用 ASCII 文件名。`tools/package_release.py` 在 ZIP 内将指南重命名为中文，并同步改写文档互链、模组 JAR、数据包、许可证和配置文件链接。新增或移动文档时必须按[文档维护指南](documentation.md)更新映射并运行检查。
