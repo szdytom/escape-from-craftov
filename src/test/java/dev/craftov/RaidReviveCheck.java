@@ -1,6 +1,7 @@
 package dev.craftov;
 
 import io.netty.buffer.Unpooled;
+import io.netty.handler.codec.DecoderException;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -70,11 +71,12 @@ public final class RaidReviveCheck {
         checkPacket(new RaidMapPlayers(List.of(graceCasualty, dead),
                 new RaidMapPlayers.Rescue(casualty.player(), 45, 180), 12, null));
         var squad = new java.util.ArrayList<RaidMapPlayers.Marker>();
-        for (int index = 0; index < 6; index++) {
+        for (int index = 0; index < RaidMapPlayers.MAX_PLAYERS; index++) {
             squad.add(new RaidMapPlayers.Marker(new UUID(0, 10 + index), "Member " + index,
                     index, 60 + index, index, false, false, 0));
         }
         checkPacket(new RaidMapPlayers(List.copyOf(squad), null, RaidMapPlayers.NO_TOTEM, null));
+        checkPlayerCountLimit(squad);
         checkLegacyPacket(casualty);
         System.out.println("Validated raid revival and totem timing, interruption, eligible slots and HUD packets.");
     }
@@ -145,6 +147,25 @@ public final class RaidReviveCheck {
         try {
             RaidMapPlayers.CODEC.encode(buffer, packet);
             require(RaidMapPlayers.CODEC.decode(buffer).equals(packet) && !buffer.isReadable(), "Round-trip revival HUD packet");
+        } finally {
+            buffer.release();
+        }
+    }
+
+    private static void checkPlayerCountLimit(List<RaidMapPlayers.Marker> fullSquad) {
+        var oversized = new java.util.ArrayList<>(fullSquad);
+        oversized.add(new RaidMapPlayers.Marker(new UUID(0, 100), "Extra", 0, 60, 0, false, false, 0));
+        var buffer = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            RaidMapPlayers.CODEC.encode(buffer, new RaidMapPlayers(List.copyOf(oversized), null,
+                    RaidMapPlayers.NO_TOTEM, null));
+            boolean rejected = false;
+            try {
+                RaidMapPlayers.CODEC.decode(buffer);
+            } catch (DecoderException expected) {
+                rejected = true;
+            }
+            require(rejected, "Map HUD packets reject more than 32 players");
         } finally {
             buffer.release();
         }

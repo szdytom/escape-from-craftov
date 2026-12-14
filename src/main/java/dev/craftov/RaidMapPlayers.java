@@ -16,6 +16,7 @@ record RaidMapPlayers(List<Marker> markers, Rescue rescue, int totemTicks, RaidL
     static final StreamCodec<FriendlyByteBuf, RaidMapPlayers> CODEC =
             StreamCodec.of((buffer, players) -> players.write(buffer, true), buffer -> read(buffer, true));
     static final int NO_TOTEM = -1;
+    static final int MAX_PLAYERS = 32;
 
     record Marker(UUID player, String name, double x, double y, double z, boolean dead, boolean downed, int downedTicks) {}
 
@@ -68,7 +69,7 @@ record RaidMapPlayers(List<Marker> markers, Rescue rescue, int totemTicks, RaidL
 
     private static RaidMapPlayers read(FriendlyByteBuf buffer, boolean hasHeight) {
         int count = buffer.readVarInt();
-        if (count < 0 || count > 6) throw new DecoderException("Invalid Craftov map player count");
+        if (count < 0 || count > MAX_PLAYERS) throw new DecoderException("Invalid Craftov map player count");
         var markers = new ArrayList<Marker>(count);
         for (int index = 0; index < count; index++) {
             markers.add(new Marker(buffer.readUUID(), buffer.readUtf(64), buffer.readDouble(),
