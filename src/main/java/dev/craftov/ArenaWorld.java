@@ -39,7 +39,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 final class ArenaWorld {
-    private static final int MAX_FOOD_CRATE_ROLLS = 5;
+    private static final int MAX_FOOD_CRATE_ROLLS = 7;
     static final int EDGE = RaidLayout.EDGE;
     record Exit(BlockPos lever, BlockPos lamp, AABB zone) {}
     record Site(List<BlockPos> spawns, List<Exit> exits, RaidLayout.Layout layout,
@@ -217,7 +217,8 @@ final class ArenaWorld {
         int center = start.size().width() / 2;
         int spawnY = district.modules().get(start.role()).get(start.variant()).deploymentFloor() + 1;
         var spawns = List.of(at(start, center, spawnY, 6), at(start, center + 1, spawnY, 6),
-                at(start, center, spawnY, 7), at(start, center + 1, spawnY, 7));
+                at(start, center, spawnY, 7), at(start, center + 1, spawnY, 7),
+                at(start, center, spawnY, 8), at(start, center + 1, spawnY, 8));
         for (var spawn : spawns) {
             if (!level.isEmptyBlock(spawn) || !level.isEmptyBlock(spawn.above()) || level.isEmptyBlock(spawn.below())) {
                 throw new IllegalStateException("Obstructed deployment position at " + spawn);

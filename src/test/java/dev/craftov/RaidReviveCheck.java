@@ -69,6 +69,12 @@ public final class RaidReviveCheck {
         checkPacket(new RaidMapPlayers(List.of(casualty), null, 0, new RaidLayout.Point(120, 340)));
         checkPacket(new RaidMapPlayers(List.of(graceCasualty, dead),
                 new RaidMapPlayers.Rescue(casualty.player(), 45, 180), 12, null));
+        var squad = new java.util.ArrayList<RaidMapPlayers.Marker>();
+        for (int index = 0; index < 6; index++) {
+            squad.add(new RaidMapPlayers.Marker(new UUID(0, 10 + index), "Member " + index,
+                    index, 60 + index, index, false, false, 0));
+        }
+        checkPacket(new RaidMapPlayers(List.copyOf(squad), null, RaidMapPlayers.NO_TOTEM, null));
         checkLegacyPacket(casualty);
         System.out.println("Validated raid revival and totem timing, interruption, eligible slots and HUD packets.");
     }

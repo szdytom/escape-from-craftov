@@ -99,8 +99,7 @@ final class RaidEncounters {
                 : List.<Encounter>of();
         result.addAll(special);
         special.stream().map(Encounter::pos).forEach(occupied::add);
-        int extra = squadSize - 1;
-        var sites = cinder ? new RaidStaffing.Sites(20 + extra, 28 + 2 * extra, 34 + extra, 10) : staffing.yardSites;
+        var sites = cinder ? staffing.cinderSites : staffing.yardSites;
         for (var role : List.of(RaidLayout.Role.SERVICE, RaidLayout.Role.FREIGHT, RaidLayout.Role.BONDED, RaidLayout.Role.HIGH)) {
             var groups = new ArrayList<Group>();
             int westBuildings = 0;

@@ -7,7 +7,8 @@ final class GunnerFire {
     private static final int TICK_MILLIS = 50;
     private static final int MIN_RELOAD_TICKS = 12;
     private static final int READY_TICKS = 3;
-    private static final double MAX_DIRECT_SHARE = 0.40;
+    private static final double BASE_DIRECT_SHARE = 0.40;
+    static final double MAX_DIRECT_SHARE = 0.80;
     private static final int DIRECT_WINDOW_MILLIS = 1000;
     private static final int SNOW_CLOSE_DISTANCE = 6;
     private static final int SNOW_FAR_DISTANCE = 24;
@@ -53,8 +54,7 @@ final class GunnerFire {
     }
 
     GunnerFire(boolean snow) {
-        int ticksInWindow = DIRECT_WINDOW_MILLIS / TICK_MILLIS;
-        directShots = new long[snow ? ticksInWindow : (int) (ticksInWindow * MAX_DIRECT_SHARE)];
+        directShots = new long[DIRECT_WINDOW_MILLIS / TICK_MILLIS];
     }
 
     boolean ready(long now) {
@@ -99,7 +99,15 @@ final class GunnerFire {
     }
 
     static int snowDirectLimit(long interval, int legacyBurst, double share) {
+        return directLimitFor(interval, legacyBurst, share);
+    }
+
+    static int directLimitFor(long interval, int legacyBurst, double share) {
         return Math.min(DIRECT_WINDOW_MILLIS / TICK_MILLIS, directLimit(interval, legacyBurst, share));
+    }
+
+    static double scaledDirectShare(double share, double scale) {
+        return Math.min(MAX_DIRECT_SHARE, Math.max(0, share * scale));
     }
 
     private static int directLimit(long interval, int legacyBurst, double share) {
@@ -116,11 +124,11 @@ final class GunnerFire {
                 + (legacyReloadTicks + READY_TICKS) * TICK_MILLIS;
         long firingTime = burst.duration(magazine, interval);
         double directCycle = legacyCycle / legacyDamageRatio;
-        int maximumReload = (int) Math.floor((directCycle * MAX_DIRECT_SHARE - firingTime) / TICK_MILLIS)
+        int maximumReload = (int) Math.floor((directCycle * BASE_DIRECT_SHARE - firingTime) / TICK_MILLIS)
                 - READY_TICKS;
         int reload = Math.clamp(maximumReload, MIN_RELOAD_TICKS, legacyReloadTicks);
         long cycle = firingTime + (reload + READY_TICKS) * TICK_MILLIS;
-        double share = Math.min(MAX_DIRECT_SHARE, cycle / directCycle);
+        double share = Math.min(BASE_DIRECT_SHARE, cycle / directCycle);
         return new MagazinePlan(reload, share, directLimit(interval, legacyBurst, share));
     }
 }

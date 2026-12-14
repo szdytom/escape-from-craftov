@@ -191,7 +191,7 @@ final class SnowArena {
                 guard.ammo.validate();
             }
             var spawns = points(json.getAsJsonObject("deployment"), "spawns");
-            if (spawns.size() != 4 || new HashSet<>(spawns).size() != 4) {
+            if (spawns.size() != 6 || new HashSet<>(spawns).size() != 6) {
                 throw new IOException("Incorrect Snowfield deployment markers");
             }
             return new Catalog(Map.copyOf(sites), Map.copyOf(extraCrates), Map.copyOf(archives), Map.copyOf(posts), spawns,

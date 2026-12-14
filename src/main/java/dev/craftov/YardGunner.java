@@ -329,9 +329,10 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
                 : "entity.craftov." + duty.name().toLowerCase(Locale.ROOT);
         setCustomName(Component.translatableWithFallback(nameKey, profile.name()).withStyle(faction.color));
         setCanPickUpLoot(false);
-        getAttribute(Attributes.MAX_HEALTH).setBaseValue(profile.health());
+        int health = Craftov.scaledNpcHealth(profile.health());
+        getAttribute(Attributes.MAX_HEALTH).setBaseValue(health);
         getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(tactics.sight);
-        setHealth(profile.health());
+        setHealth(health);
         var gun = weapon instanceof RaidConfig.Gun firearm ? firearm : null;
         boolean cinder = RaidDestination.CINDER.dimension.equals(level().dimension());
         // Reserve the magazine slot before rolling multi-attachment loadouts.
@@ -1780,7 +1781,9 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
             if (!prepareContactShot(volleyTarget, hasLoadedGun(getMainHandItem()))) return;
 
             Vec3 direction;
-            if (getRandom().nextFloat() < BridgeSuppressionAim.directShotChance(distanceTo(volleyTarget))) {
+            double directChance = Math.min(0.90, BridgeSuppressionAim.directShotChance(distanceTo(volleyTarget))
+                    * Craftov.directFireScale());
+            if (getRandom().nextFloat() < directChance) {
                 if (!clearOfAllies(eye, target)) return;
                 direction = target.subtract(eye);
             } else {
@@ -2230,13 +2233,18 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
             }
             var plan = GunnerFire.magazinePlan(gun.magazine(), interval, burst, legacyInterval, tactics.shotInterval,
                     tactics.burst, tactics.reload, budget);
+            double directScale = Craftov.directFireScale();
             double share = plan.directShare();
             int directLimit = plan.directLimit();
             if (duty.snow()) {
                 boolean support = duty == RaidEncounters.Duty.SNOW_STAIR || duty == RaidEncounters.Duty.SNOW_LAB_SUPPORT;
                 double farShare = Math.min(share, support ? 0.16 : 0.25);
-                share = GunnerFire.snowDirectShare(distance, farShare, support ? 0.55 : 0.60);
+                share = GunnerFire.scaledDirectShare(
+                        GunnerFire.snowDirectShare(distance, farShare, support ? 0.55 : 0.60), directScale);
                 directLimit = GunnerFire.snowDirectLimit(interval, tactics.burst, share);
+            } else {
+                share = GunnerFire.scaledDirectShare(share, directScale);
+                directLimit = GunnerFire.directLimitFor(interval, tactics.burst, share);
             }
             var result = fireAutomatic(operator, index, target, aim, now, interval, burst, share, directLimit);
             if (result == ShootResult.NO_AMMO) {

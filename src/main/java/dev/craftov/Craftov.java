@@ -267,6 +267,19 @@ public final class Craftov {
         return GAME.fireSlots(target);
     }
 
+    static double npcHealthScale() {
+        return GAME.npcHealthScale();
+    }
+
+    static int scaledNpcHealth(int base) {
+        double scale = npcHealthScale();
+        return scale == 1.0 ? base : Math.max(1, (int) Math.round(base * scale));
+    }
+
+    static double directFireScale() {
+        return GAME.directFireScale();
+    }
+
     static boolean keepsFireSlot(Mob source, LivingEntity target) {
         if (source instanceof YardGunner gunner) return gunner.keepsFireSlot(target);
         return source instanceof TurretEntity turret && SentryFire.keepsFireSlot(turret, target);

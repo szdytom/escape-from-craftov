@@ -447,7 +447,7 @@ TRANSPORT = {
     "lake_station": lake_station, "field_station": field_station, "research_station": research_station,
 }
 
-SPAWNS = ((12, 1, 7), (13, 1, 7), (12, 1, 8), (13, 1, 8))
+SPAWNS = ((12, 1, 7), (13, 1, 7), (12, 1, 8), (13, 1, 8), (12, 1, 9), (13, 1, 9))
 # Lever, lamp and where a standing player operates them. Positions are local to each template.
 EXTRACTIONS = {
     "northwest_exit": ((8, 2, 8), (7, 1, 8), (9, 1, 8)),

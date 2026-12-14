@@ -432,6 +432,13 @@ public final class GunnerReactionCheck {
         require(returning != contact && returning.directShare(far) == far && returning.wantsDirect(far),
                 "Frostfield must also use the full share when a target returns after losing contact");
 
+        require(Math.abs(GunnerFire.scaledDirectShare(0.40, 1.35) - 0.54) < 1e-9
+                        && GunnerFire.scaledDirectShare(0.40, 1.0) == 0.40
+                        && GunnerFire.scaledDirectShare(0.70, 1.35) == 0.80,
+                "Squad direct-fire scaling must raise the share and clamp it at 80%");
+        require(GunnerFire.directLimitFor(64, 3, 0.72) == 12,
+                "Scaled direct-fire limits must follow the raised share");
+
         var fire = new GunnerFire(true);
         int limit = GunnerFire.snowDirectLimit(64, 3, near);
         require(limit == 10, "The close-range direct-fire limit must allow the calculated share for a fast gun");

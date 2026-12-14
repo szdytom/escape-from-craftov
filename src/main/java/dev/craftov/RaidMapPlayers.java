@@ -68,7 +68,7 @@ record RaidMapPlayers(List<Marker> markers, Rescue rescue, int totemTicks, RaidL
 
     private static RaidMapPlayers read(FriendlyByteBuf buffer, boolean hasHeight) {
         int count = buffer.readVarInt();
-        if (count < 0 || count > 4) throw new DecoderException("Invalid Craftov map player count");
+        if (count < 0 || count > 6) throw new DecoderException("Invalid Craftov map player count");
         var markers = new ArrayList<Marker>(count);
         for (int index = 0; index < count; index++) {
             markers.add(new Marker(buffer.readUUID(), buffer.readUtf(64), buffer.readDouble(),

@@ -131,7 +131,7 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.jetbrains.annotations.Nullable;
 
 final class RaidServer {
-    private static final int MAX_SQUAD_SIZE = 4;
+    private static final int MAX_SQUAD_SIZE = 6;
     private static final int EXTRACT_TICKS = 100;
     private static final int BASE_COMFORT_DURATION = 200;
     private static final int BASE_COMFORT_REFRESH = 20;
@@ -431,7 +431,7 @@ final class RaidServer {
         if (team == null || !(event.getEntity() instanceof ServerPlayer player)) return;
         updateTrainingCapacities(player);
         if (atBase(player) && !player.isSpectator()) applyTrainingAttributes(player, 0);
-        else if (isActive(player)) applyTrainingAttributes(player, rules().bulletResistance(raid.destination));
+        else if (isActive(player)) applyTrainingAttributes(player, raidBulletResistance());
     }
 
     void logout(PlayerEvent.PlayerLoggedOutEvent event) {
@@ -2096,6 +2096,22 @@ final class RaidServer {
         return raid.fireSlots.computeIfAbsent(target.getUUID(), unused -> new GunnerFireSlots<>(raid.snow != null));
     }
 
+    RaidStaffing difficulty() {
+        return raid == null || raid.squad.isEmpty() ? RaidStaffing.SOLO : RaidStaffing.forSquad(raid.squad.size());
+    }
+
+    double npcHealthScale() {
+        return difficulty().npcHealthScale;
+    }
+
+    double directFireScale() {
+        return difficulty().directFireScale;
+    }
+
+    private double raidBulletResistance() {
+        return rules().bulletResistance(raid.destination) * difficulty().playerBulletResistanceScale;
+    }
+
     int snowStairPhase() {
         if (raid == null || raid.snow == null) return -1;
         long now = arena.getGameTime();
@@ -3016,7 +3032,7 @@ final class RaidServer {
         move(player, arena, position, GameType.ADVENTURE);
         if (isActive(player)) {
             noteCombat(player);
-            applyTrainingAttributes(player, rules().bulletResistance(raid.destination));
+            applyTrainingAttributes(player, raidBulletResistance());
         }
     }
 

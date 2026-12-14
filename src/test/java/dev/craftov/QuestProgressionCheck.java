@@ -854,12 +854,12 @@ public final class QuestProgressionCheck {
     }
 
     private static void checkFoodCrateRolls() {
-        for (int squad = 1; squad <= 4; squad++) {
+        for (int squad = 1; squad <= 6; squad++) {
             require(ArenaWorld.foodCrateRolls(squad) == squad + 1,
                     "Food crates must roll once per player plus one: " + squad);
         }
-        require(ArenaWorld.foodCrateRolls(0) == 2 && ArenaWorld.foodCrateRolls(99) == 5,
-                "Food crate rolls must stay within the two-to-five range");
+        require(ArenaWorld.foodCrateRolls(0) == 2 && ArenaWorld.foodCrateRolls(99) == 7,
+                "Food crate rolls must stay within the two-to-seven range");
     }
 
     private static JsonObject readResource(String path) throws IOException {

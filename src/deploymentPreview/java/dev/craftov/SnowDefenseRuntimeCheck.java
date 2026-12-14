@@ -54,7 +54,7 @@ final class SnowDefenseRuntimeCheck {
     }
 
     static void verify(ServerLevel level, SnowArena snow, SnowLayout layout, ArenaWorld.Site site) {
-        for (int squad = 1; squad <= 4; squad++) {
+        for (int squad = 1; squad <= 6; squad++) {
             var encounters = squad == 4 ? site.encounters() : snow.encounters(level, site.spawn(), site.exits(), squad);
             verifyRoster(encounters, layout, squad);
         }

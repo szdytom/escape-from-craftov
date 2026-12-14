@@ -131,6 +131,7 @@ public final class SentryFire {
             double farShare = Math.min(directShare, CinderSentries.stair(turret) ? 0.16 : 0.30);
             directShare = GunnerFire.snowDirectShare(distance, farShare, 0.50);
         }
+        directShare = GunnerFire.scaledDirectShare(directShare, Craftov.directFireScale());
         var engagement = warningShots.forShot(target, turret.level().getGameTime(), turret.getRandom()::nextDouble, snow);
         double share = engagement.directShare(directShare);
         boolean direct = engagement.wantsDirect(share);

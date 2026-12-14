@@ -14,6 +14,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.MobSpawnType;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
@@ -76,6 +77,11 @@ final class RaidSentries {
         turret.setInfiniteAmmo(true);
         turret.setPersistenceRequired();
         configure.accept(turret);
+        if (Craftov.npcHealthScale() != 1.0) {
+            int health = Math.max(1, (int) Math.round(turret.getMaxHealth() * Craftov.npcHealthScale()));
+            turret.getAttribute(Attributes.MAX_HEALTH).setBaseValue(health);
+            turret.setHealth(health);
+        }
         if (turret.getGunStack().isEmpty()) {
             throw new IllegalStateException("Sentry loadout " + loadout + " has no gun at " + pos);
         }

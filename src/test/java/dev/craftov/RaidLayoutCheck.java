@@ -26,6 +26,7 @@ public final class RaidLayoutCheck {
         LoadingModList.of(List.of(), List.of(), List.of(), List.of(), Map.of());
         Bootstrap.bootStrap();
         require(RaidLayout.EDGE == 800, 0, "Both raid maps must cover 800 by 800 blocks");
+        checkStaffingScaling();
         checkRaiderRelations();
         var pool = loadFootprints();
         var cinderPool = loadFootprints("cinder_layout");
@@ -46,10 +47,10 @@ public final class RaidLayoutCheck {
             checkDamagedServiceBridge(layout, seed);
             checkManufacturingSites(layout, seed);
             checkYardWildlife(layout, seed, yardSpecies);
-            checkRoadPatrols(layout, seed, (int) (index % 4) + 1);
+            checkRoadPatrols(layout, seed, (int) (index % 6) + 1);
             yardPotCounts.add(checkPots(RaidDestination.YARD, layout, seed));
             checkFishingSpots(RaidDestination.YARD, layout, seed);
-            if (index % 4 != 3) checkRoadPatrols(layout, seed, 4);
+            if (index % 6 != 5) checkRoadPatrols(layout, seed, 6);
             starts.add(layout.start().door().z() < RaidLayout.EDGE / 2);
             passages.add(List.of(layout.bridgeZ(), layout.passZ()));
             traderLocations.add(layout.traderCamp().trader());
@@ -85,6 +86,26 @@ public final class RaidLayoutCheck {
         System.out.printf("Validated %d seeds each for Cargo Yard and Cinder Reach, including road grades, "
                 + "independent crossings, fortress sentry lanes, the service bridge gap, bridge-free trader access, safe extraction, "
                 + "road patrol capacity, mercenary squads, recipe sites, wildlife habitats, blaze groups and pot groups.%n", SEEDS);
+    }
+
+
+    private static void checkStaffingScaling() {
+        double health = 0;
+        double direct = 0;
+        double resistance = 1.01;
+        for (int squad = 1; squad <= 6; squad++) {
+            var staffing = RaidStaffing.forSquad(squad);
+            require(staffing.npcHealthScale >= health && staffing.directFireScale >= direct
+                            && staffing.playerBulletResistanceScale <= resistance && staffing.directFireScale > 0
+                            && staffing.playerBulletResistanceScale > 0,
+                    0, "Raid difficulty scaling must not get easier with more players");
+            health = staffing.npcHealthScale;
+            direct = staffing.directFireScale;
+            resistance = staffing.playerBulletResistanceScale;
+        }
+        require(RaidStaffing.FULL.npcHealthScale > 1 && RaidStaffing.FULL.directFireScale > 1
+                        && RaidStaffing.FULL.playerBulletResistanceScale < 1,
+                0, "Four-player raids should receive the systematic difficulty increase");
     }
 
     private static List<CinderBlazes.Group> checkCinderBlazes(RaidLayout.Layout layout, long seed) {
