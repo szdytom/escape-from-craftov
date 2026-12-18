@@ -197,27 +197,32 @@ public final class CinderSentries {
     public static boolean permitsTarget(TurretEntity turret, LivingEntity target) {
         if (!isBuildingSentry(turret)) return true;
         if (!(target instanceof Player) || turret.getAttachFace() != Direction.UP) return false;
+        return permitsPosition(turret, target.getX(), target.getY(), target.getZ());
+    }
+
+    /** Firing-arc/bounds check using a remembered point instead of a live target position. */
+    public static boolean permitsPosition(TurretEntity turret, double x, double y, double z) {
+        if (!isBuildingSentry(turret)) return true;
+        if (turret.getAttachFace() != Direction.UP) return false;
 
         var defense = turret.getPersistentData().getCompound(DEFENSE);
         var tier = tier(turret);
         if (defense.contains("Stair")) {
             var bounds = defense.getCompound("Stair");
             return new AABB(bounds.getDouble("MinX"), bounds.getDouble("MinY"), bounds.getDouble("MinZ"),
-                    bounds.getDouble("MaxX"), bounds.getDouble("MaxY"), bounds.getDouble("MaxZ")).contains(target.position());
+                    bounds.getDouble("MaxX"), bounds.getDouble("MaxY"), bounds.getDouble("MaxZ")).contains(x, y, z);
         }
         if (defense.contains("Lane")) {
-            return SnowWallSentries.Lane.contains(defense.getCompound("Lane"), target.getX(), target.getZ())
-                    && target.getY() - turret.getY() >= -13 && target.getY() - turret.getY() <= 4;
+            return SnowWallSentries.Lane.contains(defense.getCompound("Lane"), x, z)
+                    && y - turret.getY() >= -13 && y - turret.getY() <= 4;
         }
-        if (tier == Tier.SNOW_ROCKET && target.distanceToSqr(turret) < 8 * 8) return false;
+        if (tier == Tier.SNOW_ROCKET && turret.distanceToSqr(x, y, z) < 8 * 8) return false;
         int[] bounds = defense.getIntArray("Bounds");
-        double x = target.getX();
-        double z = target.getZ();
         if (bounds.length != 4 || x < bounds[0] || z < bounds[1] || x >= bounds[2] || z >= bounds[3]) return false;
         if (defense.contains("RoomFloor")) {
             int floor = defense.getInt("RoomFloor");
-            if (target.getY() < floor || target.getY() >= floor + SnowLaboratory.LEVEL_STEP) return false;
-        } else if (tier.ordinal() >= Tier.SNOW_PATROL.ordinal() && Math.abs(target.getY() - turret.getY()) > 5) {
+            if (y < floor || y >= floor + SnowLaboratory.LEVEL_STEP) return false;
+        } else if (tier.ordinal() >= Tier.SNOW_PATROL.ordinal() && Math.abs(y - turret.getY()) > 5) {
             return false;
         }
 

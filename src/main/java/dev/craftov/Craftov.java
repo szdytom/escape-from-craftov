@@ -267,6 +267,10 @@ public final class Craftov {
         return GAME.fireSlots(target);
     }
 
+    static GunnerFireSlots<Mob> sentryFireSlots(ServerPlayer target) {
+        return GAME.sentryFireSlots(target);
+    }
+
     static double npcHealthScale() {
         return GAME.npcHealthScale();
     }

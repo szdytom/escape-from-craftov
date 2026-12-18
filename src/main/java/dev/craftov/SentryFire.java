@@ -1,25 +1,23 @@
 package dev.craftov;
 
 import com.entropy.tacz_turrets.turret.TurretEntity;
-import java.util.UUID;
-import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.chat.Component;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
-import net.minecraft.world.entity.LivingEntity;
 import com.tacz.guns.api.TimelessAPI;
 import com.tacz.guns.api.entity.IGunOperator;
 import com.tacz.guns.api.entity.ShootResult;
 import com.tacz.guns.api.item.IGun;
 import com.tacz.guns.util.AttachmentDataUtils;
+import java.util.UUID;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.level.ClipContext;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.tslat.smartbrainlib.util.BrainUtils;
 
@@ -28,11 +26,16 @@ public final class SentryFire {
     private static final ResourceLocation BRIDGE_UZI = Craftov.id("bridge_uzi");
     private static final ResourceLocation BRIDGE_VECTOR = Craftov.id("bridge_vector");
     private static final String BRIDGE_LANE = "craftov_bridge_sentry_lane";
+    private static final int LOST_SIGHT_TICKS = 30;
     private final WarningShots<Player> warningShots = new WarningShots<>();
+    private final SentryMemory<Player> memory = new SentryMemory<>(LOST_SIGHT_TICKS);
     private int nextDecisionTick;
     private UUID rocketTarget;
     private int rocketWarningUntil;
     private int lastRocketAim;
+    private boolean targetVisible;
+    private boolean suppressionArmed;
+    private int visibleTicks;
 
     public static boolean isBridgeLoadout(ResourceLocation loadout) {
         return BRIDGE_UZI.equals(loadout) || isBridgeVector(loadout);
@@ -40,6 +43,14 @@ public final class SentryFire {
 
     public static boolean isBridgeVector(ResourceLocation loadout) {
         return BRIDGE_VECTOR.equals(loadout);
+    }
+
+    public static int lockOnTicks(boolean building, boolean bridge, boolean snow, boolean stair,
+                                  boolean rocket, int original) {
+        if (stair) return 6;
+        if (rocket) return original;
+        if (building || bridge) return 4;
+        return original;
     }
 
     static void configureBridge(TurretEntity turret, CinderBridge.FireLane lane) {
@@ -51,32 +62,102 @@ public final class SentryFire {
                 turret.getX(), target.getX(), target.getY(), target.getZ());
     }
 
-    public void track(TurretEntity turret, LivingEntity target) {
+    public void track(TurretEntity turret, LivingEntity target, boolean locked) {
         if (Craftov.isSentryDisabled(turret)) {
             clearTargeting();
             return;
         }
         long now = turret.level().getGameTime();
         warningShots.forgetExpired(now, contact -> WarningShots.contactEnded(contact, turret.level()));
-        if (CinderSentries.stair(turret) && target instanceof Player player && turret.isValidTarget(player)
-                && turret.getSensing().hasLineOfSight(player)) Craftov.snowStairPhase();
-        if (target instanceof Player player && warningShots.tracking(player)
-                && turret.isValidTarget(player) && turret.getSensing().hasLineOfSight(player)) {
-            warningShots.observe(player, now);
+        Player player = target instanceof Player p ? p : null;
+        if (player != null && turret.isValidTarget(player)) {
+            Vec3 from = turret.getEyePosition();
+            if (CombatSight.hasSightTo(turret.level(), from, player, turret)) {
+                if (CinderSentries.stair(turret)) Craftov.snowStairPhase();
+                if (!memory.matches(player)) {
+                    suppressionArmed = false;
+                    visibleTicks = 0;
+                }
+                visibleTicks++;
+                Vec3 aim = CombatSight.aimPoint(player, from, turret.level(), turret);
+                memory.seen(player, player.position(), aim, now);
+                if (locked && visibleTicks >= 2) suppressionArmed = true;
+                targetVisible = true;
+                warningShots.observe(player, now);
+                return;
+            }
         }
+        targetVisible = false;
+        visibleTicks = 0;
+        if (memory.active(now)) {
+            Player remembered = memory.target();
+            if (remembered != null && remembered.isAlive()
+                    && permitsKnownPosition(turret, memory.position(), memory.aim())) {
+                warningShots.observe(remembered, now);
+                return;
+            }
+            memory.clear();
+            suppressionArmed = false;
+        }
+    }
+
+    public void tickSuppression(TurretEntity turret, IGunOperator operator, boolean locked) {
+        if (targetVisible || !suppressionArmed || !locked) return;
+        if (!turret.isAlive() || !turret.isEnabled() || Craftov.isSentryDisabled(turret)) {
+            memory.clear();
+            suppressionArmed = false;
+            return;
+        }
+        long now = turret.level().getGameTime();
+        if (!memory.active(now)) {
+            memory.clear();
+            suppressionArmed = false;
+            return;
+        }
+        Player target = memory.target();
+        if (target == null || !target.isAlive() || target.isSpectator()
+                || !permitsKnownPosition(turret, memory.position(), memory.aim())) {
+            memory.clear();
+            suppressionArmed = false;
+            return;
+        }
+        if (CinderSentries.rocket(turret)) return;
+        shootAt(turret, operator, target, memory.aim(), false, true);
+    }
+
+    private boolean permitsKnownPosition(TurretEntity turret, Vec3 position, Vec3 aim) {
+        if (position == null || !CinderSentries.permitsPosition(turret, position.x, position.y, position.z)) {
+            return false;
+        }
+        if (turret.getPersistentData().get(BRIDGE_LANE) instanceof CompoundTag lane) {
+            if (!CinderBridge.FireLane.contains(lane, turret.getX(), position.x, position.y, position.z)) return false;
+            if (aim != null && !CinderBridge.FireLane.contains(lane, turret.getX(), aim.x, aim.y, aim.z)) return false;
+        }
+        return true;
     }
 
     static boolean keepsFireSlot(TurretEntity turret, LivingEntity target) {
         return turret.isAlive() && !Craftov.isSentryDisabled(turret) && turret.isEnabled()
                 && BrainUtils.getTargetOfEntity(turret) == target && turret.isValidTarget(target)
-                && turret.getSensing().hasLineOfSight(target);
+                && CombatSight.hasSightTo(turret.level(), turret.getEyePosition(), target, turret);
+    }
+
+    private boolean keepsSuppressionSlot(Mob source, Player target) {
+        if (!(source instanceof TurretEntity turret) || !turret.isAlive() || !turret.isEnabled()
+                || Craftov.isSentryDisabled(turret)) return false;
+        return memory.matches(target) && memory.active(turret.level().getGameTime());
     }
 
     public ShootResult shoot(TurretEntity turret, IGunOperator operator, Player target) {
+        return shootAt(turret, operator, target, null, true, false);
+    }
+
+    private ShootResult shootAt(TurretEntity turret, IGunOperator operator, Player target,
+                                Vec3 knownAim, boolean liveTarget, boolean lostSight) {
         int stairPhase = CinderSentries.stair(turret) ? Craftov.snowStairPhase() : -1;
         if (stairPhase >= 0 && (stairPhase < 6 || stairPhase >= 34)) return ShootResult.COOL_DOWN;
         boolean snow = CinderSentries.snow(turret);
-        var slots = snow && target instanceof ServerPlayer player ? Craftov.fireSlots(player) : null;
+        var slots = target instanceof ServerPlayer player ? Craftov.sentryFireSlots(player) : null;
         var stack = turret.getGunStack();
         var gun = IGun.getIGunOrNull(stack);
         if (gun == null) return ShootResult.NOT_GUN;
@@ -95,14 +176,17 @@ public final class SentryFire {
         var muzzle = turret.getEyePosition().lerp(new Vec3(turret.xOld, turret.yOld + turret.getEyeHeight(), turret.zOld), 0.5);
         var inherited = turret.getDeltaMovement();
         if (turret.onGround()) inherited = inherited.multiply(1, 0, 1);
-        var movement = target.getKnownMovement();
-        if (movement.lengthSqr() > 0.55 * 0.55) movement = movement.normalize().scale(0.55);
+        var movement = liveTarget ? target.getKnownMovement() : Vec3.ZERO;
+        if (liveTarget && movement.lengthSqr() > 0.55 * 0.55) movement = movement.normalize().scale(0.55);
 
-        var torso = target.getBoundingBox().getCenter();
+        var aimPoint = knownAim != null ? knownAim
+                : CombatSight.aimPoint(target, muzzle, turret.level(), turret);
         var lane = turret.getPersistentData().get(BRIDGE_LANE) instanceof CompoundTag bridgeLane ? bridgeLane : null;
-        var path = new ShotPath(turret, target, aim, muzzle, inherited, movement, lane);
-        if (CinderSentries.rocket(turret)) return fireRocket(turret, operator, target, path.direction(torso, 0, 0));
-        double distance = muzzle.distanceTo(torso);
+        if (CinderSentries.rocket(turret)) {
+            Vec3 rocketAim = trajectoryDirection(turret, aim, muzzle, inherited, aimPoint, 0, movement, lane);
+            return fireRocket(turret, operator, target, rocketAim);
+        }
+        double distance = muzzle.distanceTo(aimPoint);
         var data = index.getGunData();
         long interval = data.getShootInterval(turret, gun.getFireMode(stack), stack);
         var tier = CinderSentries.tier(turret);
@@ -132,15 +216,21 @@ public final class SentryFire {
             directShare = GunnerFire.snowDirectShare(distance, farShare, 0.50);
         }
         directShare = GunnerFire.scaledDirectShare(directShare, Craftov.directFireScale());
-        var engagement = warningShots.forShot(target, turret.level().getGameTime(), turret.getRandom()::nextDouble, snow);
+        // Sentries use their direct share immediately; there is no forced suppression-only opening.
+        var engagement = warningShots.forShot(target, turret.level().getGameTime(), turret.getRandom()::nextDouble, true);
         double share = engagement.directShare(directShare);
-        boolean direct = engagement.wantsDirect(share);
+        boolean direct = !lostSight && engagement.wantsDirect(share);
         if (direct && slots != null && !slots.available(turret, turret.level().getGameTime(),
                 source -> Craftov.keepsFireSlot(source, target))) direct = false;
-        Vec3 direction = direct ? path.direction(torso, 0, 0) : null;
-        if (direction == null) {
-            if (slots != null) direct = false;
-            direction = path.suppressionDirection();
+        Vec3 direction = direct
+                ? trajectoryDirection(turret, aim, muzzle, inherited, aimPoint, 0, movement, lane) : null;
+        if (direction == null && direct) direct = false;
+        if (!direct) {
+            // 2B: random offset around the selected aim point. A real bullet may hit cover/walls on
+            // this line, which is valid suppression fire; there is no safe-grazing solve.
+            for (int attempt = 0; attempt < 3 && direction == null; attempt++) {
+                direction = trajectoryDirection(turret, aim, muzzle, inherited, aimPoint, 0.95, movement, lane);
+            }
         }
         if (direction == null) {
             // Budget the skipped round's share of reload time, even though no ammo was spent.
@@ -150,7 +240,8 @@ public final class SentryFire {
         }
 
         if (slots != null && !slots.claim(turret, turret.level().getGameTime(),
-                source -> Craftov.keepsFireSlot(source, target), !direct)) return ShootResult.COOL_DOWN;
+                lostSight ? source -> keepsSuppressionSlot(source, target)
+                        : source -> Craftov.keepsFireSlot(source, target), !direct)) return ShootResult.COOL_DOWN;
         float pitch = (float) -Math.toDegrees(Math.atan2(direction.y, direction.horizontalDistance()));
         float yaw = (float) Math.toDegrees(Math.atan2(direction.z, direction.x)) - 90;
         ShootResult result = operator.shoot(() -> pitch, () -> yaw);
@@ -158,8 +249,55 @@ public final class SentryFire {
         return result;
     }
 
+    private Vec3 trajectoryDirection(TurretEntity turret, SuppressionAim aim, Vec3 muzzle, Vec3 inherited,
+                                     Vec3 point, double offsetRadius, Vec3 movement, CompoundTag bridgeLane) {
+        Vec3 targetPoint = point;
+        if (offsetRadius > 0) {
+            Vec3 toward = point.subtract(muzzle);
+            Vec3 lateral = new Vec3(-toward.z, 0, toward.x);
+            if (lateral.lengthSqr() < 1.0e-7) lateral = new Vec3(1, 0, 0);
+            lateral = lateral.normalize();
+            Vec3 up = toward.normalize().cross(lateral);
+            if (up.lengthSqr() < 1.0e-7) up = new Vec3(0, 1, 0);
+            up = up.normalize();
+            double angle = turret.getRandom().nextDouble() * Math.PI * 2;
+            double radius = offsetRadius * (0.70 + 0.30 * turret.getRandom().nextDouble());
+            targetPoint = point.add(lateral.scale(Math.cos(angle) * radius)).add(up.scale(Math.sin(angle) * radius));
+        }
+        if (bridgeLane != null && !CinderBridge.FireLane.contains(bridgeLane, turret.getX(),
+                targetPoint.x, targetPoint.y, targetPoint.z)) return null;
+        var anticipated = targetPoint.add(movement.scale(muzzle.distanceTo(targetPoint) / aim.speed()));
+        var trajectory = aim.trajectory(muzzle, anticipated, inherited);
+        if (trajectory == null) return null;
+        anticipated = targetPoint.add(movement.scale(trajectory.travelTicks()));
+        trajectory = aim.trajectory(muzzle, anticipated, inherited);
+        if (trajectory == null) return null;
+        // Offset shots are allowed to terminate on cover/walls (the real kinetic bullet collides there).
+        if (offsetRadius <= 0 && !clearTrajectory(turret, aim, trajectory, muzzle, inherited)) return null;
+        return trajectory.direction();
+    }
+
+    private boolean clearTrajectory(TurretEntity turret, SuppressionAim aim, SuppressionAim.Trajectory trajectory,
+                                    Vec3 muzzle, Vec3 inherited) {
+        var velocity = aim.initialVelocity(trajectory, inherited);
+        var start = muzzle;
+        double travel = trajectory.travelTicks() + 0.08;
+        for (int step = 0; step < Math.ceil(travel); step++) {
+            double fraction = Math.min(1, travel - step);
+            var end = start.add(velocity.scale(fraction));
+            if (!CombatSight.clearBulletPath(turret.level(), start, end, turret)) return false;
+            start = end;
+            velocity = aim.nextVelocity(velocity);
+        }
+        return true;
+    }
+
     public void clearTargeting() {
         warningShots.clear();
+        memory.clear();
+        targetVisible = false;
+        suppressionArmed = false;
+        visibleTicks = 0;
         cancelRocketWarning();
     }
 
@@ -189,7 +327,7 @@ public final class SentryFire {
         }
         if (now < rocketWarningUntil) return ShootResult.COOL_DOWN;
         if (target instanceof ServerPlayer player) {
-            var slots = Craftov.fireSlots(player);
+            var slots = Craftov.sentryFireSlots(player);
             if (slots != null && !slots.claim(turret, turret.level().getGameTime(),
                     source -> Craftov.keepsFireSlot(source, target))) return ShootResult.COOL_DOWN;
         }
@@ -202,63 +340,5 @@ public final class SentryFire {
             nextDecisionTick = now + 60;
         }
         return result;
-    }
-
-    private record ShotPath(TurretEntity turret, Player target, SuppressionAim aim, Vec3 muzzle,
-                            Vec3 inherited, Vec3 movement, CompoundTag bridgeLane) {
-        Vec3 suppressionDirection() {
-            var eye = target.getEyePosition();
-            double radius = Math.max(0.95, SuppressionAim.nearMissRadius());
-            double offset = radius * (0.55 + 0.20 * turret.getRandom().nextDouble());
-            int firstSide = turret.getRandom().nextInt(3);
-            for (int n = 0; n < 3; n++) {
-                var direction = direction(eye, offset, (firstSide + n) % 3 - 1);
-                if (direction != null) return direction;
-            }
-            return null;
-        }
-
-        Vec3 direction(Vec3 point, double offset, int side) {
-            var anticipated = point.add(movement.scale(muzzle.distanceTo(point) / aim.speed()));
-            var guess = aim.trajectory(muzzle, SuppressionAim.passingPoint(muzzle, anticipated, offset, side), inherited);
-            if (guess == null) return null;
-            anticipated = point.add(movement.scale(guess.travelTicks()));
-            var pass = SuppressionAim.passingPoint(muzzle, anticipated, offset, side);
-            if (bridgeLane != null && !CinderBridge.FireLane.contains(bridgeLane, turret.getX(), pass.x, pass.y, pass.z)) {
-                return null;
-            }
-            boolean suppressing = offset > 0;
-            if (suppressing && !clearBlocks(anticipated, pass)) return null;
-            var trajectory = aim.trajectory(muzzle, pass, inherited);
-            return trajectory != null && clearPath(trajectory, suppressing) ? trajectory.direction() : null;
-        }
-
-        private boolean clearPath(SuppressionAim.Trajectory trajectory, boolean suppressing) {
-            var velocity = aim.initialVelocity(trajectory, inherited);
-            var start = muzzle;
-            var bounds = target.getBoundingBox().inflate(0.14);
-            double travel = trajectory.travelTicks() + (suppressing ? 0.08 : 0);
-            for (int step = 0; step < travel; step++) {
-                double fraction = Math.min(1, travel - step);
-                var end = start.add(velocity.scale(fraction));
-                if (!clearBlocks(start, end)) return false;
-                if (suppressing) {
-                    if (SuppressionAim.crosses(bounds, start.subtract(movement.scale(step)),
-                            end.subtract(movement.scale(step + fraction)))) return false;
-                    for (var player : turret.level().players()) {
-                        if (player != target && player.isAlive() && !player.isSpectator()
-                                && SuppressionAim.crosses(player.getBoundingBox().inflate(0.14), start, end)) return false;
-                    }
-                }
-                start = end;
-                velocity = aim.nextVelocity(velocity);
-            }
-            return true;
-        }
-
-        private boolean clearBlocks(Vec3 from, Vec3 to) {
-            return turret.level().clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, turret))
-                    .getType() == HitResult.Type.MISS;
-        }
     }
 }

@@ -1006,12 +1006,14 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
                 var noise = acousticContact();
                 range = noise != null && !bridgeSector(noise.point()) ? 24 : 12;
             }
-            return distanceToSqr(target) <= range * range && getSensing().hasLineOfSight(target);
+            return distanceToSqr(target) <= range * range
+                    && CombatSight.hasSightTo(level(), getEyePosition(), target, this);
         }
         if (!locked && target instanceof Player player) {
             range *= 1 - Ornaments.value(player, Ornaments.Effect.STEALTH) / 100.0;
         }
-        return distanceToSqr(target) <= range * range && getSensing().hasLineOfSight(target);
+        return distanceToSqr(target) <= range * range
+                && CombatSight.hasSightTo(level(), getEyePosition(), target, this);
     }
 
     private boolean hasVisibleContact() {
@@ -1679,8 +1681,7 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
     }
 
     private boolean clearSight(Vec3 from, Vec3 to) {
-        return level().clip(new ClipContext(from, to, ClipContext.Block.COLLIDER,
-                ClipContext.Fluid.NONE, this)).getType() == HitResult.Type.MISS;
+        return CombatSight.hasSight(level(), from, to, this);
     }
 
     private boolean clearOfAllies(Vec3 from, Vec3 to) {
@@ -2058,7 +2059,7 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
             operator.aim(true);
             strafe(volleyTarget.getEyePosition());
             var eye = getEyePosition();
-            var target = volleyTarget.getBoundingBox().getCenter().add(0, 0.2, 0);
+            var target = CombatSight.aimPoint(volleyTarget, eye, level(), YardGunner.this);
             if (!clearSight(eye, target)) target = volleyTarget.getEyePosition();
             if (!clearSight(eye, target)) {
                 pause(operator);
@@ -2423,7 +2424,7 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
             if (visible && !holdingPost && waitingToFire && !tooClose && strafePath == null
                     && tickCount >= nextMove) {
                 nextMove = tickCount + 14 + getRandom().nextInt(8);
-                Vec3 aim = target.getBoundingBox().getCenter().add(0, 0.27, 0);
+                Vec3 aim = CombatSight.aimPoint(target, getEyePosition(), level(), YardGunner.this);
                 if (!clearSight(getEyePosition(), aim)) aim = target.getEyePosition();
                 if (!tryStrafeDeniedSlot((ServerLevel) level(), target, aim)) moveAround(target, false);
             }
@@ -2466,7 +2467,7 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
             if (occluded) {
                 aim = lastKnown.add(0, Math.max(0.8, target.getEyeHeight() * 0.75), 0);
             } else {
-                aim = target.getBoundingBox().getCenter().add(0, 0.27, 0);
+                aim = CombatSight.aimPoint(target, eye, level(), YardGunner.this);
                 if (!clearSight(eye, aim)) aim = target.getEyePosition();
             }
             boolean canTrySuppression = duty.snow() && automaticFire != null;

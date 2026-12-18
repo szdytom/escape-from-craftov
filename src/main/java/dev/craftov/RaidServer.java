@@ -184,6 +184,7 @@ final class RaidServer {
         final Map<UUID, RaidEncounters.Encounter> enemies = new LinkedHashMap<>();
         final Set<UUID> disabledSentries = new HashSet<>();
         final Map<UUID, GunnerFireSlots<Mob>> fireSlots = new LinkedHashMap<>();
+        final Map<UUID, GunnerFireSlots<Mob>> sentryFireSlots = new LinkedHashMap<>();
         final List<RaidEncounters.Encounter> pendingEncounters = new ArrayList<>();
         final Map<Integer, List<RaidEncounters.Encounter>> pendingSquads = new LinkedHashMap<>();
         final Map<Integer, YardGunner.GunnerSquad> gunnerSquads = new LinkedHashMap<>();
@@ -2097,6 +2098,15 @@ final class RaidServer {
         if (!isActive(target) || raid.snow == null && raid.squad.size() < 2) return null;
         return raid.fireSlots.computeIfAbsent(target.getUUID(), unused -> new GunnerFireSlots<>(raid.snow != null,
                 GunnerFireSlots.focusLimit(raid.squad.size())));
+    }
+
+    GunnerFireSlots<Mob> sentryFireSlots(ServerPlayer target) {
+        if (!isActive(target)) return null;
+        // Single-player keeps the existing shared protection; multiplayer gives sentries their own slots.
+        if (raid.squad.size() < 2) return fireSlots(target);
+        return raid.sentryFireSlots.computeIfAbsent(target.getUUID(),
+                unused -> new GunnerFireSlots<>(raid.snow != null,
+                        GunnerFireSlots.focusLimit(raid.squad.size())));
     }
 
     RaidStaffing difficulty() {

@@ -28,6 +28,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 abstract class SentryFireMixin implements NpcSuppressionShot {
     @Shadow private ResourceLocation loadout;
     @Shadow @Final private IGunOperator gunOperator;
+    @Shadow private int lockOnTicks;
 
     @Unique private SentryFire craftov$sentryFire;
     @Unique private boolean craftov$ballisticShot;
@@ -71,16 +72,21 @@ abstract class SentryFireMixin implements NpcSuppressionShot {
     @ModifyConstant(method = "tickLockOn", constant = @Constant(intValue = 20, ordinal = 1))
     private int craftov$shortenSnowLock(int original) {
         var turret = (TurretEntity) (Object) this;
-        if (CinderSentries.stair(turret)) return 6;
-        return CinderSentries.snow(turret) && !CinderSentries.rocket(turret) ? 10 : original;
+        return SentryFire.lockOnTicks(CinderSentries.isBuildingSentry(turret), SentryFire.isBridgeLoadout(loadout),
+                CinderSentries.snow(turret), CinderSentries.stair(turret), CinderSentries.rocket(turret), original);
     }
 
     @Inject(method = "customServerAiStep", at = @At("TAIL"))
     private void craftov$trackSentryTarget(CallbackInfo callback) {
         var turret = (TurretEntity) (Object) this;
-        if (craftov$sentryFire == null && CinderSentries.stair(turret)) craftov$sentryFire = new SentryFire();
+        if (craftov$sentryFire == null && turret.isSentry()
+                && (CinderSentries.isBuildingSentry(turret) || SentryFire.isBridgeLoadout(loadout))) {
+            craftov$sentryFire = new SentryFire();
+        }
         if (craftov$sentryFire == null) return;
-        craftov$sentryFire.track(turret, BrainUtils.getTargetOfEntity(turret));
+        boolean locked = lockOnTicks <= 0;
+        craftov$sentryFire.track(turret, BrainUtils.getTargetOfEntity(turret), locked);
+        craftov$sentryFire.tickSuppression(turret, gunOperator, locked);
     }
 
     @Inject(method = "shoot", at = @At("HEAD"), cancellable = true)
