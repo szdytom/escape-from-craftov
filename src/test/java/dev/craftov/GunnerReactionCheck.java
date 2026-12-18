@@ -62,7 +62,8 @@ public final class GunnerReactionCheck {
         checkAutomaticFire();
         checkWarningShots();
         checkSnowDirectFire();
-        System.out.println("Validated gunner hearing, footsteps, contact priority, reaction, ammunition loot budgets, suppression aim, automatic fire, warning shots and sentry DPS.");
+        GunnerCombatCheck.check();
+        System.out.println("Validated gunner hearing, footsteps, contact priority, reaction, ammunition loot budgets, suppression aim, automatic fire, warning shots, combat readiness and sentry DPS.");
     }
 
     private static void checkContactSounds() {
@@ -342,18 +343,22 @@ public final class GunnerReactionCheck {
         boolean previousDirect = false;
         int directs = 0;
         var engagements = new WarningShots<String>();
-        var engagement = engagements.forShot("player", 0, () -> 0.37);
+        var opening = engagements.forShot("opening", 0, () -> 0.99, true);
+        double openingShare = opening.directShare(0.33);
+        require(Math.abs(openingShare - 0.33) < 1.0e-9 && opening.wantsDirect(openingShare),
+                "An automatic gunner should not be forced to miss the opening shot");
+        var engagement = engagements.forShot("player", 0, () -> 0.37, true);
         for (int round = 0; round < 104; round++) {
             double share = engagement.directShare(0.33);
             boolean direct = engagement.wantsDirect(share) && fire.hasDirectSlot(time, 0);
             require(!direct || !previousDirect, "Suppression fire should space out direct shots");
-            if (direct && round >= 4) directs++;
+            if (direct) directs++;
             engagement.fired(share, direct);
             fire.fired(time, 73, GunnerFire.Burst.NONE, direct);
             previousDirect = direct;
             time += 73;
         }
-        require(directs == 33, "Direct-shot budgeting should converge on the requested share after the opening");
+        require(directs == 34, "Direct-shot budgeting should converge on the requested share from the first shot");
         var limited = new GunnerFire();
         limited.fired(0, 50, GunnerFire.Burst.NONE, true);
         limited.fired(100, 50, GunnerFire.Burst.NONE, true);
@@ -537,28 +542,34 @@ public final class GunnerReactionCheck {
 
     private static void checkReaim() {
         var reaction = aimedReaction();
-        require(!reaction.aim(PLAYER, 24, WARMUP, 1.0), "A stale observation should not allow firing");
+        require(reaction.aim(PLAYER, 24, WARMUP, 1.0), "Brief occlusion should keep a completed aim ready");
+        require(reaction.canFireAtLastKnown(PLAYER, 24), "Brief occlusion should allow firing at the last position");
+        require(CORNER.equals(reaction.lastPosition(PLAYER, 24)), "The last visible position should be remembered");
         require(reaction.hasLock(PLAYER, NEARBY, 24), "A nearby player should retain their lock");
         for (int tick = 24; tick < 29; tick++) {
             require(reaction.observe(PLAYER, NEARBY, tick, 1.0), "Quick reacquisition should keep confirmation");
-            require(!reaction.aim(PLAYER, tick, WARMUP, 1.0), "An already aimed gunner should still take time to reaim");
+            require(reaction.aim(PLAYER, tick, WARMUP, 1.0), "Brief occlusion should not repeat weapon warmup");
         }
         reaction.observe(PLAYER, NEARBY, 29, 1.0);
-        require(reaction.aim(PLAYER, 29, WARMUP, 1.0), "Quick reaim should finish after five visible ticks");
+        require(reaction.aim(PLAYER, 29, WARMUP, 1.0), "Quick reacquisition should remain aimed");
         reaction.resetAim();
         require(!reaction.aim(PLAYER, 29, WARMUP, 1.0), "Interrupting combat should reset weapon aim");
     }
 
     private static void checkNewSightline() {
         var flanked = aimedReaction();
-        require(!flanked.hasLock(PLAYER, OTHER_CORNER, 24), "A flank should lose the tracking range");
-        require(!flanked.observe(PLAYER, OTHER_CORNER, 24, 1.0), "A flank should need a fresh confirmation");
+        require(!flanked.hasLock(PLAYER, OTHER_CORNER, 24), "A flank should lose the positional tracking range");
+        require(flanked.observe(PLAYER, OTHER_CORNER, 24, 1.0), "An engaged gunner should not re-confirm a new position");
+        require(flanked.aim(PLAYER, 24, WARMUP, 1.0), "An engaged gunner should not re-warmup for a new position");
         var expired = aimedReaction();
         require(expired.hasLock(PLAYER, CORNER, 36), "The lock window should include its last tick");
         require(expired.subject(37) == null, "The visual memory should expire after the lock window");
-        require(!expired.observe(PLAYER, CORNER, 37, 1.0), "Long occlusion should require fresh confirmation");
+        require(!expired.canFireAtLastKnown(PLAYER, 37), "Blind fire should stop after the brief loss window");
+        require(expired.lastPosition(PLAYER, 37) == null, "The last position should expire with the brief loss window");
         var differentPlayer = aimedReaction();
-        require(!differentPlayer.observe(new Object(), CORNER, 24, 1.0), "A new player should need their own confirmation");
+        require(differentPlayer.observe(new Object(), CORNER, 24, 1.0)
+                        && differentPlayer.aim(differentPlayer.subject(24), 24, WARMUP, 1.0),
+                "An engaged gunner should switch to a new target without repeating warmup");
     }
 
     private static GunnerReaction<Object> aimedReaction() {

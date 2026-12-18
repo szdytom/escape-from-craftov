@@ -2093,7 +2093,8 @@ final class RaidServer {
 
     GunnerFireSlots<Mob> fireSlots(ServerPlayer target) {
         if (!isActive(target) || raid.snow == null && raid.squad.size() < 2) return null;
-        return raid.fireSlots.computeIfAbsent(target.getUUID(), unused -> new GunnerFireSlots<>(raid.snow != null));
+        return raid.fireSlots.computeIfAbsent(target.getUUID(), unused -> new GunnerFireSlots<>(raid.snow != null,
+                GunnerFireSlots.focusLimit(raid.squad.size())));
     }
 
     RaidStaffing difficulty() {

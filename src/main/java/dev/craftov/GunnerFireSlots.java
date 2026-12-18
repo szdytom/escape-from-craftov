@@ -6,18 +6,31 @@ import java.util.function.Predicate;
 
 final class GunnerFireSlots<T> {
     private static final int LIMIT = 2;
+    private static final int MAX_LIMIT = 4;
     private static final int HOLD_TICKS = 20;
     private record Claim(long tick, boolean suppressionOnly) {}
 
     private final Map<T, Claim> lastClaim = new HashMap<>(LIMIT + 1);
     private final boolean extraSuppression;
+    private final int limit;
 
     GunnerFireSlots() {
-        this(false);
+        this(false, LIMIT);
     }
 
     GunnerFireSlots(boolean extraSuppression) {
+        this(extraSuppression, LIMIT);
+    }
+
+    GunnerFireSlots(boolean extraSuppression, int limit) {
         this.extraSuppression = extraSuppression;
+        this.limit = Math.clamp(limit, 1, MAX_LIMIT);
+    }
+
+    static int focusLimit(int players) {
+        // Solo and duo keep the original two-gunner cap. Larger squads allow a
+        // modest fourth source late on without removing focus-fire protection.
+        return Math.min(MAX_LIMIT, LIMIT + Math.max(0, players - 1) / 2);
     }
 
     boolean available(T gunner, long tick, Predicate<T> canContinue) {
@@ -30,7 +43,7 @@ final class GunnerFireSlots<T> {
                 || (entry.getValue().tick < tick && !canContinue.test(entry.getKey())));
         var claim = lastClaim.get(gunner);
         if (claim != null && (!claim.suppressionOnly || suppression)) return true;
-        return primaryCount() < LIMIT || extraSuppression && suppression && lastClaim.values().stream().noneMatch(Claim::suppressionOnly);
+        return primaryCount() < limit || extraSuppression && suppression && lastClaim.values().stream().noneMatch(Claim::suppressionOnly);
     }
 
     boolean claim(T gunner, long tick, Predicate<T> canContinue) {
@@ -40,7 +53,7 @@ final class GunnerFireSlots<T> {
     boolean claim(T gunner, long tick, Predicate<T> canContinue, boolean suppression) {
         if (!available(gunner, tick, canContinue, suppression)) return false;
         var current = lastClaim.get(gunner);
-        boolean extra = (current == null || current.suppressionOnly) && primaryCount() >= LIMIT;
+        boolean extra = (current == null || current.suppressionOnly) && primaryCount() >= limit;
         lastClaim.put(gunner, new Claim(tick, extra));
         return true;
     }
