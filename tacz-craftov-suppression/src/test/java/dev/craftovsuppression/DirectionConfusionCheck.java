@@ -11,6 +11,7 @@ public final class DirectionConfusionCheck {
         testDistinctSources();
         testRecovery();
         testDisplayedYaw();
+        SpatialAudioFocusCheck.main(args);
     }
 
     private static void testAngles() {

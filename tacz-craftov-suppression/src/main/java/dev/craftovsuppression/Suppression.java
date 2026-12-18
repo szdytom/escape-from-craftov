@@ -80,7 +80,7 @@ public final class Suppression {
         registrar.playToClient(IncomingFire.Cue.TYPE, IncomingFire.Cue.CODEC,
                 (cue, context) -> IncomingFireHud.receive(cue));
         registrar.playToClient(IncomingFire.DirectionState.TYPE, IncomingFire.DirectionState.CODEC,
-                (state, context) -> IncomingFireHud.receiveState(state));
+                (state, context) -> DirectionConfusionClient.receiveState(state));
     }
 
     @Nullable

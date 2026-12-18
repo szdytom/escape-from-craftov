@@ -28,10 +28,6 @@ final class IncomingFireHud {
     private static final List<Indicator> INDICATORS = new ArrayList<>();
     private static LocalPlayer player;
     private static ClientLevel level;
-    private static boolean confusionEnabled = true;
-    private static int confusionAngle = DirectionConfusion.DEFAULT_ANGLE;
-    private static int confusionRecovery = DirectionConfusion.DEFAULT_RECOVERY_TICKS;
-    private static boolean confused;
     private static long nextSeed = 1L;
 
     @SubscribeEvent
@@ -53,22 +49,11 @@ final class IncomingFireHud {
         INDICATORS.add(new Indicator(cue.yaw(), Math.min(cue.strength(), 1.0f), cue.hit(), now, nextSeed++));
     }
 
-    static void receiveState(IncomingFire.DirectionState state) {
-        confusionEnabled = state.enabled();
-        confusionAngle = state.angle();
-        confusionRecovery = state.recovery();
-        confused = state.enabled() && state.confused();
-    }
-
     @SubscribeEvent
     static void logout(ClientPlayerNetworkEvent.LoggingOut event) {
         INDICATORS.clear();
         player = null;
         level = null;
-        confusionEnabled = true;
-        confusionAngle = DirectionConfusion.DEFAULT_ANGLE;
-        confusionRecovery = DirectionConfusion.DEFAULT_RECOVERY_TICKS;
-        confused = false;
     }
 
     private static boolean update(Minecraft client, long now) {
@@ -102,7 +87,7 @@ final class IncomingFireHud {
             float fade = 1.0f - Mth.clamp((progress - 0.18f) / 0.82f, 0.0f, 1.0f);
             float opacity = indicator.hit ? fade : fade * (0.47f + 0.32f * indicator.strength);
             float displayYaw = DirectionConfusion.displayedYaw(indicator.yaw,
-                    confused && confusionEnabled, indicator.seed, now);
+                    DirectionConfusionClient.confused(), indicator.seed, now);
             float angle = Mth.wrapDegrees(displayYaw - cameraYaw) * Mth.DEG_TO_RAD;
             float halfAngle = (indicator.hit ? 21.0f : 16.0f) * Mth.DEG_TO_RAD;
             float width = Math.max(indicator.hit ? 2.8f : 1.7f, radius * (indicator.hit ? 0.062f : 0.043f));
