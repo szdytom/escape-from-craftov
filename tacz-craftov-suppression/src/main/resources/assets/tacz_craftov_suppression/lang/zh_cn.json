@@ -2,5 +2,11 @@
   "gamerule.craftovSuppressionIntensity": "TaCZ 压制视效强度",
   "gamerule.craftovSuppressionIntensity.description": "调整中弹和擦弹压制视效的整体强度，范围为 0 至 255。设为 0 即关闭，默认为 127。",
   "attribute.name.tacz_craftov_suppression.direction_hint": "来弹方向提示",
-  "attribute.name.tacz_craftov_suppression.visual_reduction": "压制视效减幅"
+  "attribute.name.tacz_craftov_suppression.visual_reduction": "压制视效减幅",
+  "gamerule.craftovDirectionConfusion": "来弹方向混乱",
+  "gamerule.craftovDirectionConfusion.description": "同时受到至少两个不同攻击者从水平夹角不小于设定值的方位攻击时，使受击和擦弹方向指示器随机跳动。默认为开启。",
+  "gamerule.craftovDirectionConfusionAngle": "来弹方向混乱夹角",
+  "gamerule.craftovDirectionConfusionAngle.description": "触发方向混乱的两个不同攻击者之间的最小水平夹角，范围为 0 至 180 度。默认为 45。",
+  "gamerule.craftovDirectionConfusionRecovery": "来弹方向混乱恢复时间",
+  "gamerule.craftovDirectionConfusionRecovery.description": "多向攻击停止后，混乱的方向指示器恢复准确方向所需的游戏刻，范围为 0 至 1200。默认为 60。"
 }

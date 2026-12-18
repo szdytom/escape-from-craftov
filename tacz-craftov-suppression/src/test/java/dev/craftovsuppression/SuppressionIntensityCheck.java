@@ -19,6 +19,7 @@ public final class SuppressionIntensityCheck {
         require(previous.equals(new Intensity(4.0f, 1.7f)), "Unexpected multipliers at the maximum setting");
         require(Intensity.fromGameRule(256).equals(previous), "Over-range values must be clamped");
         require(Intensity.fromGameRule(-1).equals(Intensity.fromGameRule(0)), "Under-range values must be clamped");
+        DirectionConfusionCheck.main(args);
     }
 
     private static void require(boolean condition, String message) {

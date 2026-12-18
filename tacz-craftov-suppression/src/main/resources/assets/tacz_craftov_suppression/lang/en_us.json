@@ -2,5 +2,11 @@
   "gamerule.craftovSuppressionIntensity": "TaCZ suppression intensity",
   "gamerule.craftovSuppressionIntensity.description": "Adjusts the overall strength of bullet suppression effects from 0 to 255. Set to 0 to disable. Defaults to 127.",
   "attribute.name.tacz_craftov_suppression.direction_hint": "Incoming Fire Indicator",
-  "attribute.name.tacz_craftov_suppression.visual_reduction": "Suppression Visual Reduction"
+  "attribute.name.tacz_craftov_suppression.visual_reduction": "Suppression Visual Reduction",
+  "gamerule.craftovDirectionConfusion": "Incoming direction confusion",
+  "gamerule.craftovDirectionConfusion.description": "Scrambles hit and near-miss direction indicators when at least two distinct attackers strike from horizontal directions separated by the configured angle. Defaults to true.",
+  "gamerule.craftovDirectionConfusionAngle": "Incoming direction confusion angle",
+  "gamerule.craftovDirectionConfusionAngle.description": "Minimum horizontal angle in degrees between two distinct attackers that triggers direction confusion, from 0 to 180. Defaults to 45.",
+  "gamerule.craftovDirectionConfusionRecovery": "Incoming direction confusion recovery",
+  "gamerule.craftovDirectionConfusionRecovery.description": "Time in ticks for confused direction indicators to return to accurate directions after multi-direction fire stops, from 0 to 1200. Defaults to 60."
 }

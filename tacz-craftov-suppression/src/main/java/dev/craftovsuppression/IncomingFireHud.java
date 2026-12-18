@@ -15,6 +15,7 @@ import net.minecraft.util.Mth;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 import org.joml.Matrix4f;
@@ -27,6 +28,11 @@ final class IncomingFireHud {
     private static final List<Indicator> INDICATORS = new ArrayList<>();
     private static LocalPlayer player;
     private static ClientLevel level;
+    private static boolean confusionEnabled = true;
+    private static int confusionAngle = DirectionConfusion.DEFAULT_ANGLE;
+    private static int confusionRecovery = DirectionConfusion.DEFAULT_RECOVERY_TICKS;
+    private static boolean confused;
+    private static long nextSeed = 1L;
 
     @SubscribeEvent
     static void registerHud(RegisterGuiLayersEvent event) {
@@ -44,7 +50,25 @@ final class IncomingFireHud {
         }
         INDICATORS.removeIf(indicator -> indicator.near(cue.yaw()));
         if (INDICATORS.size() >= MAX_CUES) INDICATORS.removeFirst();
-        INDICATORS.add(new Indicator(cue.yaw(), Math.min(cue.strength(), 1.0f), cue.hit(), now));
+        INDICATORS.add(new Indicator(cue.yaw(), Math.min(cue.strength(), 1.0f), cue.hit(), now, nextSeed++));
+    }
+
+    static void receiveState(IncomingFire.DirectionState state) {
+        confusionEnabled = state.enabled();
+        confusionAngle = state.angle();
+        confusionRecovery = state.recovery();
+        confused = state.enabled() && state.confused();
+    }
+
+    @SubscribeEvent
+    static void logout(ClientPlayerNetworkEvent.LoggingOut event) {
+        INDICATORS.clear();
+        player = null;
+        level = null;
+        confusionEnabled = true;
+        confusionAngle = DirectionConfusion.DEFAULT_ANGLE;
+        confusionRecovery = DirectionConfusion.DEFAULT_RECOVERY_TICKS;
+        confused = false;
     }
 
     private static boolean update(Minecraft client, long now) {
@@ -77,7 +101,9 @@ final class IncomingFireHud {
             float progress = (now - indicator.startedAt) / (float) indicator.duration();
             float fade = 1.0f - Mth.clamp((progress - 0.18f) / 0.82f, 0.0f, 1.0f);
             float opacity = indicator.hit ? fade : fade * (0.47f + 0.32f * indicator.strength);
-            float angle = Mth.wrapDegrees(indicator.yaw - cameraYaw) * Mth.DEG_TO_RAD;
+            float displayYaw = DirectionConfusion.displayedYaw(indicator.yaw,
+                    confused && confusionEnabled, indicator.seed, now);
+            float angle = Mth.wrapDegrees(displayYaw - cameraYaw) * Mth.DEG_TO_RAD;
             float halfAngle = (indicator.hit ? 21.0f : 16.0f) * Mth.DEG_TO_RAD;
             float width = Math.max(indicator.hit ? 2.8f : 1.7f, radius * (indicator.hit ? 0.062f : 0.043f));
             drawArc(buffer, pose, centerX, centerY, radius, angle, halfAngle, width + 1.6f,
@@ -110,7 +136,7 @@ final class IncomingFireHud {
         buffer.addVertex(pose, centerX + Mth.sin(angle) * radius, centerY - Mth.cos(angle) * radius, 0).setColor(color);
     }
 
-    private record Indicator(float yaw, float strength, boolean hit, long startedAt) {
+    private record Indicator(float yaw, float strength, boolean hit, long startedAt, long seed) {
         boolean near(float otherYaw) {
             return Math.abs(Mth.wrapDegrees(otherYaw - yaw)) < MERGE_ANGLE;
         }

@@ -20,6 +20,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.RangedAttribute;
 import net.minecraft.world.level.ClipContext;
@@ -78,6 +79,8 @@ public final class Suppression {
                 (impulse, context) -> SuppressionClient.receive(impulse.strength(), impulse.intensity()));
         registrar.playToClient(IncomingFire.Cue.TYPE, IncomingFire.Cue.CODEC,
                 (cue, context) -> IncomingFireHud.receive(cue));
+        registrar.playToClient(IncomingFire.DirectionState.TYPE, IncomingFire.DirectionState.CODEC,
+                (state, context) -> IncomingFireHud.receiveState(state));
     }
 
     @Nullable
@@ -109,6 +112,26 @@ public final class Suppression {
             signaled.add(player.getUUID());
         }
         return signaled;
+    }
+
+    public static void sampleArrow(AbstractArrow arrow, Vec3 start, Vec3 end) {
+        if (!(arrow.level() instanceof ServerLevel level)
+                || !SuppressionConfig.SERVER.isLoaded() || !SuppressionConfig.ENABLED.get()
+                || start.equals(end)) return;
+        float incomingYaw = IncomingFire.incomingYaw(end.subtract(start));
+        if (!Float.isFinite(incomingYaw)) return;
+        double radius = nearMissRadius();
+        var bounds = new AABB(start, end).inflate(radius);
+        var owner = arrow.getOwner();
+        for (var player : level.getEntitiesOfClass(ServerPlayer.class, bounds)) {
+            if (player == owner || !IncomingFire.canReceive(player)) continue;
+            Vec3 eye = player.getEyePosition();
+            Vec3 nearest = NearMiss.passingPoint(start, end, eye, player.getBoundingBox(), radius);
+            if (nearest == null || level.clip(new ClipContext(eye, nearest,
+                    ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player)).getType() != HitResult.Type.MISS) continue;
+            float strength = (float) (1.0 - eye.distanceTo(nearest) / radius);
+            IncomingFire.nearMiss(player, arrow, incomingYaw, strength);
+        }
     }
 
     static void onBulletHit(ServerPlayer player) {
