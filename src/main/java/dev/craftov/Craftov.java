@@ -139,6 +139,7 @@ public final class Craftov {
         FieldTrader.register(modBus);
         CraftMenu.register(modBus);
         DeploymentMenu.register(modBus);
+        modBus.addListener(CraftovProtocol::register);
         modBus.addListener(TradePrices::register);
         modBus.addListener(InventoryUnload::register);
         modBus.addListener(RaidDaylight::register);

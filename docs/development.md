@@ -22,6 +22,10 @@
 
 附属模组的功能与接入方式见 [Searchable Crates](../searchable-crates/README.md)、[Craftov Weight](../craftov-weight/README.md)、[Craftov Rarity Overrider](../craftov-rarity-overrider/README.md) 和 [Trade UI](../trade-ui/README.md)。
 
+## 联机协议
+
+[Core](../src/main/java/dev/craftov/CraftovProtocol.java) 的 `craftov:protocol` 和 [TaCZ Craftov Suppression](../tacz-craftov-suppression/src/main/java/dev/craftovsuppression/SuppressionProtocol.java) 的 `tacz_craftov_suppression:protocol` 是独立的必需通道，均从协议 1 开始。任一端缺少通道或对应协议号不一致时，NeoForge 会拒绝连接。只有需要强制同步升级某个模组时，才将该模组的 `VERSION` 加一。日常发布保持不变，各功能通道继续独立管理版本和兼容策略。
+
 ## 检查与构建
 
 ```sh

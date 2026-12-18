@@ -64,6 +64,7 @@ public final class Suppression {
         ATTRIBUTES.register(modBus);
         modBus.addListener((EntityAttributeModificationEvent event) -> event.add(EntityType.PLAYER, VISUAL_REDUCTION));
         IncomingFire.register(modBus);
+        modBus.addListener(SuppressionProtocol::register);
         modBus.addListener(Suppression::registerPayload);
         NeoForge.EVENT_BUS.addListener(Suppression::flush);
         NeoForge.EVENT_BUS.addListener((ServerStoppedEvent event) -> PENDING.clear());
