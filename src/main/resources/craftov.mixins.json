@@ -28,6 +28,7 @@
     "JukeboxSongPlayerMixin",
     "GunAmmoUnloadMixin",
     "TaczBulletHitMixin",
+    "TaczBulletNearMissMixin",
     "TaczGunScriptMixin",
     "TaczKineticGunMixin",
     "TaczShooterDataMixin",

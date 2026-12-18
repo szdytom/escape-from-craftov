@@ -62,8 +62,9 @@ public final class GunnerReactionCheck {
         checkAutomaticFire();
         checkWarningShots();
         checkSnowDirectFire();
+        GunnerTacticsCheck.check();
         GunnerCombatCheck.check();
-        System.out.println("Validated gunner hearing, footsteps, contact priority, reaction, ammunition loot budgets, suppression aim, automatic fire, warning shots, combat readiness and sentry DPS.");
+        System.out.println("Validated gunner hearing, footsteps, contact priority, reaction, ammunition loot budgets, suppression aim, automatic fire, warning shots, combat readiness, gunner tactics and sentry DPS.");
     }
 
     private static void checkContactSounds() {

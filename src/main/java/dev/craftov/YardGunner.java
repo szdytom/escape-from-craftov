@@ -42,11 +42,14 @@ import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.animal.PolarBear;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.Goal;
@@ -176,6 +179,8 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
 
     private final GunnerReaction<LivingEntity> reaction = new GunnerReaction<>();
     private final GunnerContactSounds<Player> contactSounds = new GunnerContactSounds<>();
+    private final GunnerThreat threat = new GunnerThreat();
+    private final GunnerPosture posture = new GunnerPosture();
     private final SimpleContainer inventory = new SimpleContainer(8);
     private GunnerFire automaticFire;
     private GunnerFire.Style firingStyle;
@@ -183,6 +188,7 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
     private boolean firingSuppressionShot;
     private float firingSpreadOffset;
     private Tactics tactics;
+    private RaidConfig.Threat threatType;
     private RaidConfig.Weapon weapon;
     private BlockPos post;
     private BlockPos deployment;
@@ -218,11 +224,31 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
     private int nextSnowFireball;
     private BridgeWatchGoal bridgeWatch;
     private int bridgeFlankAlertUntil;
+    private int nextNearMiss;
+    private int nextUrgentRadio;
+    private int nextThreatMove;
+    private BlockPos coverSpot;
+    private BlockPos peekSpot;
+    private int nextPeek;
+    private int crossfireCacheTick = -1;
+    private LivingEntity crossfireCacheTarget;
+    private List<Vec3> crossfireCacheAllies = List.of();
+    private int nearbyAllies;
+    private int nearbyProne;
 
     private record GarrisonAlert(Vec3 point, boolean scout, int expiresAt) {}
 
     YardGunner(EntityType<? extends PathfinderMob> type, Level level) {
         super(type, level);
+    }
+
+    @Override
+    protected EntityDimensions getDefaultDimensions(Pose pose) {
+        return pose == Pose.SWIMMING ? GunnerPosture.dimensions(true) : super.getDefaultDimensions(pose);
+    }
+
+    boolean isProne() {
+        return getPose() == Pose.SWIMMING;
     }
 
     @Override
@@ -292,7 +318,13 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
         fortressPost = encounter.fortressPost();
         if (!fresh && isBomber()) restoreBomberWeapons(profile);
         weapon = fresh ? profile.chooseWeapon(getRandom()) : profile.weaponFor(getMainHandItem());
-        tactics = Tactics.from(profile.type(), weapon == null ? RaidConfig.WeaponStyle.STANDARD : weapon.style());
+        threatType = profile.type();
+        tactics = Tactics.from(threatType, weapon == null ? RaidConfig.WeaponStyle.STANDARD : weapon.style());
+        threat.clear();
+        posture.sync(false);
+        coverSpot = null;
+        peekSpot = null;
+        if (isProne()) setPose(Pose.STANDING);
         if (duty == RaidEncounters.Duty.SNOW_STAIR || duty.laboratory()) tactics = tactics.snowDefense(duty);
         if (!isBridgeSentry() && weapon instanceof RaidConfig.Gun gun && gun.automatic()) {
             if (automaticFire == null) automaticFire = new GunnerFire(duty.snow());
@@ -580,11 +612,11 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
     }
 
     void respondToHit(LivingEntity attacker) {
+        if (attacker == null) return;
         if (attacker instanceof PolarBear bear) {
             if (tactics == null || bear.getTarget() != this) return;
             getPersistentData().putUUID(BEAR_AGGRESSOR, bear.getUUID());
-            reaction.raiseAlert(80, tickCount);
-            if (!hasVisibleContact()) remember(bear.position(), true);
+            raiseImmediateAlarm(bear.position(), true, true);
             return;
         }
         if (attacker instanceof YardGunner other) {
@@ -597,11 +629,74 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
             }
         }
         if (tactics == null) return;
-        reaction.raiseAlert(80, tickCount);
-        if (!isEligible(attacker)) return;
         boolean rival = attacker instanceof YardGunner;
-        if (!hasVisibleContact()) remember(attacker.position(), rival);
-        radio(attacker.position(), rival);
+        raiseImmediateAlarm(attacker.position(), rival, true);
+        if (!isEligible(attacker)) return;
+    }
+
+    boolean hostileToShooter(net.minecraft.world.entity.Entity owner) {
+        if (owner instanceof Player player) {
+            return !player.isSpectator() && !player.isCreative()
+                    && !(player instanceof ServerPlayer serverPlayer && Craftov.isDowned(serverPlayer));
+        }
+        return owner instanceof YardGunner other && other != this && !isFriendlyTo(other);
+    }
+
+    void gunnerNearMiss(Vec3 source, boolean rival, net.minecraft.world.entity.Entity owner) {
+        if (tactics == null || !isAlive() || !hostileToShooter(owner) || tickCount < nextNearMiss) return;
+        nextNearMiss = tickCount + 8;
+        reaction.raiseAlert(85, tickCount);
+        if (!hasVisibleContact()) remember(source, rival);
+        threat.nearMiss(source, rival, tickCount);
+        faceThreat(source);
+        posture.requestStand();
+        radio(source, rival, true);
+    }
+
+    private void raiseImmediateAlarm(Vec3 point, boolean rival, boolean hit) {
+        reaction.raiseAlert(hit ? 100 : 80, tickCount);
+        if (!hasVisibleContact()) remember(point, rival);
+        threat.hit(point, rival, tickCount);
+        faceThreat(point);
+        posture.requestStand();
+        radio(point, rival, true);
+    }
+
+    private void faceThreat(Vec3 point) {
+        if (point != null) getLookControl().setLookAt(point.x, point.y + 1.2, point.z, 45, 45);
+    }
+
+    private void receiveUrgentReport(Vec3 point, boolean rival) {
+        reaction.raiseAlert(80, tickCount);
+        if (!hasVisibleContact()) remember(point, rival);
+        threat.receivedAlarm(point, rival, tickCount);
+        faceThreat(point);
+    }
+
+    private void receiveCasualtyReport(Vec3 point, boolean rival) {
+        reaction.raiseAlert(100, tickCount);
+        if (!hasVisibleContact()) remember(point, rival);
+        threat.casualty(point, rival, tickCount);
+        faceThreat(point);
+        posture.requestStand();
+    }
+
+    @Override
+    public void die(DamageSource source) {
+        if (!level().isClientSide && tactics != null) alertAlliesOnDeath(source);
+        super.die(source);
+    }
+
+    private void alertAlliesOnDeath(DamageSource source) {
+        var killer = source == null ? null : source.getEntity();
+        Vec3 point = killer == null ? position() : killer.position();
+        boolean rival = killer instanceof YardGunner || killer instanceof PolarBear;
+        for (YardGunner ally : level().getEntitiesOfClass(YardGunner.class, getBoundingBox().inflate(RADIO_RANGE),
+                other -> other != this && other.isAlive() && other.tactics != null
+                        && (other.group == group || garrison != null && garrison.equals(other.garrison))
+                        && other.distanceToSqr(this) <= RADIO_RANGE * RADIO_RANGE)) {
+            ally.receiveCasualtyReport(point, rival);
+        }
     }
 
     void noteBomberHit(UUID bomber) {
@@ -631,14 +726,25 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
     }
 
     private void radio(Vec3 point, boolean rival) {
+        radio(point, rival, false);
+    }
+
+    private void radio(Vec3 point, boolean rival, boolean urgent) {
         if (duty == RaidEncounters.Duty.BELL_SENTRY && !getPersistentData().getBoolean(BELL_RUNG)) return;
-        if (tickCount < nextRadio) return;
-        nextRadio = tickCount + 65;
+        if (urgent) {
+            if (tickCount < nextUrgentRadio) return;
+            nextUrgentRadio = tickCount + 10;
+            nextRadio = tickCount + 65;
+        } else {
+            if (tickCount < nextRadio) return;
+            nextRadio = tickCount + 65;
+        }
         for (YardGunner ally : level().getEntitiesOfClass(YardGunner.class, getBoundingBox().inflate(RADIO_RANGE),
                 ally -> ally != this && (ally.group == group || garrison != null && garrison.equals(ally.garrison))
                         && ally.tactics != null && ally.isAlive()
                         && ally.distanceToSqr(this) <= RADIO_RANGE * RADIO_RANGE)) {
-            ally.receiveReport(point, rival);
+            if (urgent) ally.receiveUrgentReport(point, rival);
+            else ally.receiveReport(point, rival);
         }
     }
 
@@ -676,6 +782,72 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
             }
         }
         if (previous != target) setTarget(target);
+        updateGunnerPosture();
+    }
+
+    private boolean isHoldingPost() {
+        var alert = activeGarrisonAlert();
+        return alert != null && !alert.scout()
+                || duty == RaidEncounters.Duty.SNOW_STAIR
+                || snowAlerted && duty.laboratory() && garrison != null;
+    }
+
+    private void updateGunnerPosture() {
+        boolean current = isProne();
+        posture.sync(current);
+        boolean periodic = (tickCount + getId()) % 5 == 0;
+        if (!periodic && !posture.standRequested()) return;
+        LivingEntity target = getTarget();
+        boolean hasContact = target != null || trackingContact();
+        Vec3 threatPoint = target != null ? target.position() : lastContact;
+        Vec3 threatEye = target != null ? target.getEyePosition()
+                : lastContact == null ? null : lastContact.add(0, 1.5, 0);
+        if (periodic) {
+            int allies = 0;
+            int prone = 0;
+            double radiusSqr = 14 * 14;
+            for (YardGunner other : level().getEntitiesOfClass(YardGunner.class, getBoundingBox().inflate(14),
+                    other -> other != this && other.isAlive() && !isRival(other)
+                            && other.distanceToSqr(this) <= radiusSqr)) {
+                allies++;
+                if (other.isProne()) prone++;
+            }
+            nearbyAllies = allies;
+            nearbyProne = prone;
+        }
+        boolean canStand = !current
+                || level().noBlockCollision(this, getDimensions(Pose.STANDING).makeBoundingBox(position()));
+        boolean lowCover = hasContact && threatEye != null
+                && !clearSightAt(threatEye, blockPosition(), GunnerPosture.PRONE_EYE)
+                && clearSightAt(threatEye, blockPosition(), getStandingEyeHeight());
+        boolean sniper = threatType == RaidConfig.Threat.MARKSMAN
+                || weapon != null && weapon.style() == RaidConfig.WeaponStyle.BOLT_ACTION;
+        boolean allowed = tactics != null && !isProneForbiddenDuty() && !isHoldingPost()
+                && (sniper || gunnerDestination() != RaidDestination.YARD && lowCover);
+        boolean moving = getNavigation().isInProgress()
+                || getDeltaMovement().horizontalDistanceSqr() > 0.03;
+        double distanceSq = threatPoint == null ? Double.MAX_VALUE : distanceToSqr(threatPoint);
+        boolean hurtRecently = hurtTime > 0;
+        boolean wantProne = posture.update(new GunnerPosture.Situation(allowed, hasContact, sniper, lowCover,
+                distanceSq, moving, hurtRecently, canStand, nearbyAllies, nearbyProne, onGround(),
+                reloadUntil != 0, tickCount));
+        if (wantProne == current) return;
+        if (!wantProne && !canStand) return;
+        setPose(wantProne ? Pose.SWIMMING : Pose.STANDING);
+    }
+
+    private boolean isProneForbiddenDuty() {
+        return isBridgeSentry() || isBomber() || duty == RaidEncounters.Duty.BELL_SENTRY
+                || duty == RaidEncounters.Duty.SNOW_STAIR || duty == RaidEncounters.Duty.SNOW_FIREBALL
+                || duty == RaidEncounters.Duty.SNOW_COMMANDER || canRetreat();
+    }
+
+    private float getStandingEyeHeight() {
+        return getDimensions(Pose.STANDING).eyeHeight();
+    }
+
+    private boolean clearSightAt(Vec3 from, BlockPos pos, double eyeHeight) {
+        return clearSight(from, Vec3.atBottomCenterOf(pos).add(0, eyeHeight, 0));
     }
 
     private void playContactSound(Holder<SoundEvent> sound, float volume) {
@@ -1358,18 +1530,147 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
     private boolean moveAround(LivingEntity target, boolean cover) {
         BlockPos current = blockPosition();
         Vec3 eye = target.getEyePosition();
-        int start = getRandom().nextInt(COVER_OFFSETS.length);
-        for (int i = 0; i < COVER_OFFSETS.length; i++) {
-            int[] offset = COVER_OFFSETS[(start + i) % COVER_OFFSETS.length];
+        if (cover) {
+            var spot = findCoverSpot(eye, true, 4, getEyeHeight(), getStandingEyeHeight());
+            if (spot != null) {
+                if (spot.cover().equals(current) || distanceToSqr(Vec3.atBottomCenterOf(spot.cover())) < 4) {
+                    coverSpot = spot.cover();
+                    peekSpot = spot.peek();
+                    nextPeek = tickCount + 30;
+                    getNavigation().stop();
+                    return true;
+                }
+                if (navigate(spot.cover(), 1.18, true, false)) {
+                    coverSpot = spot.cover();
+                    peekSpot = spot.peek();
+                    nextPeek = tickCount + 30;
+                    return true;
+                }
+            }
+        }
+        var positions = new java.util.ArrayList<BlockPos>();
+        var feet = new java.util.ArrayList<Vec3>();
+        for (int[] offset : COVER_OFFSETS) {
             BlockPos candidate = current.offset(offset[0], 0, offset[1]);
-            if (!canMove(Vec3.atBottomCenterOf(candidate), true) || !level().isEmptyBlock(candidate)
-                    || !level().isEmptyBlock(candidate.above())
-                    || !level().getBlockState(candidate.below()).isFaceSturdy(level(), candidate.below(), Direction.UP)) continue;
+            if (!coverStandable(candidate)) continue;
             Vec3 destinationEye = Vec3.atBottomCenterOf(candidate).add(0, getEyeHeight(), 0);
             boolean hidden = !clearSight(eye, destinationEye);
-            if (hidden == cover && navigate(candidate, cover ? 1.18 : 1.0, true, false)) return true;
+            if (hidden != cover) continue;
+            positions.add(candidate);
+            feet.add(Vec3.atBottomCenterOf(candidate));
         }
-        return false;
+        if (positions.isEmpty()) return false;
+        int pick = cover ? getRandom().nextInt(positions.size())
+                : GunnerCrossfire.pick(feet, target.position(), nearbyAllyPositions(target), 28.0, 2.4);
+        if (pick < 0) pick = 0;
+        return navigate(positions.get(pick), cover ? 1.18 : 1.0, true, false);
+    }
+
+    private boolean coverStandable(BlockPos pos) {
+        return canMove(Vec3.atBottomCenterOf(pos), true)
+                && level().isEmptyBlock(pos) && level().isEmptyBlock(pos.above())
+                && level().getBlockState(pos.below()).isFaceSturdy(level(), pos.below(), Direction.UP)
+                && (!(level() instanceof ServerLevel server) || RaidEncounters.isWalkable(server, pos));
+    }
+
+    private boolean hardBlocked(Vec3 threatEye, BlockPos pos, double eyeHeight) {
+        Vec3 eye = Vec3.atBottomCenterOf(pos).add(0, eyeHeight, 0);
+        var hit = level().clip(new ClipContext(threatEye, eye, ClipContext.Block.COLLIDER,
+                ClipContext.Fluid.NONE, this));
+        if (hit.getType() == HitResult.Type.MISS) return false;
+        var state = level().getBlockState(hit.getBlockPos());
+        return state.isSolidRender(level(), hit.getBlockPos())
+                || state.isFaceSturdy(level(), hit.getBlockPos(), hit.getDirection());
+    }
+
+    private GunnerCover.Spot findCoverSpot(Vec3 threatEye, boolean wantPeek, int radius,
+                                           double coverEyeHeight, double peekEyeHeight) {
+        if (threatEye == null) return null;
+        return GunnerCover.find(new GunnerCover.Probe() {
+            @Override public boolean standable(BlockPos pos) {
+                return coverStandable(pos);
+            }
+
+            @Override public boolean blocked(BlockPos pos, double eyeHeight) {
+                return hardBlocked(threatEye, pos, eyeHeight);
+            }
+        }, blockPosition(), radius, coverEyeHeight, peekEyeHeight, wantPeek, 24);
+    }
+
+    private boolean moveToReloadCover(LivingEntity target) {
+        var spot = findCoverSpot(target.getEyePosition(), true, 4, getEyeHeight(), getStandingEyeHeight());
+        if (spot == null) {
+            coverSpot = null;
+            peekSpot = null;
+            return false;
+        }
+        coverSpot = spot.cover();
+        peekSpot = spot.peek();
+        nextPeek = tickCount + 30;
+        if (spot.cover().equals(blockPosition())
+                || distanceToSqr(Vec3.atBottomCenterOf(spot.cover())) < 4) {
+            getNavigation().stop();
+            return true;
+        }
+        if (navigate(spot.cover(), 1.18, true, false)) return true;
+        // A corner may be reachable with a partial path even when the exact tile is crowded.
+        return navigate(spot.cover(), 1.12, true, true);
+    }
+
+    private List<Vec3> nearbyAllyPositions(LivingEntity target) {
+        if (crossfireCacheTick == tickCount && crossfireCacheTarget == target) return crossfireCacheAllies;
+        crossfireCacheTick = tickCount;
+        crossfireCacheTarget = target;
+        double range = 26 * 26;
+        crossfireCacheAllies = level().getEntitiesOfClass(YardGunner.class, getBoundingBox().inflate(26),
+                        ally -> ally != this && ally.isAlive() && !isRival(ally)
+                                && ally.distanceToSqr(target) <= range)
+                .stream().map(YardGunner::position).toList();
+        return crossfireCacheAllies;
+    }
+
+    private List<Vec3> nearbyAllyPositions(Vec3 point) {
+        double range = 26 * 26;
+        return level().getEntitiesOfClass(YardGunner.class, getBoundingBox().inflate(26),
+                        ally -> ally != this && ally.isAlive() && !isRival(ally)
+                                && ally.position().distanceToSqr(point) <= range)
+                .stream().map(YardGunner::position).toList();
+    }
+
+    private void respondToThreat(Vec3 source, boolean urgent) {
+        if (tickCount < nextThreatMove) return;
+        nextThreatMove = tickCount + 10 + getRandom().nextInt(5);
+        getLookControl().setLookAt(source.x, source.y + 1.2, source.z, 45, 45);
+        if (reloadUntil != 0 || urgent && getHealth() < getMaxHealth() * 0.55F) {
+            var spot = findCoverSpot(source.add(0, 1.5, 0), true, 4, getEyeHeight(), getStandingEyeHeight());
+            if (spot != null) {
+                coverSpot = spot.cover();
+                peekSpot = spot.peek();
+                nextPeek = tickCount + 30;
+                if (spot.cover().equals(blockPosition()) || navigate(spot.cover(), 1.18, true, false)) {
+                    if (spot.cover().equals(blockPosition())) getNavigation().stop();
+                    return;
+                }
+            }
+        }
+        Vec3 away = position().subtract(source);
+        away = new Vec3(away.x, 0, away.z);
+        if (away.lengthSqr() < 1.0e-6) away = new Vec3(1, 0, 0);
+        away = away.normalize();
+        Vec3 side = new Vec3(-away.z, 0, away.x);
+        int sign = GunnerCrossfire.chooseSide(position(), source, nearbyAllyPositions(source),
+                getRandom().nextBoolean() ? 1 : -1);
+        Vec3[] candidates = {
+            position().add(side.scale(3.0 * sign)),
+            position().add(away.scale(3.0)).add(side.scale(2.0 * sign)),
+            position().add(away.scale(4.0)),
+            position().add(side.scale(-3.0 * sign)),
+        };
+        for (Vec3 candidate : candidates) {
+            BlockPos destination = BlockPos.containing(candidate);
+            if (navigate(destination, 1.18, true, true)) return;
+        }
+        getNavigation().stop();
     }
 
     private boolean clearSight(Vec3 from, Vec3 to) {
@@ -1926,7 +2227,9 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
         private void tryStrafe(ServerLevel server, LivingEntity target, Vec3 aim) {
             Vec3 toward = target.position().subtract(position());
             Vec3 side = new Vec3(-toward.z, 0, toward.x).normalize();
-            if (strafeSide == 0) strafeSide = getRandom().nextBoolean() ? 1 : -1;
+            int fallback = strafeSide == 0 ? (getRandom().nextBoolean() ? 1 : -1) : strafeSide;
+            strafeSide = GunnerCrossfire.chooseSide(position(), target.position(),
+                    nearbyAllyPositions(target), fallback);
             if (tryStrafeSide(server, aim, side.scale(strafeSide))) {
                 strafeSide = -strafeSide;
             } else if (!tryStrafeSide(server, aim, side.scale(-strafeSide))) {
@@ -2013,7 +2316,9 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
             boolean visible = noticed && target == candidate;
             boolean occluded = !visible && !isBridgeSentry() && candidate != null
                     && !WarningShots.contactEnded(candidate, level())
-                    && reaction.canFireAtLastKnown(candidate, tickCount);
+                    && reaction.canFireAtLastKnown(candidate, tickCount)
+                    && reloadUntil == 0 && !threat.active(tickCount)
+                    && !(coverSpot != null && peekSpot != null && trackingContact());
             Vec3 lastKnown = occluded ? reaction.lastPosition(candidate, tickCount) : null;
             if (occluded && lastKnown != null) target = candidate;
             else occluded = false;
@@ -2031,11 +2336,25 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
             boolean tooClose = distance < minimumRange * minimumRange;
             var noise = acousticContact();
             var alert = activeGarrisonAlert();
-            boolean holdingPost = alert != null && !alert.scout()
-                    || duty == RaidEncounters.Duty.SNOW_STAIR || snowAlerted && duty.laboratory() && garrison != null;
+            boolean holdingPost = isHoldingPost();
             if (operator != null) {
                 operator.aim(reloadUntil == 0 && (firingRange || occluded
                         || !noticed && (alert != null || noise != null || trackingContact())));
+            }
+            if (!trackingContact() && target == null) {
+                coverSpot = null;
+                peekSpot = null;
+            }
+            if (coverSpot != null && peekSpot != null && reloadUntil == 0 && !holdingPost && trackingContact()) {
+                if (distanceToSqr(Vec3.atBottomCenterOf(peekSpot)) < 4) {
+                    coverSpot = null;
+                    peekSpot = null;
+                } else if (!hasVisibleContact() && tickCount >= nextPeek
+                        && distanceToSqr(Vec3.atBottomCenterOf(coverSpot)) < 9) {
+                    nextPeek = tickCount + 30;
+                    nextMove = tickCount + 30;
+                    navigate(peekSpot, 1.08, true, false);
+                }
             }
 
             if (!visible && !occluded) {
@@ -2044,13 +2363,23 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
                 if (noticed) {
                     if (holdingPost || trackingContact()) getNavigation().stop();
                     getLookControl().setLookAt(candidate, 32, 35);
+                } else if (threat.active(tickCount)) {
+                    Vec3 source = threat.source(tickCount);
+                    faceThreat(source);
+                    if (holdingPost) getNavigation().stop();
+                    else respondToThreat(source, threat.urgent(tickCount));
                 } else if (alert != null) {
                     respondToGarrisonAlert(alert);
                 } else if (noise != null) {
                     investigateNoise(noise);
                 } else if (trackingContact()) {
                     getLookControl().setLookAt(lastContact.x, lastContact.y + 1.2, lastContact.z);
-                    if (tickCount >= nextMove) {
+                    if (reloadUntil != 0 && coverSpot != null) {
+                        if (tickCount >= nextMove && getNavigation().isDone()) {
+                            nextMove = tickCount + 15;
+                            navigate(coverSpot, 1.18, true, false);
+                        }
+                    } else if (tickCount >= nextMove) {
                         nextMove = tickCount + 14 + getRandom().nextInt(8);
                         if (distanceToSqr(lastContact) > 5) investigate(lastContact, 1.16);
                     }
@@ -2078,14 +2407,21 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
             boolean shouldApproach = distance > approachRange * approachRange;
             boolean strafeInRange = visible && firingRange && !tooClose && !shouldApproach && canStrafeAgainst(target);
             boolean waitingToFire = reloadUntil == 0 && firingRange && !canJoinFire(target, distance);
-            if (holdingPost || occluded || (waitingToFire && !tooClose)) getNavigation().stop();
-            boolean canStrafe = visible && !holdingPost && !waitingToFire && strafeInRange && aimed && onGround()
-                    && reloadUntil == 0 && canMove(position(), true);
+            if (holdingPost || occluded) getNavigation().stop();
+            boolean canStrafe = visible && !occluded && !holdingPost && (strafeInRange && aimed || waitingToFire)
+                    && onGround() && reloadUntil == 0 && canMove(position(), true);
             if (strafePath != null && (!canStrafe || tickCount >= strafeUntil
                     || getNavigation().getPath() != strafePath || strafePath.isDone()
                     || !RaidEncounters.isWalkable((ServerLevel) level(), strafePath.getNextNodePos()))) endStrafe();
             if (reloadUntil != 0) return;
 
+            if (visible && !holdingPost && waitingToFire && !tooClose && strafePath == null
+                    && tickCount >= nextMove) {
+                nextMove = tickCount + 14 + getRandom().nextInt(8);
+                Vec3 aim = target.getBoundingBox().getCenter().add(0, 0.27, 0);
+                if (!clearSight(getEyePosition(), aim)) aim = target.getEyePosition();
+                if (!tryStrafeDeniedSlot((ServerLevel) level(), target, aim)) moveAround(target, false);
+            }
             if (visible && !holdingPost && (!waitingToFire || tooClose) && tickCount >= nextMove
                     && (shouldApproach || tooClose)) {
                 nextMove = tickCount + 17 + getRandom().nextInt(7);
@@ -2097,6 +2433,12 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
                 } else {
                     double step = Math.min(23, Math.max(5, offset.horizontalDistance() - tactics.preferredRange + 2));
                     Vec3 point = position().add(toward.scale(step));
+                    var allies = nearbyAllyPositions(target);
+                    if (GunnerCrossfire.crowded(point, target.position(), allies, 28.0, 2.4)) {
+                        int side = GunnerCrossfire.chooseSide(position(), target.position(), allies,
+                                getRandom().nextBoolean() ? 1 : -1);
+                        point = GunnerCrossfire.rotateAround(point, target.position(), 35.0 * side);
+                    }
                     investigate(new Vec3(point.x, target.getY(), point.z), 1.13);
                 }
             }
@@ -2276,7 +2618,24 @@ final class YardGunner extends PathfinderMob implements InventoryCarrier, NpcSup
             nextShot = reloadUntil + 3;
             shotsInBurst = 0;
             if (automaticFire != null) automaticFire.interruptBurst();
-            if (!holdingPost) moveAround(target, true);
+            if (!holdingPost && !moveToReloadCover(target)) moveAround(target, true);
+        }
+
+        private boolean tryStrafeDeniedSlot(ServerLevel server, LivingEntity target, Vec3 aim) {
+            Vec3 toward = target.position().subtract(position());
+            Vec3 side = new Vec3(-toward.z, 0, toward.x).normalize();
+            int fallback = getRandom().nextBoolean() ? 1 : -1;
+            int chosen = GunnerCrossfire.chooseSide(position(), target.position(),
+                    nearbyAllyPositions(target), fallback);
+            if (tryStrafeSide(server, aim, side.scale(chosen))) {
+                strafeSide = -chosen;
+                return true;
+            }
+            if (tryStrafeSide(server, aim, side.scale(-chosen))) {
+                strafeSide = chosen;
+                return true;
+            }
+            return false;
         }
 
         private boolean lobTnt(boolean visible) {

@@ -1,6 +1,7 @@
 package dev.craftov;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
 import com.tacz.guns.api.event.common.GunShootEvent;
 import com.tacz.guns.api.item.IAmmo;
 import com.tacz.guns.api.item.IAttachment;
@@ -270,6 +271,16 @@ final class CraftovClient {
             addLayer(new BridgeBandsLayer(this));
             addLayer(new HumanoidArmorLayer<>(this, new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER_INNER_ARMOR)),
                     new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER_OUTER_ARMOR)), context.getModelManager()));
+        }
+
+        @Override
+        protected void setupRotations(YardGunner gunner, PoseStack poses, float age, float yaw,
+                                      float partialTick, float scale) {
+            super.setupRotations(gunner, poses, age, yaw, partialTick, scale);
+            if (gunner.isProne()) {
+                poses.translate(0.0F, 0.32F / scale, -0.85F / scale);
+                poses.mulPose(Axis.XP.rotationDegrees(90.0F));
+            }
         }
 
         @Override
