@@ -18,11 +18,12 @@ final class RaidEncounters {
             "Cinder Crossbowman", 22, 1, List.of(new RaidConfig.Crossbow(1)), 1);
     record Post(RaidLayout.Building building, List<BlockPos> markers, List<BlockPos> route) {}
     record Garrison(RaidLayout.Rect bounds, int floor) {}
+    record Ambush(RaidLayout.Rect triggerArea, List<BlockPos> sortie, RaidLayout.Rect area, int floor) {}
 
     private record Group(List<BlockPos> positions, List<BlockPos> route, int floor, Garrison garrison,
                          RaidLayout.Point entrance) {}
     enum Duty { REGULAR, BELL_SENTRY, BRIDGE_GUARD, BRIDGE_SENTRY, FURNACE_WARDEN, WARDEN_ESCORT, BOMBER, MERCENARY,
-        SNOW_PATROL, SNOW_FACILITY, SNOW_INNER, SNOW_BREACHER, SNOW_OBSERVER, SNOW_COMMANDER,
+        CINDER_AMBUSH, SNOW_PATROL, SNOW_AMBUSH, SNOW_FACILITY, SNOW_INNER, SNOW_BREACHER, SNOW_OBSERVER, SNOW_COMMANDER,
         SNOW_STAIR, SNOW_FIREBALL, SNOW_LAB, SNOW_LAB_GUARD, SNOW_LAB_CLOSE, SNOW_LAB_SUPPORT, SNOW_LAB_HEAVY, SNOW_LAB_LEADER;
 
         boolean snow() { return ordinal() >= SNOW_PATROL.ordinal(); }
@@ -32,6 +33,7 @@ final class RaidEncounters {
         int snowSkin() {
             return switch (this) {
                 case SNOW_STAIR, SNOW_FIREBALL -> 0;
+                case SNOW_AMBUSH -> 1;
                 case SNOW_LAB, SNOW_LAB_GUARD, SNOW_LAB_SUPPORT, SNOW_LAB_HEAVY -> 2;
                 case SNOW_LAB_CLOSE -> 3;
                 case SNOW_LAB_LEADER -> 4;
@@ -52,26 +54,35 @@ final class RaidEncounters {
     record Encounter(RaidConfig.Enemy profile, YardGunner.Faction faction, BlockPos pos, List<BlockPos> route,
                      int minX, int maxX, int group, BlockPos deployment, Duty duty,
                      BlockPos objective, RaidLayout.Rect movementArea, CinderBridgeGarrison.Post fortressPost,
-                     Garrison garrison, boolean armorySupport) {
+                     Garrison garrison, boolean armorySupport, Ambush ambush) {
+        Encounter(RaidConfig.Enemy profile, YardGunner.Faction faction, BlockPos pos, List<BlockPos> route,
+                  int minX, int maxX, int group, BlockPos deployment, Duty duty,
+                  BlockPos objective, RaidLayout.Rect movementArea, CinderBridgeGarrison.Post fortressPost,
+                  Garrison garrison, boolean armorySupport) {
+            this(profile, faction, pos, route, minX, maxX, group, deployment, duty, objective, movementArea,
+                    fortressPost, garrison, armorySupport, null);
+        }
+
         Encounter(RaidConfig.Enemy profile, YardGunner.Faction faction, BlockPos pos, List<BlockPos> route,
                   int minX, int maxX, int group, BlockPos deployment, Duty duty,
                   BlockPos objective, RaidLayout.Rect movementArea, CinderBridgeGarrison.Post fortressPost,
                   Garrison garrison) {
             this(profile, faction, pos, route, minX, maxX, group, deployment, duty, objective, movementArea,
-                    fortressPost, garrison, false);
+                    fortressPost, garrison, false, null);
         }
 
         Encounter(RaidConfig.Enemy profile, YardGunner.Faction faction, BlockPos pos, List<BlockPos> route,
                   int minX, int maxX, int group, BlockPos deployment, Duty duty,
                   BlockPos objective, RaidLayout.Rect movementArea, CinderBridgeGarrison.Post fortressPost) {
             this(profile, faction, pos, route, minX, maxX, group, deployment, duty, objective, movementArea,
-                    fortressPost, null);
+                    fortressPost, null, false, null);
         }
 
         Encounter(RaidConfig.Enemy profile, YardGunner.Faction faction, BlockPos pos, List<BlockPos> route,
                   int minX, int maxX, int group, BlockPos deployment, Duty duty,
                   BlockPos objective, RaidLayout.Rect movementArea) {
-            this(profile, faction, pos, route, minX, maxX, group, deployment, duty, objective, movementArea, null);
+            this(profile, faction, pos, route, minX, maxX, group, deployment, duty, objective, movementArea,
+                    null, null, false, null);
         }
 
         YardGunner create(ServerLevel level) {
@@ -155,6 +166,7 @@ final class RaidEncounters {
         var mercenaryDistricts = mercenary == null ? List.<RaidLayout.Role>of() : RaidPatrols.mercenaryDistricts(cinder, squadSize);
         var patrols = RaidPatrols.plan(layout, deployment, exits, result.stream().map(Encounter::pos).toList(), mercenaryDistricts, random,
                 pos -> isWalkable(level, pos));
+        if (cinder) patrols = RaidPatrols.regroupMix(patrols);
         long basePatrols = patrols.stream().filter(p -> p.kind() != RaidPatrols.Kind.ARCHER).count();
         if (basePatrols < RaidPatrols.QUOTA) {
             Craftov.LOG.warn("Planned {} of {} requested road patrol gunners", basePatrols, RaidPatrols.QUOTA);
@@ -199,7 +211,42 @@ final class RaidEncounters {
         if (squads < mercenaryDistricts.size()) {
             Craftov.LOG.warn("Planned {} of {} requested mercenary squads", squads, mercenaryDistricts.size());
         }
+        if (cinder) addAmbushes(level, config, layout, deployment, exits, squadSize, random, result);
         return List.copyOf(result);
+    }
+
+    private static void addAmbushes(ServerLevel level, RaidConfig config, RaidLayout.Layout layout,
+                                    BlockPos deployment, List<ArenaWorld.Exit> exits, int squadSize, Random random,
+                                    List<Encounter> result) {
+        var sites = new ArrayList<RaidAmbushes.Site>();
+        for (var building : layout.buildings()) {
+            if (building.role() != RaidLayout.Role.SERVICE && building.role() != RaidLayout.Role.FREIGHT
+                    && building.role() != RaidLayout.Role.BONDED) continue;
+            sites.add(new RaidAmbushes.Site(building.bounds(), building.front(), building.y(), building.role()));
+        }
+        if (sites.isEmpty()) return;
+        var terrain = layout.terrain();
+        var occupied = result.stream().map(Encounter::pos).toList();
+        var planned = RaidAmbushes.plan(sites, deployment, exits, occupied, ArenaWorld.EDGE, squadSize, random,
+                pos -> pos.getY() > RaidTerrain.WATER
+                        && terrain.walkingFloor(pos.getX(), pos.getZ()) == pos.getY() - 1
+                        && isWalkable(level, pos),
+                (x, z, floor) -> new BlockPos(x, terrain.walkingFloor(x, z) + 1, z),
+                pos -> !terrain.bridge(pos.getX(), pos.getZ())
+                        && terrain.walkingFloor(pos.getX(), pos.getZ()) > RaidTerrain.WATER);
+        int squad = 0;
+        for (var ambush : planned) {
+            int group = RaidAmbushes.GROUP_BASE + squad++;
+            for (int member = 0; member < ambush.hidden().size(); member++) {
+                var pos = ambush.hidden().get(member);
+                var kind = member == 0 ? RaidConfig.Threat.PATROL : RaidConfig.Threat.LOOKOUT;
+                var profile = profile(config, true, ambush.role(), kind);
+                result.add(new Encounter(profile, faction(ambush.role()), pos, List.of(pos),
+                        ambush.area().minX(), ambush.area().maxX(), group, deployment, Duty.CINDER_AMBUSH,
+                        null, ambush.area(), null, null, false,
+                        new Ambush(ambush.triggerArea(), List.of(ambush.sortie().get(member)), ambush.area(), ambush.floor())));
+            }
+        }
     }
 
     private static RaidConfig.Threat roadThreat(boolean cinder, RaidLayout.Role role, RaidLayout.RoadKind road,

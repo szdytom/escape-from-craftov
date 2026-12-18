@@ -83,6 +83,7 @@ public final class RaidLayoutCheck {
         require(blazeGroupCounts.equals(Set.of(6, 7, 8)) && blazeGroupSizes.equals(Set.of(2, 3, 4)),
                 0, "Missing Cinder blaze group count or size");
         require(yardPotCounts.size() > 10 && cinderPotCounts.size() > 10, 0, "Pot counts did not vary enough");
+        RaidAmbushCheck.check();
         System.out.printf("Validated %d seeds each for Cargo Yard and Cinder Reach, including road grades, "
                 + "independent crossings, fortress sentry lanes, the service bridge gap, bridge-free trader access, safe extraction, "
                 + "road patrol capacity, mercenary squads, recipe sites, wildlife habitats, blaze groups and pot groups.%n", SEEDS);

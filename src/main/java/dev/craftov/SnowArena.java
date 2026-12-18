@@ -938,7 +938,53 @@ final class SnowArena {
             if (plan.size() - start != count) throw new IllegalStateException("Incomplete laboratory sector " + sector);
         }
         addLaboratoryRoomGuards(level, plan, occupied, spawn, nextGroup);
+        addAmbushes(level, plan, occupied, spawn, exits, squad);
         return List.copyOf(plan);
+    }
+
+    private void addAmbushes(ServerLevel level, List<RaidEncounters.Encounter> plan, HashSet<BlockPos> occupied,
+                             BlockPos spawn, List<ArenaWorld.Exit> exits, int squad) {
+        var sites = new ArrayList<RaidAmbushes.Site>();
+        for (var group : List.of(layout.outposts, layout.service)) {
+            for (var module : group) {
+                int region = region(module);
+                var role = switch (region) {
+                    case 0 -> RaidLayout.Role.SERVICE;
+                    case 1 -> RaidLayout.Role.FREIGHT;
+                    default -> RaidLayout.Role.BONDED;
+                };
+                sites.add(new RaidAmbushes.Site(module.bounds(), module.front(), module.floor(), role));
+            }
+        }
+        if (sites.isEmpty()) return;
+        var random = new Random(layout.seed ^ 0x2f6d1e4a9b7c3d51L);
+        var planned = RaidAmbushes.plan(sites, spawn, exits, List.copyOf(occupied), EDGE, squad, random,
+                pos -> layout.ground(pos.getX(), pos.getZ()) == pos.getY() - 1 && RaidEncounters.isWalkable(level, pos),
+                (x, z, floor) -> new BlockPos(x, layout.ground(x, z) + 1, z),
+                pos -> !layout.labBounds.expand(20).contains(pos.getX(), pos.getZ())
+                        && layout.wall(pos.getX(), pos.getZ()) == 0 && !layout.lake(pos.getX(), pos.getZ()));
+        int index = 0;
+        for (var ambush : planned) {
+            int group = RaidAmbushes.GROUP_BASE + index++;
+            int region = ambush.role() == RaidLayout.Role.SERVICE ? 0
+                    : ambush.role() == RaidLayout.Role.FREIGHT ? 1 : 2;
+            for (int member = 0; member < ambush.hidden().size(); member++) {
+                var pos = ambush.hidden().get(member);
+                var guard = switch ((region + member) % 4) {
+                    case 0 -> Guard.SMG;
+                    case 1 -> Guard.PATROL;
+                    case 2 -> region == 0 ? Guard.VECTOR : Guard.RIFLE;
+                    default -> Guard.PATROL;
+                };
+                var profile = guardProfiles.computeIfAbsent(guard, unused -> new EnumMap<>(Duty.class))
+                        .computeIfAbsent(Duty.SNOW_AMBUSH, duty -> guard.profile(duty, 1));
+                occupied.add(pos);
+                plan.add(new RaidEncounters.Encounter(profile, YardGunner.Faction.SECURITY, pos, List.of(pos),
+                        ambush.area().minX(), ambush.area().maxX(), group, spawn, Duty.SNOW_AMBUSH,
+                        null, ambush.area(), null, null, false,
+                        new RaidEncounters.Ambush(ambush.triggerArea(), List.of(ambush.sortie().get(member)), ambush.area(), ambush.floor())));
+            }
+        }
     }
 
     private void addLaboratoryRoomGuards(ServerLevel level, List<RaidEncounters.Encounter> plan,
@@ -1034,9 +1080,8 @@ final class SnowArena {
             clearance[i] = occupied.stream().mapToInt(other -> RaidEncounters.horizontalDistanceSquared(pos, other))
                     .min().orElse(Integer.MAX_VALUE);
         }
-        for (int number = 0; remaining >= 2; number++) {
-            int wanted = Math.min(remaining, region == 0 ? 3 : 4);
-            if (remaining - wanted == 1) wanted--;
+        for (int number = 0; remaining > 0; number++) {
+            int wanted = RaidPatrols.roadSquadSize(region, number, remaining);
             var ranked = new ArrayList<Integer>();
             for (int i = 0; i < roads.size(); i++) {
                 if (clearance[i] >= 16) ranked.add(i);

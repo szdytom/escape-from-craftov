@@ -165,6 +165,66 @@ final class RaidPatrols {
         }
     }
 
+    static boolean roadGroup(int group) {
+        return group >= FIRST_PATROL_GROUP;
+    }
+
+    static int roadSquadSize(int region, int index, int remaining) {
+        int[] pattern = switch (region) {
+            case 0 -> new int[] {1, 2, 3, 1, 2};
+            case 1 -> new int[] {1, 2, 3, 1, 2, 3};
+            default -> new int[] {1, 2, 3, 2, 4, 1};
+        };
+        int maximum = region == 0 ? 3 : 4;
+        int wanted = Math.min(maximum, pattern[Math.floorMod(index, pattern.length)]);
+        return Math.max(1, Math.min(remaining, wanted));
+    }
+
+    static List<Patrol> regroupMix(List<Patrol> patrols) {
+        var fixed = new ArrayList<Patrol>();
+        var regular = new ArrayList<Patrol>();
+        for (var patrol : patrols) {
+            if (patrol.kind() == Kind.REGULAR) regular.add(patrol);
+            else fixed.add(patrol);
+        }
+        regular.sort(Comparator.<Patrol>comparingInt(patrol -> RaidLayout.district(patrol.pos().getX()).ordinal())
+                .thenComparingInt(patrol -> patrol.pos().getX())
+                .thenComparingInt(patrol -> patrol.pos().getZ()));
+        var remaining = new ArrayList<>(regular);
+        var result = new ArrayList<>(fixed);
+        int[] pattern = {1, 2, 3, 2, 1, 3};
+        int group = FIRST_PATROL_GROUP + 10_000;
+        int index = 0;
+        while (!remaining.isEmpty()) {
+            var anchor = remaining.removeFirst();
+            int wanted = pattern[index++ % pattern.length];
+            var members = new ArrayList<Patrol>();
+            members.add(anchor);
+            while (members.size() < wanted) {
+                int best = -1;
+                int bestDistance = Integer.MAX_VALUE;
+                for (int i = 0; i < remaining.size(); i++) {
+                    var candidate = remaining.get(i);
+                    if (RaidLayout.district(candidate.pos().getX()) != RaidLayout.district(anchor.pos().getX())) continue;
+                    int distance = members.stream().mapToInt(member ->
+                            horizontalDistanceSquared(candidate.pos(), member.pos())).min().orElse(Integer.MAX_VALUE);
+                    if (distance > 128 * 128) continue;
+                    if (distance < bestDistance) {
+                        bestDistance = distance;
+                        best = i;
+                    }
+                }
+                if (best < 0) break;
+                members.add(remaining.remove(best));
+            }
+            int squad = group++;
+            for (var member : members) {
+                result.add(new Patrol(member.pos(), member.route(), squad, member.kind(), member.road()));
+            }
+        }
+        return List.copyOf(result);
+    }
+
     private static RaidLayout.Role bankAt(RaidTerrain terrain, BlockPos pos) {
         if (pos.getX() < terrain.river(pos.getZ())) return RaidLayout.Role.SERVICE;
         return pos.getX() < terrain.ridge(pos.getZ()) ? RaidLayout.Role.FREIGHT : RaidLayout.Role.BONDED;

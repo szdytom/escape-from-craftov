@@ -221,6 +221,7 @@ final class RaidServer {
         long snowAlarmAt;
         boolean snowAlarmSent;
         final Map<Integer, Long> snowReinforcements = new LinkedHashMap<>();
+        final Set<Integer> triggeredAmbushes = new HashSet<>();
 
         Raid(long seed, RaidDestination destination, List<UUID> squad) {
             this.seed = seed;
@@ -500,6 +501,7 @@ final class RaidServer {
                     raid.wildlife.activate(arena, raid.destination, active);
                     if (raid.blazes != null) raid.blazes.activate(arena, active);
                     if (raid.snow != null) raid.snow.activateWallSentries(arena, active);
+                    tickAmbushes(active);
                 }
                 if (raid.snow != null) tickSnow();
                 tickExtraction();
@@ -2509,7 +2511,11 @@ final class RaidServer {
         next.wildlife = new RaidWildlife(next.destination, layout, next.seed);
         if (next.serviceBridge != null) next.map = next.map.withServiceBridge(layout.terrain(), next.serviceBridge);
         for (var encounter : site.encounters()) {
-            if (encounter.duty() == RaidEncounters.Duty.MERCENARY || encounter.duty().snow()) {
+            boolean roadSquad = next.destination == RaidDestination.CINDER
+                    && encounter.duty() == RaidEncounters.Duty.REGULAR && encounter.garrison() == null
+                    && RaidPatrols.roadGroup(encounter.group());
+            if (encounter.ambush() != null || encounter.duty() == RaidEncounters.Duty.MERCENARY
+                    || encounter.duty().snow() || roadSquad) {
                 next.pendingSquads.computeIfAbsent(encounter.group(), unused -> new ArrayList<>()).add(encounter);
             } else {
                 next.pendingEncounters.add(encounter);
@@ -2553,6 +2559,8 @@ final class RaidServer {
             int group = squad.getFirst().group();
             boolean called = raid.snowReinforcements.containsKey(group)
                     || raid.snowContact != null && squad.getFirst().duty().laboratory();
+            boolean ambush = squad.getFirst().ambush() != null;
+            if (ambush && !ambushSpawnAllowed(squad, active)) continue;
             if ((!called && active.stream().noneMatch(player -> player.distanceToSqr(anchor) < 112 * 112))
                     || squad.stream().anyMatch(encounter -> !arena.isPositionEntityTicking(encounter.pos()))) continue;
             if (activateSquad(squad)) squads.remove();
@@ -2561,6 +2569,8 @@ final class RaidServer {
         while (pending.hasNext()) {
             var encounter = pending.next();
             var position = Vec3.atBottomCenterOf(encounter.pos());
+            if (encounter.ambush() != null && !RaidAmbushes.spawnAllowed(encounter.pos(),
+                    active.stream().map(ServerPlayer::position).toList())) continue;
             if (active.stream().noneMatch(player -> player.distanceToSqr(position) < 112 * 112)
                     || !arena.isPositionEntityTicking(encounter.pos())) continue;
             var gunner = encounter.create(arena);
@@ -2598,8 +2608,53 @@ final class RaidServer {
 
     private static void attachSquadMember(YardGunner.GunnerSquad squad, YardGunner gunner,
                                           RaidEncounters.Encounter encounter) {
-        squad.attach(gunner, encounter.garrison() == null && !encounter.duty().laboratory()
-                && encounter.duty() != RaidEncounters.Duty.SNOW_STAIR);
+        squad.attach(gunner, encounter.ambush() == null && encounter.garrison() == null
+                && !encounter.duty().laboratory() && encounter.duty() != RaidEncounters.Duty.SNOW_STAIR);
+    }
+
+    private static boolean ambushSpawnAllowed(List<RaidEncounters.Encounter> squad, List<ServerPlayer> active) {
+        var players = active.stream().map(ServerPlayer::position).toList();
+        return squad.stream().allMatch(encounter -> RaidAmbushes.spawnAllowed(encounter.pos(), players));
+    }
+
+    private void tickAmbushes(List<ServerPlayer> active) {
+        var groups = new LinkedHashMap<Integer, List<YardGunner>>();
+        var encounters = new LinkedHashMap<Integer, RaidEncounters.Encounter>();
+        for (var entry : raid.enemies.entrySet()) {
+            var encounter = entry.getValue();
+            if (encounter.ambush() == null || raid.triggeredAmbushes.contains(encounter.group())) continue;
+            if (!(arena.getEntity(entry.getKey()) instanceof YardGunner gunner) || !gunner.isAlive()) continue;
+            groups.computeIfAbsent(encounter.group(), unused -> new ArrayList<>()).add(gunner);
+            encounters.putIfAbsent(encounter.group(), encounter);
+        }
+        if (groups.isEmpty()) return;
+        for (var entry : groups.entrySet()) {
+            int group = entry.getKey();
+            var encounter = encounters.get(group);
+            var ambush = encounter.ambush();
+            boolean trigger = active.stream().anyMatch(player ->
+                    !RaidAmbushes.inSafeZone(player.blockPosition(), encounter.deployment(), raid.site.exits())
+                            && RaidAmbushes.trigger(ambush.triggerArea(), ambush.floor(), player.position()));
+            if (!trigger) trigger = entry.getValue().stream().anyMatch(YardGunner::engaged);
+            if (!trigger) {
+                var area = ambush.triggerArea();
+                trigger = raid.enemies.entrySet().stream().anyMatch(other -> {
+                    var candidate = other.getValue();
+                    if (candidate.ambush() != null || candidate.group() == group
+                            || !area.contains(candidate.pos().getX(), candidate.pos().getZ())) return false;
+                    return arena.getEntity(other.getKey()) instanceof YardGunner gunner
+                            && gunner.isAlive() && gunner.engaged();
+                });
+            }
+            if (!trigger) continue;
+            raid.triggeredAmbushes.add(group);
+            for (var gunner : entry.getValue()) {
+                var member = raid.enemies.get(gunner.getUUID());
+                if (member != null && member.ambush() != null && !member.ambush().sortie().isEmpty()) {
+                    gunner.snowMoveTo(member.ambush().sortie(), true);
+                }
+            }
+        }
     }
 
     private void activateTrader() {
