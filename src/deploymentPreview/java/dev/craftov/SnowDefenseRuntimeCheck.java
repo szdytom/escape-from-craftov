@@ -56,7 +56,7 @@ final class SnowDefenseRuntimeCheck {
     static void verify(ServerLevel level, SnowArena snow, SnowLayout layout, ArenaWorld.Site site) {
         for (int squad = 1; squad <= 6; squad++) {
             var encounters = squad == 4 ? site.encounters() : snow.encounters(level, site.spawn(), site.exits(), squad);
-            verifyRoster(encounters, layout, squad);
+            verifyRoster(encounters, layout, squad, site.spawn(), site.exits());
         }
         verifyStairs(level, snow, layout);
         verifyIceTrack(level, layout.iceTrack);
@@ -819,14 +819,73 @@ final class SnowDefenseRuntimeCheck {
         Craftov.LOG.info("Validated Frostfield ice track starting grid at {}", track.entrance());
     }
 
-    private static void verifyRoster(List<RaidEncounters.Encounter> encounters, SnowLayout layout, int squad) {
+    private static void verifyRoster(List<RaidEncounters.Encounter> encounters, SnowLayout layout, int squad,
+                                     BlockPos spawn, List<ArenaWorld.Exit> exits) {
         var roomGuards = encounters.stream().filter(encounter -> encounter.duty() == RaidEncounters.Duty.SNOW_LAB_GUARD).toList();
-        var base = encounters.stream().filter(encounter -> encounter.duty() != RaidEncounters.Duty.SNOW_LAB_GUARD).toList();
+        var ambushes = encounters.stream().filter(encounter -> encounter.duty() == RaidEncounters.Duty.SNOW_AMBUSH).toList();
+        var base = encounters.stream().filter(encounter -> encounter.duty() != RaidEncounters.Duty.SNOW_LAB_GUARD
+                && encounter.duty() != RaidEncounters.Duty.SNOW_AMBUSH).toList();
         var groups = base.stream().collect(Collectors.groupingBy(RaidEncounters.Encounter::group, Collectors.counting()));
-        require(groups.values().stream().allMatch(size -> size >= 2 && size <= 5), "Invalid squad size");
+        for (var entry : groups.entrySet()) {
+            int group = entry.getKey();
+            long size = entry.getValue();
+            var members = base.stream().filter(encounter -> encounter.group() == group).toList();
+            boolean ordinaryRoad = group >= SnowDefense.FIRST_SQUAD && group < RaidAmbushes.GROUP_BASE
+                    && members.stream().allMatch(encounter -> encounter.garrison() == null);
+            if (ordinaryRoad) {
+                require(size >= 1 && size <= 4, "Invalid ordinary road patrol size: " + group + "=" + size);
+                require(members.stream().allMatch(encounter -> encounter.duty() == RaidEncounters.Duty.SNOW_PATROL
+                                || encounter.duty() == RaidEncounters.Duty.SNOW_FIREBALL),
+                        "Ordinary road patrol has a non-road duty in group " + group);
+            } else {
+                require(size >= 2 && size <= 5, "Invalid squad size: " + group + "=" + size);
+            }
+        }
         require(groups.get(SnowDefense.COMMAND) == 5, "Missing commander escorts");
+        var command = base.stream().filter(encounter -> encounter.group() == SnowDefense.COMMAND).toList();
+        require(command.stream().filter(encounter -> encounter.duty() == RaidEncounters.Duty.SNOW_COMMANDER).count() == 1
+                        && command.stream().allMatch(encounter -> encounter.duty() == RaidEncounters.Duty.SNOW_COMMANDER
+                        || encounter.duty().elite()), "Invalid command squad roles");
+        int stairExpected = squad == 1 ? 3 : squad == 2 ? 4 : 5;
+        int courtyardExpected = squad <= 2 ? 3 : 4;
+        int stationExpected = squad == 1 ? 2 : 3;
+        int reserveExpected = squad <= 2 ? 3 : 4;
+        require(groups.get(SnowDefense.STAIR) == stairExpected, "Wrong stair squad roster");
+        require(base.stream().filter(encounter -> encounter.group() == SnowDefense.STAIR)
+                        .allMatch(encounter -> encounter.duty() == RaidEncounters.Duty.SNOW_STAIR),
+                "Stair squad has non-stair roles");
+        require(groups.get(SnowDefense.COURTYARD) == courtyardExpected, "Wrong courtyard squad roster");
+        require(base.stream().filter(encounter -> encounter.group() == SnowDefense.COURTYARD)
+                        .allMatch(encounter -> encounter.duty() == RaidEncounters.Duty.SNOW_PATROL
+                                || encounter.duty() == RaidEncounters.Duty.SNOW_FIREBALL),
+                "Courtyard squad has invalid roles");
+        require(groups.get(SnowDefense.STATION_PATROL) == stationExpected, "Wrong research station roster");
+        require(base.stream().filter(encounter -> encounter.group() == SnowDefense.STATION_PATROL)
+                        .allMatch(encounter -> encounter.duty() == RaidEncounters.Duty.SNOW_PATROL),
+                "Station patrol has non-patrol roles");
+        for (int group : new int[]{SnowDefense.WEST_RESERVE, SnowDefense.EAST_RESERVE}) {
+            require(groups.get(group) == reserveExpected, "Wrong reserve squad roster: " + group);
+            require(base.stream().filter(encounter -> encounter.group() == group)
+                            .allMatch(encounter -> encounter.duty() == RaidEncounters.Duty.SNOW_PATROL),
+                    "Reserve squad has non-patrol roles: " + group);
+        }
+        var ambushGroups = ambushes.stream().collect(Collectors.groupingBy(RaidEncounters.Encounter::group));
+        require(ambushGroups.size() <= RaidAmbushes.maxSquads(squad), "Too many ambush squads: " + ambushGroups.size());
+        if (squad == 1) require(ambushGroups.size() <= 1, "Solo raid has too many ambush squads");
+        for (var entry : ambushGroups.entrySet()) {
+            require(entry.getKey() >= RaidAmbushes.GROUP_BASE && !groups.containsKey(entry.getKey())
+                            && !roomGuards.stream().anyMatch(guard -> guard.group() == entry.getKey()),
+                    "Ambush group collides with another squad: " + entry.getKey());
+            require(entry.getValue().size() == RaidAmbushes.members(squad),
+                    "Wrong ambush squad size for group " + entry.getKey() + ": " + entry.getValue().size());
+            require(entry.getValue().stream().allMatch(encounter -> encounter.duty() == RaidEncounters.Duty.SNOW_AMBUSH
+                            && encounter.ambush() != null && !RaidAmbushes.inSafeZone(encounter.pos(), spawn, exits)),
+                    "Invalid ambush post or safe-zone intrusion in group " + entry.getKey());
+        }
         require(encounters.stream().map(RaidEncounters.Encounter::pos).distinct().count() == encounters.size(), "Overlapping posts");
         require(roomGuards.stream().noneMatch(encounter -> groups.containsKey(encounter.group())), "Room guards added to existing squads");
+        require(roomGuards.stream().noneMatch(encounter -> ambushGroups.containsKey(encounter.group())),
+                "Room guards added to ambush squads");
         var remaining = new HashSet<>(roomGuards);
         for (var storey : layout.laboratory.storeys()) {
             for (var room : storey.rooms()) {
@@ -851,11 +910,10 @@ final class SnowDefenseRuntimeCheck {
         }
         require(java.util.Arrays.equals(expected, actual), "Wrong regional distribution: " + java.util.Arrays.toString(actual));
         if (squad == 4) {
-            Craftov.LOG.info("Validated {} base guards and {} additional laboratory room guards", base.size(), roomGuards.size());
+            Craftov.LOG.info("Validated {} base guards, {} additional laboratory room guards and {} ambush guards",
+                    base.size(), roomGuards.size(), ambushes.size());
             long elites = encounters.stream().filter(encounter -> encounter.duty().elite()).count();
             require(elites >= 12 && elites <= 16, "Wrong number of elite guards: " + elites);
-            require(groups.get(SnowDefense.STAIR) == 5 && groups.get(SnowDefense.COURTYARD) == 4
-                    && groups.get(SnowDefense.STATION_PATROL) == 3, "Wrong research station roster");
         }
     }
 

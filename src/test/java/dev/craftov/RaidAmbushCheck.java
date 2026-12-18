@@ -62,8 +62,11 @@ final class RaidAmbushCheck {
             var sizes = new HashSet<Integer>();
             for (var group : groups.values()) {
                 int size = group.size();
+                var kind = group.getFirst().kind();
+                require(group.stream().allMatch(member -> member.kind() == kind), seed,
+                        "Patrol group mixes different patrol kinds or collides with another group ID");
                 require(size >= 1 && size <= 3, seed, "Mixed patrol squad has an invalid size: " + size);
-                if (group.getFirst().kind() == RaidPatrols.Kind.REGULAR) {
+                if (kind == RaidPatrols.Kind.REGULAR) {
                     sizes.add(size);
                     allSizes.add(size);
                     for (var member : group) {
@@ -73,6 +76,10 @@ final class RaidAmbushCheck {
                                 .min().orElse(Integer.MAX_VALUE);
                         require(nearest <= 128 * 128, seed, "Regrouped squad members are too far apart");
                     }
+                } else if (kind == RaidPatrols.Kind.MERCENARY) {
+                    require(size == RaidPatrols.MERCENARY_SIZE, seed, "Mercenary group ID collided or split");
+                } else {
+                    require(size == 1, seed, "Crossbow patrol group ID collided or merged");
                 }
             }
             require(sizes.contains(1) && sizes.contains(2) && sizes.contains(3), seed,
